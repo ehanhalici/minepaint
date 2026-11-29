@@ -4,7 +4,7 @@
 // Kanit uretimi sadece her modulun *_new ve *_claim fonksiyonlarinda cagrilir
 // (claim, calisma zamaninda yasiyor + alinmamis kontrolunden sonra).
 
-absview CAP(kind: int, id: int)
+absview CAP(kind:int,id:int)
 
 stadef KIND_LAYER = 3
 stadef KIND_MAPPING = 7
@@ -18,5 +18,5 @@ stadef KIND_LOG = 14
 
 // Aksiyomlar: tur ve kimlik statik indeks olarak tasindigi icin farkli turdeki kanitlar
 // birbirinin yerine kullanilamaz (FIFO kaniti katman islemine verilemez).
-praxi cap_mint {k,i:int} (): CAP(k, i)
-praxi cap_burn {k,i:int} (pf: CAP(k, i)): void
+praxi cap_mint{k,i:int}(): CAP(k, i)
+praxi cap_burn{k,i:int}(pf: CAP(k, i)): void

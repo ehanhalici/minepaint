@@ -6,13 +6,13 @@
 #define MINEPAINT_BRUSH_SETTINGS_COUNT 65
 
 typedef MinePaintBrushSettingInfo = @{
-  cname= string,
-  name= string,
-  constant= int,
-  min= float,
-  def= float,
-  max= float,
-  tooltip= string
+    cname = string,
+    name = string,
+    constant = int,
+    min = float,
+    def = float,
+    max = float,
+    tooltip = string
 }
 
 #endif

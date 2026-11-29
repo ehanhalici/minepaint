@@ -3,14 +3,14 @@
 // Sıra, eski tamsayı kimlikleriyle birebir aynıdır (0..7).
 
 datatype BrushGroup =
-  | GroupDieterle
-  | GroupClassic
-  | GroupDeevad
-  | GroupFavorites
-  | GroupRamon
-  | GroupExperimental
-  | GroupTanda
-  | GroupKaerhon
+    | GroupDieterle
+    | GroupClassic
+    | GroupDeevad
+    | GroupFavorites
+    | GroupRamon
+    | GroupExperimental
+    | GroupTanda
+    | GroupKaerhon
 
 // Sınır dönüşümleri: yalnızca dış dünya tamsayılarını (session dosyası, sekme indeksi) çevirir.
 // Duz demet (Option kutulu kurucusu her cagrida bellek ayirir, GC yok): @(gecerli_mi, grup).

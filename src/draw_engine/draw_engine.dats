@@ -24,5 +24,31 @@ implement minepaint_brush_get_base_value(pf | b, id) = draw_engine_brush_get_bas
 
 implement minepaint_brush_apply_startup(pf | b) = draw_engine_brush_apply_startup(b)
 
-implement minepaint_brush_stroke_to(pf, gio | b, tgt, x, y, pressure, xtilt, ytilt, dtime, viewzoom, viewrotation, barrel_rotation, linear) =
-  draw_engine_brush_stroke_to(gio | b, tgt, x, y, pressure, xtilt, ytilt, dtime, viewzoom, viewrotation, barrel_rotation, linear)
+implement minepaint_brush_stroke_to(
+    pf, gio | b,
+    tgt,
+    x,
+    y,
+    pressure,
+    xtilt,
+    ytilt,
+    dtime,
+    viewzoom,
+    viewrotation,
+    barrel_rotation,
+    linear
+) =
+    draw_engine_brush_stroke_to(
+        gio | b,
+        tgt,
+        x,
+        y,
+        pressure,
+        xtilt,
+        ytilt,
+        dtime,
+        viewzoom,
+        viewrotation,
+        barrel_rotation,
+        linear
+    )

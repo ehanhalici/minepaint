@@ -9,8 +9,12 @@
 #include "./brushsettings_fill.hats"
 
 extern fun minepaint_brush_setting_def(id: int): float = "ext#minepaint_brush_setting_def"
+
 implement minepaint_brush_setting_def(id) = let
-  val @(ok, i) = ix_try(id, 65)
+    val @(ok, i) = ix_try(id, 65)
 in
-  if ok then g_settings[i].def else g0float2float_double_float(anth_die_dbl(DieContractViolation()))
+    if ok then
+        g_settings[i].def
+    else
+        g0float2float_double_float(anth_die_dbl(DieContractViolation()))
 end

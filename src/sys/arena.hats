@@ -10,7 +10,6 @@ typedef Ix(n:int) = [k:nat | k < n] int(k)
 // Ayristirma sonucu DUZ bir demettir: @(gecerli_mi, tipli_indeks). Option(...) bilincli olarak
 // kullanilmaz: kutulu kurucu (Some) her cagrida bellek ayirir ve GC yoktur. Gecersiz girdide indeks
 // 0'a kirpilir (her zaman aralik icinde), cagiran `gecerli_mi`yi denetlemelidir.
-fn ix_try {n:pos} (i: int, n: int(n)): @(bool, Ix(n)) =
-  @((i >= 0) * (i < n), airlock_below(i, n))
+fn ix_try{n:pos}(i: int, n: int(n)): @(bool, Ix(n)) = @((i >= 0) * (i < n), airlock_below(i, n))
 
 #endif

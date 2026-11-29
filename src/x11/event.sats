@@ -24,4 +24,3 @@ fun mp_swa_set(swa: !SwaBuf, cmap: ulint, mask: lint): void = "mac#"
 fun mp_hints_set_min(h: !HintsBuf, w: int, ht: int): void = "mac#"
 fun mp_x_default_screen(d: !Display): int = "mac#"
 fun mp_x_root_window(d: !Display, s: int): ulint = "mac#"
-

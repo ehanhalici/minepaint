@@ -8,7 +8,7 @@ stadef KIND_XEV = 1
 stadef KIND_SWA = 2
 stadef KIND_HINTS = 3
 
-absvtype Buf(k: int, n: int) = ptr
+absvtype Buf(k:int,n:int) = ptr
 // X yapilari sabit kapasitelidir; cprelude.h _Static_assert ile sizeof(...) <= 256 oldugunu dogrular.
 vtypedef XEvBuf = Buf(KIND_XEV, 256)
 vtypedef SwaBuf = Buf(KIND_SWA, 256)
@@ -26,8 +26,8 @@ fun buf_free{k:int}{n:int}(b: Buf(k, n)): void = "ext#buf_free"
 // Guvenilen taban yalniz: (1) text_seal'in tek baytlik depolamasi, (2) C yazicilarin tahsisin disina yazmamasi
 // (kapasite = n tipte), (3) heap_new'un sifirli bellek vermesi.
 // Tampon `string`e donusturulmez; okuma sinirlidir (i < n statik).
-absvtype Text(n: int) = ptr
-absvtype TextRaw(n: int) = ptr
+absvtype Text(n:int) = ptr
+absvtype TextRaw(n:int) = ptr
 
 fun text_new{n:pos}(n: int(n)): Text(n) = "ext#text_new"
 fun text_free{n:int}(b: Text(n)): void = "ext#text_free"

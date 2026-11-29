@@ -5,21 +5,29 @@ staload "ui/slider_id.sats"
 #include "sys/arena.hats"
 
 val g_slider_tab = arrayref_make_arrpsz($arrpsz{SliderId}(
-  SliderSize(), SliderOpaque(), SliderSharp(), SliderGrain(),
-  SliderPigment(), SliderSmooth(), SliderPressure(), SliderTwist()
+    SliderSize(),
+    SliderOpaque(),
+    SliderSharp(),
+    SliderGrain(),
+    SliderPigment(),
+    SliderSmooth(),
+    SliderPressure(),
+    SliderTwist()
 ))
 
 implement slider_id_try(i) = let
-  val @(ok, k) = ix_try(i, 8)
-in @(ok, g_slider_tab[k]) end
+    val @(ok, k) = ix_try(i, 8)
+in
+    @(ok, g_slider_tab[k])
+end
 
 implement slider_id_to_int(s) =
-  case+ s of
-  | SliderSize() => 0
-  | SliderOpaque() => 1
-  | SliderSharp() => 2
-  | SliderGrain() => 3
-  | SliderPigment() => 4
-  | SliderSmooth() => 5
-  | SliderPressure() => 6
-  | SliderTwist() => 7
+    case+ s of
+    | SliderSize() => 0
+    | SliderOpaque() => 1
+    | SliderSharp() => 2
+    | SliderGrain() => 3
+    | SliderPigment() => 4
+    | SliderSmooth() => 5
+    | SliderPressure() => 6
+    | SliderTwist() => 7

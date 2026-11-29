@@ -4,12 +4,25 @@
 staload "gl/gl_io.sats"
 staload "canvas/layer_box.sats"
 
-datatype DrawMode = DrawPaint | DrawErase
+datatype DrawMode =
+      DrawPaint
+    | DrawErase
 
-typedef MpTarget = @{ layer= MpLayer, mode= DrawMode }
+typedef MpTarget = @{
+    layer = MpLayer,
+    mode = DrawMode
+}
 
-fun draw_dab_on(gio: !GL_IO | 
-  t: MpTarget, x: float, y: float, radius: float,
-  r: float, g: float, b: float, opaque: float, hardness: float,
-  aspect: float, angle: float
+fun draw_dab_on(
+    gio: !GL_IO | t: MpTarget,
+    x: float,
+    y: float,
+    radius: float,
+    r: float,
+    g: float,
+    b: float,
+    opaque: float,
+    hardness: float,
+    aspect: float,
+    angle: float
 ): int = "ext#draw_dab_on"

@@ -13,7 +13,11 @@ absvtype File = ptr
 fun file_open{n:int}(pf: !FS_IO | path: !Text(n), mode: string): Option_vt(File) = "ext#file_open"
 fun file_close(pf: !FS_IO | f: File): void = "ext#file_close"
 // Ham yazici: Text durumunu bozar; muhurlu `fgets` sys/text_io.dats'tadir.
-fun c_fgets_raw{n:pos}(pf: !FS_IO | buf: !Text(n) >> TextRaw(n), cnt: int(n), f: !File): bool = "mac#mp_fgets_ok"
+fun c_fgets_raw{n:pos}(
+    pf: !FS_IO | buf: !Text(n) >> TextRaw(n),
+    cnt: int(n),
+    f: !File
+): bool = "mac#mp_fgets_ok"
 fun fputs{n:int}(pf: !FS_IO | s: !Text(n), f: !File): int = "mac#fputs"
 fun fflush(pf: !FS_IO | f: !File): int = "mac#fflush"
 fun fileno(pf: !FS_IO | f: !File): int = "mac#fileno"

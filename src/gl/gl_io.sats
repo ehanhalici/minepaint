@@ -20,19 +20,42 @@ fun glDeleteTextures(pf: !GL_IO | n: int, textures: ptr): void = "mac#glDeleteTe
 fun glDisable(pf: !GL_IO | cap: int): void = "mac#glDisable"
 fun glEnable(pf: !GL_IO | cap: int): void = "mac#glEnable"
 fun glEnd(pf: !GL_IO | ): void = "mac#glEnd"
-fun glFramebufferTexture2D(pf: !GL_IO | target: int, attachment: int, textarget: int, texture: uint, level: int): void = "mac#glFramebufferTexture2D"
+fun glFramebufferTexture2D(
+    pf: !GL_IO | target: int,
+    attachment: int,
+    textarget: int,
+    texture: uint,
+    level: int
+): void = "mac#glFramebufferTexture2D"
 fun glGenFramebuffers(pf: !GL_IO | n: int, fbos: ptr): void = "mac#glGenFramebuffers"
 fun glGenTextures(pf: !GL_IO | n: int, textures: ptr): void = "mac#glGenTextures"
 fun glLoadIdentity(pf: !GL_IO | ): void = "mac#glLoadIdentity"
 fun glMatrixMode(pf: !GL_IO | m: int): void = "mac#glMatrixMode"
-fun glOrtho(pf: !GL_IO | l: double, r: double, b: double, t: double, n: double, f: double): void = "mac#glOrtho"
+fun glOrtho(
+    pf: !GL_IO | l: double,
+    r: double,
+    b: double,
+    t: double,
+    n: double,
+    f: double
+): void = "mac#glOrtho"
 fun glPointSize(pf: !GL_IO | sz: float): void = "mac#glPointSize"
 fun glPopMatrix(pf: !GL_IO | ): void = "mac#glPopMatrix"
 fun glPushMatrix(pf: !GL_IO | ): void = "mac#glPushMatrix"
 fun glRotatef(pf: !GL_IO | angle: float, x: float, y: float, z: float): void = "mac#glRotatef"
 fun glScalef(pf: !GL_IO | x: float, y: float, z: float): void = "mac#glScalef"
 fun glTexCoord2f(pf: !GL_IO | s: float, t: float): void = "mac#glTexCoord2f"
-fun glTexImage2D(pf: !GL_IO | target: int, level: int, internalformat: int, width: int, height: int, border: int, format: int, atype: int, pixels: ptr): void = "mac#glTexImage2D"
+fun glTexImage2D(
+    pf: !GL_IO | target: int,
+    level: int,
+    internalformat: int,
+    width: int,
+    height: int,
+    border: int,
+    format: int,
+    atype: int,
+    pixels: ptr
+): void = "mac#glTexImage2D"
 fun glTexParameteri(pf: !GL_IO | target: int, pname: int, param: int): void = "mac#glTexParameteri"
 fun glTranslatef(pf: !GL_IO | x: float, y: float, z: float): void = "mac#glTranslatef"
 fun glVertex2f(pf: !GL_IO | x: float, y: float): void = "mac#glVertex2f"

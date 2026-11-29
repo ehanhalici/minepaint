@@ -11,19 +11,18 @@
 
 // Yakit tukenmesi olaylari yer başına ayridir: stderr cikisinda "site" alani hangi dongunun tavani asildigini soyler.
 datatype DieEvent =
-  | DieAllocFailed
-  | DieContractViolation
-  | DieFuelDab
+    | DieAllocFailed
+    | DieContractViolation
+    | DieFuelDab
 
+fun die_event_code(e: DieEvent): int
+fun anth_die_void(e: DieEvent): void
+fun anth_die_int(e: DieEvent): int
+fun anth_die_dbl(e: DieEvent): double
+fun anth_die_box{a:type}(e: DieEvent): a
+fun anth_require(ok: bool): void
 
-fun die_event_code (e: DieEvent): int
-fun anth_die_void (e: DieEvent): void
-fun anth_die_int (e: DieEvent): int
-fun anth_die_dbl (e: DieEvent): double
-fun anth_die_box {a:type} (e: DieEvent): a
-fun anth_require (ok: bool): void
-
-fun airlock_below {n:pos} (i: int, cap: int(n)): [k:nat | k < n] int(k) = "mac#airlock_ix"
+fun airlock_below{n:pos}(i: int, cap: int(n)): [k:nat | k < n] int(k) = "mac#airlock_ix"
 fun airlock_word(p: ptr, i: int, n: int): int = "mac#airlock_word"
 fun airlock_span(i: int, len: int, n: int): int = "mac#airlock_span"
 fun airlock_cstr_len(s: string): [k:nat] int(k) = "mac#airlock_cstr_len"

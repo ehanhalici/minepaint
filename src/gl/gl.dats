@@ -26,22 +26,29 @@ macdef GL_DEPTH_TEST = $extval(int, "GL_DEPTH_TEST")
 macdef GL_ZERO = $extval(int, "GL_ZERO")
 macdef GL_ONE = $extval(int, "GL_ONE")
 
-
 // --- Tekil nesne uretim/yikim sarmalayicilari (C cikis parametresi sinirda kalir) ---
 implement gl_gen_texture(pf | ) = let
-  var id: uint = 0u
-  val () = glGenTextures(pf | 1, addr@(id))
-in id end
+    var id: uint = 0u
+    val () = glGenTextures(pf | 1, addr@(id))
+in
+    id
+end
 
 implement gl_gen_framebuffer(pf | ) = let
-  var id: uint = 0u
-  val () = glGenFramebuffers(pf | 1, addr@(id))
-in id end
+    var id: uint = 0u
+    val () = glGenFramebuffers(pf | 1, addr@(id))
+in
+    id
+end
 
 implement gl_delete_texture(pf | id) = let
-  var v: uint = id
-in glDeleteTextures(pf | 1, addr@(v)) end
+    var v: uint = id
+in
+    glDeleteTextures(pf | 1, addr@(v))
+end
 
 implement gl_delete_framebuffer(pf | id) = let
-  var v: uint = id
-in glDeleteFramebuffers(pf | 1, addr@(v)) end
+    var v: uint = id
+in
+    glDeleteFramebuffers(pf | 1, addr@(v))
+end

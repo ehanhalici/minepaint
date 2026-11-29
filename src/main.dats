@@ -31,6 +31,6 @@ staload "app/ui.dats"
 #dynload "src/brushes/kaerhon.dats"
 
 implement main0(argc, argv) = let
-  val _ = ui_init(argc, argv)
+    val _ = ui_init(argc, argv)
 in
 end

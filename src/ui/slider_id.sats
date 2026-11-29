@@ -2,14 +2,14 @@
 // Fırça kaydırıcılarının kapalı kümesi. Sıra, kenar çubuğundaki sırayla (0..7) aynıdır.
 
 datatype SliderId =
-  | SliderSize
-  | SliderOpaque
-  | SliderSharp
-  | SliderGrain
-  | SliderPigment
-  | SliderSmooth
-  | SliderPressure
-  | SliderTwist
+    | SliderSize
+    | SliderOpaque
+    | SliderSharp
+    | SliderGrain
+    | SliderPigment
+    | SliderSmooth
+    | SliderPressure
+    | SliderTwist
 
 // Sınır dönüşümleri: yalnızca düzen indeksini (0..7) çevirir.
 // Duz demet (Option kutulu kurucusu her cagrida bellek ayirir, GC yok): @(gecerli_mi, kimlik).
