@@ -1,17 +1,21 @@
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
+#include "sys/airlock.hats"
+#include "sys/arena.hats"
 
 staload "sys/fs_io.sats"
+staload "sys/log_io.sats"
 staload "ui/state.dats"
 staload "ui/slider_id.sats"
 staload "brushes/brush_group.sats"
+staload "brushes/catalog.sats"
 staload "ui/palette.dats"
 staload "ui/session.dats"
-staload "ui/color.dats"
-#include "canvas/canvas_borrow.hats"
-
-extern fun brush_count(g: BrushGroup): int = "ext#brush_count"
+staload "ui/color.sats"
+staload "canvas/canvas.sats"
+staload "ui/sidebar_state.sats"
+staload "ui/ui.sats"
 
 fn f_add(a: float, b: float): float = g0float_add_float(a, b)
 
@@ -28,8 +32,6 @@ fn f_max(a: float, b: float): float = if g0float_gt(a, b) then a else b
 fn f_clamp(x: float, lo: float, hi: float): float = f_max(lo, f_min(hi, x))
 
 // --- Sidebar Sekme Etiketleri ---
-extern fun tab_label(g: BrushGroup): string = "ext#tab_label"
-
 implement tab_label(g) =
     case+ g of
     | GroupDieterle() => "DIET"
@@ -42,26 +44,28 @@ implement tab_label(g) =
     | GroupKaerhon() => "KAER"
 
 // --- Kaydırma Listesi Boyutu ve Kısıtlama ---
-extern fun list_visible(sh: float): int = "ext#list_visible"
-
 implement list_visible(sh) = let
     val space = f_sub(sh, 578.0f)
-    val n = g0float2int_float_int(f_div(space, 18.0f))
+    val n = airlock_int(g0float2int_float_int(f_div(space, 18.0f)))
 in
+    (* clamp: yerlesim politikasi; panel kisa olsa da liste basligi altinda bir satir ayrilir *)
     if n < 1 then 1 else n
 end
 
-extern fun clamp_scroll(scroll: int, count: int, vis: int): int = "ext#clamp_scroll"
+// En buyuk kaydirma: liste gorunen satirlardan uzunsa count - vis, degilse 0.
+fn scroll_max(count: int, vis: int): [m:nat] int(m) = let
+    val c = airlock_int(count)
+    val v = airlock_int(vis)
+in
+    if c > v then c - v else 0
+end
 
 implement clamp_scroll(scroll, count, vis) = let
-    val maxs = if count > vis then count - vis else 0
+    val m = scroll_max(count, vis)
+    val s = airlock_int(scroll)
 in
-    if scroll < 0 then
-        0
-    else if scroll > maxs then
-        maxs
-    else
-        scroll
+    (* clamp: kaydirma kullanici girdisi degil, pencere/liste boyutuna bagli yerlesim durumudur *)
+    if s < 0 then 0 else if s > m then m else s
 end
 
 // --- Fırça Ayar Kaydırıcıları Bilgisi ---
@@ -79,7 +83,7 @@ in
     | SliderTwist() => @("TWIST", 56, 1.0f, 10.0f, u->val7)
 end
 
-fn set_slider_val(i: SliderId, v: float): void = let
+implement slider_set_val(i, v) = let
     val u = ui_get()
 in
     case+ i of
@@ -93,15 +97,11 @@ in
     | SliderTwist() => u->val7 := v
 end
 
-extern fun slider_get_label(i: SliderId): string = "ext#slider_get_label"
-
 implement slider_get_label(i) = let
     val @(lbl, _, _, _, _) = get_slider_info(i)
 in
     lbl
 end
-
-extern fun slider_get_val(i: SliderId): float = "ext#slider_get_val"
 
 implement slider_get_val(i) = let
     val @(_, _, _, _, v) = get_slider_info(i)
@@ -109,7 +109,11 @@ in
     v
 end
 
-extern fun slider_get_pct(i: SliderId): float = "ext#slider_get_pct"
+implement slider_accepts(i, v) = let
+    val @(_, _, lo, hi, _) = get_slider_info(i)
+in
+    g0float_gte(v, lo) && g0float_lte(v, hi)
+end
 
 implement slider_get_pct(i) = let
     val @(_, _, min_v, max_v, v) = get_slider_info(i)
@@ -118,25 +122,17 @@ in
     f_clamp(raw_pct, 0.0f, 1.0f)
 end
 
-extern fun slider_update_from_pct(
-    canvas_ptr: int,
-    i: SliderId,
-    pct: float
-): void = "ext#slider_update_from_pct"
-
 implement slider_update_from_pct(canvas_ptr, i, pct) = let
     val @(_, set_id, min_v, max_v, _) = get_slider_info(i)
     val clamped_pct = f_clamp(pct, 0.0f, 1.0f)
     val new_v = f_add(min_v, f_mul(clamped_pct, f_sub(max_v, min_v)))
-    val () = set_slider_val(i, new_v)
+    val () = slider_set_val(i, new_v)
     val () = cv_set_brush_setting(canvas_ptr, set_id, new_v)
 in
     ()
 end
 
 // Fırçadan UI kaydırıcılarına ayar kopyalama
-extern fun sync_sliders(canvas_ptr: int): void = "ext#sync_sliders"
-
 implement sync_sliders(canvas_ptr) = let
     val u = ui_get()
     val () = u->val0 := cv_get_brush_setting(canvas_ptr, 3)
@@ -151,55 +147,41 @@ in
     ()
 end
 
-// UI kaydırıcılarından fırçaya ayar gönderme
+// UI kaydiricilarindan firçaya ayar gonderme. Degerler aralik icindedir: varsayilanlar araliktadir, oturumdan
+// okunan aralik disi deger session.dats'ta slider_accepts ile reddedilir (burada sessiz kirpma yok).
 fn push_sliders(canvas_ptr: int): void = let
     fn push_one(i: SliderId): void = let
-        val @(_, set_id, lo, hi, v) = get_slider_info(i)
-        val c = f_clamp(v, lo, hi)
-        val () = set_slider_val(i, c)
+        val @(_, set_id, _, _, v) = get_slider_info(i)
     in
-        cv_set_brush_setting(canvas_ptr, set_id, c)
+        cv_set_brush_setting(canvas_ptr, set_id, v)
     end
 
-    fun loop{k:nat} .<k>. (k: int(k), i: int): void =
-        if k > 0 then (let
-            val @(ok, s) = slider_id_try(i)
-        in
-            if ok then
-                (push_one(s); loop(k - 1, i + 1))
-            else
-                ()
-        end) else
-            ()
+    fun loop{i:nat | i <= 8} .<8-i>. (i: int(i)): void =
+        if i < 8 then (push_one(slider_id_at(i)); loop(i + 1)) else ()
 in
-    loop(8, 0)
+    loop(0)
 end
 
-extern fun commit_swatch(): void = "ext#commit_swatch"
-
+// Etkin renk ornegi yoksa etkisiz (kullanici bir ornek secmemis: hata degil).
 implement commit_swatch() = let
     val u = ui_get()
+    val sel = u->active_swatch
 in
-    case+ u->active_swatch of
-    | SelNone() => ()
-    | SelAt(i) =>
-        if i < 12 then let
-            val () = pal_set(i, 0, u->cur_r)
-            val () = pal_set(i, 1, u->cur_g)
-            val () = pal_set(i, 2, u->cur_b)
-        in
-            ()
-        end else
-            ()
+    if sel.found then let
+        val () = pal_set(sel.at, 0, u->cur_r)
+        val () = pal_set(sel.at, 1, u->cur_g)
+        val () = pal_set(sel.at, 2, u->cur_b)
+    in
+        ()
+    end else
+        ()
 end
-
-extern fun do_reset(canvas_ptr: int): void = "ext#do_reset"
 
 implement do_reset(canvas_ptr) = let
     val u = ui_get()
     val () = cv_apply_startup(canvas_ptr)
     val () = sync_sliders(canvas_ptr)
-    val () = u->active_brush := SelNone()
+    val () = u->active_brush := sel_none()
     val () = u->cur_h := 1.0f
     val () = u->cur_s := 0.0f
     val () = u->cur_v := 0.729f
@@ -213,43 +195,40 @@ in
     ()
 end
 
-fn apply_saved_brush(canvas_ptr: int): void = let
+// Oturumdan gelen firca secimi katalogda yoksa gorunur ret: baslangic fircasi kullanilir ve secim kaldirilir.
+fn apply_saved_brush(logio: !LOG_IO | canvas_ptr: int): void = let
     val u = ui_get()
     val g = u->active_group
-    val n = brush_count(g)
+    val sel = u->active_brush
 in
-    case+ u->active_brush of
-    | SelAt(b) when b < n => cv_apply_catalog_brush(canvas_ptr, g, b)
-    | SelAt(_) => (u->active_brush := SelNone(); cv_apply_startup(canvas_ptr))
-    | SelNone() => (u->active_brush := SelNone(); cv_apply_startup(canvas_ptr))
-end
-
-// --- Oturum Yönetimi Entegrasyonu ---
-extern fun widgets_save_session(fsio: !FS_IO | ): void = "ext#widgets_save_session"
-
-implement widgets_save_session(fsio | ) = session_save(fsio | )
-
-extern fun widgets_restore_session(
-    fsio: !FS_IO | canvas_ptr: int
-): void = "ext#widgets_restore_session"
-
-implement widgets_restore_session(fsio | canvas_ptr) = let
-    val loaded = session_load(fsio | )
-in
-    if loaded <= 0 then
-        ()
+    if not(sel.found) then
+        cv_apply_startup(canvas_ptr)
+    else if sel.at < brush_count(g) then
+        cv_apply_catalog_brush(canvas_ptr, g, sel.at)
     else let
-        val u = ui_get()
-        val () = apply_saved_brush(canvas_ptr)
-        val () = push_sliders(canvas_ptr)
-        val scroll0 = u->brush_scroll
-        val () = if scroll0 < 0 then u->brush_scroll := 0 else ()
-        val @(h, s, v) = rgb_to_hsv(u->cur_r, u->cur_g, u->cur_b)
-        val () = u->cur_h := h
-        val () = u->cur_s := s
-        val () = u->cur_v := v
-        val () = cv_set_brush_color(canvas_ptr, u->cur_r, u->cur_g, u->cur_b)
+        val () = session_log(logio | "minepaint: event=session_restore status=rejected reason=brush_not_in_group fallback=startup_brush")
+        val () = u->active_brush := sel_none()
     in
-        ()
+        cv_apply_startup(canvas_ptr)
     end
 end
+
+// Yuklenen durumu firçaya ve turetilmis HSV alanlarina uygular.
+fn apply_restored_state(logio: !LOG_IO | canvas_ptr: int): void = let
+    val u = ui_get()
+    val () = apply_saved_brush(logio | canvas_ptr)
+    val () = push_sliders(canvas_ptr)
+    val @(h, s, v) = rgb_to_hsv(u->cur_r, u->cur_g, u->cur_b)
+    val () = u->cur_h := h
+    val () = u->cur_s := s
+    val () = u->cur_v := v
+in
+    cv_set_brush_color(canvas_ptr, u->cur_r, u->cur_g, u->cur_b)
+end
+
+// --- Oturum Yonetimi Entegrasyonu ---
+implement widgets_save_session(fsio, logio | ) = session_save(fsio, logio | )
+
+// Oturum dosyasi yoksa ya da okunamadiysa varsayilanlar kalir (session_load nedeni zaten yazdi).
+implement widgets_restore_session(fsio, logio | canvas_ptr) =
+    if session_load(fsio, logio | ) then apply_restored_state(logio | canvas_ptr) else ()

@@ -2,9 +2,9 @@
 #include "share/atspre_staload.hats"
 staload "gl/gl_io.sats"
 
-staload "gl/gl.dats"
 #include "sys/airlock.hats"
 staload "sys/buf.sats"
+staload "sys/text_io.sats"
 #include "sys/arena.hats"
 
 fn f_add(a: float, b: float): float = g0float_add_float(a, b)
@@ -190,38 +190,6 @@ in
     gl_draw_glyph_cols(gio | cur_x, y, scale, upper)
 end
 
-// --- Vektör Metin Çizimi (Sıfır Unsafe, Tip Güvenli Dize İndeksleme) ---
-extern fun gl_draw_string(
-    gio: !GL_IO | x: float,
-    y: float,
-    scale: float,
-    str: string,
-    r: float,
-    g: float,
-    b: float
-): void = "ext#gl_draw_string"
-
-implement gl_draw_string(gio | x, y, scale, str, r, g, b) = let
-    val () = glColor3f(gio | r, g, b)
-    val () = glBegin(gio | GL_POINTS)
-    val [m_str:int] n = airlock_cstr_len(str)
-    val char_advance = f_mul(7.0f, scale)
-
-    fun loop{i:nat | i <= m_str} .<m_str-i>. (gio: !GL_IO | i: int(i), cur_x: float): void =
-        if i < n then let
-            val ch = int2char0(airlock_cstr_at(str, i, n))
-            val () = gl_draw_char(gio | cur_x, y, scale, ch)
-        in
-            loop(gio | i + 1, f_add(cur_x, char_advance))
-        end else
-            ()
-
-    val () = loop(gio | 0, x)
-    val () = glEnd(gio | )
-in
-    ()
-end
-
 // Sahipli metin tamponunu cizer; tampon string'e donusturulmez (sinirli text_len/text_at ile okunur).
 extern fun gl_draw_text{n:pos}(
     gio: !GL_IO | x: float,
@@ -257,4 +225,28 @@ implement gl_draw_text{n}(gio | x, y, scale, str, size, r, g, b) = let
     val () = glEnd(gio | )
 in
     ()
+end
+
+// --- Vektor Metin Cizimi ---
+// C dizesi (`string`) dogrudan indekslenmez: once tam boyutlu (strlen + 1) sahipli Text tamponuna kopyalanir,
+// cizim sinirli text_len/text_at okuyan gl_draw_text ile yapilir (G09: calisma zamani indeks kapisi yok).
+extern fun gl_draw_string(
+    gio: !GL_IO | x: float,
+    y: float,
+    scale: float,
+    str: string,
+    r: float,
+    g: float,
+    b: float
+): void = "ext#gl_draw_string"
+
+implement gl_draw_string(gio | x, y, scale, str, r, g, b) = let
+    val len = airlock_cstr_len(str)
+    val cap = len + 1
+    val buf = text_new(cap)
+    (* seen: kapasite strlen + 1 oldugundan kopya kesilemez; yazilan bayt sayisi gerekmez *)
+    val _ = mp_format_path(buf, cap, str, "")
+    val () = gl_draw_text(gio | x, y, scale, buf, cap, r, g, b)
+in
+    text_free(buf)
 end

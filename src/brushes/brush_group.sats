@@ -14,6 +14,7 @@ datatype BrushGroup =
 
 // Sınır dönüşümleri: yalnızca dış dünya tamsayılarını (session dosyası, sekme indeksi) çevirir.
 // Duz demet (Option kutulu kurucusu her cagrida bellek ayirir, GC yok): @(gecerli_mi, grup).
-// Gecersiz girdide grup GroupClassic (kullanilmamali).
+// Gecersiz girdide grup GroupDieterle (tablonun 0. girdisi; kullanilmamali).
 fun brush_group_try(g: int): @(bool, BrushGroup)
-fun brush_group_to_int(g: BrushGroup): int
+// Grup kodu tipte [0, 8) araligindadir (brush_group_count ile ayni sinir).
+fun brush_group_to_int(g: BrushGroup): [k:nat | k < 8] int(k)

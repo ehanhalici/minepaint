@@ -2,10 +2,9 @@
 #include "share/atspre_staload.hats"
 
 #include "brushes/brush_helpers.hats"
+staload "brushes/brush_sets.sats"
 
 // tanda: veri dosya duzeyinde tablolardir (govde yok); erisim brush_helpers.hats `Ix` kapilariyla.
-
-extern fun tanda_brush_count(): int = "ext#tanda_brush_count"
 
 implement tanda_brush_count() = 35
 
@@ -2757,10 +2756,6 @@ val tanda_data: BrushData(1430, 204, 505) = @{
     ys = tanda_ys
 }
 
-extern fun tanda_brush_name(i: int): string = "ext#tanda_brush_name"
-
 implement tanda_brush_name(i) = brush_name_at(tanda_names, 35, i)
-
-extern fun tanda_apply(b: int, i: int): void = "ext#tanda_apply"
 
 implement tanda_apply(b, i) = brush_apply_item(b, i, tanda_b0, tanda_b1, 35, tanda_data)

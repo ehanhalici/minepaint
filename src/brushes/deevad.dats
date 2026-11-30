@@ -2,10 +2,9 @@
 #include "share/atspre_staload.hats"
 
 #include "brushes/brush_helpers.hats"
+staload "brushes/brush_sets.sats"
 
 // deevad: veri dosya duzeyinde tablolardir (govde yok); erisim brush_helpers.hats `Ix` kapilariyla.
-
-extern fun deevad_brush_count(): int = "ext#deevad_brush_count"
 
 implement deevad_brush_count() = 36
 
@@ -2610,10 +2609,6 @@ val deevad_data: BrushData(1454, 142, 425) = @{
     ys = deevad_ys
 }
 
-extern fun deevad_brush_name(i: int): string = "ext#deevad_brush_name"
-
 implement deevad_brush_name(i) = brush_name_at(deevad_names, 36, i)
-
-extern fun deevad_apply(b: int, i: int): void = "ext#deevad_apply"
 
 implement deevad_apply(b, i) = brush_apply_item(b, i, deevad_b0, deevad_b1, 36, deevad_data)

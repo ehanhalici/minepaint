@@ -4,12 +4,13 @@
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 staload "brushes/brush_group.sats"
+staload "ui/slider_id.sats"
 staload "ui/widget_drag.sats"
+staload "ui/ui.sats"
 
-// Secim: "yok" degeri -1 yerine tipte tasinir.
-datatype Selection =
-      SelNone
-    | SelAt of int
+// Secim: "yok" degeri -1 yerine tipte tasinir. Kalici durumda saklandigi icin DUZ kayittir (G08: yuklu
+// kurucu her kurulumda GC'siz kutu ayirir). found = false iken at = 0'dir (tipte) ve okunmaz.
+typedef Selection = [b:bool][k:nat | b || k == 0] @{found = bool(b), at = int(k)}
 
 // Kenar çubuğu görünürlüğü
 datatype SidebarMode =
@@ -59,13 +60,13 @@ val g_ui = ref<UIWidgetsState>(@{
     val5 = 0.0f,
     val6 = 0.0f,
     val7 = 0.0f,
-    active_drag = DragNone(),
+    active_drag = @{kind = DragNone(), slider = SliderSize()},
     active_group = GroupClassic(),
     sidebar = SidebarHidden(),
-    active_brush = SelAt(0),
+    active_brush = @{found = true, at = 0},
     brush_scroll = 0,
     panel_h = 0,
-    active_swatch = SelAt(0),
+    active_swatch = @{found = true, at = 0},
     pal = g_pal
 })
 
@@ -122,17 +123,42 @@ fn ui_defaults_sliders(u: ref(UIWidgetsState)): void = {
     val () = u->val7 := 1.0f
 }
 
+// --- Secim kuruculari ---
+extern fun sel_none(): Selection = "ext#sel_none"
+
+implement sel_none() = @{found = false, at = 0}
+
+extern fun sel_at{k:nat}(k: int(k)): Selection = "ext#sel_at"
+
+implement sel_at{k}(k) = @{found = true, at = k}
+
+// --- Surukleme kuruculari ve okuyucusu (widget_drag.sats duz temsili) ---
+// Kaydirici disi turlerde `slider` alanina SliderSize yazilir; alan yalniz `kind = DragSlider` dalinda okunur.
+extern fun drag_none(): WidgetDrag = "ext#drag_none"
+
+implement drag_none() = @{kind = DragNone(), slider = SliderSize()}
+
+extern fun drag_hue(): WidgetDrag = "ext#drag_hue"
+
+implement drag_hue() = @{kind = DragHue(), slider = SliderSize()}
+
+extern fun drag_sv(): WidgetDrag = "ext#drag_sv"
+
+implement drag_sv() = @{kind = DragSv(), slider = SliderSize()}
+
+extern fun drag_slider(s: SliderId): WidgetDrag = "ext#drag_slider"
+
+implement drag_slider(s) = @{kind = DragSlider(), slider = s}
+
 fn ui_defaults_selection(u: ref(UIWidgetsState)): void = {
-    val () = u->active_drag := DragNone()
+    val () = u->active_drag := drag_none()
     val () = u->active_group := GroupClassic()
     val () = u->sidebar := SidebarShown()
-    val () = u->active_brush := SelNone()
+    val () = u->active_brush := sel_none()
     val () = u->brush_scroll := 0
     val () = u->panel_h := 0
-    val () = u->active_swatch := SelNone()
+    val () = u->active_swatch := sel_none()
 }
-
-extern fun ui_state_new(): void = "ext#ui_state_new"
 
 implement ui_state_new() = let
     val () = init_palette_colors(g_pal)
@@ -142,25 +168,28 @@ in
     ui_defaults_selection(g_ui)
 end
 
-// --- Secim sinir donusumleri: dis dunya tamsayisi [0, limit) disinda ise SelNone ---
-extern fun selection_of_code(code: int, limit: int): Selection = "ext#selection_of_code"
+// --- Secim sinir donusumleri ---
+// Dis dunya tamsayisi: ~1 = kayitli "secim yok" (selection_code'un yazdigi), [0, limit) = secim. Baska her deger
+// reddedilir: @(false, _) doner, cagiran gorunur ret yazar (sessiz "secim yok"a dusurme yok).
+extern fun selection_of_code(code: int, limit: int): @(bool, Selection) = "ext#selection_of_code"
 
-implement selection_of_code(code, limit) =
-    if (code >= 0) * (code < limit) then
-        SelAt(code)
+implement selection_of_code(code, limit) = let
+    val k = airlock_int(code)
+in
+    if k = ~1 then
+        @(true, sel_none())
+    else if k < 0 then
+        @(false, sel_none())
+    else if k < limit then
+        @(true, sel_at(k))
     else
-        SelNone()
+        @(false, sel_none())
+end
 
-extern fun selection_code(s: Selection): int = "ext#selection_code"
+extern fun selection_code(s: Selection): [r:int | r >= ~1] int(r) = "ext#selection_code"
 
-implement selection_code(s) =
-    case+ s of
-    | SelNone() => ~1
-    | SelAt(i) => i
+implement selection_code(s) = if s.found then s.at else ~1
 
 extern fun selection_is_at(s: Selection, i: int): bool = "ext#selection_is_at"
 
-implement selection_is_at(s, i) =
-    case+ s of
-    | SelNone() => false
-    | SelAt(j) => i = j
+implement selection_is_at(s, i) = s.found && (s.at = i)

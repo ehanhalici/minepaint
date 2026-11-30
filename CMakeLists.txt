@@ -95,6 +95,10 @@ endforeach()
 
 add_executable(minepaint ${GENERATED_C_SOURCES})
 target_compile_definitions(minepaint PRIVATE ATS_MEMALLOC_LIBC)
+# G20: uretilen her C biriminde prelude CATS dosyalarindan sonra src/sys/checked_int.cats dahil edilir;
+# isaretli int/lint/llint + - * / mod neg abs succ pred tasmada `"event":"int_overflow"` yazip durur.
+# (-I src ve -include src/sys/cprelude.h CMAKE_C_FLAGS'tedir; MP_NORETURN oradan gelir.)
+target_compile_definitions(minepaint PRIVATE [=[_ATS_CCOMP_PRELUDE_USER_="sys/checked_int.cats"]=])
 
 set(MINEPAINT_RPATH_DIRS "")
 foreach(lib IN LISTS X11_LIBRARIES X11_Xi_LIB OPENGL_LIBRARIES)

@@ -32,6 +32,7 @@ fun minepaint_brush_get_base_value{b:nat | b < BRUSH_CAP}(
 fun minepaint_brush_apply_startup{b:nat | b < BRUSH_CAP}(
     pf: !BRUSH_LIVE(b) | b: int(b)
 ): void = "ext#minepaint_brush_apply_startup"
+// Donus: 1 = vurus yeniden baslatildi (ilk temas / uzun ara / reset; dab cizilmedi), 0 = hareket islendi.
 fun minepaint_brush_stroke_to{b:nat | b < BRUSH_CAP}(
     pf: !BRUSH_LIVE(b), gio: !GL_IO | b: int(b),
     tgt: MpTarget,
@@ -45,11 +46,11 @@ fun minepaint_brush_stroke_to{b:nat | b < BRUSH_CAP}(
     viewrotation: float,
     barrel_rotation: float,
     linear: int
-): int = "ext#minepaint_brush_stroke_to"
+): [r:nat | r <= 1] int(r) = "ext#minepaint_brush_stroke_to"
 
 fun minepaint_brush_stash{b:nat | b < BRUSH_CAP}(
     pf: BRUSH_LIVE(b) | b: int(b)
-): int = "ext#minepaint_brush_stash"
+): int(b) = "ext#minepaint_brush_stash"
 fun minepaint_brush_claim(
     raw: int
 ): [ok:bool][b:nat | b < BRUSH_CAP] (option_v(BRUSH_LIVE(b), ok) | bool(ok), int(b)) = "ext#minepaint_brush_claim"

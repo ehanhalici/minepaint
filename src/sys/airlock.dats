@@ -4,9 +4,9 @@
 staload "sys/airlock.sats"
 
 extern fun die_void_c(code: int): void = "mac#anth_die_void_c"
-extern fun die_int_c(code: int): int = "mac#anth_die_int_c"
+extern fun die_int_c(code: int): [i:int] int(i) = "mac#anth_die_int_c"
 extern fun die_dbl_c(code: int): double = "mac#anth_die_dbl_c"
-extern fun die_box_c{a:type}(code: int): a = "mac#anth_die_box_c"
+extern fun die_box_c{a:vtype}(code: int): a = "mac#anth_die_box_c"
 
 implement die_event_code(e) =
     case+ e of

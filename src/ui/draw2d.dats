@@ -2,10 +2,8 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 staload "gl/gl_io.sats"
-#include "sys/airlock.hats"
 
-staload "gl/gl.dats"
-staload "sys/libc.dats"
+staload "sys/libc.sats"
 
 // --- Float Aritmetik Yardımcıları ---
 fn f_add(a: float, b: float): float = g0float_add_float(a, b)
@@ -76,12 +74,12 @@ implement gl_draw_circle(gio | cx, cy, radius, r, g, b, a) = let
     val () = glColor4f(gio | r, g, b, a)
     val () = glBegin(gio | GL_TRIANGLE_FAN)
     val () = glVertex2f(gio | cx, cy)
-    val segs = 20
+    // Dilim sayisi derleme zamani sabitidir (int(20)); olcu tipten cikar, calisma zamani denetimi yok.
+    val segs: int(20) = 20
     val PI = 3.14159265f
-    val [m_seg:int] seg_ix = airlock_nat(segs)
 
-    fun loop{i:nat | i <= m_seg + 1} .<m_seg+1-i>. (gio: !GL_IO | i: int(i)): void =
-        if i <= seg_ix then let
+    fun loop{i:nat | i <= 21} .<21-i>. (gio: !GL_IO | i: int(i)): void =
+        if i <= segs then let
             val theta = f_div(f_mul(f_mul(2.0f, PI), g0int2float(i)), g0int2float(segs))
             val vx = f_add(cx, f_mul(radius, cosf(theta)))
             val vy = f_add(cy, f_mul(radius, sinf(theta)))

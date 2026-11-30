@@ -10,8 +10,7 @@ staload "gl/gl_io.sats"
 staload "canvas/layer_box.sats"
 staload "sys/capability.sats"
 staload "canvas/layer_view.sats"
-staload "sys/libc.dats"
-staload "gl/gl.dats"
+staload "sys/libc.sats"
 
 typedef GLuint = uint
 
@@ -23,12 +22,16 @@ typedef GLuint = uint
 #define TILE_ARR (LAYER_CAP * MAX_TILES)
 #define TABLE_ARR (LAYER_CAP * TABLE_SIZE)
 
+// Katmandaki tile sayisi: tipte [0, MAX_TILES] araligindadir (sayac yalniz create_tile'da, siniri denetleyerek artar).
+typedef TileCount = [n:nat | n <= MAX_TILES] int(n)
+
 // E.3: arenalar `arrayref`; ham katman/tile/tablo numaralari `ix_try` ile tipli indekse cevrilir.
-// Gecersiz numara politikasi (eski airlock davranisi): okuma varsayilan deger, yazma etkisiz.
+// Gecersiz numara politikasi: okuma varsayilan deger, yazma etkisiz. Bu erisimcilere yalniz LAYER_LIVE kanitli
+// (yani gecerli) katman numaralari ve tile_idx ile kurulan girdiler gelir; varsayilan dal tasarim geregi olu koddur.
 val g_lalive = arrayref_make_elt<int>(i2sz(LAYER_CAP), 0)
-val g_lcount = arrayref_make_elt<int>(i2sz(LAYER_CAP), 0)
+val g_lcount = arrayref_make_elt<TileCount>(i2sz(LAYER_CAP), 0)
 val g_lclaim = arrayref_make_elt<int>(i2sz(LAYER_CAP), 0)
-val g_lfree = arrayref_make_elt<int>(i2sz(LAYER_CAP), 0)
+val g_lfree = arrayref_make_elt<Ix(LAYER_CAP)>(i2sz(LAYER_CAP), 0)
 val g_lfresh = ref<int>(0)
 val g_lnfree = ref<int>(0)
 
@@ -37,11 +40,6 @@ val g_ty = arrayref_make_elt<int>(i2sz(TILE_ARR), 0)
 val g_tex = arrayref_make_elt<int>(i2sz(TILE_ARR), 0)
 val g_fbo = arrayref_make_elt<int>(i2sz(TILE_ARR), 0)
 val g_table = arrayref_make_elt<int>(i2sz(TABLE_ARR), NO_ENTRY)
-
-// OpenGL Sabitleri
-macdef GL_TEXTURE_WRAP_S = $extval(int, "GL_TEXTURE_WRAP_S")
-macdef GL_TEXTURE_WRAP_T = $extval(int, "GL_TEXTURE_WRAP_T")
-macdef GL_CLAMP_TO_EDGE = $extval(int, "GL_CLAMP_TO_EDGE")
 
 // Kanit uretimi/tuketimi sys/capability.sats aksiyomlariyla; yalniz layer_new ve layer_claim uretir.
 
@@ -78,13 +76,13 @@ in
     if ok then g_lalive[i] := v
 end
 
-fn count_get(l: int): int = let
+fn count_get(l: int): TileCount = let
     val @(ok, i) = lix(l)
 in
     if ok then g_lcount[i] else 0
 end
 
-fn count_set(l: int, v: int): void = let
+fn count_set(l: int, v: TileCount): void = let
     val @(ok, i) = lix(l)
 in
     if ok then g_lcount[i] := v
@@ -171,43 +169,41 @@ fn probe_slot(h0: int, i: int): int =
     g0uint2int_uint_int(g0uint_land_uint(g0int2uint_int_uint(h0 + i), TABLE_MASK))
 
 // --- Katman ayirma / birakma (diger arena modulleriyle ayni kalip) ---
-fn alloc_layer(): int =
-    if !g_lnfree > 0 then let
-        val n = !g_lnfree - 1
-        val () = !g_lnfree := n
-    in
-        let
-            val @(ok_, i_) = ix_try(n, LAYER_CAP)
-        in
-            if ok_ then g_lfree[i_] else NO_ENTRY
-        end
-    end else let
-        val n = !g_lfresh
-    in
-        if n < LAYER_CAP then
-            (!g_lfresh := n + 1; n)
-        else
-            NO_ENTRY
-    end
+// Sonuc @(bulundu_mu, katman): bos yuva yoksa @(false, 0); karari cagiran (layer_new) verir.
+fn alloc_recycled_layer(): @(bool, Ix(LAYER_CAP)) = let
+    val n = !g_lnfree - 1
+    val () = !g_lnfree := n
+    val @(ok, i) = ix_try(n, LAYER_CAP)
+in
+    if ok then @(true, g_lfree[i]) else @(false, 0)
+end
+
+fn alloc_fresh_layer(): @(bool, Ix(LAYER_CAP)) = let
+    val n = !g_lfresh
+    val @(ok, i) = ix_try(n, LAYER_CAP)
+in
+    if ok then (!g_lfresh := n + 1; @(true, i)) else @(false, 0)
+end
+
+fn alloc_layer(): @(bool, Ix(LAYER_CAP)) =
+    if !g_lnfree > 0 then alloc_recycled_layer() else alloc_fresh_layer()
 
 fn recycle_layer(l: int): void = let
     val n = !g_lnfree
     val @(ok_n, i_n) = ix_try(n, LAYER_CAP)
-    val @(ok_l, _) = ix_try(l, LAYER_CAP)
-    val () = if ok_n then g_lfree[i_n] := l
-    val () = if ok_l then !g_lnfree := n + 1
+    val @(ok_l, i_l) = ix_try(l, LAYER_CAP)
 in
-    ()
+    if ok_n * ok_l then (g_lfree[i_n] := i_l; !g_lnfree := n + 1)
 end
 
+// Katman havuzu (LAYER_CAP = CANVAS_CAP) canvas basina tek katmana gore boyutludur: tukenmesi tasarim ihlalidir.
 implement layer_new() = let
-    val l = alloc_layer()
-    val () = anth_require(l >= 0)
+    val @(ok, l0) = alloc_layer()
+    val l = (if ok then l0 else anth_die_flat<Ix(LAYER_CAP)>(DieAllocFailed())): Ix(LAYER_CAP)
     val () = count_set(l, 0)
     val () = lalive_set(l, 1)
-    val ln = airlock_nat(l)
 in
-    (cap_mint() | ln)
+    (cap_mint() | l)
 end
 
 implement layer_stash(pf | l) = let
@@ -217,18 +213,19 @@ in
     if l >= 0 then l else ~1
 end
 
-implement layer_claim(layer) = let
-    val l = layer
-    val l2 = airlock_nat(l)
-in
-    // Cift claim engeli: katman zaten odunc alinmissa kanit bir daha uretilmez.
-    if lalive_get(l) * not(lclaim_get(l)) then let
-        val () = lclaim_mark(l)
+// Odunc alinabilir: yasiyor ve henuz alinmamis (cift claim engeli).
+fn claimable(l: int): bool = lalive_get(l) * not(lclaim_get(l))
+
+// "Yok" tutamaci (~1) kanit uretmez: (false, 0) doner, cagiran islemi atlar.
+implement layer_claim(layer) =
+    if layer < 0 then
+        (None_v() | false, 0)
+    else if claimable(layer) then let
+        val () = lclaim_mark(layer)
     in
-        (Some_v(cap_mint()) | true, l2)
+        (Some_v(cap_mint()) | true, layer)
     end else
-        (None_v() | false, l2)
-end
+        (None_v() | false, layer)
 
 // --- Acik adreslemeli arama: olcu TABLE_SIZE - i ---
 fun probe_find{i:nat | i <= TABLE_SIZE} .<TABLE_SIZE-i>. (
@@ -317,24 +314,26 @@ in
     fbo_set(e, g0uint2int_uint_int(fbo_id))
 end
 
-fn create_tile(gio: !GL_IO | l: int, tx: int, ty: int): int = let
+// Katman dolu (MAX_TILES) ise tile olusturulmaz: ~1 ("yok") doner ve dab o tile'a cizilmez (gorunur ret: cizim
+// o bolgede durur). GL_IO tasiyan bu yolda LOG_IO yoktur; ret loglanmaz.
+fn create_tile(gio: !GL_IO | l: int, tx: int, ty: int): MpTile = let
     val n = count_get(l)
-    val () = anth_require(n < MAX_TILES)
-    val e = tile_idx(l, n)
-    val () = store_tile(gio | l, e, tx, ty)
-    val () = probe_insert(l, tile_hash(tx, ty), e, 0)
-    val () = count_set(l, n + 1)
 in
-    e
+    if n < MAX_TILES then let
+        val e = tile_idx(l, n)
+        val () = store_tile(gio | l, e, tx, ty)
+        val () = probe_insert(l, tile_hash(tx, ty), e, 0)
+        val () = count_set(l, n + 1)
+    in
+        tile_of_entry(e)
+    end else
+        ~1
 end
 
 implement layer_get_or_create_tile(pf, gio | l, tx, ty) = let
     val found = layer_find_tile(pf | l, tx, ty)
 in
-    if found >= 0 then
-        found
-    else
-        tile_of_entry(create_tile(gio | l, tx, ty))
+    if found >= 0 then found else create_tile(gio | l, tx, ty)
 end
 
 // --- Tile Cizim Baglantisi (FBO + Projeksiyon) ---
@@ -379,25 +378,45 @@ in
 end
 
 // --- Gorunur Tile'lari Ekrana Cizme ---
-fn render_tile_quad(
-    gio: !GL_IO | tex: GLuint,
-    u0: float,
-    u1: float,
-    v0: float,
-    v1: float,
-    x0: float,
-    y0: float,
-    x1: float,
-    y1: float
-): void = let
+// Tile'in dunya dikdortgeni, dikis olmamasi icin yarim ekran pikseli (bleed) tasirilmis; du = bleed'in doku payi.
+typedef TileRect = @{
+    x0 = float,
+    y0 = float,
+    x1 = float,
+    y1 = float,
+    du = float
+}
+
+// Saf geometri: tile'in tasirilmis dikdortgeni (GL yok).
+fn tile_bleed_rect(e: int, zoom: float): TileRect = let
+    val x0 = g0int2float(tx_get(e)) * 1024.0f
+    val y0 = g0int2float(ty_get(e)) * 1024.0f
+    val bleed = g0float_div_float(0.5f, zoom)
+in
+    @{
+        x0 = g0float_sub_float(x0, bleed),
+        y0 = g0float_sub_float(y0, bleed),
+        x1 = g0float_add_float(x0 + 1024.0f, bleed),
+        y1 = g0float_add_float(y0 + 1024.0f, bleed),
+        du = g0float_div_float(bleed, 1024.0f)
+    }
+end
+
+fn rect_visible(r: TileRect, vl: float, vt: float, vr: float, vb: float): bool =
+    (r.x1 >= vl) && (r.x0 <= vr) && (r.y1 >= vt) && (r.y0 <= vb)
+
+// GL: dokuyu dikdortgene tek dortgen olarak basar (doku koordinatlari [-du, 1+du]).
+fn render_tile_quad(gio: !GL_IO | tex: GLuint, r: TileRect): void = let
+    val u0 = ~(r.du)
+    val u1 = 1.0f + r.du
     val () = glBindTexture(gio | GL_TEXTURE_2D, tex)
     val () = glTexParameteri(gio | GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
     val () = glTexParameteri(gio | GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
     val () = glBegin(gio | GL_QUADS)
-    val () = (glTexCoord2f(gio | u0, v1); glVertex2f(gio | x0, y0))
-    val () = (glTexCoord2f(gio | u1, v1); glVertex2f(gio | x1, y0))
-    val () = (glTexCoord2f(gio | u1, v0); glVertex2f(gio | x1, y1))
-    val () = (glTexCoord2f(gio | u0, v0); glVertex2f(gio | x0, y1))
+    val () = (glTexCoord2f(gio | u0, u1); glVertex2f(gio | r.x0, r.y0))
+    val () = (glTexCoord2f(gio | u1, u1); glVertex2f(gio | r.x1, r.y0))
+    val () = (glTexCoord2f(gio | u1, u0); glVertex2f(gio | r.x1, r.y1))
+    val () = (glTexCoord2f(gio | u0, u0); glVertex2f(gio | r.x0, r.y1))
     val () = glEnd(gio | )
 in
     ()
@@ -411,28 +430,10 @@ fn draw_one_tile(
     vb: float,
     zoom: float
 ): void = let
-    val x0 = g0int2float(tx_get(e)) * 1024.0f
-    val y0 = g0int2float(ty_get(e)) * 1024.0f
-    val bleed = g0float_div_float(0.5f, zoom)
-    val du = g0float_div_float(bleed, 1024.0f)
-    val x0e = g0float_sub_float(x0, bleed)
-    val y0e = g0float_sub_float(y0, bleed)
-    val x1e = g0float_add_float(x0 + 1024.0f, bleed)
-    val y1e = g0float_add_float(y0 + 1024.0f, bleed)
-    val visible = (x1e >= vl) && (x0e <= vr) && (y1e >= vt) && (y0e <= vb)
+    val r = tile_bleed_rect(e, zoom)
 in
-    if visible then
-        render_tile_quad(
-            gio | g0int2uint_int_uint(tex_get(e)),
-            ~du,
-            1.0f + du,
-            ~du,
-            1.0f + du,
-            x0e,
-            y0e,
-            x1e,
-            y1e
-        )
+    if rect_visible(r, vl, vt, vr, vb) then
+        render_tile_quad(gio | g0int2uint_int_uint(tex_get(e)), r)
     else
         ()
 end
@@ -463,7 +464,7 @@ in
         val () = glEnable(gio | GL_BLEND)
         val () = glBlendFunc(gio | GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
         val () = glColor4f(gio | 1.0f, 1.0f, 1.0f, 1.0f)
-        val () = draw_tiles_from(gio | l, 0, airlock_nat(n), vl, vt, vr, vb, zoom)
+        val () = draw_tiles_from(gio | l, 0, n, vl, vt, vr, vb, zoom)
         val () = glDisable(gio | GL_TEXTURE_2D)
     in
         ()
@@ -499,7 +500,7 @@ fun reset_table{i:nat | i <= TABLE_SIZE} .<TABLE_SIZE-i>. (l: int, i: int(i)): v
         ()
 
 implement layer_clear(pf, gio | l) = let
-    val () = delete_tiles_from(gio | l, 0, airlock_nat(count_get(l)))
+    val () = delete_tiles_from(gio | l, 0, count_get(l))
     val () = count_set(l, 0)
 in
     reset_table(l, 0)

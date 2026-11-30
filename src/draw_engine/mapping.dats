@@ -95,9 +95,12 @@ fn y_set
     {k:nat | k < MAPPING_CURVE_POINTS}
 (h: int(h), j: int(j), k: int(k), v: float): void = g_y[point_slot(h,j,k)] := v
 
-fnx find_free_slot{i:nat | i <= MAPPING_CAPACITY} .<MAPPING_CAPACITY-i>. (i: int(i)): int =
+// Bos yuva arar (olcu: MAPPING_CAPACITY - i). Arena dolu ise olumcul (anth_die; eski anth_require ile ayni
+// cikis, sessiz MAPPING_NONE donulmez). DIKKAT: firca basina 65 egri ayrilir; 512 yuvaya 7 firca sigar,
+// BRUSH_CAP (8) fircanin hepsi ayni anda yasarsa 8. firca burada durur.
+fnx find_free_slot{i:nat | i <= MAPPING_CAPACITY} .<MAPPING_CAPACITY-i>. (i: int(i)): MIx =
     if i >= MAPPING_CAPACITY then
-        MAPPING_NONE
+        anth_die_flat<MIx>(DieContractViolation())
     else if alive_get(i) then
         find_free_slot(i + 1)
     else
@@ -133,23 +136,22 @@ fnx clear_curves{h:nat | h < MAPPING_CAPACITY}{j:nat | j <= MAPPING_INPUTS} .<MA
     end else
         clear_points(h, 0, 0)
 
+// Yeni egrinin durumu: taban 0, tum egriler bos (malloc+memset esdegeri).
+fn mapping_init(h: MIx, inputs: int): void = let
+    val () = alive_mark(h)
+    val () = base_set(h, 0.0f)
+    val () = inputs_set(h, inputs)
+    val () = used_set(h, 0)
+in
+    clear_curves(h, 0)
+end
+
 implement minepaint_mapping_new(inputs) = let
     val () = anth_require((inputs >= 0) && (inputs <= MAPPING_INPUTS))
-    val raw = find_free_slot(0)
-    val () = anth_require(raw >= 0)
-    val @(ok, h) = ix_try(raw, MAPPING_CAPACITY)
+    val h = find_free_slot(0)
+    val () = mapping_init(h, inputs)
 in
-    if not(ok) then
-        anth_die_any(DieContractViolation())
-    else let
-        val () = alive_mark(h)
-        val () = base_set(h, 0.0f)
-        val () = inputs_set(h, inputs)
-        val () = used_set(h, 0)
-        val () = clear_curves(h, 0)
-    in
-        (cap_mint() | h)
-    end
+    (cap_mint() | h)
 end
 
 implement minepaint_mapping_free(pf | h) = let
@@ -211,7 +213,7 @@ in
     if ok * (input < inputs_get(h)) then
         j
     else
-        anth_die_any(DieContractViolation())
+        anth_die_flat<JIx>(DieContractViolation())
 end
 
 implement minepaint_mapping_set_n(pf | h, input, n) = let
@@ -222,7 +224,6 @@ in
     n_set(h, j, n)
 end
 
-implement minepaint_mapping_get_n(pf | h, input) = n_get(h, input_parse(h, input))
 
 // Nokta indeksi: 0 <= index < egrinin nokta sayisi (<= MAPPING_CURVE_POINTS).
 fn point_parse(h: MIx, j: JIx, index: int): Ix(MAPPING_CURVE_POINTS) = let
@@ -231,7 +232,7 @@ in
     if ok * (index < n_get(h, j)) then
         k
     else
-        anth_die_any(DieContractViolation())
+        anth_die_flat<Ix(MAPPING_CURVE_POINTS)>(DieContractViolation())
 end
 
 implement minepaint_mapping_set_point(pf | h, input, index, x, y) = let
@@ -252,7 +253,6 @@ end
 
 implement minepaint_mapping_is_constant(pf | h) = used_get(h) = 0
 
-implement minepaint_mapping_get_inputs_used_n(pf | h) = used_get(h)
 
 fn eval_segment(x: float, x0: float, y0: float, x1: float, y1: float): float =
     if (x0 = x1) || (y0 = y1) then
@@ -297,7 +297,18 @@ in
     if ok then
         n
     else
-        anth_die_any(DieContractViolation())
+        anth_die_flat<Ix(MAPPING_CURVE_POINTS + 1)>(DieContractViolation())
+end
+
+// Kullanilan girdi sayisi 0..MAPPING_INPUTS: update_used_count yalniz 0 <-> 0 olmayan gecislerde
+// birer adim oynatir; asan/negatif deger sayac sozlesmesinin ihlalidir.
+fn used_count(h: MIx): Ix(MAPPING_INPUTS + 1) = let
+    val @(ok, u) = ix_try(used_get(h), MAPPING_INPUTS + 1)
+in
+    if ok then
+        u
+    else
+        anth_die_flat<Ix(MAPPING_INPUTS + 1)>(DieContractViolation())
 end
 
 fn eval_curve{h:nat | h < MAPPING_CAPACITY}{j:nat | j < MAPPING_INPUTS}(
@@ -322,11 +333,9 @@ in
     end
 end
 
-fn input_at(data: &(@[float][MAPPING_INPUTS]), j: int): float = let
-    val @(ok, k) = ix_try(j, MAPPING_INPUTS)
-in
-    if ok then data[k] else 0.0f
-end
+implement minepaint_mapping_get_n(pf | h, input) = curve_count(h, input_parse(h, input))
+
+implement minepaint_mapping_get_inputs_used_n(pf | h) = used_count(h)
 
 fnx sum_inputs{h:nat | h < MAPPING_CAPACITY}{j:nat | j <= MAPPING_INPUTS} .<MAPPING_INPUTS-j>. (
     h: int(h),
@@ -340,7 +349,7 @@ fnx sum_inputs{h:nat | h < MAPPING_CAPACITY}{j:nat | j <= MAPPING_INPUTS} .<MAPP
     else if j >= num_in then
         acc
     else let
-        val y = eval_curve(h, j, input_at(data, j))
+        val y = eval_curve(h, j, data[j])
     in
         sum_inputs(h, data, j + 1, num_in, g0float_add(acc, y))
     end

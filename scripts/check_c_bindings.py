@@ -1,0 +1,447 @@
+#!/usr/bin/env python3
+"""C baglama imzasi kapisi (G18): her `= "mac#..."` (ve ATS'te gerceklenmeyen `ext#`) bildiriminin parametre
+sayisi, tip sinifi (tamsayi / kayan / isaretci / yapi / void) ve tamsayi/kayan genisligi clang'in gordugu C
+bildirimiyle ayni olmalidir.
+
+Yontem: src/sys/cprelude.h'i (CMake ile ayni -include, -I ve -D bayraklariyla) iceren bir sonda birimi
+`clang -Xclang -ast-dump=json -fsyntax-only` ile cozulur; ust duzey FunctionDecl dugumlerinin parametre
+tipleri (desugaredQualType) ATS imzasiyla karsilastirilir. Makrolar `clang -E -dM` ile okunur.
+ATS tarafi: `|` oncesi kanit parametreleri silinir; `!T`, `T >> U` -> T; `&T` -> isaretci; int/bool/uint ->
+tamsayi 32, char/uchar/byte -> 8, lint/ulint/llint/size_t/ssize_t -> 64, float/double -> kayan 32/64,
+ptr/string/soyut kutulu tipler (abstype/absvtype/datatype/datavtype) -> isaretci, @(...)/@{...} -> yapi.
+
+Kurallar:
+  B001 cozulemeyen sembol (C'de bildirim yok)
+  B002 fonksiyon-benzeri makroya baglama (C_MACRO_BINDINGS listesinde gerekceyle degilse); listede olup
+       artik makro olmayan satir da hatadir
+  B003 parametre sayisi farkli (degisken arguman listeli C'de sabit parametreler)
+  B004 tip sinifi farkli (tamsayi/kayan/isaretci/yapi/void)
+  B005 genislik farkli (ayni sinif)
+  B006 ATS tipi cozulemedi (siniflandirilamadi)
+Ayni genislikte isaret farki yalniz not olarak sayilir (`--notlar` ile yazilir).
+Kip: RULE_MODE; `--strict` hepsini engelleyici yapar. `--ozet` kural basina sayi verir.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+
+sys.dont_write_bytecode = True   # scripts/__pycache__ birakma
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from check_rules import mask_source  # noqa: E402
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+SRC = os.path.join(ROOT, "src")
+
+# Tum kurallar engelleyicidir (ihlal 0). Yeni kural ihlalliyken eklenecekse "report" ile baslar.
+RULE_MODE = {"B001": "block", "B002": "block", "B003": "block", "B004": "block", "B005": "block", "B006": "block"}
+
+# Fonksiyon-benzeri makroya bilincli baglamalar: C adi -> gerekce. Artik makro olmayan satir hatadir.
+C_MACRO_BINDINGS = {
+}
+
+INT_W = {
+    "int": 32, "uint": 32, "bool": 32, "sint": 16, "usint": 16, "char": 8, "uchar": 8, "schar": 8, "byte": 8,
+    "lint": 64, "ulint": 64, "llint": 64, "ullint": 64, "size_t": 64, "ssize_t": 64, "intptr": 64, "uintptr": 64,
+    "int8": 8, "uint8": 8, "int16": 16, "uint16": 16, "int32": 32, "uint32": 32, "int64": 64, "uint64": 64,
+    "nat": 32, "pos": 32, "Nat": 32, "Int": 32, "natLt": 32, "natLte": 32, "Size_t": 64, "sizeLt": 64,
+}
+UNSIGNED = {"uint", "usint", "uchar", "byte", "ulint", "ullint", "size_t", "uintptr", "uint8", "uint16", "uint32", "uint64", "Size_t", "sizeLt"}
+FLT_W = {"float": 32, "double": 64, "ldouble": 128}
+PTR_NAMES = {"ptr", "Ptr", "Ptr0", "Ptr1", "cPtr0", "cPtr1", "string", "String", "String0", "String1", "strptr", "Strptr0",
+             "Strptr1", "strnptr", "ref", "arrayref", "arrayptr", "FILEref", "FILEptr", "cptr", "boxed"}
+PROOF_DECL = ("absview", "absprop", "dataprop", "dataview", "absviewt@ype")
+BOXED_DECL = ("abstype", "absvtype", "absviewtype", "datatype", "datavtype", "dataviewtype")
+ALIAS_DECL = ("typedef", "vtypedef", "viewtypedef", "stadef", "abst@ype", "absvt@ype", "abstflat", "absvtflat")
+
+BIND_RE = re.compile(r'"(mac|ext|sta)#(\w*)"')
+DECL_KW_RE = re.compile(r"\b(?:fun|fn|fnx|val)\s")
+TYDECL_RE = re.compile(r"^[ \t]*(%s)\s+(\w+)\s*(?:\([^)]*\))?\s*(?:=\s*(.*))?$" % "|".join(
+    re.escape(k) for k in PROOF_DECL + BOXED_DECL + ALIAS_DECL), re.M)
+
+
+def rel(p):
+    return os.path.relpath(p, ROOT)
+
+
+def load_ats():
+    out = {}
+    for d, _, fs in os.walk(SRC):
+        for f in sorted(fs):
+            if f.endswith((".dats", ".sats", ".hats")):
+                p = os.path.join(d, f)
+                with open(p, encoding="utf-8", errors="replace") as fh:
+                    code, bare, _ = mask_source(fh.read(), True)
+                out[rel(p)] = (code, bare)
+    return out
+
+
+def match_close(s, i):
+    """s[i] acan parantez; eslesen kapanisin indeksi."""
+    pairs = {"(": ")", "[": "]", "{": "}"}
+    stack = []
+    for k in range(i, len(s)):
+        c = s[k]
+        if c in pairs:
+            stack.append(pairs[c])
+        elif stack and c == stack[-1]:
+            stack.pop()
+            if not stack:
+                return k
+    return len(s) - 1
+
+
+def split_top(s, sep):
+    out, depth, cur = [], 0, []
+    for c in s:
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        if c == sep and depth == 0:
+            out.append("".join(cur))
+            cur = []
+        else:
+            cur.append(c)
+    out.append("".join(cur))
+    return out
+
+
+def parse_decl(text):
+    """`fun NAME{..}(params): ret` -> (ad, [param_tipleri], donus_tipi) ya da None."""
+    m = re.match(r"\s*(?:fun|fn|fnx)\s+((?:\{[^}]*\}\s*)*)(\w+)\s*", text)
+    if not m:
+        return None
+    name = m.group(2)
+    i = m.end()
+    tyvars = {}
+    while i < len(text) and text[i] in "{ \t\n":
+        if text[i] == "{":
+            k = match_close(text, i)
+            for q in split_top(text[i + 1: k].split("|")[0], ";"):
+                mm = re.match(r"\s*([\w\s,]+):\s*([\w@]+)", q)
+                if mm:
+                    for v in mm.group(1).split(","):
+                        tyvars[v.strip()] = mm.group(2)
+            i = k + 1
+        else:
+            i += 1
+    if text.startswith(".<", i):
+        i = text.find(">.", i) + 2
+        while i < len(text) and text[i] in " \t\n":
+            i += 1
+    if i >= len(text) or text[i] != "(":
+        return None
+    j = match_close(text, i)
+    params = text[i + 1: j]
+    rest = text[j + 1:]
+    rm = re.match(r"\s*:\s*(.*)$", rest, re.S)
+    ret = rm.group(1) if rm else "void"
+    parts = split_top(params, "|")
+    params = parts[-1]
+    plist = [p.strip() for p in split_top(params, ",") if p.strip()]
+    types = []
+    for p in plist:
+        kv = split_top(p, ":")
+        types.append(kv[1].strip() if len(kv) > 1 and re.match(r"^\s*\w+\s*$", kv[0]) else p)
+    return name, types, ret.strip(), tyvars
+
+
+class AtsTypes:
+    def __init__(self, srcs):
+        self.kind = {}
+        self.alias = {}
+        for _, (_, bare) in srcs.items():
+            for m in TYDECL_RE.finditer(bare):
+                kw, name, rhs = m.group(1), m.group(2), (m.group(3) or "").strip()
+                if kw in PROOF_DECL:
+                    self.kind[name] = "proof"
+                elif kw in BOXED_DECL:
+                    self.kind[name] = "boxed"
+                elif rhs:
+                    self.alias[name] = rhs
+                else:
+                    self.kind[name] = "unknown"
+
+    def classify(self, t, depth=0):
+        """(sinif, genislik, isaretsiz) ; sinif: int/float/ptr/struct/void/proof/unknown"""
+        t = t.strip()
+        if depth > 12:
+            return ("unknown", 0, False)
+        while t.startswith("!"):
+            t = t[1:].strip()
+        if ">>" in t:
+            t = t.split(">>")[0].strip()
+        if t.startswith("&"):
+            return ("ptr", 64, False)
+        while t.startswith(("[", "#[")):
+            k = t.index("[")
+            t = t[match_close(t, k) + 1:].strip()
+        if t.startswith("(") and match_close(t, 0) == len(t) - 1:
+            inner = split_top(t[1:-1], "|")
+            t = inner[-1].strip()
+            if not t:
+                return ("void", 0, False)
+            return self.classify(t, depth + 1)
+        if t.startswith(("@(", "@{", "$tup", "@[")):
+            return ("struct", 0, False)
+        t = t.rstrip("?").strip()
+        m = re.match(r"[A-Za-z_][\w]*(?:@ype)?", t)
+        if not m:
+            return ("unknown", 0, False)
+        head = m.group(0)
+        if head == "void":
+            return ("void", 0, False)
+        if head in INT_W:
+            return ("int", INT_W[head], head in UNSIGNED)
+        if head in FLT_W:
+            return ("float", FLT_W[head], False)
+        tv = getattr(self, "tyvars", {}).get(head)
+        if tv in ("type", "vtype", "viewtype"):
+            return ("ptr", 64, False)
+        if tv:
+            return ("any", 0, False)   # duz tip degiskeni: boyutu cagri yerinde belli olur
+        if head in PTR_NAMES:
+            return ("ptr", 64, False)
+        if head in self.alias:
+            return self.classify(self.alias[head], depth + 1)
+        k = self.kind.get(head)
+        if k == "boxed":
+            return ("ptr", 64, False)
+        if k == "proof":
+            return ("proof", 0, False)
+        if head in ("CAP", "option_v", "unit_v"):
+            return ("proof", 0, False)
+        return ("unknown", 0, False)
+
+
+def c_classify(t):
+    t = t.strip()
+    if "*" in t or "[" in t or "(" in t:
+        return ("ptr", 64, False)
+    t = re.sub(r"\b(const|volatile|restrict|__restrict|register)\b", " ", t)
+    toks = t.split()
+    if toks == ["void"]:
+        return ("void", 0, False)
+    if toks and toks[0] in ("struct", "union"):
+        return ("struct", 0, False)
+    if toks and toks[0] == "enum":
+        return ("int", 32, False)
+    uns = "unsigned" in toks
+    if "float" in toks:
+        return ("float", 32, False)
+    if "double" in toks:
+        return ("float", 128 if "long" in toks else 64, False)
+    if "_Bool" in toks or "bool" in toks:
+        return ("int", 8, True)
+    if "char" in toks:
+        return ("int", 8, uns)
+    if "short" in toks:
+        return ("int", 16, uns)
+    if toks.count("long") >= 1:
+        return ("int", 64, uns)
+    if "int" in toks or "unsigned" in toks or "signed" in toks:
+        return ("int", 32, uns)
+    return ("unknown", 0, False)
+
+
+def collect_bindings(srcs):
+    impl = set()
+    exported = set()
+    for r, (code, bare) in srcs.items():
+        for m in re.finditer(r"\bimplement\s+(?:\{[^}]*\}\s*)*(\w+)", bare):
+            impl.add(m.group(1))
+    out = []
+    for r, (code, bare) in srcs.items():
+        for m in BIND_RE.finditer(code):
+            k = m.start()
+            starts = [x.start() for x in DECL_KW_RE.finditer(code, max(0, k - 3000), k)]
+            if not starts:
+                continue
+            decl = code[starts[-1]: k]
+            decl = decl[: decl.rfind("=")] if "=" in decl else decl
+            vm = re.match(r"val\s+(\w+)\s*:\s*(.*)$", decl, re.S)
+            if vm:
+                # C sabitine/degiskenine baglanan deger: `val NAME: T = "mac#C"`
+                line = code.count("\n", 0, k) + 1
+                out.append((r, line, m.group(1), vm.group(1), m.group(2) or vm.group(1), None, vm.group(2).strip(), {}))
+                continue
+            parsed = parse_decl(decl)
+            if not parsed:
+                continue
+            name, ptypes, ret, tyvars = parsed
+            cname = m.group(2) or name
+            line = code.count("\n", 0, k) + 1
+            if name in impl:
+                exported.add(cname)
+            out.append((r, line, m.group(1), name, cname, ptypes, ret, tyvars))
+    # ATS'te gerceklenen (ya da ATS'in disa verdigi C adina baglanan) bildirimler ATS<->ATS'tir: sonda disi.
+    res = [b for b in out if b[3] not in impl and b[4] not in impl and b[4] not in exported]
+    return res
+
+
+def clang_flags():
+    ph = os.environ.get("PATSHOME", "")
+    f = ["-std=gnu99", "-Wno-unused-command-line-argument", "-I", os.path.join(ROOT, "src"),
+         "-I", os.path.join(ROOT, "src/draw_engine"), "-DGL_GLEXT_PROTOTYPES",
+         "-include", os.path.join(ROOT, "src/sys/cprelude.h")]
+    if ph:
+        f += ["-I", ph, "-I", os.path.join(ph, "ccomp/runtime")]
+    return f
+
+
+def c_side(tmpdir):
+    probe = os.path.join(tmpdir, "c_bindings_probe.c")
+    with open(probe, "w") as fh:
+        fh.write("/* G18 sonda birimi: yalniz cprelude.h (zorla dahil) */\nint mp_c_bindings_probe;\n")
+    cc = os.environ.get("CC_PROBE", "clang")
+    ast = subprocess.run([cc] + clang_flags() + ["-fsyntax-only", "-Xclang", "-ast-dump=json", probe],
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if ast.returncode != 0:
+        sys.stderr.write(ast.stderr.decode(errors="replace"))
+        raise SystemExit("check_c_bindings: sonda birimi derlenemedi")
+    tu = json.loads(ast.stdout)
+    funcs = {}
+    for d in tu.get("inner", []):
+        if d.get("kind") != "FunctionDecl" or "name" not in d:
+            continue
+        params = [p for p in d.get("inner", []) if p.get("kind") == "ParmVarDecl"]
+        ftype = d["type"].get("qualType", "")
+        ret = ftype[: ftype.find("(")].strip() if "(" in ftype else ftype
+        ptypes = [p["type"].get("desugaredQualType", p["type"].get("qualType", "")) for p in params]
+        # donus tipi qualType onekidir; typedef adi asagida TypedefDecl tablosuyla (desugar_c) cozulur
+        prev = funcs.get(d["name"])
+        if prev and prev["params"] and not ptypes:
+            continue
+        funcs[d["name"]] = {"params": ptypes, "ret": ret, "variadic": bool(d.get("variadic")),
+                            "has_proto": "(" in ftype}
+    values = set()
+    for d in tu.get("inner", []):
+        if d.get("kind") == "VarDecl" and "name" in d:
+            values.add(d["name"])
+        if d.get("kind") == "EnumDecl":
+            for e in d.get("inner", []):
+                if e.get("kind") == "EnumConstantDecl":
+                    values.add(e.get("name"))
+    funcs["__values__"] = values
+    typedefs = {}
+    for d in tu.get("inner", []):
+        if d.get("kind") == "TypedefDecl" and "name" in d:
+            t = d["type"]
+            typedefs[d["name"]] = t.get("desugaredQualType", t.get("qualType", ""))
+    mac = subprocess.run([cc] + clang_flags() + ["-E", "-dM", probe], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    macros = {}
+    for line in mac.stdout.decode(errors="replace").splitlines():
+        m = re.match(r"#define\s+(\w+)(\()?\s*(.*)$", line)
+        if m:
+            macros[m.group(1)] = ("func" if m.group(2) else "obj", m.group(3).strip())
+    return funcs, typedefs, macros
+
+
+def desugar_c(t, typedefs, depth=0):
+    t = t.strip()
+    base = re.sub(r"\b(const|volatile)\b", "", t).strip()
+    if depth < 10 and re.match(r"^\w+$", base) and base in typedefs:
+        return desugar_c(typedefs[base], typedefs, depth + 1)
+    return t
+
+
+def main(argv):
+    strict = "--strict" in argv
+    notes_on = "--notlar" in argv
+    ozet = "--ozet" in argv
+    srcs = load_ats()
+    ty = AtsTypes(srcs)
+    binds = collect_bindings(srcs)
+    with tempfile.TemporaryDirectory() as td:
+        funcs, typedefs, macros = c_side(td)
+    out = []
+    notes = []
+
+    def add(rule, b, msg):
+        out.append((rule, b[0], "%s %s:%d %s -> %s: %s" % (rule, b[0], b[1], b[3], b[4], msg)))
+
+    seen_macro = set()
+    for b in binds:
+        r, line, kind, name, cname, ptypes, ret, tyvars = b
+        ty.tyvars = tyvars
+        target = cname
+        mk = macros.get(target)
+        if ptypes is None:
+            # deger baglamasi: nesne-benzeri makro, C degiskeni ya da enum sabiti olmali
+            if mk and mk[0] == "func":
+                add("B002", b, "deger baglamasi fonksiyon-benzeri makroya")
+            elif not mk and target not in funcs["__values__"]:
+                add("B001", b, "C sabiti/degiskeni bulunamadi")
+            continue
+        if mk and mk[0] == "func":
+            seen_macro.add(target)
+            if target not in C_MACRO_BINDINGS:
+                add("B002", b, "fonksiyon-benzeri makroya baglama (C_MACRO_BINDINGS'te yok)")
+            continue
+        hops = 0
+        while mk and mk[0] == "obj" and re.match(r"^\w+$", mk[1]) and hops < 5:
+            target = mk[1]
+            mk = macros.get(target)
+            hops += 1
+        f = funcs.get(target)
+        if f is None:
+            add("B001", b, "C bildirimi bulunamadi")
+            continue
+        if not f["has_proto"]:
+            continue
+        a_params = [ty.classify(t) for t in ptypes]
+        a_params = [p for p in a_params if p[0] != "proof"]
+        c_params = [c_classify(desugar_c(t, typedefs)) for t in f["params"]]
+        if (len(a_params) != len(c_params) and not f["variadic"]) or (f["variadic"] and len(a_params) < len(c_params)):
+            add("B003", b, "parametre sayisi ATS=%d C=%d%s" % (len(a_params), len(c_params), " (+...)" if f["variadic"] else ""))
+            continue
+        pairs = list(zip(a_params, c_params)) + [(ty.classify(ret), c_classify(desugar_c(f["ret"], typedefs)))]
+        labels = ["param%d" % (i + 1) for i in range(len(c_params))] + ["donus"]
+        for lab, (a, c) in zip(labels, pairs):
+            if a[0] == "any":
+                continue
+            if a[0] == "unknown":
+                add("B006", b, "%s ATS tipi siniflandirilamadi" % lab)
+                continue
+            if c[0] == "unknown":
+                add("B006", b, "%s C tipi siniflandirilamadi" % lab)
+                continue
+            if a[0] != c[0]:
+                add("B004", b, "%s sinif ATS=%s C=%s" % (lab, a[0], c[0]))
+            elif a[0] in ("int", "float") and a[1] != c[1]:
+                add("B005", b, "%s genislik ATS=%d C=%d" % (lab, a[1], c[1]))
+            elif a[0] == "int" and a[2] != c[2]:
+                notes.append("not %s:%d %s -> %s: %s isaret farki (ATS %s, C %s)" % (
+                    r, line, name, cname, lab, "isaretsiz" if a[2] else "isaretli", "isaretsiz" if c[2] else "isaretli"))
+    for cname, why in C_MACRO_BINDINGS.items():
+        if macros.get(cname, ("", ""))[0] != "func":
+            out.append(("B002", "", "B002 C_MACRO_BINDINGS bayat satir: %s artik fonksiyon-benzeri makro degil" % cname))
+    blocking = 0
+    rapor = 0
+    for rule, _, text in out:
+        if strict or RULE_MODE.get(rule) == "block":
+            blocking += 1
+            print(text)
+    for rule, _, text in out:
+        if not (strict or RULE_MODE.get(rule) == "block"):
+            rapor += 1
+            print("[rapor] " + text)
+    if notes_on:
+        for n in notes:
+            print(n)
+    if ozet:
+        per = Counter(r for r, _, _ in out)
+        for rule in sorted(RULE_MODE):
+            fc = Counter(f for r, f, _ in out if r == rule)
+            print("ozet %s %d  %s" % (rule, per.get(rule, 0), ", ".join("%s=%d" % kv for kv in fc.most_common(5))))
+    print("check_c_bindings: %d baglama, %d ihlal (engelleyici), %d rapor, %d not%s" % (
+        len(binds), blocking, rapor, len(notes), " [--strict]" if strict else ""))
+    return 1 if blocking else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

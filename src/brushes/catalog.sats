@@ -1,0 +1,9 @@
+// src/brushes/catalog.sats
+// Firca katalogunun acik yuzu: grup/firca sayisi ve adlari, secili fircanin ham int firca tutamacina yuklenmesi.
+staload "brushes/brush_group.sats"
+
+fun brush_group_count(): int(8) = "ext#brush_group_count"
+fun brush_group_name(g: BrushGroup): string = "ext#brush_group_name"
+fun brush_count(g: BrushGroup): [n:nat] int(n) = "ext#brush_count"
+fun brush_name(g: BrushGroup, i: int): string = "ext#brush_name"
+fun catalog_apply_brush(b: int, g: BrushGroup, i: int): void = "ext#catalog_apply_brush"

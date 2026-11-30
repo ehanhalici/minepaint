@@ -20,39 +20,11 @@ extern fun memset(p: ptr, v: int, sz: size_t): ptr = "mac#"
 extern fun usleep(usec: uint): int = "mac#"
 extern fun gettimeofday(tv: &mp_timeval, tz: ptr): int = "mac#"
 
-extern fun expf(x: float): float = "mac#"
-extern fun logf(x: float): float = "mac#"
-extern fun fabsf(x: float): float = "mac#"
-extern fun fmodf(x: float, y: float): float = "mac#"
-extern fun powf(x: float, y: float): float = "mac#"
-extern fun hypotf(x: float, y: float): float = "mac#"
-extern fun cosf(x: float): float = "mac#"
-extern fun sinf(x: float): float = "mac#"
-extern fun sqrtf(x: float): float = "mac#"
-extern fun floorf(x: float): float = "mac#"
-
-extern fun sscanf_i{n:int}(s: !Text(n), fmt: string, i: &int): int = "mac#sscanf"
-extern fun sscanf_f{n:int}(s: !Text(n), fmt: string, a: &float): int = "mac#sscanf"
-extern fun sscanf_fff{n:int}(
-    s: !Text(n),
-    fmt: string,
-    a: &float,
-    b: &float,
-    c: &float
-): int = "mac#sscanf"
-extern fun sscanf_ifff{n:int}(
-    s: !Text(n),
-    fmt: string,
-    i: &int,
-    a: &float,
-    b: &float,
-    c: &float
-): int = "mac#sscanf"
-
 implement get_time_seconds(pf | ) = let
     var tv: mp_timeval
     val () = tv.tv_sec := 0L
     val () = tv.tv_usec := 0L
+    (* seen: gettimeofday yalniz gecersiz tv/tz isaretcisinde hata verir; tv yigindadir, tz NULL *)
     val _ = gettimeofday(tv, the_null_ptr)
     val sec = g0int2float_lint_double(tv.tv_sec)
     val usec = g0int2float_lint_double(tv.tv_usec)
@@ -63,6 +35,7 @@ end
 implement log_error(pf | msg) = fprintln!(stderr_ref, msg)
 
 implement sleep_usec(pf | usec) = let
+    (* seen: usleep yalniz sinyalle erken uyanmada (EINTR) hata verir; kisa uyku zararsizdir *)
     val _ = usleep(usec)
 in
     ()
@@ -75,6 +48,7 @@ extern fun heap_new(sz: size_t): ptr = "ext#heap_new"
 implement heap_new(sz) = let
     val p = malloc(sz)
     val () = anth_require(p > the_null_ptr)
+    (* seen: memset ilk argumani (p) aynen dondurur; bilgi tasimaz *)
     val _ = memset(p, 0, sz)
 in
     p
@@ -87,6 +61,7 @@ implement heap_free(p) = free(p)
 extern fun bytes_zero(p: ptr, n: int): void = "ext#bytes_zero"
 
 implement bytes_zero(p, n) = let
+    (* seen: memset ilk argumani (p) aynen dondurur; bilgi tasimaz *)
     val _ = memset(p, 0, g0int2uint_int_size(n))
 in
     ()
@@ -105,6 +80,8 @@ in
 end
 
 implement file_close(pf | f) = let
+    (* seen: file_close yuzu void doner; fclose hatasi (tampon bosaltilamadi) cagirana iletilmez; kalici
+       yazan taraf (ui/session) kapatmadan once fflush + fsync sonucunu ayrica denetler *)
     val _ = c_fclose(f)
 in
     ()

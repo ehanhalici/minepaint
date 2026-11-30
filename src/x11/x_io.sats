@@ -8,6 +8,7 @@ staload "x11/visual_box.sats"
 staload "sys/buf.sats"
 staload "x11/raw_box.sats"
 staload "x11/devlist.sats"
+staload "sys/log_io.sats"
 
 stadef X_IO = CAP(KIND_X, 0)
 
@@ -64,9 +65,19 @@ fun c_xi2_cookie_free_data(
     ev: !XEvBuf
 ): void = "mac#xi2_cookie_free_data"
 
-fun xi2_init(pf: !X_IO | dpy: !Display): int = "ext#xi2_init"
+// XInput2 kurulum sonucu: kalem basinci yalniz Xi2Active iken okunur; digerlerinde uygulama cekirdek isaretci
+// olaylariyla (varsayilan basinc) calisir. Cagiran (window.dats) basarisizligi loglar.
+datatype Xi2Init =
+    | Xi2Active
+    | Xi2NoExtension
+    | Xi2OldVersion
+    | Xi2SelectFailed
+
+// Aygit taramasindaki dis veri retleri LOG_IO ile loglanir (event=xi2_* status=rejected).
+fun xi2_init(pf: !X_IO, logio: !LOG_IO | dpy: !Display): Xi2Init = "ext#xi2_init"
+// true: olay XI2 cerezi idi ve verisi islendi; false: baska uzanti ya da verisiz cerez (olay yok sayilir).
 fun xi2_process_raw_event(
-    pf: !X_IO | dpy: !Display,
+    pf: !X_IO, logio: !LOG_IO | dpy: !Display,
     p_xev: !XEvBuf,
     now: double
-): int = "ext#xi2_process_raw_event"
+): bool = "ext#xi2_process_raw_event"

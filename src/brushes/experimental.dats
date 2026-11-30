@@ -2,10 +2,9 @@
 #include "share/atspre_staload.hats"
 
 #include "brushes/brush_helpers.hats"
+staload "brushes/brush_sets.sats"
 
 // experimental: veri dosya duzeyinde tablolardir (govde yok); erisim brush_helpers.hats `Ix` kapilariyla.
-
-extern fun experimental_brush_count(): int = "ext#experimental_brush_count"
 
 implement experimental_brush_count() = 23
 
@@ -1895,11 +1894,7 @@ val experimental_data: BrushData(949, 129, 361) = @{
     ys = experimental_ys
 }
 
-extern fun experimental_brush_name(i: int): string = "ext#experimental_brush_name"
-
 implement experimental_brush_name(i) = brush_name_at(experimental_names, 23, i)
-
-extern fun experimental_apply(b: int, i: int): void = "ext#experimental_apply"
 
 implement experimental_apply(b, i) =
     brush_apply_item(b, i, experimental_b0, experimental_b1, 23, experimental_data)

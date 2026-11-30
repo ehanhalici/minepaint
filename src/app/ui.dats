@@ -5,11 +5,9 @@
 staload "draw_engine/brush_view.sats"
 staload "sys/capability.sats"
 staload "canvas/canvas_view.sats"
-
-extern fun window_create_and_run(canvas_ptr: int): int = "ext#window_create_and_run"
-extern fun ui_state_new(): void = "ext#ui_state_new"
-
-extern fun ui_init{n:int}(argc: int(n), argv: !argv(n)): int = "ext#ui_init"
+staload "ui/ui.sats"
+staload "window/window.sats"
+staload "app/app.sats"
 
 implement ui_init(argc, argv) = let
     val (bpf | bidx) = minepaint_brush_new()

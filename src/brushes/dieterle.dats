@@ -2,10 +2,9 @@
 #include "share/atspre_staload.hats"
 
 #include "brushes/brush_helpers.hats"
+staload "brushes/brush_sets.sats"
 
 // dieterle: veri dosya duzeyinde tablolardir (govde yok); erisim brush_helpers.hats `Ix` kapilariyla.
-
-extern fun dieterle_brush_count(): int = "ext#dieterle_brush_count"
 
 implement dieterle_brush_count() = 19
 
@@ -5319,10 +5318,6 @@ val dieterle_data: BrushData(1159, 706, 1913) = @{
     ys = dieterle_ys
 }
 
-extern fun dieterle_brush_name(i: int): string = "ext#dieterle_brush_name"
-
 implement dieterle_brush_name(i) = brush_name_at(dieterle_names, 19, i)
-
-extern fun dieterle_apply(b: int, i: int): void = "ext#dieterle_apply"
 
 implement dieterle_apply(b, i) = brush_apply_item(b, i, dieterle_b0, dieterle_b1, 19, dieterle_data)

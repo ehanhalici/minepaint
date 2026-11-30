@@ -30,7 +30,7 @@ fun minepaint_mapping_set_n{h:nat | h < MAPPING_CAPACITY}(
 fun minepaint_mapping_get_n{h:nat | h < MAPPING_CAPACITY}(
     pf: !MAP_LIVE(h) | h: int(h),
     input: int
-): int = "ext#minepaint_mapping_get_n"
+): [n:nat | n <= MAPPING_CURVE_POINTS] int(n) = "ext#minepaint_mapping_get_n"
 fun minepaint_mapping_set_point{h:nat | h < MAPPING_CAPACITY}(
     pf: !MAP_LIVE(h) | h: int(h),
     input: int,
@@ -50,7 +50,7 @@ fun minepaint_mapping_is_constant{h:nat | h < MAPPING_CAPACITY}(
 ): bool = "ext#minepaint_mapping_is_constant"
 fun minepaint_mapping_get_inputs_used_n{h:nat | h < MAPPING_CAPACITY}(
     pf: !MAP_LIVE(h) | h: int(h)
-): int = "ext#minepaint_mapping_get_inputs_used_n"
+): [k:nat | k <= MAPPING_INPUTS] int(k) = "ext#minepaint_mapping_get_inputs_used_n"
 fun minepaint_mapping_calculate{h:nat | h < MAPPING_CAPACITY}(
     pf: !MAP_LIVE(h) | h: int(h),
     data: &(@[float][MAPPING_INPUTS])
@@ -62,7 +62,7 @@ fun minepaint_mapping_calculate_single_input{h:nat | h < MAPPING_CAPACITY}(
 
 fun minepaint_mapping_stash{h:nat | h < MAPPING_CAPACITY}(
     pf: MAP_LIVE(h) | h: int(h)
-): int = "ext#minepaint_mapping_stash"
+): int(h) = "ext#minepaint_mapping_stash"
 fun minepaint_mapping_claim(
     raw: int
 ): [ok:bool][h:nat | h < MAPPING_CAPACITY] (option_v(MAP_LIVE(h), ok) | bool(ok), int(h)) = "ext#minepaint_mapping_claim"

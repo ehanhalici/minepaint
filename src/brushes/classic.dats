@@ -2,10 +2,9 @@
 #include "share/atspre_staload.hats"
 
 #include "brushes/brush_helpers.hats"
+staload "brushes/brush_sets.sats"
 
 // classic: veri dosya duzeyinde tablolardir (govde yok); erisim brush_helpers.hats `Ix` kapilariyla.
-
-extern fun classic_brush_count(): int = "ext#classic_brush_count"
 
 implement classic_brush_count() = 35
 
@@ -2842,10 +2841,6 @@ val classic_data: BrushData(1442, 209, 544) = @{
     ys = classic_ys
 }
 
-extern fun classic_brush_name(i: int): string = "ext#classic_brush_name"
-
 implement classic_brush_name(i) = brush_name_at(classic_names, 35, i)
-
-extern fun classic_apply(b: int, i: int): void = "ext#classic_apply"
 
 implement classic_apply(b, i) = brush_apply_item(b, i, classic_b0, classic_b1, 35, classic_data)

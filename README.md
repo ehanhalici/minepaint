@@ -20,7 +20,7 @@ MinePaint features a native ATS2 reimplementation of the MyPaint brush drawing e
 
 - **`src/draw_engine/`**: Pure ATS2 drawing and brush engine:
   - `brush.dats`: Brush state dynamics and dab calculation.
-  - `surface_target.sats`: drawing target as a pure value (`MpTarget` = layer + `DrawMode`) and the typed `draw_dab_on` entry (no vtable, no refcount).
+  - `surface_target.sats`: drawing target as a pure value (`MpTarget` = layer + `DrawMode`; no vtable, no refcount). The typed `draw_dab_on` entry lives in the canvas face `src/canvas/gl_surface.sats`.
   - `brush_settings.dats`, `brushsettings_gen.hats`: Brush parameter and input metadata tables.
   - `minepaint_types.hats`: Core type definitions and data structures.
   - `rng.dats`: PRNG.
@@ -32,6 +32,8 @@ MinePaint features a native ATS2 reimplementation of the MyPaint brush drawing e
 - **`src/window/`**: `window.dats` (X11 window lifecycle), `events.dats` (event loop), `input.dats` (mouse/stylus/eraser mapping).
 - **`src/x11/`, `src/gl/`, `src/sys/`**: X11/XInput2, GLX/OpenGL and libc boundary (opaque `*_box.sats` handles; C only in `src/sys/cprelude.h` and `*.cats`).
 - **`src/app/ui.dats`, `src/main.dats`**: Application entry point.
+
+Module boundaries: a module is a directory directly under `src/`; its public face is the `.sats` files in that directory (e.g. `canvas/canvas.sats`, `ui/ui.sats`, `window/window.sats`, `brushes/catalog.sats`, `draw_engine/brush_load.sats`, `sys/libc.sats`). Other modules `staload` only those faces: no cross-module `extern fun` re-declarations, no `implement` of another module's `.sats`, and no `staload`/`#include` of another module's `.dats`/`.hats` (except the shared `src/sys/*.hats` and `draw_engine/minepaint_types.hats`). `glX*` bindings live in the `gl/glx.sats` face.
 
 ## Building
 
@@ -65,9 +67,9 @@ Ensure `PATSHOME` points to your ATS2 installation directory, then run `bash com
 Before committing, run the static type check and build gate:
 
 ```bash
-bash scripts/verify.sh            # patsopt -tc on every .sats/.dats, then CMake build
-bash scripts/verify.sh --no-build # type check only
+bash scripts/verify.sh            # type check, rule/module/C-binding gates, negative tests, then CMake build
+bash scripts/verify.sh --no-build # everything except the build
 ```
 
 ## Effect proofs (`GL_IO`, `X_IO`, `FS_IO`, `CLOCK_IO`, `LOG_IO`)
-Every effectful C boundary is declared once and borrows a linear proof: OpenGL in `src/gl/gl_io.sats` (`!GL_IO |`), X11 server calls in `src/x11/x_io.sats` (`!X_IO |`), files/environment in `src/sys/fs_io.sats` (`!FS_IO |`), clock/sleep in `src/sys/clock_io.sats` (`!CLOCK_IO |`), stderr diagnostics in `src/sys/log_io.sats` (`!LOG_IO |`). Any function that performs an effect carries the proof in its signature (IO-monad style); pure functions do not. `X_IO` is minted only by a successful `display_open` and consumed by `display_close`; `GL_IO` is minted only by a successful `glctx_create` and consumed by `glctx_destroy` (both in window.dats); `LOG_IO`/`CLOCK_IO`/`FS_IO` are process-wide and minted once in `src/sys/effect_root.dats` (`env_open`/`env_close`). Text is `Text(n)` (NUL-termination is proved by a typestate: C writers turn it into `TextRaw(n)` and only `text_seal` turns it back, so consumers like `fopen`/`sscanf` can never see an unterminated buffer); other buffers (`Buf(k, n)`: X event, window attributes, size hints; capacity is part of the type, so `fgets`/`snprintf` capacities are checked against the buffer at compile time) and the X `Display` are owned linear values borrowed with `!`; XI2 raw event data is guarded by a `RAW_LIVE` proof. `cap_mint`/`cap_burn` appear only in proof-producing source modules (R18). Time is read at the edge of the event loop and handed to the canvas as `now`. Raw memory calls (`malloc`/`free`/`memset`) exist only in `src/sys/libc.dats` (`heap_new`, `heap_free`, `bytes_zero`). Proofs are erased at compile time (no runtime cost); `scripts/check_rules.py` R9–R11 enforce where declarations may live; R13 forbids borrowed-view types, R15–R17 forbid wildcard arms, algorithmic C and functions over 20 lines, R18 confines proof minting.
+Every effectful C boundary is declared once and borrows a linear proof: OpenGL in `src/gl/gl_io.sats` (`!GL_IO |`), X11 server calls in `src/x11/x_io.sats` (`!X_IO |`), files/environment in `src/sys/fs_io.sats` (`!FS_IO |`), clock/sleep in `src/sys/clock_io.sats` (`!CLOCK_IO |`), stderr diagnostics in `src/sys/log_io.sats` (`!LOG_IO |`). Any function that performs an effect carries the proof in its signature (IO-monad style); pure functions do not. `X_IO` is minted only by a successful `display_open` and consumed by `display_close`; `GL_IO` is minted only by a successful `glctx_create` and consumed by `glctx_destroy` (both in window.dats); `LOG_IO`/`CLOCK_IO`/`FS_IO` are process-wide and minted once in `src/sys/effect_root.dats` (`env_open`/`env_close`). Text is `Text(n)` (NUL-termination is proved by a typestate: C writers turn it into `TextRaw(n)` and only `text_seal` turns it back, so consumers like `fopen`/`sscanf` can never see an unterminated buffer); other buffers (`Buf(k, n)`: X event, window attributes, size hints; capacity is part of the type, so `fgets`/`snprintf` capacities are checked against the buffer at compile time) and the X `Display` are owned linear values borrowed with `!`; XI2 raw event data is guarded by a `RAW_LIVE` proof. `cap_mint`/`cap_burn` appear only in proof-producing source modules (R18). Time is read at the edge of the event loop and handed to the canvas as `now`. Raw memory calls (`malloc`/`free`/`memset`) exist only in `src/sys/libc.dats` (`heap_new`, `heap_free`, `bytes_zero`). Proofs are erased at compile time (no runtime cost); `scripts/check_rules.py` R9–R11 enforce where declarations may live; R13 forbids borrowed-view types, R15–R16 forbid wildcard arms and algorithmic C, R18 confines proof minting. The full rule set (design principles, guarantees G01–G30, approved exceptions and the gates) is in `.agents/skills/ats2-safety-guarantees/SKILL.md`.

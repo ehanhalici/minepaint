@@ -75,7 +75,8 @@ fun canvas_get_brush_setting{c:nat | c < CANVAS_CAP}(
     id: int
 ): float = "ext#canvas_get_brush_setting"
 
-fun canvas_stash{c:nat | c < CANVAS_CAP}(pf: CANVAS_LIVE(c) | h: int(c)): int = "ext#canvas_stash"
+// Kaniti geri verir; ayni tutamaci dondurur.
+fun canvas_stash{c:nat | c < CANVAS_CAP}(pf: CANVAS_LIVE(c) | h: int(c)): int(c) = "ext#canvas_stash"
 fun canvas_claim(
     raw: int
 ): [ok:bool][c:nat | c < CANVAS_CAP] (option_v(CANVAS_LIVE(c), ok) | bool(ok), int(c)) = "ext#canvas_claim"

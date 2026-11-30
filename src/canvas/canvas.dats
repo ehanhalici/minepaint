@@ -6,14 +6,15 @@ staload "gl/gl_io.sats"
 
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
-staload "ui/color.dats"
-staload "canvas/stroke_queue.dats"
+staload "ui/color.sats"
+staload "canvas/stroke_queue.sats"
 staload "canvas/layer_view.sats"
 staload "sys/capability.sats"
 staload "canvas/canvas_view.sats"
-#include "draw_engine/brush_borrow.hats"
+#include "canvas/brush_borrow.hats"
 staload "canvas/layer_box.sats"
 staload "brushes/brush_group.sats"
+staload "brushes/catalog.sats"
 staload "draw_engine/setting_id.sats"
 staload "draw_engine/surface_target.sats"
 
@@ -68,25 +69,22 @@ in
     if ok then g_canvas[c] := v else ()
 end
 
-fn canvas_alloc(v: canvas_state_record): int = let
+// Canvas'lar program basinda sabit sayida (<= CANVAS_CAP) olusturulur; havuzun tukenmesi tasarim ihlalidir.
+fn canvas_alloc(v: canvas_state_record): Ix(CANVAS_CAP) = let
     val n = !g_fresh
-    val () = anth_require(n < CANVAS_CAP)
-    val () = !g_fresh := n + 1
     val @(ok, c) = ix_try(n, CANVAS_CAP)
-    val () =
-        if ok then
-            (g_alive[c] := 1; g_canvas[c] := v)
-        else
-            anth_die_void(DieContractViolation())
 in
-    n
+    if ok then let
+        val () = !g_fresh := n + 1
+        val () = g_alive[c] := 1
+        val () = g_canvas[c] := v
+    in
+        c
+    end else
+        anth_die_flat<Ix(CANVAS_CAP)>(DieAllocFailed())
 end
 
-// OpenGL ve Fırça Sabitleri
-macdef GL_PROJECTION = $extval(int, "GL_PROJECTION")
-macdef GL_MODELVIEW = $extval(int, "GL_MODELVIEW")
-macdef GL_COLOR_BUFFER_BIT = $extval(int, "GL_COLOR_BUFFER_BIT")
-
+// Fırça Sabitleri
 #define MINEPAINT_BRUSH_SETTING_COLOR_H 34
 #define MINEPAINT_BRUSH_SETTING_COLOR_S 35
 #define MINEPAINT_BRUSH_SETTING_COLOR_V 36
@@ -104,34 +102,6 @@ fn f_sub(a: float, b: float): float = g0float_sub_float(a, b)
 fn f_mul(a: float, b: float): float = g0float_mul_float(a, b)
 
 fn f_div(a: float, b: float): float = g0float_div_float(a, b)
-
-// Stroke Queue API
-extern fun stroke_queue_teleport(
-    gio: !GL_IO | tgt: MpTarget,
-    brush: int,
-    x: float,
-    y: float
-): void = "ext#stroke_queue_teleport"
-extern fun stroke_queue_start(wx: float, wy: float, pressure: float): int = "ext#stroke_queue_start"
-extern fun stroke_queue_step(
-    gio: !GL_IO | tgt: MpTarget,
-    brush: int,
-    zoom: float,
-    qh: int,
-    wx: float,
-    wy: float,
-    pressure: float,
-    elapsed: double
-): int = "ext#stroke_queue_step"
-extern fun stroke_queue_finish(
-    gio: !GL_IO | tgt: MpTarget,
-    brush: int,
-    zoom: float,
-    qh: int
-): void = "ext#stroke_queue_finish"
-extern fun stroke_queue_free(qh: int): void = "ext#stroke_queue_free"
-
-extern fun catalog_apply_brush(b: int, g: BrushGroup, i: int): void = "ext#catalog_apply_brush"
 
 // --- Render Yardımcıları (SLAP, SRP) ---
 fn setup_canvas_viewport(gio: !GL_IO | w: int, h: int): void = {
@@ -186,6 +156,7 @@ in
     if ok then let
         prval Some_v(live) = pf
         val () = layer_draw_tiles(live, gio | l, vl, vt, vr, vb, zoom)
+        (* seen: layer_stash odunc alinan tutamacin aynisini dondurur; katman canvas kaydinda zaten kayitli *)
         val _ = layer_stash(live | l)
     in
         ()
@@ -196,9 +167,12 @@ in
     end
 end
 
+// Katman ilk cizimde tembel olusturulur.
+fn ensure_layer(h: int): void =
+    if (cget(h)).layer < 0 then put_layer(h, new_layer_handle())
+
 fn draw_layer_content(gio: !GL_IO | h: int, canvas_w: int, canvas_h: int): void = let
-    val s0 = cget(h)
-    val () = if s0.layer < 0 then put_layer(h, new_layer_handle())
+    val () = ensure_layer(h)
     val s = cget(h)
 in
     if s.layer >= 0 then let
@@ -295,6 +269,9 @@ in
     )
 end
 
+// Sag dugme (3) silgi, digerleri boya.
+fn mode_of_button(btn: int): DrawMode = if btn = 3 then DrawErase() else DrawPaint()
+
 fn canvas_start_stroke(
     gio: !GL_IO | h: int,
     mx: float,
@@ -315,7 +292,7 @@ in
         h,
         @{
             brush = s.brush,
-            mode = (if btn = 3 then DrawErase() else DrawPaint()),
+            mode = mode_of_button(btn),
             layer = s.layer,
             cam_x = s.cam_x,
             cam_y = s.cam_y,
@@ -488,9 +465,8 @@ implement canvas_state_create(brush) = let
         last_time = 0.0,
         q = ~1
     })
-    val c = airlock_below(n, CANVAS_CAP)
 in
-    (cap_mint() | c)
+    (cap_mint() | n)
 end
 
 implement canvas_stash(pf | h) = let
@@ -501,15 +477,15 @@ in
     h
 end
 
+// Gecersiz ham tutamac (aralik disi / olu / zaten odunc) kanit uretmez: (false, _) doner, cagiran islemi atlar.
 implement canvas_claim(raw) = let
-    val c = airlock_below(raw, CANVAS_CAP)
     val @(ok_r, r) = ix_try(raw, CANVAS_CAP)
 in
     // Cift claim engeli: canvas zaten odunc alinmissa kanit bir daha uretilmez.
     if ok_r * (g_alive[r] != 0) * (g_claim[r] = 0) then let
         val () = g_claim[r] := 1
     in
-        (Some_v(cap_mint()) | true, c)
+        (Some_v(cap_mint()) | true, r)
     end else
-        (None_v() | false, c)
+        (None_v() | false, r)
 end

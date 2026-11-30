@@ -1,7 +1,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 
-staload "app/ui.dats"
+staload "app/app.sats"
 
 // mapping.dats keeps its arena in top-level values. Those run only when this
 // file initialises mapping. The path must match patsopt -d.
@@ -30,7 +30,5 @@ staload "app/ui.dats"
 #dynload "src/brushes/tanda.dats"
 #dynload "src/brushes/kaerhon.dats"
 
-implement main0(argc, argv) = let
-    val _ = ui_init(argc, argv)
-in
-end
+// Surec cikis kodu ui_init'ten gelir: 0 = normal kapanis, 1 = pencere/GL kurulamadi (neden loglandi).
+implement main(argc, argv) = ui_init(argc, argv)

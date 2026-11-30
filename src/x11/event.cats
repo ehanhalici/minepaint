@@ -7,19 +7,23 @@
 #include <X11/cursorfont.h>
 #include <X11/extensions/XInput2.h>
 
-#define mp_xevent_sizeof() ((int)sizeof(XEvent))
-#define mp_xevent_type(e) (((XEvent*)(e))->type)
-#define mp_xevent_config_w(e) (((XEvent*)(e))->xconfigure.width)
-#define mp_xevent_config_h(e) (((XEvent*)(e))->xconfigure.height)
-#define mp_xevent_client_data0(e) ((atstype_lint)((XEvent*)(e))->xclient.data.l[0])
-#define mp_xevent_key_time(e) ((atstype_ulint)((XEvent*)(e))->xkey.time)
-#define mp_xevent_keysym(e) ((atstype_ulint)XLookupKeysym(&((XEvent*)(e))->xkey, 0))
-#define mp_xevent_btn_x(e) (((XEvent*)(e))->xbutton.x)
-#define mp_xevent_btn_y(e) (((XEvent*)(e))->xbutton.y)
-#define mp_xevent_btn_button(e) (((XEvent*)(e))->xbutton.button)
-#define mp_xevent_motion_x(e) (((XEvent*)(e))->xmotion.x)
-#define mp_xevent_motion_y(e) (((XEvent*)(e))->xmotion.y)
-#define mp_xevent_motion_state(e) ((unsigned int)((XEvent*)(e))->xmotion.state)
+/* XEvent alan okuyuculari: acik tipli, dalsiz, dongusuz salt okurlar (G18: makroya baglama yok).
+   Imzalar x11/event.sats ile birebir: tampon ptr (Buf(KIND_XEV, 256)), int/long/unsigned long/unsigned int donus. */
+static inline int mp_xevent_type(void *e) { return ((XEvent *)e)->type; }
+static inline int mp_xevent_config_w(void *e) { return ((XEvent *)e)->xconfigure.width; }
+static inline int mp_xevent_config_h(void *e) { return ((XEvent *)e)->xconfigure.height; }
+static inline long mp_xevent_client_data0(void *e) { return (long)((XEvent *)e)->xclient.data.l[0]; }
+static inline unsigned long mp_xevent_key_time(void *e) { return (unsigned long)((XEvent *)e)->xkey.time; }
+static inline unsigned long mp_xevent_keysym(void *e) {
+  return (unsigned long)XLookupKeysym(&((XEvent *)e)->xkey, 0);
+}
+static inline int mp_xevent_btn_x(void *e) { return ((XEvent *)e)->xbutton.x; }
+static inline int mp_xevent_btn_y(void *e) { return ((XEvent *)e)->xbutton.y; }
+/* X buton numarasi (1..5 ve ustu) kucuk bir isaretsiz sayidir; ATS tarafi int olarak ayristirir (input.dats). */
+static inline int mp_xevent_btn_button(void *e) { return (int)((XEvent *)e)->xbutton.button; }
+static inline int mp_xevent_motion_x(void *e) { return ((XEvent *)e)->xmotion.x; }
+static inline int mp_xevent_motion_y(void *e) { return ((XEvent *)e)->xmotion.y; }
+static inline unsigned int mp_xevent_motion_state(void *e) { return (unsigned int)((XEvent *)e)->xmotion.state; }
 
 static inline unsigned long mp_x_create_colormap(void *d, unsigned long root, void *vi) {
   return XCreateColormap((Display *)d, root, ((XVisualInfo *)vi)->visual, AllocNone);
@@ -31,9 +35,6 @@ static inline unsigned long mp_x_create_window(void *d, unsigned long root, unsi
                        (XSetWindowAttributes *)swa);
 }
 static inline int mp_glx_release(void *d) { return glXMakeCurrent((Display *)d, 0, 0); }
-
-#define mp_swa_sizeof() ((int)sizeof(XSetWindowAttributes))
-#define mp_hints_sizeof() ((int)sizeof(XSizeHints))
 
 static inline void mp_swa_set(XSetWindowAttributes *swa, Colormap cmap, long mask) {
   swa->colormap = cmap;

@@ -5,6 +5,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/airlock.hats"
+#include "sys/arena.hats"
 staload "x11/raw_box.sats"
 
 extern fun c_xi2_raw_mask_len(pf: !RAW_LIVE | data: MpRaw): int = "mac#xi2_raw_mask_len"
@@ -24,18 +25,16 @@ extern fun c_xi2_raw_rawvalue_at(
 
 fun pow2{r:nat} .<r>. (r: int(r)): int = if r > 0 then 2 * pow2(r - 1) else 1
 
-// k. bit (bayt k/8, bit k mod 8); aralik disi bayt 0 okunur.
-fn bit_set(pf: !RAW_LIVE | data: MpRaw, k: int): bool =
-    if k < 0 then
-        false
-    else let
-        val byte = c_xi2_raw_mask_byte(pf | data, k / 8)
-    in
-        (byte / pow2(airlock_nat(k mod 8))) mod 2 = 1
-    end
+// k. bit (bayt k/8, bit k mod 8); aralik disi bayt C okuyucusunda 0 okunur. k dogal sayidir (tipte).
+fn bit_set{k:nat}(pf: !RAW_LIVE | data: MpRaw, k: int(k)): bool = let
+    val byte = c_xi2_raw_mask_byte(pf | data, k / 8)
+    val (_ | b) = g1int_nmod2(k, 8)
+in
+    (byte / pow2(b)) mod 2 = 1
+end
 
-// [0, k) araligindaki kurulu bit sayisi.
-fun count_set{r:nat} .<r>. (pf: !RAW_LIVE | data: MpRaw, k: int, rem: int(r)): int =
+// [k - rem, k) araligindaki kurulu bit sayisi.
+fun count_set{k:nat}{r:nat | r <= k} .<r>. (pf: !RAW_LIVE | data: MpRaw, k: int(k), rem: int(r)): int =
     if rem > 0 then let
         val here: int = if bit_set(pf | data, k - rem) then 1 else 0
         val rest: int = count_set(pf | data, k, rem - 1)
@@ -44,10 +43,19 @@ fun count_set{r:nat} .<r>. (pf: !RAW_LIVE | data: MpRaw, k: int, rem: int(r)): i
     end else
         0
 
-fn count_below(pf: !RAW_LIVE | data: MpRaw, k: int): int = count_set(pf | data, k, airlock_nat(k))
+// [0, k) araligindaki kurulu bit sayisi.
+fn count_below{k:nat}(pf: !RAW_LIVE | data: MpRaw, k: int(k)): int = count_set(pf | data, k, k)
 
-fn count_all(pf: !RAW_LIVE | data: MpRaw): int =
-    count_below(pf | data, 8 * c_xi2_raw_mask_len(pf | data))
+// Maske bit sayisi: bayt uzunlugu dis veridir ve dogal sayiya bir kez ayristirilir. Negatif uzunluk
+// reddedilir ve bos maske sayilir (fallback=empty_mask); bu durumda C okuyucusu her bayti 0 okudugu icin
+// bit_set hic dogru olmaz, yani xi2_axis_read bu yola ulasmaz. Olay basina yol oldugu icin loglanmaz.
+fn mask_bits(pf: !RAW_LIVE | data: MpRaw): [n:nat] int(n) = let
+    val @(ok, len) = nat_try(c_xi2_raw_mask_len(pf | data))
+in
+    if ok then 8 * len else 0
+end
+
+fn count_all(pf: !RAW_LIVE | data: MpRaw): int = count_below(pf | data, mask_bits(pf | data))
 
 // Kullanilabilir deger yoksa v, sonra ham deger, yoksa 0.0 (v <= 0 yolu).
 fn fallback_value(has_v: bool, has_r: bool, in_range: bool, v: double, r: double): double =
@@ -77,11 +85,12 @@ in
         )
 end
 
-extern fun xi2_axis_has(pf: !RAW_LIVE | data: MpRaw, axis: int): bool = "ext#xi2_axis_has"
+// Eksen numarasi dogal sayidir: "eksen yok" (~1) cagiranda (xi2.dats) tipten elenir.
+extern fun xi2_axis_has{a:nat}(pf: !RAW_LIVE | data: MpRaw, axis: int(a)): bool = "ext#xi2_axis_has"
 
 implement xi2_axis_has(pf | data, axis) = bit_set(pf | data, axis)
 
-extern fun xi2_axis_read(pf: !RAW_LIVE | data: MpRaw, axis: int): double = "ext#xi2_axis_read"
+extern fun xi2_axis_read{a:nat}(pf: !RAW_LIVE | data: MpRaw, axis: int(a)): double = "ext#xi2_axis_read"
 
 implement xi2_axis_read(pf | data, axis) =
     if bit_set(pf | data, axis) then

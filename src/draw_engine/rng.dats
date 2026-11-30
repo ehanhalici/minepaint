@@ -6,7 +6,8 @@
 
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
-staload "sys/libc.dats"
+staload "sys/libc.sats"
+staload "draw_engine/rng.sats"
 
 #define KK 10
 #define LL 7
@@ -130,12 +131,12 @@ fun rng_refill_tail{i:nat | i <= KK} .<KK-i>. (self: RIx, aa: BufIx, i: int(i), 
         rng_refill_tail(self, aa, i + 1, j + 1)
     end
 
-fn rng_double_get_array(self: RIx, aa: BufIx, n: int): void = let
+// n: uretilecek sayi adedi (cagiranlarda sabit QUALITY ya da KK + KK - 1); tipte tasinir, yukseltme yok.
+fn rng_double_get_array{nn:nat}(self: RIx, aa: BufIx, n: int(nn)): void = let
     val () = rng_copy_state(self, aa, 0)
-    val [nn:int] n_ix = airlock_int(n)
     val j_after2 =
-        if KK <= n_ix then
-            rng_extend(aa, KK, n_ix)
+        if KK <= n then
+            rng_extend(aa, KK, n)
         else
             KK
     val j3 = rng_refill_head(self, aa, 0, j_after2)
@@ -321,8 +322,6 @@ in
     end
 end
 
-extern fun rng_double_next(h: int): double = "ext#rng_double_next"
-
 implement rng_double_next(h) = let
     val @(ok, r) = live_rng(h)
 in
@@ -330,28 +329,19 @@ in
 end
 
 // Bos yuvayi arar (olcu: RNG_CAP - i); dolu ise tasarim ihlali (yuva sayisi BRUSH_CAP ile esittir).
-fun find_slot{i:nat | i <= RNG_CAP} .<RNG_CAP-i>. (i: int(i)): int =
+fun find_slot{i:nat | i <= RNG_CAP} .<RNG_CAP-i>. (i: int(i)): RIx =
     if i < RNG_CAP then
         (if g_alive[i] = 0 then i else find_slot(i + 1))
     else
-        anth_die_int(DieContractViolation())
-
-extern fun rng_double_new(seed: lint): int = "ext#rng_double_new"
+        anth_die_flat<RIx>(DieContractViolation())
 
 implement rng_double_new(seed) = let
-    val h = find_slot(0)
-    val @(ok, r) = ix_try(h, RNG_CAP)
+    val r = find_slot(0)
+    val () = g_alive[r] := 1
+    val () = rng_double_set_seed(r, seed)
 in
-    if ok then let
-        val () = g_alive[r] := 1
-        val () = rng_double_set_seed(r, seed)
-    in
-        h
-    end else
-        anth_die_int(DieContractViolation())
+    r
 end
-
-extern fun rng_double_free(h: int): void = "ext#rng_double_free"
 
 implement rng_double_free(h) = let
     val @(ok, r) = live_rng(h)
@@ -361,8 +351,6 @@ in
     else
         ()
 end
-
-extern fun rand_gauss(h: int): float = "ext#rand_gauss"
 
 implement rand_gauss(h) = let
     val s1 = rng_double_next(h)

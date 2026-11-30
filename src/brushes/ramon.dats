@@ -2,10 +2,9 @@
 #include "share/atspre_staload.hats"
 
 #include "brushes/brush_helpers.hats"
+staload "brushes/brush_sets.sats"
 
 // ramon: veri dosya duzeyinde tablolardir (govde yok); erisim brush_helpers.hats `Ix` kapilariyla.
-
-extern fun ramon_brush_count(): int = "ext#ramon_brush_count"
 
 implement ramon_brush_count() = 28
 
@@ -2136,10 +2135,6 @@ val ramon_data: BrushData(1138, 115, 375) = @{
     ys = ramon_ys
 }
 
-extern fun ramon_brush_name(i: int): string = "ext#ramon_brush_name"
-
 implement ramon_brush_name(i) = brush_name_at(ramon_names, 28, i)
-
-extern fun ramon_apply(b: int, i: int): void = "ext#ramon_apply"
 
 implement ramon_apply(b, i) = brush_apply_item(b, i, ramon_b0, ramon_b1, 28, ramon_data)

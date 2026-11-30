@@ -1,10 +1,11 @@
 // Tipli firca tablolari: veri dosya duzeyinde `arrayref` sabitleridir (govdede degil); erisim `Ix(n)` ile.
-// Aralik disi indeks tasarim ihlalidir (anth_die); sessiz varsayilan donulmez.
+// Aralik disi indeks ve ters [lo, hi) araligi tasarim ihlalidir (anth_die); sessiz varsayilan donulmez.
 #ifndef BRUSH_HELPERS_HATS
 #define BRUSH_HELPERS_HATS
 
 staload "draw_engine/setting_id.sats"
 staload "draw_engine/input_id.sats"
+staload "draw_engine/brush_load.sats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 
@@ -51,25 +52,19 @@ in
         anth_die_box{string}(DieContractViolation())
 end
 
-extern fun draw_engine_brush_set_base_value(
-    b: int,
-    id: SettingId,
-    v: float
-): void = "ext#draw_engine_brush_set_base_value"
-extern fun draw_engine_brush_set_mapping_n(
-    b: int,
-    setting: SettingId,
-    input: InputId,
-    n: int
-): void = "ext#draw_engine_brush_set_mapping_n"
-extern fun draw_engine_brush_set_mapping_point(
-    b: int,
-    setting: SettingId,
-    input: InputId,
-    index: int,
-    x: float,
-    y: float
-): void = "ext#draw_engine_brush_set_mapping_point"
+// Tablo araligi [lo, hi) uzunlugu: ust sinir alt sinirdan kucuk olamaz. Ters aralik sabit tablonun
+// bozuk uretildigi anlamina gelir (tasarim ihlali, anth_die); sessizce 0'a kirpilmaz.
+fn table_span(lo: int, hi: int): [r:nat] int(r) = let
+    val d = airlock_int(hi - lo)
+in
+    if d >= 0 then
+        d
+    else
+        anth_die_flat<intGte(0)>(DieContractViolation())
+end
+
+// Tablodaki sayac (egri nokta sayisi) dogal sayidir; negatif deger bozuk tablodur.
+fn table_count(n: int): [r:nat] int(r) = table_span(0, n)
 
 fn apply_point_at{s,c,p:pos}(
     b: int,
@@ -106,11 +101,11 @@ fun apply_points{s,c,p:pos}{r:nat} .<r>. (
 
 fn apply_curve{s,c,p:pos}(b: int, sid: int, d: BrushData(s, c, p), c: int): void = let
     val inp = table_iget(d.inps, d.nc, c)
-    val n = table_iget(d.pns, d.nc, c)
+    val n = table_count(table_iget(d.pns, d.nc, c))
     val p0 = table_iget(d.p0s, d.nc, c)
     val () = draw_engine_brush_set_mapping_n(b, setting_of(sid), input_of(inp), n)
 in
-    apply_points(b, sid, inp, d, p0, 0, airlock_nat(n))
+    apply_points(b, sid, inp, d, p0, 0, n)
 end
 
 fun apply_curves{s,c,p:pos}{r:nat} .<r>. (
@@ -133,7 +128,7 @@ fn apply_setting{s,c,p:pos}(b: int, d: BrushData(s, c, p), k: int): void = let
     val c1 = table_iget(d.c1s, d.ns, k)
     val () = draw_engine_brush_set_base_value(b, setting_of(sid), table_fget(d.bases, d.ns, k))
 in
-    apply_curves(b, sid, d, c0, airlock_nat(c1 - c0))
+    apply_curves(b, sid, d, c0, table_span(c0, c1))
 end
 
 fun brush_apply_range{s,c,p:pos}{r:nat} .<r>. (
@@ -161,7 +156,7 @@ fn brush_apply_item{n,s,c,p:pos}(
     val k0 = table_iget(lo, n, i)
     val k1 = table_iget(hi, n, i)
 in
-    brush_apply_range(b, d, k0, airlock_nat(k1 - k0))
+    brush_apply_range(b, d, k0, table_span(k0, k1))
 end
 
 fn brush_name_at{n:pos}(names: arrayref(string, n), n: int(n), i: int): string =

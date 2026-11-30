@@ -1,21 +1,22 @@
-// src/canvas/canvas_borrow.hats
-// Canvas tutamaci: ham int, her islem icin tek islemlik claim -> islem -> stash ile kanita cevrilir.
-// Tuketici modullerin (events, widgets, sidebar_state) ortak sarmalayicilari; kanit uretimi burada degil
-// canvas.dats'taki canvas_claim'dedir.
-#ifndef CANVAS_BORROW_HATS
-#define CANVAS_BORROW_HATS
-
+// src/canvas/canvas_borrow.dats
+// canvas/canvas.sats gerceklemesi: ham int tutamac canvas_claim ile kanita cevrilir, islemden sonra canvas_stash ile
+// geri verilir; gecersiz tutamacta islem yapilmaz (okuyucu 0 dondurur).
+#define ATS_DYNLOADFLAG 0
+#include "share/atspre_define.hats"
+#include "share/atspre_staload.hats"
 staload "gl/gl_io.sats"
 staload "sys/capability.sats"
 staload "brushes/brush_group.sats"
 staload "canvas/canvas_view.sats"
+staload "canvas/canvas.sats"
 
-fn cv_render(gio: !GL_IO | raw: int, canvas_w: int, canvas_h: int): void = let
+implement cv_render(gio | raw, canvas_w, canvas_h) = let
     val (pf | ok, c) = canvas_claim(raw)
 in
     if ok then let
         prval Some_v(live) = pf
         val () = canvas_render(live, gio | c, canvas_w, canvas_h)
+        (* seen: canvas_stash tutamaci (raw ile ayni) dondurur; kanit geri verildi *)
         val _ = canvas_stash(live | c)
     in
         ()
@@ -26,12 +27,13 @@ in
     end
 end
 
-fn cv_on_wheel(raw: int, mx: int, my: int, dy: int): void = let
+implement cv_on_wheel(raw, mx, my, dy) = let
     val (pf | ok, c) = canvas_claim(raw)
 in
     if ok then let
         prval Some_v(live) = pf
         val () = canvas_on_wheel(live | c, mx, my, dy)
+        (* seen: canvas_stash tutamaci (raw ile ayni) dondurur; kanit geri verildi *)
         val _ = canvas_stash(live | c)
     in
         ()
@@ -42,20 +44,13 @@ in
     end
 end
 
-fn cv_on_mouse_down(
-    gio: !GL_IO | raw: int,
-    mx: float,
-    my: float,
-    btn: int,
-    is_pan: int,
-    pressure: float,
-    now: double
-): void = let
+implement cv_on_mouse_down(gio | raw, mx, my, btn, is_pan, pressure, now) = let
     val (pf | ok, c) = canvas_claim(raw)
 in
     if ok then let
         prval Some_v(live) = pf
         val () = canvas_on_mouse_down(live, gio | c, mx, my, btn, is_pan, pressure, now)
+        (* seen: canvas_stash tutamaci (raw ile ayni) dondurur; kanit geri verildi *)
         val _ = canvas_stash(live | c)
     in
         ()
@@ -66,20 +61,13 @@ in
     end
 end
 
-fn cv_on_mouse_move(
-    gio: !GL_IO | raw: int,
-    mx: float,
-    my: float,
-    btn: int,
-    is_pan: int,
-    pressure: float,
-    now: double
-): void = let
+implement cv_on_mouse_move(gio | raw, mx, my, btn, is_pan, pressure, now) = let
     val (pf | ok, c) = canvas_claim(raw)
 in
     if ok then let
         prval Some_v(live) = pf
         val () = canvas_on_mouse_move(live, gio | c, mx, my, btn, is_pan, pressure, now)
+        (* seen: canvas_stash tutamaci (raw ile ayni) dondurur; kanit geri verildi *)
         val _ = canvas_stash(live | c)
     in
         ()
@@ -90,12 +78,13 @@ in
     end
 end
 
-fn cv_on_mouse_up(gio: !GL_IO | raw: int, mx: float, my: float, btn: int, is_pan: int): void = let
+implement cv_on_mouse_up(gio | raw, mx, my, btn, is_pan) = let
     val (pf | ok, c) = canvas_claim(raw)
 in
     if ok then let
         prval Some_v(live) = pf
         val () = canvas_on_mouse_up(live, gio | c, mx, my, btn, is_pan)
+        (* seen: canvas_stash tutamaci (raw ile ayni) dondurur; kanit geri verildi *)
         val _ = canvas_stash(live | c)
     in
         ()
@@ -106,12 +95,13 @@ in
     end
 end
 
-fn cv_set_brush_color(raw: int, r: float, g: float, b: float): void = let
+implement cv_set_brush_color(raw, r, g, b) = let
     val (pf | ok, c) = canvas_claim(raw)
 in
     if ok then let
         prval Some_v(live) = pf
         val () = canvas_set_brush_color(live | c, r, g, b)
+        (* seen: canvas_stash tutamaci (raw ile ayni) dondurur; kanit geri verildi *)
         val _ = canvas_stash(live | c)
     in
         ()
@@ -122,12 +112,13 @@ in
     end
 end
 
-fn cv_set_brush_setting(raw: int, id: int, v: float): void = let
+implement cv_set_brush_setting(raw, id, v) = let
     val (pf | ok, c) = canvas_claim(raw)
 in
     if ok then let
         prval Some_v(live) = pf
         val () = canvas_set_brush_setting(live | c, id, v)
+        (* seen: canvas_stash tutamaci (raw ile ayni) dondurur; kanit geri verildi *)
         val _ = canvas_stash(live | c)
     in
         ()
@@ -138,12 +129,13 @@ in
     end
 end
 
-fn cv_apply_startup(raw: int): void = let
+implement cv_apply_startup(raw) = let
     val (pf | ok, c) = canvas_claim(raw)
 in
     if ok then let
         prval Some_v(live) = pf
         val () = canvas_apply_startup(live | c)
+        (* seen: canvas_stash tutamaci (raw ile ayni) dondurur; kanit geri verildi *)
         val _ = canvas_stash(live | c)
     in
         ()
@@ -154,12 +146,13 @@ in
     end
 end
 
-fn cv_apply_catalog_brush(raw: int, g: BrushGroup, i: int): void = let
+implement cv_apply_catalog_brush(raw, g, i) = let
     val (pf | ok, c) = canvas_claim(raw)
 in
     if ok then let
         prval Some_v(live) = pf
         val () = canvas_apply_catalog_brush(live | c, g, i)
+        (* seen: canvas_stash tutamaci (raw ile ayni) dondurur; kanit geri verildi *)
         val _ = canvas_stash(live | c)
     in
         ()
@@ -170,12 +163,13 @@ in
     end
 end
 
-fn cv_get_brush_setting(raw: int, id: int): float = let
+implement cv_get_brush_setting(raw, id) = let
     val (pf | ok, c) = canvas_claim(raw)
 in
     if ok then let
         prval Some_v(live) = pf
         val r = canvas_get_brush_setting(live | c, id)
+        (* seen: canvas_stash tutamaci (raw ile ayni) dondurur; kanit geri verildi *)
         val _ = canvas_stash(live | c)
     in
         r
@@ -185,5 +179,3 @@ in
         0.0f
     end
 end
-
-#endif

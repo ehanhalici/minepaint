@@ -2,6 +2,7 @@
 #include "share/atspre_staload.hats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
+staload "ui/color.sats"
 
 // --- Renk Uzayı Dönüşümleri (RGB <-> HSV) (Pür ATS2) ---
 
@@ -50,8 +51,6 @@ fn sector_rgb(k: Sector, v: float, p: float, q: float, t: float): @(float, float
     | Sec5() => @(v, p, q)
 
 // HSV -> RGB Donusumu (h, s, v in [0,1])
-extern fun hsv_to_rgb(h: float, s: float, v: float): @(float, float, float) = "ext#hsv_to_rgb"
-
 implement hsv_to_rgb(h, s, v) =
     if s <= 0.0f then
         @(v, v, v)
@@ -68,8 +67,6 @@ implement hsv_to_rgb(h, s, v) =
     end
 
 // RGB -> HSV Dönüşümü
-extern fun rgb_to_hsv(r: float, g: float, b: float): @(float, float, float) = "ext#rgb_to_hsv"
-
 fn hue_sextant(r: float, g: float, b: float, max_val: float, delta: float): float =
     if f_gte(r, max_val) then
         f_div(f_sub(g, b), delta)

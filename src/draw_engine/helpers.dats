@@ -2,7 +2,8 @@
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
-staload "sys/libc.dats"
+staload "sys/libc.sats"
+staload "ui/color.sats"
 
 fn f_add(a: float, b: float): float = g0float_add(a, b)
 
@@ -58,8 +59,6 @@ in
     else
         a1
 end
-
-extern fun hsv_to_rgb(h: float, s: float, v: float): @(float, float, float) = "ext#hsv_to_rgb"
 
 fn unit_clamp(x: float): float =
     if f_lt(x, 0.0f) then
@@ -189,7 +188,8 @@ fn get_t_row2(b: SpecBand): float =
     | Band8() => ~0.000094718948810f
     | Band9() => ~0.000051604594741f
 
-fn get_t_matrix(r: int, b: SpecBand): float =
+// Donusum matrisi satiri: r tipte [0, 3) araligindadir (son dal yalniz r = 2'dir, sessiz varsayilan degil).
+fn get_t_matrix{r:nat | r < 3}(r: int(r), b: SpecBand): float =
     if r = 0 then
         get_t_row0(b)
     else if r = 1 then
@@ -243,9 +243,9 @@ in
     )
 end
 
-fun spectral_row_sum{c:nat | c <= 10} .<10-c>. (
+fun spectral_row_sum{r:nat | r < 3}{c:nat | c <= 10} .<10-c>. (
     spectral: &(@[float][10]),
-    r: int,
+    r: int(r),
     c: int(c),
     acc: float
 ): float =
@@ -257,7 +257,7 @@ fun spectral_row_sum{c:nat | c <= 10} .<10-c>. (
         spectral_row_sum(spectral, r, c + 1, f_add(acc, term))
     end
 
-fn unit_of_row(spectral: &(@[float][10]), r: int): float = let
+fn unit_of_row{r:nat | r < 3}(spectral: &(@[float][10]), r: int(r)): float = let
     val v = f_div(f_sub(spectral_row_sum(spectral, r, 0, 0.0f), spec_eps()), spec_offset())
 in
     unit_clamp(v)

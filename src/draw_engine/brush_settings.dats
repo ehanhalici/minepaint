@@ -5,10 +5,9 @@
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 #include "./brushsettings_gen.hats"
+staload "draw_engine/brush_settings.sats"
 
 #include "./brushsettings_fill.hats"
-
-extern fun minepaint_brush_setting_def(id: int): float = "ext#minepaint_brush_setting_def"
 
 implement minepaint_brush_setting_def(id) = let
     val @(ok, i) = ix_try(id, 65)

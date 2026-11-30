@@ -1,15 +1,13 @@
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
+#include "sys/airlock.hats"
+staload "brushes/brush_sets.sats"
 
-extern fun favorites_brush_count(): int = "ext#favorites_brush_count"
-
+// favorites: bos set (sayi 0). Cagiranlar indeksi [0, sayi) araligina karsi denetler; bu yuzden ad/uygulama
+// cagrisi her zaman aralik disidir ve diger setlerle ayni sekilde tasarim ihlalidir (sessiz "" / etkisiz yok).
 implement favorites_brush_count() = 0
 
-extern fun favorites_brush_name(i: int): string = "ext#favorites_brush_name"
+implement favorites_brush_name(i) = anth_die_box{string}(DieContractViolation())
 
-implement favorites_brush_name(i) = ""
-
-extern fun favorites_apply(b: int, i: int): void = "ext#favorites_apply"
-
-implement favorites_apply(b, i) = ()
+implement favorites_apply(b, i) = anth_die_void(DieContractViolation())

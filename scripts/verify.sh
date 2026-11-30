@@ -63,13 +63,29 @@ if command -v clang > /dev/null 2>&1; then
   fi
 fi
 
-# skill.md kural kapisi (yasakli simgeler, tek assume, praxi yeri, metriksiz ozyineleme).
-total=$((total + 1))
-if ! python3 scripts/check_rules.py; then
-  fail=$((fail + 1)); echo "FAIL kural kapisi (scripts/check_rules.py)"
+# Kural kapisi (.agents/skills/ats2-safety-guarantees/SKILL.md G01..G30 + eski R1..R19): yasakli simgeler,
+# assume sahipleri, praxi yeri, metriksiz ozyineleme, kacis yapilari, sinir listeleri. Rapor kipindeki kurallar
+# `[rapor]` ile yazilir ve sonucu etkilemez; VERIFY_STRICT=1 her kapiyi --strict ile kosar.
+STRICT_FLAG=()
+if [ "${VERIFY_STRICT:-0}" = "1" ]; then STRICT_FLAG=(--strict); fi
+run_gate() {
+  local name="$1"; shift
+  total=$((total + 1))
+  if ! "$@"; then
+    fail=$((fail + 1)); echo "FAIL $name"
+  fi
+}
+run_gate "kural kapisi (scripts/check_rules.py)" python3 scripts/check_rules.py "${STRICT_FLAG[@]}"
+# G24 modul sinirlari (M001..M003).
+run_gate "modul kapisi (scripts/check_modules.py)" python3 scripts/check_modules.py "${STRICT_FLAG[@]}"
+# G18 C baglama imzalari (clang JSON AST).
+if command -v clang > /dev/null 2>&1; then
+  run_gate "C baglama kapisi (scripts/check_c_bindings.py)" python3 scripts/check_c_bindings.py "${STRICT_FLAG[@]}"
 fi
+# G27 negatif tip testleri + G13/G20 calisma zamani durma testleri.
+run_gate "negatif testler (scripts/negative_tests.sh)" bash scripts/negative_tests.sh
 
-echo "patsopt -tc: total=$total fail=$fail"
+echo "patsopt -tc + kapilar: total=$total fail=$fail"
 if [ "$fail" -ne 0 ]; then
   exit 1
 fi

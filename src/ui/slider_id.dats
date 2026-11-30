@@ -21,6 +21,8 @@ in
     @(ok, g_slider_tab[k])
 end
 
+implement slider_id_at{k}(k) = g_slider_tab[k]
+
 implement slider_id_to_int(s) =
     case+ s of
     | SliderSize() => 0

@@ -2,10 +2,9 @@
 #include "share/atspre_staload.hats"
 
 #include "brushes/brush_helpers.hats"
+staload "brushes/brush_sets.sats"
 
 // kaerhon: veri dosya duzeyinde tablolardir (govde yok); erisim brush_helpers.hats `Ix` kapilariyla.
-
-extern fun kaerhon_brush_count(): int = "ext#kaerhon_brush_count"
 
 implement kaerhon_brush_count() = 20
 
@@ -1695,10 +1694,6 @@ val kaerhon_data: BrushData(840, 97, 329) = @{
     ys = kaerhon_ys
 }
 
-extern fun kaerhon_brush_name(i: int): string = "ext#kaerhon_brush_name"
-
 implement kaerhon_brush_name(i) = brush_name_at(kaerhon_names, 20, i)
-
-extern fun kaerhon_apply(b: int, i: int): void = "ext#kaerhon_apply"
 
 implement kaerhon_apply(b, i) = brush_apply_item(b, i, kaerhon_b0, kaerhon_b1, 20, kaerhon_data)
