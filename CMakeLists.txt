@@ -60,10 +60,16 @@ include_directories(
 
 file(GLOB_RECURSE ATS_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.dats")
 list(SORT ATS_SOURCES)
+file(GLOB_RECURSE ATS_SATS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.sats")
+list(SORT ATS_SATS)
 file(GLOB_RECURSE ATS_HEADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.sats" "${CMAKE_SOURCE_DIR}/src/*.hats" "${CMAKE_SOURCE_DIR}/src/*.cats" "${CMAKE_SOURCE_DIR}/src/sys/cprelude.h")
 if(NOT ATS_SOURCES)
   message(FATAL_ERROR "src altında .dats bulunamadı")
 endif()
+
+# G30: once `patsopt -tc` (her .sats ve .dats; damga dosyalari), sonra C uretimi (cmake/ATSCompile.cmake).
+include(${CMAKE_SOURCE_DIR}/cmake/ATSCompile.cmake)
+ats_typecheck_sats(ATS_SATS_STAMPS ${ATS_SATS})
 
 set(GENERATED_C_SOURCES "")
 set(SEEN_BASE "")
@@ -74,31 +80,77 @@ foreach(ATS_FILE ${ATS_SOURCES})
     message(FATAL_ERROR "Aynı ada sahip iki .dats var, C çıktısı çakışır: ${BASE_NAME}")
   endif()
   list(APPEND SEEN_BASE ${BASE_NAME})
-
-  file(RELATIVE_PATH REL_ATS "${CMAKE_SOURCE_DIR}" "${ATS_FILE}")
-  set(C_OUT "${CMAKE_CURRENT_BINARY_DIR}/${BASE_NAME}_dats.c")
-  add_custom_command(
-    OUTPUT ${C_OUT}
-    COMMAND patsopt --debug --debug2
-      -IATS ${CMAKE_CURRENT_SOURCE_DIR}/src
-      -IATS ${CMAKE_CURRENT_SOURCE_DIR}/src/draw_engine
-      -IATS $ENV{PATSHOME}
-      -IATS $ENV{PATSHOME}/share
-      -o ${C_OUT}
-      -d ${REL_ATS}
-    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    DEPENDS ${ATS_FILE} ${ATS_HEADERS}
-    COMMENT "[ATS] ${REL_ATS} -> ${BASE_NAME}_dats.c"
-  )
+  ats_compile_dats(C_OUT ${ATS_FILE} "${ATS_SATS_STAMPS}")
   list(APPEND GENERATED_C_SOURCES ${C_OUT})
 endforeach()
 
-add_executable(minepaint ${GENERATED_C_SOURCES})
-target_compile_definitions(minepaint PRIVATE ATS_MEMALLOC_LIBC)
+# G25: ATS_MEMALLOC_USER. ATS_MALLOC/ATS_CALLOC/ATS_REALLOC/ATS_MFREE ve sys/libc.dats heap_new/heap_free
+# tek sayan ayiriciya gider: src/sys/memalloc.c (tek C birimi; bildirimler cprelude.h). X11/GL tahsisleri
+# bu ayiricinin disindadir. MINEPAINT_MEMCHECK=1 kapanista canli blok/bayt satirini yazar (sys/mem_io.sats).
+set(MINEPAINT_ALLOC_C_SOURCES "${CMAKE_SOURCE_DIR}/src/sys/memalloc.c")
+
+add_executable(minepaint ${GENERATED_C_SOURCES} ${MINEPAINT_ALLOC_C_SOURCES})
+target_compile_definitions(minepaint PRIVATE ATS_MEMALLOC_USER)
 # G20: uretilen her C biriminde prelude CATS dosyalarindan sonra src/sys/checked_int.cats dahil edilir;
 # isaretli int/lint/llint + - * / mod neg abs succ pred tasmada `"event":"int_overflow"` yazip durur.
 # (-I src ve -include src/sys/cprelude.h CMAKE_C_FLAGS'tedir; MP_NORETURN oradan gelir.)
 target_compile_definitions(minepaint PRIVATE [=[_ATS_CCOMP_PRELUDE_USER_="sys/checked_int.cats"]=])
+
+# G30 sanitizer yapilandirmalari (varsayilan KAPALI; -Werror kullanici karariyla kapali kalir).
+#  MINEPAINT_SANITIZERS=ON: ASan + UBSan, -fno-sanitize-recover=all. ASan altinda GLX sifir fbconfig dondurur,
+#    yani uygulama pencere acamaz (`app_create` reddi). Bu yapilandirma bagimsiz testler (tests/alloc,
+#    tests/runtime: `cmake --build <dizin> --target alloc_tests`) ve GL'siz kod yollari icindir.
+#  MINEPAINT_UBSAN=ON: yalniz UBSan, -fno-sanitize-recover=all; gercek uygulamayla (GLX) calisir.
+#    Ilk tanimsiz davranista surec durur; UBSAN_OPTIONS=print_stacktrace=1 yigin izi verir.
+option(MINEPAINT_SANITIZERS "ASan+UBSan (yalniz bagimsiz testler / GL'siz yollar)" OFF)
+option(MINEPAINT_UBSAN "Yalniz UBSan (gercek uygulamayla kullanilabilir)" OFF)
+#  Her ikisinde `-fno-sanitize=function` vardir: ATS2 kapanis cagrisi (ATSfunclo_clo) kapanis govdesini
+#  `int (*)(void *, ...)` gibi genel bir isaretciye cevirip cagirir; clang'in -fsanitize=function denetimi bunu
+#  her kapanis cagrisinda durdurur (tests/alloc/balanced.dats ile goruldu). Bu ATS2 kod uretiminin kalibidir,
+#  proje C'sinin degil; ABI'de zararsizdir ama C standardinda tanimsizdir. Gormek icin bayragi kaldirin.
+set(MINEPAINT_SANITIZE_FLAGS "")
+if(MINEPAINT_SANITIZERS)
+  set(MINEPAINT_SANITIZE_FLAGS -fsanitize=address,undefined -fno-sanitize=function -fno-sanitize-recover=all -fno-omit-frame-pointer)
+elseif(MINEPAINT_UBSAN)
+  set(MINEPAINT_SANITIZE_FLAGS -fsanitize=undefined -fno-sanitize=function -fno-sanitize-recover=all -fno-omit-frame-pointer)
+endif()
+if(MINEPAINT_SANITIZE_FLAGS)
+  target_compile_options(minepaint PRIVATE ${MINEPAINT_SANITIZE_FLAGS})
+  target_link_options(minepaint PRIVATE ${MINEPAINT_SANITIZE_FLAGS})
+endif()
+
+# G25 ayirici testleri (tests/alloc/run.sh): ayni bayraklar + secili sanitizer. verify.sh'e baglanmadi
+# (scripts/ bu dosyanin sahibi degil); elle: `cmake --build <dizin> --target alloc_tests`.
+string(REPLACE ";" " " _alloc_test_san "${MINEPAINT_SANITIZE_FLAGS}")
+add_custom_target(alloc_tests
+  COMMAND ${CMAKE_COMMAND} -E env "ALLOC_TEST_SANITIZE=${_alloc_test_san}" bash ${CMAKE_SOURCE_DIR}/tests/alloc/run.sh
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+  USES_TERMINAL
+  VERBATIM)
+# G27 calisma zamani durma/sinir testleri (tests/runtime, scripts/negative_tests.sh --runtime): uygulama ile ayni
+# ayirici (ATS_MEMALLOC_USER + memalloc.c) ve bayraklar + secili sanitizer. Elle:
+# `cmake -B build-san -DMINEPAINT_SANITIZERS=ON && cmake --build build-san --target runtime_tests`.
+add_custom_target(runtime_tests
+  COMMAND ${CMAKE_COMMAND} -E env "RUNTIME_TEST_SANITIZE=${_alloc_test_san}" bash ${CMAKE_SOURCE_DIR}/scripts/negative_tests.sh --runtime
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+  USES_TERMINAL
+  VERBATIM)
+
+# XI2 kalem yolu kosum takimi (scripts/xi2_tests.sh): gercek xi2/xi2_axis/input birimleri + sahte libX11/libXi
+# (tests/x11/xi2_harness.c); X sunucusu gerekmez. Secili sanitizer ile: `cmake --build <dizin> --target xi2_tests`.
+add_custom_target(xi2_tests
+  COMMAND ${CMAKE_COMMAND} -E env "XI2_TEST_SANITIZE=${_alloc_test_san}" bash ${CMAKE_SOURCE_DIR}/scripts/xi2_tests.sh
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+  USES_TERMINAL
+  VERBATIM)
+# Oturum G/C hata enjeksiyonu (scripts/fault_tests.sh): gercek ikili Xvfb uzerinde, LD_PRELOAD shim
+# (tests/fault/fault_shim.c). Xvfb/xdotool yoksa betik atlar.
+add_custom_target(fault_tests
+  COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/fault_tests.sh $<TARGET_FILE:minepaint>
+  DEPENDS minepaint
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+  USES_TERMINAL
+  VERBATIM)
 
 set(MINEPAINT_RPATH_DIRS "")
 foreach(lib IN LISTS X11_LIBRARIES X11_Xi_LIB OPENGL_LIBRARIES)

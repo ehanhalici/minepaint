@@ -3,8 +3,13 @@
 staload "gl/gl_io.sats"
 staload "draw_engine/surface_target.sats"
 
-// Kuyruk tutamaci: >= 0 bas dugum, ~1 bos kuyruk ("yok"). Parametrelerdeki ham `qh: int` ayni anlamdadir.
-typedef StrokeQ = [q:int | q >= ~1] int(q)
+// Dugum arenasi kapasitesi.
+#define STROKE_CAP 2048
+
+// Kuyruk tutamaci: [0, STROKE_CAP) bas dugum, ~1 bos kuyruk ("yok"). Parametrelerdeki ham `qh: int` ayni
+// anlamdadir: negatif deger bos kuyruktur; negatif olmayan deger bu modulun dondurdugu yasayan bir bas dugum
+// olmalidir (degilse sozlesme ihlali: belirleyici durma).
+typedef StrokeQ = [q:int | q >= ~1; q < STROKE_CAP] int(q)
 
 fun stroke_queue_teleport(
     gio: !GL_IO | tgt: MpTarget,

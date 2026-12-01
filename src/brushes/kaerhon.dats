@@ -1696,4 +1696,4 @@ val kaerhon_data: BrushData(840, 97, 329) = @{
 
 implement kaerhon_brush_name(i) = brush_name_at(kaerhon_names, 20, i)
 
-implement kaerhon_apply(b, i) = brush_apply_item(b, i, kaerhon_b0, kaerhon_b1, 20, kaerhon_data)
+implement kaerhon_apply(pf | b, i) = brush_apply_item(pf | b, i, kaerhon_b0, kaerhon_b1, 20, kaerhon_data)

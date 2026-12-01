@@ -5320,4 +5320,4 @@ val dieterle_data: BrushData(1159, 706, 1913) = @{
 
 implement dieterle_brush_name(i) = brush_name_at(dieterle_names, 19, i)
 
-implement dieterle_apply(b, i) = brush_apply_item(b, i, dieterle_b0, dieterle_b1, 19, dieterle_data)
+implement dieterle_apply(pf | b, i) = brush_apply_item(pf | b, i, dieterle_b0, dieterle_b1, 19, dieterle_data)

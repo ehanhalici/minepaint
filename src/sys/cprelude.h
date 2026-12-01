@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <sys/time.h>
+#include <time.h>
 #include <sys/stat.h>
 #ifndef GL_GLEXT_PROTOTYPES
 #define GL_GLEXT_PROTOTYPES
@@ -25,17 +26,27 @@
 
 typedef struct timeval mp_timeval;
 
-static inline float mp_uint_to_float(unsigned int x) { return (float)x; }
-static inline unsigned int mp_float_to_uint(float x) { return (unsigned int)x; }
-static inline void *mp_id_ptr(void *p) { return p; }
 static inline long mp_ulint_to_lint(unsigned long x) { return (long)x; }
-static inline void *mp_null_ptr(void) { return 0; }
 static inline int mp_ptr_is_null(void *p) { return p == 0; }
-static inline int mp_text_byte(const char *s, int i) { return (unsigned char)s[i]; }
+/* Text(n) baytini 0..255 olarak okur; indeks sinirini (0 <= i < n) ATS tipi kanitlar (sys/buf.sats text_at). */
+static inline int mp_text_byte(const void *s, int i) {
+  const unsigned char *b = s;
+  return b[i];
+}
 static inline void mp_text_store0(char *s, int i) { s[i] = 0; }
 static inline int mp_fgets_ok(char *b, int n, FILE *f) { return fgets(b, n, f) != 0; }
-static inline const char *mp_getenv_or_empty(const char *name) {
-  const char *v = getenv(name);
+/* Uyku (CLOCK_IO, sys/libc.dats sleep_usec): usleep >= 1 000 000 us icin EINVAL verebilir; nanosleep'te tv_nsec
+   her zaman < 1e9 kurulur, yani tek hata yolu sinyalle erken uyanmadir (EINTR, -1). */
+static inline int mp_sleep_usec(unsigned int usec) {
+  struct timespec ts;
+  ts.tv_sec = usec / 1000000u;
+  ts.tv_nsec = (usec % 1000000u) * 1000u;
+  return nanosleep(&ts, NULL);
+}
+/* ATS `string` C'de `char *`'dir (atstype_string); getenv de `char *` dondurur, bos dize sabiti C'de `char[1]`dir:
+   donus tipi baglamanin gordugu tiple ayni, niteleyici dusuren donusum yok. ATS tarafi `string`'i degistirmez. */
+static inline char *mp_getenv_or_empty(const char *name) {
+  char *v = getenv(name);
   return v ? v : "";
 }
 /* snprintf sinir adaptorleri (G18): ATS kapasiteyi `int(n)` (n > 0, tampon boyu) olarak verir; int -> size_t
@@ -101,6 +112,22 @@ MP_NORETURN static inline void *anth_die_box_c(int code) { anth_die_c(code); }
    hicbir zaman yazilmaz cunku fonksiyon donmez. */
 MP_NORETURN static inline void anth_die_into(int code, void *out) { (void)out; anth_die_c(code); }
 
+/* G25: ATS_MEMALLOC_USER ayiricisi (tanimlar src/sys/memalloc.c; tek C birimi). Uretilen C bunlari
+   pats_ccomp_memalloc_user.h uzerinden ATS_MALLOC/ATS_CALLOC/ATS_REALLOC/ATS_MFREE olarak cagirir; ATS
+   tarafinda yalniz sys/libc.dats baglar (heap_new/heap_free, sayac okuyuculari). Hicbiri NULL dondurmez:
+   hata `"event":"alloc_failed"` + exit(70). X11/GL/libc ic tahsisleri bu ayiricidan gecmez. */
+void *atsruntime_malloc_user(size_t bsz);
+void *atsruntime_calloc_user(size_t asz, size_t tsz);
+void *atsruntime_realloc_user(void *ptr, size_t bsz);
+void atsruntime_mfree_user(void *ptr);
+void atsruntime_minit_user(void);
+int mp_mem_live_blocks(void);
+long mp_mem_live_bytes(void);
+void *mp_mem_first(void);
+void *mp_mem_next(void *h);
+long mp_mem_block_size(void *h);
+long mp_mem_block_site(void *h);
+
 #define MP_AIRLOCK_CAP 2000000
 
 /* airlock_nat: negatif deger sozlesme ihlalidir; sessiz kirpma yok, yapilandirilmis satir + exit(70). */
@@ -119,8 +146,9 @@ static inline int airlock_below(int i, int n) {
   return (i >= 0 && n > 0 && i < n) ? 1 : 0;
 }
 static inline int airlock_word(const void *p, int i, int n) {
-  if (!p || !airlock_below(i, n)) return 0;
-  return (int)((const unsigned char *)p)[i];
+  const unsigned char *b = p;
+  if (!b || !airlock_below(i, n)) return 0;
+  return b[i];
 }
 
 
@@ -133,9 +161,11 @@ static inline int airlock_cstr_len(const char *s) {
 }
 
 
-_Static_assert(sizeof(XEvent) <= 256, "XEvBuf kapasitesi yetersiz");
-_Static_assert(sizeof(XSetWindowAttributes) <= 256, "SwaBuf kapasitesi yetersiz");
-_Static_assert(sizeof(XSizeHints) <= 256, "HintsBuf kapasitesi yetersiz");
+/* C99 derleme zamani denetimi (memalloc.c ile ayni kalip; _Static_assert -std=gnu99 -pedantic altinda C11 uzantisi
+   uyarisi verir): kosul yanlissa dizi boyu -1 olur ve derleme durur. Buf(k, 256) kapasiteleri. */
+typedef char mp_xevbuf_cap_check[(sizeof(XEvent) <= 256) ? 1 : -1];
+typedef char mp_swabuf_cap_check[(sizeof(XSetWindowAttributes) <= 256) ? 1 : -1];
+typedef char mp_hintsbuf_cap_check[(sizeof(XSizeHints) <= 256) ? 1 : -1];
 
 #include "x11/event.cats"
 #include "x11/xi2_raw.cats"

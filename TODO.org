@@ -37,3 +37,9 @@
 - [X] Yeni kapilar: check_rules.py G01..G26, check_modules.py (M001-M003), check_c_bindings.py (B001-B006), tests/negative + tests/runtime, sys/checked_int.cats (isaretli tasma)
 - [X] Moduller yalniz .sats yuzunden konusur (moduller arasi extern fun yok); airlock_nat ihlalde durur, src/sys disinda cagrisi yok; anth_die_any/$raise kalkti
 - [ ] Elle deneme (bu refactoring sonrasi): cizim, pan, silgi, tablet basinci, kenar cubugu, oturum kaydi/yukleme, bozuk oturum dosyasi
+- [X] Kalan garantiler: G12 kuyruk kurali, G19 AST kapisi (check_ast.py), G22 Need/Answer (src/effect, window/effects.dats), G24 M004-M006, G25 sayan ayirici (sys/memalloc.c), G28 ratchet/bayat satir, G29 paranoyak denetci, G30 CMake -tc asamasi + UBSan/ASan secenekleri
+- [X] scripts/app_smoke.sh: bassiz X altinda uctan uca duman testi (nix-shell -p xdotool gerekir)
+- [X] Paranoyak denetcinin {acik} satirlari gozden gecirildi: 0 acik (22 kod duzeltmesi, dedektor duzeltmeleri, 32 gerekceli ACCEPTED girdisi)
+- [X] Tablet (XI2 kalem) yolu sahte libX11/libXi ile sinandi (scripts/xi2_tests.sh, 61 senaryo, ASan+UBSan); oturum G/C hata yollari hata enjeksiyonuyla (scripts/fault_tests.sh, 25 denetim)
+- [X] Okuma hatasinda veri kaybi duzeltildi (SavePolicy); XI2 bilinmeyen cihaz yeniden taramasi sinirlandi
+- [ ] Tablet gercek donanimla bir kez elle denenecek (sahte kutuphane gercek surucu davranisini kanitlamaz)

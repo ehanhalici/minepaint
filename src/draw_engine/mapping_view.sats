@@ -4,12 +4,16 @@
 #include "draw_engine/minepaint_types.hats"
 staload "sys/capability.sats"
 
-#define MAPPING_CAPACITY 512
+// Egri arenasi: BRUSH_CAP (8) firca x firca basina MINEPAINT_BRUSH_SETTINGS_COUNT (65) egri = 520. Eskiden 512'ydi
+// ve 8. yasayan firca find_free_slot'ta olumcul duruyordu. Iliski brush.dats'taki brush_arenas_fit ile derleme
+// zamaninda denetlenir (BRUSH_CAP * 65 <= MAPPING_CAPACITY; bozulursa derlenmez).
+#define MAPPING_CAPACITY 520
 
 stadef MAP_LIVE(h:int) = CAP(KIND_MAPPING, h)
 
-fun minepaint_mapping_new(
-    inputs: int
+// Girdi sayisi tipte [0, MAPPING_INPUTS] araligindadir (calisma zamani denetimi yok).
+fun minepaint_mapping_new{i:nat | i <= MAPPING_INPUTS}(
+    inputs: int(i)
 ): [h:nat | h < MAPPING_CAPACITY] (MAP_LIVE(h) | int(h)) = "ext#minepaint_mapping_new"
 fun minepaint_mapping_free{h:nat | h < MAPPING_CAPACITY}(
     pf: MAP_LIVE(h) | h: int(h)

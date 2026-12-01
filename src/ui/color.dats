@@ -50,6 +50,10 @@ fn sector_rgb(k: Sector, v: float, p: float, q: float, t: float): @(float, float
     | Sec4() => @(t, p, v)
     | Sec5() => @(v, p, q)
 
+// Ton altiligi: float->int yalniz [0, 6) icinde yapilir. Aralik disi ya da NaN ton (sozlesme: h in [0,1])
+// C'de tanimsiz donusume gitmez; ~1 olur ve sector_of'ta sozlesme ihlali olarak durur.
+fn hue_floor(hh: float): int = if (hh >= 0.0f) * (hh < 6.0f) then g0float2int_float_int(hh) else ~1
+
 // HSV -> RGB Donusumu (h, s, v in [0,1])
 implement hsv_to_rgb(h, s, v) =
     if s <= 0.0f then
@@ -57,7 +61,7 @@ implement hsv_to_rgb(h, s, v) =
     else let
         val hh_raw = f_mul(h, 6.0f)
         val hh = if hh_raw >= 6.0f then 0.0f else hh_raw
-        val i = g0float2int_float_int(hh)
+        val i = hue_floor(hh)
         val ff = f_sub(hh, g0int2float(i))
         val p = f_mul(v, f_sub(1.0f, s))
         val q = f_mul(v, f_sub(1.0f, f_mul(s, ff)))

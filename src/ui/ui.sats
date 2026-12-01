@@ -2,8 +2,7 @@
 // ui modulunun acik yuzu: arayuz durumunun kurulumu ve kenar cubugu widget'larinin olay/cizim girisleri (window modulu surer).
 // Olay girislerinin donusu 0/1 bayragidir (1 = olay kenar cubugunda tuketildi / surukleme suruyor); aralik tiptedir.
 staload "gl/gl_io.sats"
-staload "sys/fs_io.sats"
-staload "sys/log_io.sats"
+staload "effect/need.sats"
 
 fun ui_state_new(): void = "ext#ui_state_new"
 
@@ -11,7 +10,7 @@ fun widgets_render(
     gio: !GL_IO | sx: float,
     sy: float,
     sw: float,
-    sh: float
+    sh: int
 ): void = "ext#widgets_render"
 fun widgets_on_mouse_down(
     mx: float,
@@ -44,7 +43,14 @@ fun widgets_render_floating_toggle(
     gio: !GL_IO | win_w: float,
     cur_time: double
 ): void = "ext#widgets_render_floating_toggle"
-fun widgets_restore_session(
-    fsio: !FS_IO, logio: !LOG_IO | canvas_ptr: int
-): void = "ext#widgets_restore_session"
-fun widgets_save_session(fsio: !FS_IO, logio: !LOG_IO | ): void = "ext#widgets_save_session"
+// Oturum (G22): ui dosyaya ve gunluge dokunmaz; ihtiyacini tipli istekle bildirir, kabuk (window) yorumlar ve
+// ayni turden yaniti geri verir. Yukleme retleri veri olarak doner; kabuk onlari NeedLogRejects ile kaydeder.
+fun session_load_need(): Need(nk_session_read) = "ext#session_load_need"
+// Donus: cikistaki kaydetme politikasi (yukleme sonucundan; effect/need.sats SavePolicy) ve yukleme retleri.
+fun session_load_answer(
+    a: Answer(nk_session_read),
+    canvas_ptr: int
+): @(SavePolicy, SessionRejects) = "ext#session_load_answer"
+// Arayuz durumunu oturum satirlarina bicimler (tasma: SessionTextOverflow).
+fun session_save_need(): Need(nk_session_write) = "ext#session_save_need"
+fun session_save_answer(a: Answer(nk_session_write)): void = "ext#session_save_answer"

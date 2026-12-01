@@ -76,14 +76,34 @@ run_gate() {
   fi
 }
 run_gate "kural kapisi (scripts/check_rules.py)" python3 scripts/check_rules.py "${STRICT_FLAG[@]}"
-# G24 modul sinirlari (M001..M003).
+# G24 modul sinirlari (M001..M004) + G21 ham dis dunya yuzleri (M005, yalniz kuculen ice alici tablosu) ve
+# etki koku / tek acilis (M006).
 run_gate "modul kapisi (scripts/check_modules.py)" python3 scripts/check_modules.py "${STRICT_FLAG[@]}"
+# G19 AST ikinci gorusu: patsopt --jsonize-2 ile regex kapisinin kacirdigini (gate=MISSED) yakalar.
+run_gate "AST kapisi (scripts/check_ast.py)" python3 scripts/check_ast.py "${STRICT_FLAG[@]}"
 # G18 C baglama imzalari (clang JSON AST).
 if command -v clang > /dev/null 2>&1; then
   run_gate "C baglama kapisi (scripts/check_c_bindings.py)" python3 scripts/check_c_bindings.py "${STRICT_FLAG[@]}"
 fi
 # G27 negatif tip testleri + G13/G20 calisma zamani durma testleri.
 run_gate "negatif testler (scripts/negative_tests.sh)" bash scripts/negative_tests.sh
+# G25 ayirici testleri: uygulama ile ayni ayirici ve bayraklarla (ATS_MEMALLOC_USER).
+run_gate "ayirici testleri (tests/alloc/run.sh)" bash tests/alloc/run.sh
+# XI2 kalem yolu: gercek xi2/xi2_axis/input + sahte libX11/libXi (X sunucusu gerekmez).
+run_gate "XI2 kosum takimi (scripts/xi2_tests.sh)" bash scripts/xi2_tests.sh
+# Kapi oz-sinamalari: her dedektor kendi fiksturunde ates etmeli; paranoyak kabul tablosunda bayat satir olmamali.
+run_gate "kural kapisi oz-sinamasi" python3 scripts/check_rules.py --selftest
+run_gate "AST kapisi oz-sinamasi" python3 scripts/check_ast.py --selftest
+run_gate "paranoyak denetci oz-sinamasi" python3 scripts/check_paranoid.py --selftest
+run_gate "paranoyak kabul tablosu (bayat satir yok)" python3 scripts/check_paranoid.py --kabul-ozet
+
+# G29 paranoyak denetci: ENGELLEYICI DEGIL, tek ozet satiri yazar (ayrinti: check_paranoid.py --ozet / --all).
+# MINEPAINT_PARANOID_STRICT=1 iken {acik} bulgu ve PX39/PX42 kapiyi dusurur.
+if [ "${MINEPAINT_PARANOID_STRICT:-0}" = "1" ]; then
+  run_gate "paranoyak denetci (scripts/check_paranoid.py, MINEPAINT_PARANOID_STRICT=1)" python3 scripts/check_paranoid.py --tek-satir
+else
+  python3 scripts/check_paranoid.py --tek-satir || true
+fi
 
 echo "patsopt -tc + kapilar: total=$total fail=$fail"
 if [ "$fail" -ne 0 ]; then
@@ -97,4 +117,8 @@ fi
 BUILD_DIR="${BUILD_DIR:-build-verify}"
 cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Debug > /dev/null || exit 1
 cmake --build "$BUILD_DIR" -j"$(nproc)" || exit 1
+# Uctan uca duman testi (bassiz X): Xvfb ve xdotool PATH'te ise kosar, yoksa betik kendisi atlar.
+bash scripts/app_smoke.sh "$BUILD_DIR/minepaint" || exit 1
+# Oturum G/C hata enjeksiyonu (LD_PRELOAD shim, gercek ikili; Xvfb/xdotool yoksa atlar).
+bash scripts/fault_tests.sh "$BUILD_DIR/minepaint" || exit 1
 echo "verify: OK"

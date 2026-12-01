@@ -50,24 +50,14 @@ val g_claim = arrayref_make_elt<int>(i2sz(CANVAS_CAP), 0)
 val g_canvas = arrayref_make_elt<canvas_state_record>(i2sz(CANVAS_CAP), g_blank)
 val g_fresh = ref<int>(0)
 
-// Yasayan canvas'in tipli indeksi: @(yasiyor_mu, indeks); indeks her zaman aralik icindedir.
-fn live_canvas(h: int): @(bool, Ix(CANVAS_CAP)) = let
-    val @(ok, c) = ix_try(h, CANVAS_CAP)
-in
-    @(ok * (g_alive[c] != 0), c)
-end
+// Canvas kaydina erisim yalniz CANVAS_LIVE kanitli giris noktalarindan gelir: kanit tutamacin araliginda
+// (c < CANVAS_CAP) ve yasadigini tasir, bu yuzden indeks tipli (CIx) ve "olu tutamacta bos kayit / etkisiz
+// yazma" dali yoktur.
+typedef CIx = Ix(CANVAS_CAP)
 
-fn cget(h: int): canvas_state_record = let
-    val @(ok, c) = live_canvas(h)
-in
-    if ok then g_canvas[c] else g_blank
-end
+fn cget(c: CIx): canvas_state_record = g_canvas[c]
 
-fn cput(h: int, v: canvas_state_record): void = let
-    val @(ok, c) = live_canvas(h)
-in
-    if ok then g_canvas[c] := v else ()
-end
+fn cput(c: CIx, v: canvas_state_record): void = g_canvas[c] := v
 
 // Canvas'lar program basinda sabit sayida (<= CANVAS_CAP) olusturulur; havuzun tukenmesi tasarim ihlalidir.
 fn canvas_alloc(v: canvas_state_record): Ix(CANVAS_CAP) = let
@@ -115,7 +105,7 @@ fn setup_canvas_viewport(gio: !GL_IO | w: int, h: int): void = {
     val () = glClear(gio | GL_COLOR_BUFFER_BIT)
 }
 
-fn put_layer(h: int, layer: MpLayer): void = let
+fn put_layer(h: CIx, layer: MpLayer): void = let
     val s = cget(h)
 in
     cput(
@@ -168,10 +158,10 @@ in
 end
 
 // Katman ilk cizimde tembel olusturulur.
-fn ensure_layer(h: int): void =
+fn ensure_layer(h: CIx): void =
     if (cget(h)).layer < 0 then put_layer(h, new_layer_handle())
 
-fn draw_layer_content(gio: !GL_IO | h: int, canvas_w: int, canvas_h: int): void = let
+fn draw_layer_content(gio: !GL_IO | h: CIx, canvas_w: int, canvas_h: int): void = let
     val () = ensure_layer(h)
     val s = cget(h)
 in
@@ -249,7 +239,7 @@ in
 end
 
 // --- Pan ve Çizim Ayrımı (Flag Arguments Yasağı Çözümü) ---
-fn canvas_start_pan(h: int, mx: float, my: float): void = let
+fn canvas_start_pan(h: CIx, mx: float, my: float): void = let
     val s = cget(h)
 in
     cput(
@@ -273,7 +263,7 @@ end
 fn mode_of_button(btn: int): DrawMode = if btn = 3 then DrawErase() else DrawPaint()
 
 fn canvas_start_stroke(
-    gio: !GL_IO | h: int,
+    gio: !GL_IO | h: CIx,
     mx: float,
     my: float,
     btn: int,
@@ -311,7 +301,7 @@ implement canvas_on_mouse_down(pf, gio | h, mx, my, btn, is_pan, pressure, now) 
     else
         canvas_start_stroke(gio | h, mx, my, btn, pressure, now)
 
-fn canvas_drag_pan(h: int, mx: float, my: float): void = let
+fn canvas_drag_pan(h: CIx, mx: float, my: float): void = let
     val s = cget(h)
     val dx = f_sub(mx, s.last_mouse_x)
     val dy = f_sub(my, s.last_mouse_y)
@@ -334,7 +324,7 @@ in
 end
 
 fn canvas_drag_stroke(
-    gio: !GL_IO | h: int,
+    gio: !GL_IO | h: CIx,
     mx: float,
     my: float,
     pressure: float,
@@ -374,7 +364,7 @@ implement canvas_on_mouse_move(pf, gio | h, mx, my, btn, is_pan, pressure, now) 
     else
         ()
 
-fn canvas_finish_stroke(gio: !GL_IO | h: int): void = let
+fn canvas_finish_stroke(gio: !GL_IO | h: CIx): void = let
     val s = cget(h)
     val () = stroke_queue_finish(gio | tgt_of(s), s.brush, s.zoom, s.q)
     val () = br_reset(s.brush)
@@ -436,9 +426,14 @@ end
 implement canvas_apply_catalog_brush(pf | h, g, i) = let
     val st = cget(h)
 in
-    if st.brush >= 0 then
-        catalog_apply_brush(st.brush, g, i)
-    else
+    if st.brush >= 0 then let
+        (* seen: false yalniz firca tutamaci olu ya da su an odunc ise doner (hicbir sey yazilmaz); canvas'in
+           fircasi canvas_state_create'ten beri yasar ve bu tek is parcacikli akista odunc degildir. ui yuzu
+           (canvas_view.sats: void) sonucu tasimaz. *)
+        val _ = catalog_apply_brush(st.brush, g, i)
+    in
+        ()
+    end else
         ()
 end
 
@@ -471,8 +466,7 @@ end
 
 implement canvas_stash(pf | h) = let
     prval () = cap_burn(pf)
-    val @(ok, c) = ix_try(h, CANVAS_CAP)
-    val () = if ok then g_claim[c] := 0
+    val () = g_claim[h] := 0
 in
     h
 end

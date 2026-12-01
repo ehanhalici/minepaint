@@ -6,7 +6,7 @@ staload "ui/slider_id.sats"
 
 fun tab_label(g: BrushGroup): string = "ext#tab_label"
 // Panel yuksekligine sigan firca satiri sayisi; yer yoksa da en az 1 satir (yerlesim politikasi).
-fun list_visible(sh: float): [n:pos] int(n) = "ext#list_visible"
+fun list_visible(sh: int): [n:pos] int(n) = "ext#list_visible"
 // Kaydirma konumu [0, max(0, count - vis)] araligina oturtulur (pencere boyutu degisince liste tasmaz).
 fun clamp_scroll(scroll: int, count: int, vis: int): [r:nat] int(r) = "ext#clamp_scroll"
 fun slider_get_label(i: SliderId): string = "ext#slider_get_label"

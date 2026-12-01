@@ -1,4 +1,5 @@
 // G21/G27: gl* cagrisi kanitsiz yazilamaz.
+// modul: gl
 // beklenen: error\(3\): proof arity mismatch
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"

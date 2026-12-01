@@ -6,6 +6,7 @@ staload "sys/fs_io.sats"
 staload "sys/buf.sats"
 staload "sys/clock_io.sats"
 staload "sys/log_io.sats"
+staload "sys/mem_io.sats"
 #include "sys/airlock.hats"
 
 typedef mp_timeval = $extype_struct "mp_timeval" of {
@@ -13,18 +14,17 @@ typedef mp_timeval = $extype_struct "mp_timeval" of {
     tv_usec = lint
 }
 
-extern fun malloc(sz: size_t): ptr = "mac#"
-extern fun free(p: ptr): void = "mac#"
 extern fun memset(p: ptr, v: int, sz: size_t): ptr = "mac#"
 
-extern fun usleep(usec: uint): int = "mac#"
+extern fun c_sleep_usec(usec: uint): int = "mac#mp_sleep_usec"
 extern fun gettimeofday(tv: &mp_timeval, tz: ptr): int = "mac#"
 
 implement get_time_seconds(pf | ) = let
     var tv: mp_timeval
     val () = tv.tv_sec := 0L
     val () = tv.tv_usec := 0L
-    (* seen: gettimeofday yalniz gecersiz tv/tz isaretcisinde hata verir; tv yigindadir, tz NULL *)
+    (* seen: POSIX/glibc gettimeofday yalniz gecersiz tv isaretcisinde (EFAULT) hata verir; tv bu cercevedeki
+       yigin degiskenidir, tz NULL. Hata olsa bile tv 0'a kurulu kalir (zaman 0 s okunur, tanimsiz deger yok) *)
     val _ = gettimeofday(tv, the_null_ptr)
     val sec = g0int2float_lint_double(tv.tv_sec)
     val usec = g0int2float_lint_double(tv.tv_usec)
@@ -35,28 +35,73 @@ end
 implement log_error(pf | msg) = fprintln!(stderr_ref, msg)
 
 implement sleep_usec(pf | usec) = let
-    (* seen: usleep yalniz sinyalle erken uyanmada (EINTR) hata verir; kisa uyku zararsizdir *)
-    val _ = usleep(usec)
+    (* seen: mp_sleep_usec (nanosleep, tv_nsec < 1e9 kurulu: EINVAL yok) yalniz sinyalle erken uyanmada (EINTR)
+       -1 doner; uyku kare temposu icindir, kisa uyku dogrulugu etkilemez *)
+    val _ = c_sleep_usec(usec)
 in
     ()
 end
 
-// --- Bellek sinirinin tek yeri (kural R10): malloc/free/memset yalniz bu dosyada cagrilir. ---
-// heap_new sifirlanmis bellek dondurur; basarisizlik tasarim ihlalidir (anth_die).
+// --- Bellek sinirinin tek yeri (kural R10): ham tahsis/serbest birakma yalniz bu dosyada cagrilir. ---
+// G25: heap_new/heap_free ATS_MALLOC/ATS_MFREE ile AYNI ayiricidir (src/sys/memalloc.c, ATS_MEMALLOC_USER);
+// sayaclar (sys/mem_io.sats) her ikisini de gorur. Ayirici NULL dondurmez: hata yapilandirilmis satir + exit(70).
+extern fun c_mem_calloc(n: size_t, sz: size_t): ptr = "mac#atsruntime_calloc_user"
+extern fun c_mem_free(p: ptr): void = "mac#atsruntime_mfree_user"
+
+// heap_new sifirlanmis bellek dondurur (calloc).
 extern fun heap_new(sz: size_t): ptr = "ext#heap_new"
 
-implement heap_new(sz) = let
-    val p = malloc(sz)
-    val () = anth_require(p > the_null_ptr)
-    (* seen: memset ilk argumani (p) aynen dondurur; bilgi tasimaz *)
-    val _ = memset(p, 0, sz)
-in
-    p
-end
+implement heap_new(sz) = c_mem_calloc(g0int2uint_int_size(1), sz)
 
 extern fun heap_free(p: ptr): void = "ext#heap_free"
 
-implement heap_free(p) = free(p)
+implement heap_free(p) = c_mem_free(p)
+
+// --- Ayirici sayaclari (sys/mem_io.sats) ---
+extern fun c_mem_live_blocks(): [n:nat] int(n) = "mac#mp_mem_live_blocks"
+extern fun c_mem_live_bytes(): [n:nat] lint(n) = "mac#mp_mem_live_bytes"
+extern fun c_mem_first(): ptr = "mac#mp_mem_first"
+extern fun c_mem_next(h: ptr): ptr = "mac#mp_mem_next"
+extern fun c_mem_block_size(h: ptr): lint = "mac#mp_mem_block_size"
+extern fun c_mem_block_site(h: ptr): lint = "mac#mp_mem_block_site"
+
+implement mem_live_blocks() = c_mem_live_blocks()
+
+implement mem_live_bytes() = c_mem_live_bytes()
+
+// Canli blok dokumu: olcu k = kalan canli blok sayisi (liste uzunlugu sayaca esittir).
+fun mem_dump_blocks{k:nat} .<k>. (pfl: !LOG_IO | h: ptr, k: int(k)): void =
+    if k > 0 then (
+        if h > the_null_ptr then let
+            val () = fprint!(stderr_ref, "{\"level\":\"info\",\"event\":\"mem_live_block\",\"bytes\":")
+            val () = fprint!(stderr_ref, c_mem_block_size(h), ",\"site_offset\":", c_mem_block_site(h), "}")
+            val () = fprint_newline(stderr_ref)
+        in
+            mem_dump_blocks(pfl | c_mem_next(h), k - 1)
+        end else
+            ()
+    ) else
+        ()
+
+fn mem_summary_line(pfl: !LOG_IO | ): void = let
+    val () = fprint!(stderr_ref, "{\"level\":\"info\",\"event\":\"mem_live\",\"blocks\":", c_mem_live_blocks())
+    val () = fprint!(stderr_ref, ",\"bytes\":", c_mem_live_bytes(), "}")
+in
+    fprint_newline(stderr_ref)
+end
+
+implement mem_live_report(pfl, pff | ) = let
+    val mode = getenv_or_empty(pff | "MINEPAINT_MEMCHECK")
+in
+    if mode = "1" then
+        mem_summary_line(pfl | )
+    else if mode = "2" then let
+        val () = mem_dump_blocks(pfl | c_mem_first(), c_mem_live_blocks())
+    in
+        mem_summary_line(pfl | )
+    end else
+        ()
+end
 
 extern fun bytes_zero(p: ptr, n: int): void = "ext#bytes_zero"
 
@@ -80,12 +125,24 @@ in
 end
 
 implement file_close(pf | f) = let
-    (* seen: file_close yuzu void doner; fclose hatasi (tampon bosaltilamadi) cagirana iletilmez; kalici
-       yazan taraf (ui/session) kapatmadan once fflush + fsync sonucunu ayrica denetler *)
+    (* seen: file_close yuzu void doner ve yalniz okuma akislari icindir (window/effects.dats read_open, testler):
+       okuma akisinda bosaltilacak tampon yoktur, fclose hatasi veri kaybettiremez ve tutamac her durumda
+       serbesttir. Yazan her taraf file_close_ok kullanir (window/effects.dats write_tmp; sonuc SaveWriteFailed'a
+       cevrilir). Sinir: bu ayrim tipte degil, cagri yerlerindedir *)
     val _ = c_fclose(f)
 in
     ()
 end
+
+implement file_close_ok(pf | f) = c_fclose(f) = 0
+
+extern fun c_ferror(f: ptr): int = "mac#ferror"
+
+implement file_read_stop(pf | f) = if c_ferror(f) = 0 then ReadStopEof() else ReadStopError()
+
+extern fun c_unlink{n:int}(path: !Text(n)): int = "mac#unlink"
+
+implement file_remove{n}(pf | path) = c_unlink(path) = 0
 
 // --- Tampon sahipligi (sanctioned assume: Buf) ---
 assume Buf(k,n) = ptr

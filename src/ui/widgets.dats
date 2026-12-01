@@ -23,7 +23,7 @@ staload "ui/slider_id.sats"
 staload "ui/widget_drag.sats"
 staload "ui/palette.dats"
 staload "ui/color.sats"
-staload "ui/draw2d.dats"
+staload "ui/draw2d.sats"
 staload "ui/font.dats"
 staload "ui/sidebar_state.sats"
 staload "ui/ui.sats"
@@ -55,8 +55,6 @@ fn d_gte(a: double, b: double): bool = g0float_gte_double(a, b)
 fn d_lte(a: double, b: double): bool = g0float_lte_double(a, b)
 
 fn d_gt(a: double, b: double): bool = g0float_gt_double(a, b)
-
-fn str_len(s: string): int = g0uint2int_size_int(string_length(s))
 
 // Kapali dikdortgen [x, x+w] x [y, y+h] isabeti.
 fn in_box(mx: float, my: float, x: float, y: float, w: float, h: float): bool =
@@ -125,14 +123,16 @@ in
 end
 
 // Firca listesi satiri: panel yuksekligi ph, kaydirma ve gruptaki firca sayisi n ile; bos satir isabet degil.
-fn hit_brush_row(mx: float, my: float, ph: float, scroll: int, n: int): @(bool, [k:nat] int(k)) = let
-    val in_list = (mx >= 16.0f) * (mx <= 234.0f) * (my >= 568.0f) * f_lt(my, f_sub(ph, 8.0f))
-    val rel = g0float2int_float_int(f_div(f_sub(my, 568.0f), 18.0f))
-    val idx = airlock_int(scroll + rel)
-    val in_rows = in_list * (rel >= 0) * (rel < list_visible(ph))
-in
-    if in_rows * (idx >= 0) * (idx < n) then @(true, idx) else @(false, 0)
-end
+// float->int donusumu yalniz liste bolgesindeyken yapilir: my orada [568, ph - 8) araligindadir (NaN/tasma yok).
+fn hit_brush_row(mx: float, my: float, ph: int, scroll: int, n: int): @(bool, [k:nat] int(k)) =
+    if not((mx >= 16.0f) * (mx <= 234.0f) * (my >= 568.0f) * f_lt(my, g0int2float(ph - 8))) then
+        @(false, 0)
+    else let
+        val rel = g0float2int_float_int(f_div(f_sub(my, 568.0f), 18.0f))
+        val idx = airlock_int(scroll + rel)
+    in
+        if (rel < list_visible(ph)) * (idx >= 0) * (idx < n) then @(true, idx) else @(false, 0)
+    end
 
 fn hit_brush_window(mx: float, my: float, sh: float): bool =
     (mx >= 8.0f) * (mx <= 242.0f) * (my >= 488.0f) * f_lt(my, sh)
@@ -169,7 +169,7 @@ datavtype SidebarClick =
     | ClickBrush of [k:nat] int(k)
 
 // Bolgeler ayriktir; sira eski dagiticiyla aynidir (daralt, ornek, ton, SV, kaydirici, sifirla, sekme, liste).
-fn classify_click(mx: float, my: float, ph: float, scroll: int, nbrush: int): SidebarClick = let
+fn classify_click(mx: float, my: float, ph: int, scroll: int, nbrush: int): SidebarClick = let
     val @(sw_ok, si) = hit_swatch(mx, my)
     val @(sl_ok, sid) = hit_slider(mx, my)
     val @(tab_ok, g) = hit_tab(mx, my)
@@ -294,7 +294,7 @@ implement widgets_on_mouse_down(mx, my, btn, canvas_ptr) =
         0
     else let
         val u = ui_get()
-        val c = classify_click(mx, my, g0int2float(u->panel_h), u->brush_scroll, brush_count(u->active_group))
+        val c = classify_click(mx, my, u->panel_h, u->brush_scroll, brush_count(u->active_group))
     in
         flag(apply_click(canvas_ptr, c))
     end
@@ -312,11 +312,11 @@ end
 
 implement widgets_on_wheel(mx, my, dy) = let
     val u = ui_get()
-    val sh = g0int2float(u->panel_h)
+    val ph = u->panel_h
 in
-    if hit_brush_window(mx, my, sh) then let
+    if hit_brush_window(mx, my, g0int2float(ph)) then let
         val n = brush_count(u->active_group)
-        val () = u->brush_scroll := clamp_scroll(u->brush_scroll + dy, n, list_visible(sh))
+        val () = u->brush_scroll := clamp_scroll(u->brush_scroll + dy, n, list_visible(ph))
     in
         1
     end else
@@ -587,24 +587,39 @@ in
     ()
 end
 
-// Sekme renkleri (etkin / bos): dolgu, kenar, yazi.
-fn tab_fill(on: bool): @(float, float, float) = if on then @(0.0f, 0.48f, 0.80f) else @(0.18f, 0.18f, 0.20f)
+// Sekme ve liste satirinin vurgu durumu: etkin (secili) ya da bos; renkler bu duruma gore tablodan okunur.
+datatype Emphasis =
+    | EmphActive
+    | EmphIdle
 
-fn tab_edge(on: bool): @(float, float, float) = if on then @(0.3f, 0.7f, 1.0f) else @(0.30f, 0.30f, 0.35f)
+// Sekme renkleri: dolgu, kenar, yazi.
+fn tab_fill(e: Emphasis): @(float, float, float) =
+    case+ e of
+    | EmphActive() => @(0.0f, 0.48f, 0.80f)
+    | EmphIdle() => @(0.18f, 0.18f, 0.20f)
 
-fn tab_ink(on: bool): @(float, float, float) = if on then @(1.0f, 1.0f, 1.0f) else @(0.70f, 0.70f, 0.75f)
+fn tab_edge(e: Emphasis): @(float, float, float) =
+    case+ e of
+    | EmphActive() => @(0.3f, 0.7f, 1.0f)
+    | EmphIdle() => @(0.30f, 0.30f, 0.35f)
+
+fn tab_ink(e: Emphasis): @(float, float, float) =
+    case+ e of
+    | EmphActive() => @(1.0f, 1.0f, 1.0f)
+    | EmphIdle() => @(0.70f, 0.70f, 0.75f)
 
 fn render_brush_tab(gio: !GL_IO | sx: float, t: int, g: BrushGroup): void = let
     val u = ui_get()
     val @(ox, by) = tab_origin(t)
     val bx = f_add(sx, ox)
-    val on = brush_group_to_int(u->active_group) = t
+    val e = if brush_group_to_int(u->active_group) = t then EmphActive() else EmphIdle()
     val label = tab_label(g)
-    val txt_w = f_mul(g0int2float(str_len(label)), 7.0f)
+    // Etiket uzunlugu tipli hava kilidinden (sinirli strlen, [k:nat]); size_t -> int daraltmasi yok.
+    val txt_w = f_mul(g0int2float(airlock_cstr_len(label)), 7.0f)
     val tx = f_add(bx, f_div(f_sub(50.0f, txt_w), 2.0f))
-    val @(fr, fg, fb) = tab_fill(on)
-    val @(er, eg, eb) = tab_edge(on)
-    val @(ir, ig, ib) = tab_ink(on)
+    val @(fr, fg, fb) = tab_fill(e)
+    val @(er, eg, eb) = tab_edge(e)
+    val @(ir, ig, ib) = tab_ink(e)
     val () = gl_draw_rect(gio | bx, by, 50.0f, 22.0f, fr, fg, fb, 1.0f)
     val () = gl_draw_rect_outline(gio | bx, by, 50.0f, 22.0f, er, eg, eb, 1.0f)
     val () = glPointSize(gio | 1.3f)
@@ -625,22 +640,31 @@ in
     loop(gio | 0)
 end
 
-fn row_ink(on: bool): @(float, float, float) = if on then @(1.0f, 1.0f, 1.0f) else @(0.82f, 0.82f, 0.86f)
+fn row_ink(e: Emphasis): @(float, float, float) =
+    case+ e of
+    | EmphActive() => @(1.0f, 1.0f, 1.0f)
+    | EmphIdle() => @(0.82f, 0.82f, 0.86f)
+
+// Secili satirin vurgu dolgusu; bos satirda zemin cizilmez.
+fn row_highlight(gio: !GL_IO | e: Emphasis, x: float, y: float): void =
+    case+ e of
+    | EmphActive() => gl_draw_rect(gio | x, y, 218.0f, 16.0f, 0.0f, 0.48f, 0.80f, 1.0f)
+    | EmphIdle() => ()
 
 fn render_brush_row(gio: !GL_IO | sx: float, row: int, i: int): void = let
     val u = ui_get()
     val y = f_add(568.0f, f_mul(g0int2float(row), 18.0f))
     val bx = f_add(sx, 16.0f)
-    val on = selection_is_at(u->active_brush, i)
-    val () = if on then gl_draw_rect(gio | bx, y, 218.0f, 16.0f, 0.0f, 0.48f, 0.80f, 1.0f) else ()
+    val e = if selection_is_at(u->active_brush, i) then EmphActive() else EmphIdle()
+    val () = row_highlight(gio | e, bx, y)
     val () = glPointSize(gio | 1.2f)
     val name = brush_name(u->active_group, i)
-    val @(ir, ig, ib) = row_ink(on)
+    val @(ir, ig, ib) = row_ink(e)
 in
     gl_draw_string(gio | f_add(bx, 4.0f), f_add(y, 3.0f), 1.0f, name, ir, ig, ib)
 end
 
-fn render_brush_list(gio: !GL_IO | sx: float, sh: float): void = let
+fn render_brush_list(gio: !GL_IO | sx: float, sh: int): void = let
     val u = ui_get()
     val nbrush = brush_count(u->active_group)
     val [v:int] vis = list_visible(sh)
@@ -657,26 +681,27 @@ in
 end
 
 // Cizimden once: panel yuksekligini kaydeder ve kaydirmayi yeni yukseklige gore oturtur (durum guncelleme).
-fn sync_panel_layout(sh: float): void = let
+fn sync_panel_layout(sh: int): void = let
     val u = ui_get()
-    val () = u->panel_h := g0float2int_float_int(sh)
+    val () = u->panel_h := sh
 in
     u->brush_scroll := clamp_scroll(u->brush_scroll, brush_count(u->active_group), list_visible(sh))
 end
 
-fn render_sidebar(gio: !GL_IO | sx: float, sy: float, sw: float, sh: float): void = let
+fn render_sidebar(gio: !GL_IO | sx: float, sy: float, sw: float, sh: int): void = let
+    val shf = g0int2float(sh)
     val () = glDisable(gio | GL_DEPTH_TEST)
     val () = glDisable(gio | GL_TEXTURE_2D)
     val () = glEnable(gio | GL_BLEND)
     val () = glBlendFunc(gio | GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
     val bar_w = f_sub(sw, 40.0f)
-    val () = render_sidebar_background(gio | sx, sy, sw, sh)
+    val () = render_sidebar_background(gio | sx, sy, sw, shf)
     val () = render_header_and_collapse(gio | sx, sw)
     val () = render_palette_swatches(gio | sx)
     val () = render_hue_bar(gio | sx, bar_w)
     val () = render_sv_box(gio | sx, bar_w)
     val () = render_sliders_section(gio | sx, sw, bar_w)
-    val () = render_brush_panel_bg(gio | sx, sw, sh)
+    val () = render_brush_panel_bg(gio | sx, sw, shf)
     val () = render_brush_tabs(gio | sx)
 in
     render_brush_list(gio | sx, sh)

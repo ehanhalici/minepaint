@@ -2843,4 +2843,4 @@ val classic_data: BrushData(1442, 209, 544) = @{
 
 implement classic_brush_name(i) = brush_name_at(classic_names, 35, i)
 
-implement classic_apply(b, i) = brush_apply_item(b, i, classic_b0, classic_b1, 35, classic_data)
+implement classic_apply(pf | b, i) = brush_apply_item(pf | b, i, classic_b0, classic_b1, 35, classic_data)

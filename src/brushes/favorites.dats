@@ -10,4 +10,4 @@ implement favorites_brush_count() = 0
 
 implement favorites_brush_name(i) = anth_die_box{string}(DieContractViolation())
 
-implement favorites_apply(b, i) = anth_die_void(DieContractViolation())
+implement favorites_apply(pf | b, i) = anth_die_void(DieContractViolation())

@@ -2,6 +2,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 staload "gl/gl_io.sats"
+staload "ui/draw2d.sats"
 
 staload "sys/libc.sats"
 
@@ -13,17 +14,6 @@ fn f_mul(a: float, b: float): float = g0float_mul_float(a, b)
 fn f_div(a: float, b: float): float = g0float_div_float(a, b)
 
 // --- 2D OpenGL Geometri Çizim Primitifleri (Pür ATS2) ---
-
-extern fun gl_draw_rect(
-    gio: !GL_IO | x: float,
-    y: float,
-    w: float,
-    h: float,
-    r: float,
-    g: float,
-    b: float,
-    a: float
-): void = "ext#gl_draw_rect"
 
 implement gl_draw_rect(gio | x, y, w, h, r, g, b, a) = let
     val () = glColor4f(gio | r, g, b, a)
@@ -37,17 +27,6 @@ in
     ()
 end
 
-extern fun gl_draw_rect_outline(
-    gio: !GL_IO | x: float,
-    y: float,
-    w: float,
-    h: float,
-    r: float,
-    g: float,
-    b: float,
-    a: float
-): void = "ext#gl_draw_rect_outline"
-
 implement gl_draw_rect_outline(gio | x, y, w, h, r, g, b, a) = let
     val () = glColor4f(gio | r, g, b, a)
     val () = glBegin(gio | GL_LINE_LOOP)
@@ -59,16 +38,6 @@ implement gl_draw_rect_outline(gio | x, y, w, h, r, g, b, a) = let
 in
     ()
 end
-
-extern fun gl_draw_circle(
-    gio: !GL_IO | cx: float,
-    cy: float,
-    radius: float,
-    r: float,
-    g: float,
-    b: float,
-    a: float
-): void = "ext#gl_draw_circle"
 
 implement gl_draw_circle(gio | cx, cy, radius, r, g, b, a) = let
     val () = glColor4f(gio | r, g, b, a)

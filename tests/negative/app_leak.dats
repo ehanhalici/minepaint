@@ -1,4 +1,5 @@
 // G07/G27: sahipli MpApp app_destroy olmadan dusurulemez.
+// modul: window
 // beklenen: \[app\$[0-9]+\(-1\)\] needs to be consumed
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"

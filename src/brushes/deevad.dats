@@ -2611,4 +2611,4 @@ val deevad_data: BrushData(1454, 142, 425) = @{
 
 implement deevad_brush_name(i) = brush_name_at(deevad_names, 36, i)
 
-implement deevad_apply(b, i) = brush_apply_item(b, i, deevad_b0, deevad_b1, 36, deevad_data)
+implement deevad_apply(pf | b, i) = brush_apply_item(pf | b, i, deevad_b0, deevad_b1, 36, deevad_data)

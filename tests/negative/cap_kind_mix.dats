@@ -1,4 +1,5 @@
 // G21/G27: CAP(tur, kimlik) turu statik indekstir: LAYER kaniti MAPPING islemine verilemez.
+// modul: sys
 // beklenen: unsolved constraint: .*S2Eeqeq\(S2Eintinf\(3\); S2Eintinf\(7\)\)
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"

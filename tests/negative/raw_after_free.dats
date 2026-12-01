@@ -1,4 +1,5 @@
 // G23/G27: RAW_LIVE c_xi2_cookie_free_data ile tuketildikten sonra XI2 ham verisi okunamaz.
+// modul: x11
 // beklenen: \[raw\$[0-9]+\(-1\)\] is no longer available
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"

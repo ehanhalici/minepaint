@@ -67,7 +67,7 @@ Ensure `PATSHOME` points to your ATS2 installation directory, then run `bash com
 Before committing, run the static type check and build gate:
 
 ```bash
-bash scripts/verify.sh            # type check, rule/module/C-binding gates, negative tests, then CMake build
+bash scripts/verify.sh            # type check, rule/module/AST/C-binding gates, negative + allocator tests, build, headless smoke test
 bash scripts/verify.sh --no-build # everything except the build
 ```
 

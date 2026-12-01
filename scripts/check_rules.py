@@ -49,6 +49,35 @@ Kurallar (garanti adli; .agents/skills/ats2-safety-guarantees/SKILL.md G01..G30)
        edilip C adiyla disa verilen fonksiyon muaf
   G17  src altindaki her .cats/.h/.c C_SOURCES listesinde
   G26  `val _ = ...` ayni ya da onceki satirda `(* ... *)` / `//` gerekcesi olmadan atilamaz
+  G12  kuyruk konumu: her ozyineleme cevrimindeki (oz cagri ve ayni `and` grubu) cagri kuyruk konumunda olmali
+       ya da BOUNDED_RECURSION'da (dosya, adlar, statik sinir, gerekce) listelenmeli. Metin sezgisi: cagridan
+       once `then/else/in/andalso/orelse/=>/begin/||/&&` ya da govde basi, sonra `end/)/|/else/and/where` ya da
+       govde sonu; ciplak `(f(x))` grubu ve `(a; f(x))` ardisikliginin son elemani grubun konumunu alir;
+       `val r = f(x) [prval ...]* in r end` kuyruk sayilir. Sinir: `val y = if c then f(x) else 0` gibi
+       kuyruk olmayan bir `if` icindeki dal kuyruk sanilir (eksik rapor); uretilen C'nin atlama yaptigi
+       denetlenmez (`fun` grubunda karsilikli kuyruk cagrisini ATS yalniz `fnx` ile donguye cevirir).
+       `--list-non-tail` hepsini (muaflar dahil) yazar.
+  G14a `airlock_nat(imax(0, ...))` / `airlock_nat(max(0, ...))` her yerde yasak
+  G14b sessiz kirpma (`imax/max/imin/min(SABIT, ...)`, `if x < K then K`, `if x > m then m` ve <= / >=) ayni ya
+       da onceki satirda `(* clamp: neden *)` gerekcesi ister (gerekcenin dogrulugu denetlenmez)
+  G14c `status=rejected` (ya da JSON `"status":"rejected"`) iceren her dize ayni dizede `reason=` ve
+       `fallback=` alanlarini adlandirir
+  G28  muafiyet tablolarinin (GROWTH_TABLES) ve rules.toml ratchet sayilarinin git HEAD'e gore BUYUMESI. Yalniz
+       `--strict` ya da MINEPAINT_FREEZE_STRICT=1 ile engeller: mesru bir muafiyet eklemek mumkun kalir ama
+       gorunur bir adimdir (rapor satiri + inceleme). HEAD'de olmayan tablo bos sayilir.
+  G28r ratchet asimi: scripts/rules.toml [ratchet.KURAL] icinde dosyanin gercek sayisi donmus sayiyi asti
+  G28s bayat muafiyet: donmus sayi gercekten buyuk / dosyada 0 ihlal; ya da "burada izinli" listesinin
+       (EXT_BOUNDARY, BIND_BOUNDARY, C_SOURCES, CAP_SITES, TEXT_C_ALLOWED, R16_LOOP_ALLOWED,
+       BOUNDED_RECURSION) bir satiri artik hicbir ihlali muaf tutmuyor. ASSUME_OWNERS / ASSUME_ALLOWED zaten tam
+       sayi esitligiyle denetlenir (G03, R2). Bayat denetimi yalniz tam agacta (`--src` yokken) kosar.
+
+Ratchet: rules.toml'da `[ratchet.KURAL]` tablosu olan kuralin ihlalleri tek tek engellemez (rapor olarak
+yazilir); engelleme G28r/G28s'tedir. `--freeze KURAL` tabloyu bugunku sayilardan yeniden uretir (kod
+duzeltildikce kucultmek icin; yeni bir kurali dondurmak da buyume sayilmaz, cunku onceden tavan yoktu).
+
+Diger secenekler: `--list-non-tail` (G12 listesi), `--freeze KURAL`, `--selftest` (tests/rule_fixtures/
+fiksturleri `// beklenen: KURAL` isaretleriyle G12/G14a/G14b/G14c'yi; ratchet, bayat tablo ve HEAD buyume
+denetimlerini uydurma girdilerle sinar). check_ast.py bu modulu ice alir (politika tablolari, gate_hits()).
 """
 import os
 import re
@@ -79,6 +108,13 @@ RULE_MODE = {
     "G16": "block",
     "G17": "block",
     "G26": "block",
+    "G12": "block",
+    "G14a": "block",
+    "G14b": "block",
+    "G14c": "block",
+    "G28": "report",    # HEAD'e gore tablo buyumesi: yalniz --strict / MINEPAINT_FREEZE_STRICT=1 ile engeller
+    "G28r": "block",
+    "G28s": "block",
 }
 STRICT = False
 violations = []   # (kural, metin)
@@ -89,10 +125,22 @@ def report(rule, path, n, msg, raw=""):
     if raw:
         text += ": " + raw.strip()
     violations.append((rule, path, text))
+    hits.append((rule, rel(path), n))
+
+
+hits = []   # (kural, goreli_yol, satir): check_ast.py gate=MISSED karsilastirmasi ve ratchet sayimi icin
+# Muafiyet tablosunun KULLANILDIGI yerler: tablo -> Counter(anahtar). Kullanilmayan tablo satiri bayattir (G28s).
+table_use = defaultdict(Counter)
 
 
 def is_blocking(rule):
-    return STRICT or RULE_MODE.get(rule, "block") == "block"
+    if STRICT:
+        return True
+    if rule == "G28":
+        return os.environ.get("MINEPAINT_FREEZE_STRICT", "0") == "1"
+    if rule in RATCHET:
+        return False   # donmus kural: tek tek ihlal yazilir, engelleme G28r/G28s'tedir
+    return RULE_MODE.get(rule, "block") == "block"
 
 
 def files():
@@ -222,7 +270,7 @@ def check_tokens(s):
             report("R10", path, n, "ham bellek cagrisi yalniz libc.dats", raw)
         if re.search(r"\bfun\s+(X[A-Z]\w*|mp_x_(?!default_screen|root_window)\w+|mp_XCreateWindow|c_xi2_(?:query_\w+|select_root_events|device_class_val_label|cookie_get_data|cookie_free_data))\s*[({]", b) and not path.endswith("x11/x_io.sats"):
             report("R11", path, n, "X11 bildirimi yalniz x_io.sats", raw)
-        if re.search(r"\bfun\s+(fopen|fclose|fgets|fputs|fflush|fileno|fsync|rename|perror|fseek|ftell|rewind|getenv|mkdir)\s*\(", b) and not path.endswith("sys/fs_io.sats"):
+        if re.search(r"\bfun\s+(fopen|fclose|fgets|fputs|fflush|fileno|fsync|rename|perror|fseek|ftell|rewind|getenv|mkdir)\s*[({]", b) and not path.endswith("sys/fs_io.sats"):
             report("R11", path, n, "dosya/ortam bildirimi yalniz fs_io.sats", raw)
         if re.search(r"\bfun\s+(gettimeofday|usleep)\s*\(", b) and not path.endswith("sys/libc.dats"):
             report("R11", path, n, "zaman bildirimi yalniz libc.dats", raw)
@@ -235,15 +283,20 @@ def check_tokens(s):
         m19 = re.search(r"\bText\(.*\"mac#(\w*)\"", l)
         if m19 and ">> TextRaw" not in l and m19.group(1) not in TEXT_C_ALLOWED:
             report("R19", path, n, "Text(n) degismezi (NUL sonlu): yalniz izinli C islemleri Text alir", raw)
-        if path.endswith((".dats", ".hats")) and re.search(r"\bcap_(mint|burn)\b", b) and not path.endswith(CAP_SITES):
-            report("R18", path, n, "cap_mint/cap_burn yalniz *_new/*_claim/*_stash/*_free kaynak modullerinde", raw)
+        if m19 and ">> TextRaw" not in l and m19.group(1) in TEXT_C_ALLOWED:
+            table_use["TEXT_C_ALLOWED"][m19.group(1)] += 1
+        if path.endswith((".dats", ".hats")) and re.search(r"\bcap_(mint|burn)\b", b):
+            if not path.endswith(CAP_SITES):
+                report("R18", path, n, "cap_mint/cap_burn yalniz *_new/*_claim/*_stash/*_free kaynak modullerinde", raw)
+            else:
+                table_use["CAP_SITES"][next(c for c in CAP_SITES if path.endswith(c))] += 1
         if re.search(r"\bairlock_[a-z0-9]*_n\b|\bairlock_alloc\b", b):
             report("R8", path, n, "ptr tamponu hava kilidi yasak (tipli arrayref kullanin)", raw)
         if s.ats and re.search(r"\bcase-", b):
             report("R6", path, n, "case- yasak", raw)
 
 
-TEXT_C_ALLOWED = ("sscanf", "fopen", "fputs", "rename", "mkdir", "strcasestr", "mp_text_byte")
+TEXT_C_ALLOWED = ("sscanf", "fopen", "fputs", "rename", "mkdir", "strcasestr", "mp_text_byte", "unlink")
 CAP_SITES = ("draw_engine/mapping.dats", "draw_engine/brush.dats", "canvas/layer.dats", "canvas/canvas.dats", "window/window.dats", "sys/effect_root.dats")
 
 
@@ -253,8 +306,33 @@ def check_misc(s):
         b = s.bare[n - 1]
         if path.endswith((".dats", ".hats")) and re.search(r"\|\s*_\s*=>", b):
             report("R15", path, n, "joker kolu yasak", raw)
-        if path.endswith(C_EXT) and re.search(r"\b(for|while)\s*\(", b) and "airlock_cstr_len" not in "".join(s.raw[max(0, n - 4):n]):
-            report("R16", path, n, "C tarafinda algoritma yasak", raw)
+        if path.endswith(C_EXT) and re.search(r"\b(for|while)\s*\(", b):
+            fn_name = c_enclosing_function(s.bare, n - 1)
+            allowed = R16_LOOP_ALLOWED.get(rel(path), ())
+            if fn_name in allowed:
+                table_use["R16_LOOP_ALLOWED"]["%s:%s" % (rel(path), fn_name)] += 1
+            else:
+                report("R16", path, n, "C tarafinda algoritma yasak (fonksiyon: %s)" % fn_name, raw)
+
+
+# R16: C'de dongu yalniz bu (dosya -> fonksiyon adlari) sinir korumalarinda. Liste yalniz kuculur; dongusu
+# kalmayan ya da artik var olmayan satir G28s (bayat muafiyet) hatasidir.
+R16_LOOP_ALLOWED = {
+    "src/sys/cprelude.h": ("airlock_cstr_len",),   # NUL'a kadar en fazla MP_AIRLOCK_CAP bayt sayan sinir korumasi
+}
+
+C_FUNC_HDR = re.compile(r"^(?:static\s+|inline\s+|extern\s+|const\s+|unsigned\s+|signed\s+|MP_NORETURN\s+)*[A-Za-z_][\w\s\*]*?\b(\w+)\s*\([^;]*$")
+
+
+def c_enclosing_function(lines, idx):
+    """C kaynaginda idx satirini iceren fonksiyonun adi: geriye dogru sutun 0'da baslayan ilk fonksiyon basligi."""
+    for j in range(idx, -1, -1):
+        l = lines[j]
+        if l[:1] and l[:1] not in " \t{}#" and not l.startswith(("return", "}")):
+            m = C_FUNC_HDR.match(l)
+            if m and m.group(1) not in ("if", "while", "for", "switch", "return", "sizeof"):
+                return m.group(1)
+    return "?"
 
 
 ASSUME_RE = re.compile(r"^\s*assume\s+(\w+)")
@@ -401,7 +479,9 @@ def check_recursion(s):
 GRP = re.compile(r"^([ \t]*)(fun|fnx|and)[ \t]+(?:\{[^}]*\}[ \t]*)*(\w+)")
 
 
-def check_mutual(s):
+def fun_groups(s):
+    """fun/fnx ... and ... bildirim gruplari: her uye (ad, baslik_satir_idx, metrik_var_mi, govde, govde_ilk_satir_idx).
+    govde, basligi kapatan `=`'dan sonraki metindir; ilk satiri govde_ilk_satir_idx'tedir (0 tabanli)."""
     lines = merge_split_headers(s.bare)
     text = "\n".join(lines)
     offs = line_offsets(lines)
@@ -419,13 +499,19 @@ def check_mutual(s):
             continue
         ind, kw, name = len(m.group(1)), m.group(2), m.group(3)
         hdr, blob, _ = body_of(lines, text, offs, idx, ind)
-        member = (name, idx, ".<" in hdr, blob)
+        eq_line = text[:header_end(text, offs[idx])].count("\n")
+        member = (name, idx, ".<" in hdr, blob, eq_line)
         if kw == "and" and ind in open_by_ind:
             open_by_ind[ind].append(member)
         else:
             g = [member]
             groups.append(g)
             open_by_ind[ind] = g
+    return groups
+
+
+def check_mutual(s):
+    groups = fun_groups(s)
     for g in groups:
         if len(g) < 2:
             continue
@@ -444,9 +530,198 @@ def check_mutual(s):
         cyclic = any(m[0] in reach(m[0]) and (edges[m[0]] - {m[0]}) for m in g)
         if not cyclic:
             continue
-        for name, idx, has_metric, _ in g:
+        for name, idx, has_metric, _, _ in g:
             if not has_metric:
                 report("G11", s.path, idx + 1, "karsilikli ozyineleme grubunda metrik yok: %s (grup: %s)" % (name, ", ".join(names)))
+
+
+# --- G12: kuyruk konumu ---------------------------------------------------------------------------
+
+# G12: kuyruk konumunda OLMAYAN ozyinelemeli cagrinin tek izni. Her satir: (dosya, (fonksiyon adlari), statik sinir,
+# gerekce). Satir yalniz kuculur; artik kuyruk-disi cagri icermeyen satir G28s (bayat) hatasidir. Satir eklemek
+# tasarim karari ister (G28 HEAD'e gore buyumeyi raporlar).
+BOUNDED_RECURSION = [
+]
+
+TOK_RE = re.compile(r"\s*(=>|>>|->|<=|>=|==|!=|:=|\|\||&&|\.<|>\.|[A-Za-z_$~][\w$']*|\d[\w.]*|\S)")
+KEYWORDS = {"if", "then", "else", "let", "in", "end", "case", "case+", "of", "val", "var", "prval", "fun", "fn", "fnx",
+            "and", "where", "begin", "andalso", "orelse", "lam", "llam", "fix", "implement", "sif", "scase"}
+TAIL_PREV = {"then", "else", "in", "andalso", "orelse", "=>", "begin", "||", "&&"}
+TAIL_NEXT = {"end", ")", "|", "else", "and", "where", None}
+
+
+def tokenize(text):
+    out = []   # (metin, bas, son)
+    i = 0
+    n = len(text)
+    while i < n:
+        m = TOK_RE.match(text, i)
+        if not m or m.end() == i:
+            break
+        if m.group(1):
+            out.append((m.group(1), m.start(1), m.end(1)))
+        i = m.end()
+    return out
+
+
+def match_parens(toks):
+    pair = {}
+    stack = []
+    for k, (t, _, _) in enumerate(toks):
+        if t in "([{" and len(t) == 1:
+            stack.append(k)
+        elif t in ")]}" and len(t) == 1 and stack:
+            o = stack.pop()
+            pair[o] = k
+            pair[k] = o
+    return pair
+
+
+def _tok(toks, k):
+    return toks[k][0] if 0 <= k < len(toks) else None
+
+
+def is_tail_call(toks, pair, a, b):
+    """toks[a..b] (cagri: ad ... kapanan parantez) kuyruk konumunda mi (metin sezgisi, G12)."""
+    p, nx = _tok(toks, a - 1), _tok(toks, b + 1)
+    # ciplak parantez grubu: `(f(x))` -> grubun kendisine bak
+    pp = _tok(toks, a - 2) or "-"
+    if p == "(" and nx == ")" and pair.get(a - 1) == b + 1 and pp not in ("@", "'") \
+            and (pp in KEYWORDS or not re.match(r"^[\w$]", pp)):
+        return is_tail_call(toks, pair, a - 1, b + 1)
+    if (p is None or p in TAIL_PREV) and nx in TAIL_NEXT:
+        return True
+    # ardisik ifadenin son elemani: `(a; f(x))` -> grubun kendisine bak; `in a; f(x) end` -> `in` gibi
+    if p == ";" and nx == ")" and (b + 1) in pair:
+        o = pair[b + 1]
+        po = _tok(toks, o - 1) or "-"
+        if po not in ("@", "'") and (po in KEYWORDS or not re.match(r"^[\w$]", po)):
+            return is_tail_call(toks, pair, o, b + 1)
+    if p == ";" and nx == "end":
+        return True
+    # `val r = f(x) [prval ... = ...]* in r end` (sonucu adlayip kanit katlayan kuyruk bicimi)
+    if p == "=" and _tok(toks, a - 3) == "val" and re.match(r"^[a-z_]\w*$", _tok(toks, a - 2) or ""):
+        r = _tok(toks, a - 2)
+        k = b + 1
+        while _tok(toks, k) == "prval":
+            k += 1
+            depth = 0
+            while k < len(toks):
+                t = toks[k][0]
+                if t in ("(", "[", "{"):
+                    depth += 1
+                elif t in (")", "]", "}"):
+                    depth -= 1
+                elif depth == 0 and t in ("prval", "in"):
+                    break
+                k += 1
+        if _tok(toks, k) == "in" and _tok(toks, k + 1) == r and _tok(toks, k + 2) in ("end", ")"):
+            return True
+    return False
+
+
+def recursive_calls(s):
+    """Ozyineleme cevrimindeki (kendine ya da ayni `and` grubunda) her cagri:
+    (fonksiyon, satir_no, cagrilan, kuyruk_mu, grup_adlari)."""
+    out = []
+    for g in fun_groups(s):
+        names = [m[0] for m in g]
+        call_res = {o: re.compile(r"(?<![\w.>$])%s\s*(?:\{[^{}]*\}\s*)*\(" % re.escape(o)) for o in names}
+        edges = {m[0]: {o for o in names if call_res[o].search(m[3])} for m in g}
+
+        def reach(x0):
+            seen, stack = set(), [x0]
+            while stack:
+                x = stack.pop()
+                for y in edges.get(x, ()):
+                    if y not in seen:
+                        seen.add(y)
+                        stack.append(y)
+            return seen
+        reach_of = {n: reach(n) for n in names}
+        for name, idx, _, blob, eq_line in g:
+            if name not in reach_of[name]:
+                continue
+            toks = tokenize(blob)
+            pair = match_parens(toks)
+            starts = {st: k for k, (_, st, _) in enumerate(toks)}
+            for callee in names:
+                if callee != name and name not in reach_of[callee]:
+                    continue
+                for m in call_res[callee].finditer(blob):
+                    a = starts.get(m.start())
+                    if a is None:
+                        continue
+                    if _tok(toks, a - 1) in ("fun", "fn", "fnx", "and", "implement", "prfun", "prfn"):
+                        continue
+                    o = next((k for k in range(a, len(toks)) if toks[k][1] >= m.end() - 1 and toks[k][0] == "("), None)
+                    if o is None or o not in pair:
+                        continue
+                    b = pair[o]
+                    line = eq_line + blob.count("\n", 0, m.start()) + 1
+                    out.append((name, line, callee, is_tail_call(toks, pair, a, b), names))
+    return out
+
+
+def bounded_entry(r, name):
+    for e in BOUNDED_RECURSION:
+        if e[0] == r and name in e[1]:
+            return e
+    return None
+
+
+non_tail = []   # (goreli_yol, satir, fonksiyon, cagrilan, muaf_mi)
+
+
+def check_tail(s):
+    r = rel(s.path)
+    for name, line, callee, tail, names in recursive_calls(s):
+        if tail:
+            continue
+        e = bounded_entry(r, name)
+        non_tail.append((r, line, name, callee, e is not None))
+        if e is not None:
+            table_use["BOUNDED_RECURSION"]["%s:%s" % (r, ",".join(e[1]))] += 1
+            continue
+        grp = "" if len(names) == 1 else " (grup: %s)" % ", ".join(names)
+        report("G12", s.path, line, "kuyruk konumunda olmayan ozyinelemeli cagri: %s -> %s%s" % (name, callee, grp), s.raw[line - 1])
+
+
+# --- G14: kirpma ve ret kurallari -----------------------------------------------------------------
+
+G14A_RE = re.compile(r"\bairlock_nat\s*\(\s*(?:imax|max|g0int_max|g1int_max)\s*\(\s*0\s*,")
+G14B_MAX_RE = re.compile(r"\b(?:imax|max|g0int_max|g1int_max|imin|min|g0int_min|g1int_min)\s*\(\s*~?\d+\s*,")
+# `if x < K then K` / `if x > m then m`: karsilastirilan sinir ayni dalda dondurulur (sessiz kirpma)
+G14B_IF_RE = re.compile(r"\bif\s+\(?\s*([\w.\->]+)\s*(<|<=|>|>=)\s*(~?[\w.]+)\s*\)?\s+then\s+\(?\s*(~?[\w.]+)\b(?!\s*[(\[+\-*/])")
+STR_LIT_RE = re.compile(r'"(?:\\.|[^"\\\n])*"')
+
+
+def check_g14(s):
+    if not s.ats:
+        return
+    for m in G14A_RE.finditer(s.bare_text):
+        n = s.bare_text.count("\n", 0, m.start()) + 1
+        report("G14a", s.path, n, "airlock_nat(imax(0, ...)) sessiz kirpma yasak", s.raw[n - 1])
+    for n, raw in enumerate(s.raw, 1):
+        b = s.bare[n - 1]
+        clamp = G14B_MAX_RE.search(b)
+        if not clamp:
+            mi = G14B_IF_RE.search(b)
+            if mi and mi.group(3) == mi.group(4):
+                clamp = mi
+        if clamp:
+            just = any("(* clamp:" in s.raw[k] for k in (n - 1, n - 2) if k >= 0)
+            if not just:
+                report("G14b", s.path, n, "gerekcesiz sessiz kirpma: ayni ya da onceki satirda `(* clamp: neden *)` gerekir", raw)
+        for lit in STR_LIT_RE.findall(s.code[n - 1]):
+            plain = "status=rejected" in lit
+            js = re.search(r'\\"status\\"\s*:\s*\\"rejected\\"', lit)
+            if not (plain or js):
+                continue
+            need = ("reason=", "fallback=") if plain else ('\\"reason\\"', '\\"fallback\\"')
+            miss = [k.strip('\\"=') for k in need if k not in lit]
+            if miss:
+                report("G14c", s.path, n, "status=rejected logu %s alanini adlandirmali" % "/".join(miss), raw)
 
 
 # --- yeni satir kurallari -------------------------------------------------------------------------
@@ -459,7 +734,6 @@ EXT_BOUNDARY = (
     "src/sys/libc.dats",          # $extype_struct mp_timeval (gettimeofday)
     "src/window/window.dats",     # XC_crosshair, CW* maske sabitleri
     "src/window/events.dats",     # X11 olay turu / tus sabitleri
-    "src/ui/session.dats",        # dizin modu 0755
 )
 
 AIRLOCK_CALL_RE = re.compile(r"\b(airlock_nat|airlock_below|airlock_span|airlock_word|airlock_cstr_at)\s*\(")
@@ -550,8 +824,11 @@ def check_lines(s):
             report("G05", path, n, "duz case / val- / $showtype yasak", raw)
         if G06_RE.search(b):
             report("G06", path, n, "kacis yapisi yasak", raw)
-        if G06B_RE.search(b) and r not in EXT_BOUNDARY:
-            report("G06b", path, n, "$extval/$extype/extern val yalniz EXT_BOUNDARY", raw)
+        if G06B_RE.search(b):
+            if r not in EXT_BOUNDARY:
+                report("G06b", path, n, "$extval/$extype/extern val yalniz EXT_BOUNDARY", raw)
+            else:
+                table_use["EXT_BOUNDARY"][r] += 1
         if not r.startswith("src/sys/"):
             for m in AIRLOCK_CALL_RE.finditer(b):
                 if not re.search(r"\bfun\s+$", b[:m.start()]):
@@ -708,12 +985,15 @@ def check_bindings(srcs):
                 continue
             if r not in BIND_BOUNDARY:
                 report("G16", path, line, "%s#%s baglamasi (%s) sinir dosyasi disinda" % (kind, cname, name), s.raw[line - 1])
+            else:
+                table_use["BIND_BOUNDARY"][r] += 1
 
 
 # G17: src altindaki C kaynaklari (yalniz bu liste; yeni C dosyasi tasarim karari ister).
 C_SOURCES = (
     "src/sys/cprelude.h",       # zorla dahil edilen C on eki (-include)
     "src/sys/checked_int.cats", # G20 isaretli tasma denetimi (_ATS_CCOMP_PRELUDE_USER_)
+    "src/sys/memalloc.c",       # G25 ATS_MEMALLOC_USER sayan ayirici (tek C birimi)
     "src/x11/event.cats",       # XEvent alan okuyuculari
     "src/x11/xi2_raw.cats",     # XI2 ham olay okuyuculari
 )
@@ -721,14 +1001,331 @@ C_SOURCES = (
 
 def check_c_sources(srcs):
     for path in srcs:
-        if path.endswith(C_EXT) and rel(path) not in C_SOURCES:
-            report("G17", path, 1, "C kaynagi C_SOURCES listesinde degil")
+        if path.endswith(C_EXT):
+            if rel(path) not in C_SOURCES:
+                report("G17", path, 1, "C kaynagi C_SOURCES listesinde degil")
+            else:
+                table_use["C_SOURCES"][rel(path)] += 1
+
+
+# --- G28: muafiyet tablolari, ratchet ve HEAD'e gore buyume -----------------------------------------
+
+RULES_TOML = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rules.toml")
+RULES_TOML_HEADER = """\
+# scripts/rules.toml: G28 ratchet tablolari (scripts/check_rules.py okur; elle buyutmeyin).
+#
+# [ratchet.KURAL] tablosu: dosya -> donmus ihlal sayisi. Tabloda yer alan kuralin ihlalleri tek tek
+# engellemez; bunun yerine:
+#   * dosyanin gercek sayisi donmus sayiyi ASARSA            -> G28r (engelleyici)
+#   * donmus sayi gercek sayidan BUYUKSE ya da dosyada 0 ihlal -> G28s bayat satir (engelleyici)
+# yani tablo yalniz kuculur. Kod duzeltilince `python3 scripts/check_rules.py --freeze KURAL` tabloyu yeniden
+# uretir (kucultur). Tabloda olmayan dosya 0 sayilir. Bos `[ratchet.KURAL]` = her dosyada 0.
+# Satir eklemek ya da sayi yukseltmek G28 (HEAD'e gore buyume) olarak raporlanir; --strict ya da
+# MINEPAINT_FREEZE_STRICT=1 ile engelleyicidir.
+"""
+
+
+def load_ratchet(path=None):
+    path = path or RULES_TOML
+    if not os.path.exists(path):
+        return {}
+    import tomllib
+    with open(path, "rb") as fh:
+        data = tomllib.load(fh)
+    return {k: dict(v) for k, v in data.get("ratchet", {}).items()}
+
+
+def dump_ratchet(ratchet, path=None):
+    path = path or RULES_TOML
+    out = [RULES_TOML_HEADER]
+    for rule in sorted(ratchet):
+        out.append("\n[ratchet.%s]\n" % rule)
+        for f, c in sorted(ratchet[rule].items()):
+            out.append('"%s" = %d\n' % (f, c))
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("".join(out))
+
+
+RATCHET = {}   # main() rules.toml'dan doldurur
+USE_RATCHET = True
+
+
+def paranoid_blank():
+    """check_paranoid.py PX00 kancasi: tablolar bosaltilinca ratchet da sifir sayilir (rules.toml okunmaz)."""
+    global USE_RATCHET
+    USE_RATCHET = False
+
+
+def rule_counts(rule):
+    return Counter(p for r, p, _ in hits if r == rule)
+
+
+def check_ratchet():
+    for rule, frozen in sorted(RATCHET.items()):
+        real = rule_counts(rule)
+        for f, c in sorted(real.items()):
+            if c > frozen.get(f, 0):
+                violations.append(("G28r", f, "G28r %s: %s ihlali %d > donmus %d (scripts/rules.toml [ratchet.%s]; sayi yalniz azalir)" % (f, rule, c, frozen.get(f, 0), rule)))
+                hits.append(("G28r", f, 0))
+        for f, c in sorted(frozen.items()):
+            if c > real.get(f, 0):
+                violations.append(("G28s", f, "G28s %s: [ratchet.%s] donmus %d > gercek %d: bayat satir, `check_rules.py --freeze %s` ile kucultun" % (f, rule, c, real.get(f, 0), rule)))
+                hits.append(("G28s", f, 0))
+
+
+# "Burada izinli" listeleri: tablo adi -> (aciklama, anahtarlar). ASSUME_OWNERS / ASSUME_ALLOWED zaten tam sayi
+# esitligiyle denetlenir (G03 "tam bir kez", R2 "tam N assume"); bayat satirlari o kurallar yakalar.
+def exemption_tables():
+    return {
+        "EXT_BOUNDARY": list(EXT_BOUNDARY),
+        "BIND_BOUNDARY": list(BIND_BOUNDARY),
+        "C_SOURCES": list(C_SOURCES),
+        "CAP_SITES": list(CAP_SITES),
+        "TEXT_C_ALLOWED": list(TEXT_C_ALLOWED),
+        "R16_LOOP_ALLOWED": ["%s:%s" % (f, fn) for f, fns in R16_LOOP_ALLOWED.items() for fn in fns],
+        "BOUNDED_RECURSION": ["%s:%s" % (e[0], ",".join(e[1])) for e in BOUNDED_RECURSION],
+    }
+
+
+def check_stale_tables():
+    for table, keys in exemption_tables().items():
+        for k in keys:
+            if table_use[table][k] == 0:
+                violations.append(("G28s", "scripts/check_rules.py", "G28s scripts/check_rules.py %s satiri `%s` artik kullanilmiyor: bayat muafiyet, listeden silin" % (table, k)))
+                hits.append(("G28s", "scripts/check_rules.py", 0))
+
+
+# G28 buyume denetimi: bu adlarin HEAD'deki (git show HEAD:scripts/check_rules.py) degerine gore buyumesi raporlanir.
+GROWTH_TABLES = ("ASSUME_ALLOWED", "ASSUME_OWNERS", "EXT_BOUNDARY", "BIND_BOUNDARY", "C_SOURCES", "CAP_SITES",
+                 "TEXT_C_ALLOWED", "R16_LOOP_ALLOWED", "BOUNDED_RECURSION")
+EXEMPTION_TABLES = GROWTH_TABLES + ("RATCHET",)   # check_paranoid.py PX00 bunlari bosaltir
+
+
+def literal_tables(source):
+    import ast
+    out = {}
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return out
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            name = node.targets[0].id
+            if name in GROWTH_TABLES:
+                try:
+                    out[name] = ast.literal_eval(node.value)
+                except ValueError:
+                    pass
+    return out
+
+
+def table_items(name, value):
+    """Tabloyu karsilastirilabilir {anahtar: deger} bicimine cevirir."""
+    if isinstance(value, dict):
+        return {k: (tuple(v) if isinstance(v, (list, tuple)) else v) for k, v in value.items()}
+    if name == "BOUNDED_RECURSION":
+        return {(e[0], tuple(sorted(e[1]))): e[2] for e in value}
+    return {k: True for k in value}
+
+
+def growth(name, old, new):
+    """old -> new buyume aciklamalari: yeni anahtar, yukselen sayi, genisleyen demet, degisen sahip."""
+    out = []
+    o, n = table_items(name, old), table_items(name, new)
+    for k, v in n.items():
+        if k not in o:
+            if name == "BOUNDED_RECURSION" and any(ok[0] == k[0] and set(k[1]) <= set(ok[1]) for ok in o):
+                continue
+            out.append("yeni satir %r" % (k,))
+        elif isinstance(v, int) and not isinstance(v, bool) and isinstance(o[k], int) and v > o[k]:
+            out.append("%r: %d -> %d" % (k, o[k], v))
+        elif isinstance(v, tuple) and isinstance(o[k], tuple) and set(v) - set(o[k]):
+            out.append("%r: + %s" % (k, ", ".join(sorted(set(v) - set(o[k])))))
+        elif isinstance(v, str) and v != o[k]:
+            out.append("%r: %s -> %s" % (k, o[k], v))
+    return out
+
+
+def git_head(relpath):
+    import subprocess
+    try:
+        r = subprocess.run(["git", "-C", ROOT, "show", "HEAD:" + relpath], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return r.stdout if r.returncode == 0 else None
+
+
+def check_growth(head_rules=None, head_toml=None, cur_rules=None):
+    """G28: muafiyet tablolarinin ve ratchet sayilarinin git HEAD'e gore buyumesi."""
+    if head_rules is None:
+        head_rules = git_head("scripts/check_rules.py")
+    if head_toml is None:
+        head_toml = git_head("scripts/rules.toml") or ""
+    if head_rules is None:
+        print("check_rules: G28 atlandi (git HEAD okunamadi)", file=sys.stderr)
+        return
+    if cur_rules is None:
+        with open(os.path.abspath(__file__), encoding="utf-8") as fh:
+            cur_rules = fh.read()
+    old_t, new_t = literal_tables(head_rules), literal_tables(cur_rules)
+    for name in GROWTH_TABLES:
+        for g in growth(name, old_t.get(name, ()), new_t.get(name, ())):
+            violations.append(("G28", "scripts/check_rules.py", "G28 scripts/check_rules.py %s HEAD'e gore buyudu: %s" % (name, g)))
+            hits.append(("G28", "scripts/check_rules.py", 0))
+    import tomllib
+    try:
+        old_r = {k: dict(v) for k, v in tomllib.loads(head_toml).get("ratchet", {}).items()}
+    except tomllib.TOMLDecodeError:
+        old_r = {}
+    for rule, frozen in sorted(RATCHET.items()):
+        if rule not in old_r:
+            continue   # yeni donmus kural bir sikilastirmadir (onceden tavan yoktu)
+        for f, c in sorted(frozen.items()):
+            if c > old_r[rule].get(f, 0):
+                violations.append(("G28", "scripts/rules.toml", "G28 scripts/rules.toml [ratchet.%s] %s HEAD'e gore buyudu: %d -> %d" % (rule, f, old_r[rule].get(f, 0), c)))
+                hits.append(("G28", "scripts/rules.toml", 0))
+
+
+def list_non_tail():
+    for r, line, name, callee, exempt in sorted(non_tail):
+        print("%s:%d %s -> %s%s" % (r, line, name, callee, "  [BOUNDED_RECURSION]" if exempt else ""))
+    print("kuyruk-disi ozyinelemeli cagri: %d (%d muaf)" % (len(non_tail), sum(1 for x in non_tail if x[4])))
+
+
+def run_checks(srcs):
+    for p, s in srcs.items():
+        check_tokens(s)
+        check_misc(s)
+        check_lines(s)
+        check_datatypes(s)
+        check_bare_int(s)
+        check_g14(s)
+        if p.endswith((".dats", ".hats")):
+            check_recursion(s)
+            check_mutual(s)
+            check_jokers(s)
+            check_tail(s)
+    check_assume(srcs)
+    check_bodiless_prfun(srcs)
+    check_bindings(srcs)
+    check_c_sources(srcs)
+
+
+def load_srcs():
+    srcs = {}
+    for p in files():
+        with open(p, encoding="utf-8", errors="replace") as fh:
+            srcs[p] = Src(p, fh.read())
+    return srcs
+
+
+def gate_hits():
+    """check_ast.py icin: varsayilan src agacinda regex kapisinin raporladigi (kural, goreli_yol, satir) kumesi."""
+    del violations[:]
+    del hits[:]
+    run_checks(load_srcs())
+    return list(hits)
+
+
+# --- oz sinama (--selftest) -----------------------------------------------------------------------
+
+FIXTURE_DIR = os.path.join(ROOT, "tests", "rule_fixtures")
+
+
+def selftest():
+    """tests/rule_fixtures/*.dats: `// beklenen: KURAL` ile isaretli her satir o kurali tam olarak vermeli
+    (yeni G12/G14a/G14b/G14c kurallari icin eksik ya da fazla bulgu hatadir); ardindan ratchet, bayat tablo ve
+    HEAD buyume denetimleri uydurma girdilerle sinanir."""
+    global SRC, RATCHET, BOUNDED_RECURSION, EXT_BOUNDARY
+    ok = True
+    new_rules = ("G12", "G14a", "G14b", "G14c")
+    SRC = FIXTURE_DIR
+    srcs = load_srcs()
+    want = set()
+    for p, s in srcs.items():
+        for n, raw in enumerate(s.raw, 1):
+            for m in re.finditer(r"//\s*beklenen:\s*([\w ,]+)$", raw):
+                for rule in re.split(r"[ ,]+", m.group(1).strip()):
+                    if rule in new_rules:
+                        want.add((rule, rel(p), n))
+    del violations[:]
+    del hits[:]
+    run_checks(srcs)
+    got = {(r, p, n) for r, p, n in hits if r in new_rules}
+    for x in sorted(want - got):
+        ok = False
+        print("selftest EKSIK  %s %s:%d" % x)
+    for x in sorted(got - want):
+        ok = False
+        print("selftest FAZLA  %s %s:%d" % x)
+    print("selftest kural bulgulari: %d beklenen, %d bulunan" % (len(want), len(got)))
+    fx = "tests/rule_fixtures/g14_clamp.dats"
+    real = rule_counts("G14b").get(fx, 0)
+
+    def ratchet_case(table, expect):
+        del violations[:]
+        RATCHET.clear()
+        RATCHET.update(table)
+        check_ratchet()
+        got_r = sorted(r for r, _, _ in violations)
+        good = got_r == sorted(expect)
+        print("selftest ratchet %-40s -> %-16s %s" % (table, ",".join(got_r) or "-", "ok" if good else "HATA beklenen %s" % expect))
+        return good
+    ok &= ratchet_case({"G14b": {fx: real}}, [])
+    ok &= ratchet_case({"G14b": {fx: real - 1}}, ["G28r"])
+    ok &= ratchet_case({"G14b": {fx: real + 1}}, ["G28s"])
+    ok &= ratchet_case({"G14b": {fx: real, "tests/rule_fixtures/yok.dats": 2}}, ["G28s"])
+    ok &= ratchet_case({"G14b": {}}, ["G28r"])
+    # bayat "burada izinli" listesi
+    del violations[:]
+    table_use.clear()
+    EXT_BOUNDARY = ("tests/rule_fixtures/hicbir_sey.dats",)
+    check_stale_tables()
+    stale = [t for r, _, t in violations if r == "G28s" and "EXT_BOUNDARY" in t]
+    print("selftest bayat EXT_BOUNDARY satiri -> %s" % ("ok" if stale else "HATA"))
+    ok &= bool(stale)
+    # HEAD'e gore buyume
+    del violations[:]
+    RATCHET.clear()
+    RATCHET.update({"G14b": {"a.dats": 3, "b.dats": 1}})
+    head = 'EXT_BOUNDARY = ("src/a.dats",)\nASSUME_OWNERS = {"X": "src/a.dats"}\nBOUNDED_RECURSION = []\n'
+    cur = ('EXT_BOUNDARY = ("src/a.dats", "src/b.dats")\nASSUME_OWNERS = {"X": "src/c.dats"}\n'
+           'BOUNDED_RECURSION = [("src/a.dats", ("f",), 4, "neden")]\n')
+    check_growth(head_rules=head, head_toml='[ratchet.G14b]\n"a.dats" = 2\n"b.dats" = 1\n', cur_rules=cur)
+    g = [t for r, _, t in violations if r == "G28"]
+    for t in g:
+        print("selftest buyume: " + t)
+    good = len(g) == 4
+    print("selftest G28 buyume (4 beklenir: EXT_BOUNDARY, ASSUME_OWNERS, BOUNDED_RECURSION, ratchet) -> %s" % ("ok" if good else "HATA"))
+    ok &= good
+    del violations[:]
+    check_growth(head_rules=cur.replace('"src/c.dats"', '"src/a.dats"'),
+                 head_toml='[ratchet.G14b]\n"a.dats" = 3\n"b.dats" = 1\n"c.dats" = 1\n', cur_rules=head)
+    good = not violations
+    print("selftest G28 kuculme raporlanmaz -> %s" % ("ok" if good else "HATA"))
+    ok &= good
+    print("check_rules selftest: %s" % ("GECTI" if ok else "BASARISIZ"))
+    return 0 if ok else 1
+
+
+def freeze(rule):
+    real = rule_counts(rule)
+    old = RATCHET.get(rule, {})
+    RATCHET[rule] = dict(sorted(real.items()))
+    dump_ratchet(RATCHET)
+    for f in sorted(set(old) | set(real)):
+        if old.get(f) != real.get(f):
+            print("freeze %s %s: %s -> %s" % (rule, f, old.get(f, "-"), real.get(f, 0)))
+    print("freeze %s: %d dosya, %d ihlal donduruldu (%s)" % (rule, len(real), sum(real.values()), rel(RULES_TOML)))
 
 
 def main(argv):
     global STRICT
     global SRC
     STRICT = "--strict" in argv
+    if "--selftest" in argv:
+        return selftest()
+    full_tree = "--src" not in argv
     if "--src" in argv:
         SRC = os.path.abspath(argv[argv.index("--src") + 1])
     ozet = "--ozet" in argv
@@ -737,29 +1334,25 @@ def main(argv):
         # Sinir listelerini bugunku yerlerden yeniden turetmek icin: listeler bos kabul edilir.
         global EXT_BOUNDARY, BIND_BOUNDARY
         EXT_BOUNDARY, BIND_BOUNDARY = (), ()
-    srcs = {}
-    for p in files():
-        with open(p, encoding="utf-8", errors="replace") as fh:
-            srcs[p] = Src(p, fh.read())
-    for p, s in srcs.items():
-        check_tokens(s)
-        check_misc(s)
-        check_lines(s)
-        check_datatypes(s)
-        check_bare_int(s)
-        if p.endswith((".dats", ".hats")):
-            check_recursion(s)
-            check_mutual(s)
-            check_jokers(s)
-    check_assume(srcs)
-    check_bodiless_prfun(srcs)
-    check_bindings(srcs)
-    check_c_sources(srcs)
+    if USE_RATCHET:
+        RATCHET.update(load_ratchet())
+    srcs = load_srcs()
+    run_checks(srcs)
     if turet:
         for rule in ("G06b", "G16"):
             fc = Counter(rel(p) for r, p, _ in violations if r == rule)
             print("%s sinir adaylari: %s" % (rule, ", ".join("%s=%d" % kv for kv in sorted(fc.items()))))
         return 0
+    if "--list-non-tail" in argv:
+        list_non_tail()
+        return 0
+    if "--freeze" in argv:
+        freeze(argv[argv.index("--freeze") + 1])
+        return 0
+    check_ratchet()
+    if full_tree:
+        check_stale_tables()
+        check_growth()
     blocking = 0
     rapor = 0
     for rule, _, text in violations:

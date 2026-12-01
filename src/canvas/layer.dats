@@ -14,163 +14,68 @@ staload "sys/libc.sats"
 
 typedef GLuint = uint
 
-#define LAYER_CAP 4
-#define MAX_TILES 4096
 #define TABLE_SIZE 8192
-#define TABLE_MASK 8191U
 #define NO_ENTRY (~1)
-#define TILE_ARR (LAYER_CAP * MAX_TILES)
 #define TABLE_ARR (LAYER_CAP * TABLE_SIZE)
 
 // Katmandaki tile sayisi: tipte [0, MAX_TILES] araligindadir (sayac yalniz create_tile'da, siniri denetleyerek artar).
 typedef TileCount = [n:nat | n <= MAX_TILES] int(n)
 
-// E.3: arenalar `arrayref`; ham katman/tile/tablo numaralari `ix_try` ile tipli indekse cevrilir.
-// Gecersiz numara politikasi: okuma varsayilan deger, yazma etkisiz. Bu erisimcilere yalniz LAYER_LIVE kanitli
-// (yani gecerli) katman numaralari ve tile_idx ile kurulan girdiler gelir; varsayilan dal tasarim geregi olu koddur.
+// Indeks tipleri: katman (LAYER_LIVE kanitli tutamac zaten l < LAYER_CAP tasir), karma tablosu yuvasi ve tablo
+// girdisi (NO_ENTRY ya da tile). Ic erisimciler yalniz bu tipleri alir: "gecersiz numarada okuma 0 / yazma
+// etkisiz" dali yoktur; ham katman numarasi yalniz layer_claim'de BIR kez ayristirilir.
+typedef LIx = Ix(LAYER_CAP)
+typedef SlotIx = Ix(TABLE_SIZE)
+typedef Entry = [e:int | e >= ~1; e < TILE_ARR] int(e)
+
+// E.3: arenalar `arrayref`. GL nesne adlari (doku, FBO) GL'in kendi tipinde (GLuint) saklanir: int<->uint
+// donusumu yoktur.
 val g_lalive = arrayref_make_elt<int>(i2sz(LAYER_CAP), 0)
 val g_lcount = arrayref_make_elt<TileCount>(i2sz(LAYER_CAP), 0)
 val g_lclaim = arrayref_make_elt<int>(i2sz(LAYER_CAP), 0)
-val g_lfree = arrayref_make_elt<Ix(LAYER_CAP)>(i2sz(LAYER_CAP), 0)
+val g_lfree = arrayref_make_elt<LIx>(i2sz(LAYER_CAP), 0)
 val g_lfresh = ref<int>(0)
 val g_lnfree = ref<int>(0)
 
 val g_tx = arrayref_make_elt<int>(i2sz(TILE_ARR), 0)
 val g_ty = arrayref_make_elt<int>(i2sz(TILE_ARR), 0)
-val g_tex = arrayref_make_elt<int>(i2sz(TILE_ARR), 0)
-val g_fbo = arrayref_make_elt<int>(i2sz(TILE_ARR), 0)
-val g_table = arrayref_make_elt<int>(i2sz(TABLE_ARR), NO_ENTRY)
+val g_tex = arrayref_make_elt<GLuint>(i2sz(TILE_ARR), 0u)
+val g_fbo = arrayref_make_elt<GLuint>(i2sz(TILE_ARR), 0u)
+val g_table = arrayref_make_elt<Entry>(i2sz(TABLE_ARR), NO_ENTRY)
 
 // Kanit uretimi/tuketimi sys/capability.sats aksiyomlariyla; yalniz layer_new ve layer_claim uretir.
 
-// --- Arena erisimcileri ---
-fn lix(l: int): @(bool, Ix(LAYER_CAP)) = ix_try(l, LAYER_CAP)
+// --- Tipli indeks hesaplari (carpan sabit: dogrusal, cozucu kanitlar) ---
+fn tile_idx{l:nat | l < LAYER_CAP}{i:nat | i < MAX_TILES}(l: int(l), i: int(i)): TileIx = l * MAX_TILES + i
 
-fn lalive_get(l: int): bool = let
-    val @(ok, i) = lix(l)
+fn table_idx(l: LIx, s: SlotIx): Ix(TABLE_ARR) = l * TABLE_SIZE + s
+
+fn entry_get(l: LIx, s: SlotIx): Entry = g_table[table_idx(l, s)]
+
+fn entry_set(l: LIx, s: SlotIx, v: Entry): void = g_table[table_idx(l, s)] := v
+
+// 2D tile koordinat karmasi. Koordinatlar tipte |t| <= TILE_COORD_MAX oldugundan kaydirilmis degerler
+// [0, 2 * TILE_COORD_MAX] araligindadir ve ux * 1021 + uy < 2^31 (int tasmaz); `nmod` sonucu tipte
+// [0, TABLE_SIZE) araligindadir. Isaretsiz donusum ve daraltma yoktur.
+fn tile_hash(tx: TileCoord, ty: TileCoord): SlotIx = let
+    val ux = tx + TILE_COORD_MAX
+    val uy = ty + TILE_COORD_MAX
+    val (pf | r) = g1int_nmod2(ux * 1021 + uy, TABLE_SIZE)
+    prval _ = pf
 in
-    if ok then g_lalive[i] != 0 else false
+    r
 end
 
-fn lclaim_get(l: int): bool = let
-    val @(ok, i) = lix(l)
+// Dogrusal yoklama: (h0 + i) mod TABLE_SIZE; h0, i < TABLE_SIZE oldugundan tek cikarma yeter.
+fn probe_slot(h0: SlotIx, i: SlotIx): SlotIx = let
+    val s = h0 + i
 in
-    if ok then g_lclaim[i] != 0 else true
+    if s >= TABLE_SIZE then s - TABLE_SIZE else s
 end
-
-fn lclaim_mark(l: int): void = let
-    val @(ok, i) = lix(l)
-in
-    if ok then g_lclaim[i] := 1
-end
-
-fn lclaim_clear(l: int): void = let
-    val @(ok, i) = lix(l)
-in
-    if ok then g_lclaim[i] := 0
-end
-
-fn lalive_set(l: int, v: int): void = let
-    val @(ok, i) = lix(l)
-in
-    if ok then g_lalive[i] := v
-end
-
-fn count_get(l: int): TileCount = let
-    val @(ok, i) = lix(l)
-in
-    if ok then g_lcount[i] else 0
-end
-
-fn count_set(l: int, v: TileCount): void = let
-    val @(ok, i) = lix(l)
-in
-    if ok then g_lcount[i] := v
-end
-
-fn tile_idx(l: int, i: int): int = l * MAX_TILES + i
-
-fn table_idx(l: int, s: int): int = l * TABLE_SIZE + s
-
-fn tix(e: int): @(bool, Ix(TILE_ARR)) = ix_try(e, TILE_ARR)
-
-fn tx_get(e: int): int = let
-    val @(ok, i) = tix(e)
-in
-    if ok then g_tx[i] else 0
-end
-
-fn ty_get(e: int): int = let
-    val @(ok, i) = tix(e)
-in
-    if ok then g_ty[i] else 0
-end
-
-fn tex_get(e: int): int = let
-    val @(ok, i) = tix(e)
-in
-    if ok then g_tex[i] else 0
-end
-
-fn fbo_get(e: int): int = let
-    val @(ok, i) = tix(e)
-in
-    if ok then g_fbo[i] else 0
-end
-
-fn tx_set(e: int, v: int): void = let
-    val @(ok, i) = tix(e)
-in
-    if ok then g_tx[i] := v
-end
-
-fn ty_set(e: int, v: int): void = let
-    val @(ok, i) = tix(e)
-in
-    if ok then g_ty[i] := v
-end
-
-fn tex_set(e: int, v: int): void = let
-    val @(ok, i) = tix(e)
-in
-    if ok then g_tex[i] := v
-end
-
-fn fbo_set(e: int, v: int): void = let
-    val @(ok, i) = tix(e)
-in
-    if ok then g_fbo[i] := v
-end
-
-fn entry_get(l: int, s: int): int = let
-    val @(ok, i) = ix_try(table_idx(l, s), TABLE_ARR)
-in
-    if ok then g_table[i] else NO_ENTRY
-end
-
-fn entry_set(l: int, s: int, v: int): void = let
-    val @(ok, i) = ix_try(table_idx(l, s), TABLE_ARR)
-in
-    if ok then g_table[i] := v
-end
-
-// 2D Karo Koordinat Hash Fonksiyonu
-fn tile_hash(tx: int, ty: int): int = let
-    val u_tx = g0int2uint_int_uint(tx)
-    val u_ty = g0int2uint_int_uint(ty)
-    val h1 = g0uint_mul_uint(u_tx, 73856093U)
-    val h2 = g0uint_mul_uint(u_ty, 19349663U)
-    val h = g0uint_lxor_uint(h1, h2)
-in
-    g0uint2int_uint_int(g0uint_land_uint(h, TABLE_MASK))
-end
-
-fn probe_slot(h0: int, i: int): int =
-    g0uint2int_uint_int(g0uint_land_uint(g0int2uint_int_uint(h0 + i), TABLE_MASK))
 
 // --- Katman ayirma / birakma (diger arena modulleriyle ayni kalip) ---
 // Sonuc @(bulundu_mu, katman): bos yuva yoksa @(false, 0); karari cagiran (layer_new) verir.
-fn alloc_recycled_layer(): @(bool, Ix(LAYER_CAP)) = let
+fn alloc_recycled_layer(): @(bool, LIx) = let
     val n = !g_lnfree - 1
     val () = !g_lnfree := n
     val @(ok, i) = ix_try(n, LAYER_CAP)
@@ -178,80 +83,80 @@ in
     if ok then @(true, g_lfree[i]) else @(false, 0)
 end
 
-fn alloc_fresh_layer(): @(bool, Ix(LAYER_CAP)) = let
+fn alloc_fresh_layer(): @(bool, LIx) = let
     val n = !g_lfresh
     val @(ok, i) = ix_try(n, LAYER_CAP)
 in
     if ok then (!g_lfresh := n + 1; @(true, i)) else @(false, 0)
 end
 
-fn alloc_layer(): @(bool, Ix(LAYER_CAP)) =
+fn alloc_layer(): @(bool, LIx) =
     if !g_lnfree > 0 then alloc_recycled_layer() else alloc_fresh_layer()
 
-fn recycle_layer(l: int): void = let
+// Yalniz yasayan katman (LAYER_LIVE kaniti tuketilerek) birakilir; her katman yiginda en cok bir kez bulunur,
+// yani yigin LAYER_CAP'i asamaz. Asmasi tasarim ihlalidir (eskiden katman sessizce sizdiriliyordu).
+fn recycle_layer(l: LIx): void = let
     val n = !g_lnfree
-    val @(ok_n, i_n) = ix_try(n, LAYER_CAP)
-    val @(ok_l, i_l) = ix_try(l, LAYER_CAP)
+    val @(ok, top) = ix_try(n, LAYER_CAP)
 in
-    if ok_n * ok_l then (g_lfree[i_n] := i_l; !g_lnfree := n + 1)
+    if ok then (g_lfree[top] := l; !g_lnfree := n + 1) else anth_die_void(DieContractViolation())
 end
 
 // Katman havuzu (LAYER_CAP = CANVAS_CAP) canvas basina tek katmana gore boyutludur: tukenmesi tasarim ihlalidir.
 implement layer_new() = let
     val @(ok, l0) = alloc_layer()
-    val l = (if ok then l0 else anth_die_flat<Ix(LAYER_CAP)>(DieAllocFailed())): Ix(LAYER_CAP)
-    val () = count_set(l, 0)
-    val () = lalive_set(l, 1)
+    val l = (if ok then l0 else anth_die_flat<LIx>(DieAllocFailed())): LIx
+    val () = g_lcount[l] := 0
+    val () = g_lalive[l] := 1
 in
     (cap_mint() | l)
 end
 
 implement layer_stash(pf | l) = let
     prval () = cap_burn(pf)
-    val () = lclaim_clear(l)
+    val () = g_lclaim[l] := 0
 in
-    if l >= 0 then l else ~1
+    l
 end
 
+// "Yok" tutamaci (~1) ve aralik disi numara kanit uretmez: (false, _) doner, cagiran islemi atlar.
 // Odunc alinabilir: yasiyor ve henuz alinmamis (cift claim engeli).
-fn claimable(l: int): bool = lalive_get(l) * not(lclaim_get(l))
-
-// "Yok" tutamaci (~1) kanit uretmez: (false, 0) doner, cagiran islemi atlar.
-implement layer_claim(layer) =
-    if layer < 0 then
-        (None_v() | false, 0)
-    else if claimable(layer) then let
-        val () = lclaim_mark(layer)
+implement layer_claim(layer) = let
+    val @(ok, l) = ix_try(layer, LAYER_CAP)
+in
+    if ok * (g_lalive[l] != 0) * (g_lclaim[l] = 0) then let
+        val () = g_lclaim[l] := 1
     in
-        (Some_v(cap_mint()) | true, layer)
+        (Some_v(cap_mint()) | true, l)
     end else
-        (None_v() | false, layer)
+        (None_v() | false, l)
+end
 
 // --- Acik adreslemeli arama: olcu TABLE_SIZE - i ---
 fun probe_find{i:nat | i <= TABLE_SIZE} .<TABLE_SIZE-i>. (
-    l: int,
-    h0: int,
+    l: LIx,
+    h0: SlotIx,
     tx: int,
     ty: int,
     i: int(i)
-): int =
+): Entry =
     if i < TABLE_SIZE then let
-        val s = probe_slot(h0, i)
-        val e = entry_get(l, s)
+        val e = entry_get(l, probe_slot(h0, i))
     in
         if e < 0 then
             NO_ENTRY
-        else if (tx_get(e) = tx) && (ty_get(e) = ty) then
+        else if (g_tx[e] = tx) && (g_ty[e] = ty) then
             e
         else
             probe_find(l, h0, tx, ty, i + 1)
     end else
         NO_ENTRY
 
+// Tablo MAX_TILES (< TABLE_SIZE) girdiyle dolar: bos yuva her zaman vardir, bulunamamasi tasarim ihlalidir.
 fun probe_insert{i:nat | i <= TABLE_SIZE} .<TABLE_SIZE-i>. (
-    l: int,
-    h0: int,
-    e_new: int,
+    l: LIx,
+    h0: SlotIx,
+    e_new: TileIx,
     i: int(i)
 ): void =
     if i < TABLE_SIZE then let
@@ -264,15 +169,11 @@ fun probe_insert{i:nat | i <= TABLE_SIZE} .<TABLE_SIZE-i>. (
     end else
         anth_die_void(DieContractViolation())
 
-// Girdi dizin degeri (-1 = yok) -> tile tutamaci.
-fn tile_of_entry(e: int): MpTile = let
-    val [t:int] t = airlock_int(e)
+implement layer_find_tile(pf | l, tx, ty) = let
+    val e = probe_find(l, tile_hash(tx, ty), tx, ty, 0)
 in
-    if t >= 0 then t else ~1
+    if e >= 0 then @(true, e) else @(false, 0)
 end
-
-implement layer_find_tile(pf | l, tx, ty) =
-    tile_of_entry(probe_find(l, tile_hash(tx, ty), tx, ty, 0))
 
 // --- Tile Olusturma (1024x1024 doku + FBO) ---
 fn init_tile_texture_and_fbo(gio: !GL_IO | ): @(GLuint, GLuint) = let
@@ -305,35 +206,35 @@ in
     @(tex_id, fbo_id)
 end
 
-fn store_tile(gio: !GL_IO | l: int, e: int, tx: int, ty: int): void = let
+fn store_tile(gio: !GL_IO | e: TileIx, tx: TileCoord, ty: TileCoord): void = let
     val @(tex_id, fbo_id) = init_tile_texture_and_fbo(gio | )
-    val () = tx_set(e, tx)
-    val () = ty_set(e, ty)
-    val () = tex_set(e, g0uint2int_uint_int(tex_id))
+    val () = g_tx[e] := tx
+    val () = g_ty[e] := ty
+    val () = g_tex[e] := tex_id
 in
-    fbo_set(e, g0uint2int_uint_int(fbo_id))
+    g_fbo[e] := fbo_id
 end
 
-// Katman dolu (MAX_TILES) ise tile olusturulmaz: ~1 ("yok") doner ve dab o tile'a cizilmez (gorunur ret: cizim
-// o bolgede durur). GL_IO tasiyan bu yolda LOG_IO yoktur; ret loglanmaz.
-fn create_tile(gio: !GL_IO | l: int, tx: int, ty: int): MpTile = let
-    val n = count_get(l)
+// Katman dolu (MAX_TILES) ise tile olusturulmaz: @(false, 0) ("yok") doner ve dab o tile'a cizilmez (gorunur
+// ret: cizim o bolgede durur). GL_IO tasiyan bu yolda LOG_IO yoktur; ret loglanmaz.
+fn create_tile(gio: !GL_IO | l: LIx, tx: TileCoord, ty: TileCoord): @(bool, TileIx) = let
+    val n = g_lcount[l]
 in
     if n < MAX_TILES then let
         val e = tile_idx(l, n)
-        val () = store_tile(gio | l, e, tx, ty)
+        val () = store_tile(gio | e, tx, ty)
         val () = probe_insert(l, tile_hash(tx, ty), e, 0)
-        val () = count_set(l, n + 1)
+        val () = g_lcount[l] := n + 1
     in
-        tile_of_entry(e)
+        @(true, e)
     end else
-        ~1
+        @(false, 0)
 end
 
 implement layer_get_or_create_tile(pf, gio | l, tx, ty) = let
-    val found = layer_find_tile(pf | l, tx, ty)
+    val @(found, e) = layer_find_tile(pf | l, tx, ty)
 in
-    if found >= 0 then found else create_tile(gio | l, tx, ty)
+    if found then @(true, e) else create_tile(gio | l, tx, ty)
 end
 
 // --- Tile Cizim Baglantisi (FBO + Projeksiyon) ---
@@ -351,14 +252,13 @@ in
     )
 end
 
-implement layer_bind_tile(gio | tile) = let
-    val e = tile
-    val () = glBindFramebuffer(gio | GL_FRAMEBUFFER, g0int2uint_int_uint(fbo_get(e)))
+implement layer_bind_tile(gio | e) = let
+    val () = glBindFramebuffer(gio | GL_FRAMEBUFFER, g_fbo[e])
     val () = glViewport(gio | 0, 0, 1024, 1024)
     val () = glMatrixMode(gio | GL_PROJECTION)
     val () = glPushMatrix(gio | )
     val () = glLoadIdentity(gio | )
-    val () = tile_ortho(gio | tx_get(e), ty_get(e))
+    val () = tile_ortho(gio | g_tx[e], g_ty[e])
     val () = glMatrixMode(gio | GL_MODELVIEW)
     val () = glPushMatrix(gio | )
 in
@@ -388,9 +288,9 @@ typedef TileRect = @{
 }
 
 // Saf geometri: tile'in tasirilmis dikdortgeni (GL yok).
-fn tile_bleed_rect(e: int, zoom: float): TileRect = let
-    val x0 = g0int2float(tx_get(e)) * 1024.0f
-    val y0 = g0int2float(ty_get(e)) * 1024.0f
+fn tile_bleed_rect(e: TileIx, zoom: float): TileRect = let
+    val x0 = g0int2float(g_tx[e]) * 1024.0f
+    val y0 = g0int2float(g_ty[e]) * 1024.0f
     val bleed = g0float_div_float(0.5f, zoom)
 in
     @{
@@ -423,7 +323,7 @@ in
 end
 
 fn draw_one_tile(
-    gio: !GL_IO | e: int,
+    gio: !GL_IO | e: TileIx,
     vl: float,
     vt: float,
     vr: float,
@@ -433,14 +333,14 @@ fn draw_one_tile(
     val r = tile_bleed_rect(e, zoom)
 in
     if rect_visible(r, vl, vt, vr, vb) then
-        render_tile_quad(gio | g0int2uint_int_uint(tex_get(e)), r)
+        render_tile_quad(gio | g_tex[e], r)
     else
         ()
 end
 
 // Olcu n - i: n = katmandaki tile sayisi. En yeni tile once cizilir (eski bagli liste sirasi).
-fun draw_tiles_from{n:nat}{i:nat | i <= n} .<n-i>. (
-    gio: !GL_IO | l: int,
+fun draw_tiles_from{n:nat | n <= MAX_TILES}{i:nat | i <= n} .<n-i>. (
+    gio: !GL_IO | l: LIx,
     i: int(i),
     n: int(n),
     vl: float,
@@ -457,7 +357,7 @@ fun draw_tiles_from{n:nat}{i:nat | i <= n} .<n-i>. (
         ()
 
 implement layer_draw_tiles(pf, gio | l, vl, vt, vr, vb, zoom) = let
-    val n = count_get(l)
+    val n = g_lcount[l]
 in
     if n > 0 then let
         val () = glEnable(gio | GL_TEXTURE_2D)
@@ -473,14 +373,14 @@ in
 end
 
 // --- Tile Bellegini Bosaltma ---
-fn delete_one_tile(gio: !GL_IO | e: int): void = let
-    val () = gl_delete_texture(gio | g0int2uint_int_uint(tex_get(e)))
+fn delete_one_tile(gio: !GL_IO | e: TileIx): void = let
+    val () = gl_delete_texture(gio | g_tex[e])
 in
-    gl_delete_framebuffer(gio | g0int2uint_int_uint(fbo_get(e)))
+    gl_delete_framebuffer(gio | g_fbo[e])
 end
 
-fun delete_tiles_from{n:nat}{i:nat | i <= n} .<n-i>. (
-    gio: !GL_IO | l: int,
+fun delete_tiles_from{n:nat | n <= MAX_TILES}{i:nat | i <= n} .<n-i>. (
+    gio: !GL_IO | l: LIx,
     i: int(i),
     n: int(n)
 ): void =
@@ -491,7 +391,7 @@ fun delete_tiles_from{n:nat}{i:nat | i <= n} .<n-i>. (
     end else
         ()
 
-fun reset_table{i:nat | i <= TABLE_SIZE} .<TABLE_SIZE-i>. (l: int, i: int(i)): void =
+fun reset_table{i:nat | i <= TABLE_SIZE} .<TABLE_SIZE-i>. (l: LIx, i: int(i)): void =
     if i < TABLE_SIZE then let
         val () = entry_set(l, i, NO_ENTRY)
     in
@@ -500,16 +400,16 @@ fun reset_table{i:nat | i <= TABLE_SIZE} .<TABLE_SIZE-i>. (l: int, i: int(i)): v
         ()
 
 implement layer_clear(pf, gio | l) = let
-    val () = delete_tiles_from(gio | l, 0, count_get(l))
-    val () = count_set(l, 0)
+    val () = delete_tiles_from(gio | l, 0, g_lcount[l])
+    val () = g_lcount[l] := 0
 in
     reset_table(l, 0)
 end
 
 implement layer_destroy(pf, gio | l) = let
     val () = layer_clear(pf, gio | l)
-    val () = lalive_set(l, 0)
-    val () = lclaim_clear(l)
+    val () = g_lalive[l] := 0
+    val () = g_lclaim[l] := 0
     prval () = cap_burn(pf)
 in
     recycle_layer(l)

@@ -2,6 +2,8 @@
 #include "share/atspre_staload.hats"
 
 staload "brushes/brush_group.sats"
+staload "sys/capability.sats"
+staload "draw_engine/brush_view.sats"
 staload "draw_engine/brush_load.sats"
 staload "brushes/catalog.sats"
 staload "brushes/brush_sets.sats"
@@ -74,16 +76,16 @@ fn group_get_brush_name(grp: BrushGroup, i: int): string =
     | GroupKaerhon() => kaerhon_brush_name(i)
 
 // Tüketici Örüntü Eşleme: Fırça Uygulama
-fn group_apply_item(grp: BrushGroup, b: int, i: int): void =
+fn group_apply_item{b:nat | b < BRUSH_CAP}(pf: !BRUSH_LIVE(b) | grp: BrushGroup, b: int(b), i: int): void =
     case+ grp of
-    | GroupDieterle() => dieterle_apply(b, i)
-    | GroupClassic() => classic_apply(b, i)
-    | GroupDeevad() => deevad_apply(b, i)
-    | GroupFavorites() => favorites_apply(b, i)
-    | GroupRamon() => ramon_apply(b, i)
-    | GroupExperimental() => experimental_apply(b, i)
-    | GroupTanda() => tanda_apply(b, i)
-    | GroupKaerhon() => kaerhon_apply(b, i)
+    | GroupDieterle() => dieterle_apply(pf | b, i)
+    | GroupClassic() => classic_apply(pf | b, i)
+    | GroupDeevad() => deevad_apply(pf | b, i)
+    | GroupFavorites() => favorites_apply(pf | b, i)
+    | GroupRamon() => ramon_apply(pf | b, i)
+    | GroupExperimental() => experimental_apply(pf | b, i)
+    | GroupTanda() => tanda_apply(pf | b, i)
+    | GroupKaerhon() => kaerhon_apply(pf | b, i)
 
 // --- Dışa Açılan API (SLAP Orkestrasyon, SRP) ---
 implement brush_group_count() = 8
@@ -94,8 +96,21 @@ implement brush_count(g) = group_get_count(g)
 
 implement brush_name(g, i) = group_get_brush_name(g, i)
 
-implement catalog_apply_brush(b, g, i) = let
-    val () = draw_engine_brush_prepare_load(b)
+// Yukleme: claim -> prepare_load -> set tablosu -> stash. Kanit yoksa (olu/odunc tutamac) ret tipli doner.
+implement catalog_apply_brush(raw, g, i) = let
+    val (pf | ok, b) = minepaint_brush_claim(raw)
 in
-    group_apply_item(g, b, i)
+    if ok then let
+        prval Some_v(live) = pf
+        val () = draw_engine_brush_prepare_load(live | b)
+        val () = group_apply_item(live | g, b, i)
+        (* seen: stash odunc alinan tutamacin aynisini dondurur; cagiran raw'i zaten tutuyor *)
+        val _ = minepaint_brush_stash(live | b)
+    in
+        true
+    end else let
+        prval None_v() = pf
+    in
+        false
+    end
 end

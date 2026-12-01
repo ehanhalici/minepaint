@@ -1,4 +1,5 @@
 // G23/G27: muhurlenmemis TextRaw(n) Text(n) tuketicisine (text_len) verilemez; once text_seal gerekir.
+// modul: sys
 // beklenen: cannot be assigned the type \[S2Eapp\(S2Ecst\(Text\)
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"

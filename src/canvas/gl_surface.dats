@@ -1,4 +1,4 @@
-// src/MyGLSurface.dats
+// src/canvas/gl_surface.dats
 // Native ATS2 OpenGL Surface for MinePaint Engine (Tiled FBOs & Dab Rendering)
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
@@ -9,8 +9,6 @@ staload "draw_engine/surface_target.sats"
 staload "canvas/gl_surface.sats"
 staload "canvas/layer_box.sats"
 staload "sys/libc.sats"
-
-fn f2i(x: float): int = g0float2int_float_int(x)
 
 fn f_sub(a: float, b: float): float = g0float_sub_float(a, b)
 
@@ -131,51 +129,78 @@ typedef DabArgs = @{
     angle = float
 }
 
-fn render_tile_dab(gio: !GL_IO | tile: MpTile, d: DabArgs): void =
-    if tile >= 0 then let
-        val () = layer_bind_tile(gio | tile)
-        val () = glDisable(gio | GL_TEXTURE_2D)
-        val () = glDisable(gio | GL_DEPTH_TEST)
-        val () = glPushMatrix(gio | )
-        val () = apply_dab_transform(gio | d.x, d.y, d.angle, d.aspect)
-        val () = print_dot(gio | d.mode, d.radius, d.r, d.g, d.b, d.opaque, d.hardness)
-        val () = glPopMatrix(gio | )
-        val () = layer_unbind_tile(gio | )
-    in
-        ()
-    end else
-        ()
-
-fn calc_tile_bounds(x: float, y: float, actual_radius: float): @(int, int, int, int) = let
-    val min_tx: int = f2i(floorf(f_div(f_sub(x, actual_radius), 1024.0f)))
-    val max_tx: int = f2i(floorf(f_div(f_add(x, actual_radius), 1024.0f)))
-    val min_ty: int = f2i(floorf(f_div(f_sub(y, actual_radius), 1024.0f)))
-    val max_ty: int = f2i(floorf(f_div(f_add(y, actual_radius), 1024.0f)))
+fn render_tile_dab(gio: !GL_IO | tile: TileIx, d: DabArgs): void = let
+    val () = layer_bind_tile(gio | tile)
+    val () = glDisable(gio | GL_TEXTURE_2D)
+    val () = glDisable(gio | GL_DEPTH_TEST)
+    val () = glPushMatrix(gio | )
+    val () = apply_dab_transform(gio | d.x, d.y, d.angle, d.aspect)
+    val () = print_dot(gio | d.mode, d.radius, d.r, d.g, d.b, d.opaque, d.hardness)
+    val () = glPopMatrix(gio | )
 in
-    @(min_tx, max_tx, min_ty, max_ty)
+    layer_unbind_tile(gio | )
 end
 
-fn dab_tile{lh:int}(
+// --- Tile koordinatlari: float dunya koordinatindan tipli araliga BIR kez cevrilir ---
+// floorf(v / 1024) float'tir; int'e donusum yalniz sonlu ve [-TILE_COORD_MAX, TILE_COORD_MAX] icindeyse yapilir
+// (NaN iki karsilastirmayi da yanlis yapar; sonsuz ve dev deger aralik disidir: C'de tanimsiz float->int yok).
+// Aralik disi koordinat @(false, 0) ile reddedilir (sessiz kirpma yok).
+fn tile_coord_of(v: float): @(bool, TileCoord) = let
+    val lim = g0int2float_int_float(TILE_COORD_MAX)
+in
+    if (v >= ~lim) * (v <= lim) then let
+        // v sonlu ve |v| <= TILE_COORD_MAX (floorf sonucu, tam sayi): donusum tanimli ve kesin
+        val k = airlock_int(g0float2int_float_int(v))
+    in
+        if (k >= ~TILE_COORD_MAX) * (k <= TILE_COORD_MAX) then @(true, k) else @(false, 0)
+    end else
+        @(false, 0)
+end
+
+fn tile_floor(v: float, offset: float): float = floorf(f_div(f_add(v, offset), 1024.0f))
+
+// Bir dab'in eksen basina en cok kac tile kapladigi: motorun en buyuk dab'i (yaricap 1000, silgide 4 kat) 9
+// tile'a sigar. Daha genis aralik (bozuk yaricap) dab'i reddeder; tile dongusu boylece sinirli kalir.
+#define DAB_TILE_SPAN_MAX 16
+
+// Dab'in kapladigi tile dikdortgeni: @(gecerli_mi, min_tx, max_tx, min_ty, max_ty). Gecersizse (aralik disi /
+// NaN koordinat ya da asiri genis dab) @(false, 0, 0, 0, 0) ve dab cizilmez.
+typedef TileBounds = @(bool, TileCoord, TileCoord, TileCoord, TileCoord)
+
+fn calc_tile_bounds(x: float, y: float, actual_radius: float): TileBounds = let
+    val @(ok0, min_tx) = tile_coord_of(tile_floor(x, ~actual_radius))
+    val @(ok1, max_tx) = tile_coord_of(tile_floor(x, actual_radius))
+    val @(ok2, min_ty) = tile_coord_of(tile_floor(y, ~actual_radius))
+    val @(ok3, max_ty) = tile_coord_of(tile_floor(y, actual_radius))
+    val narrow = (max_tx - min_tx <= DAB_TILE_SPAN_MAX) * (max_ty - min_ty <= DAB_TILE_SPAN_MAX)
+in
+    if ok0 * ok1 * ok2 * ok3 * narrow then
+        @(true, min_tx, max_tx, min_ty, max_ty)
+    else
+        @(false, 0, 0, 0, 0)
+end
+
+fn dab_tile{lh:nat | lh < LAYER_CAP}(
     pf: !LAYER_LIVE(lh), gio: !GL_IO | l: int(lh),
     d: DabArgs,
-    tx: int,
-    ty: int
+    tx: TileCoord,
+    ty: TileCoord
 ): void = let
-    // Silgi bos bolgede tile olusturmaz.
-    val tile = (
+    // Silgi bos bolgede tile olusturmaz; tile bulunamazsa (silgide bos bolge / katman dolu) o tile atlanir.
+    val @(found, tile) = (
         case+ d.mode of
         | DrawErase() => layer_find_tile(pf | l, tx, ty)
         | DrawPaint() => layer_get_or_create_tile(pf, gio | l, tx, ty)
-    ): MpTile
+    ): @(bool, TileIx)
 in
-    render_tile_dab(gio | tile, d)
+    if found then render_tile_dab(gio | tile, d)
 end
 
-fun dab_row{lh:int}{hy:int}{ty:int | ty <= hy + 1} .<hy+1-ty>. (
+fun dab_row{lh:nat | lh < LAYER_CAP}{hy:int | hy <= TILE_COORD_MAX}{ty:int | ~TILE_COORD_MAX <= ty; ty <= hy + 1} .<hy+1-ty>. (
     pf: !LAYER_LIVE(lh), gio: !GL_IO | l: int(lh),
     d: DabArgs,
     hy: int(hy),
-    tx: int,
+    tx: TileCoord,
     ty: int(ty)
 ): void =
     if ty <= hy then let
@@ -185,7 +210,12 @@ fun dab_row{lh:int}{hy:int}{ty:int | ty <= hy + 1} .<hy+1-ty>. (
     end else
         ()
 
-fun dab_cols{lh:int}{hx,hy,ly:int}{tx:int | tx <= hx + 1} .<hx+1-tx>. (
+fun dab_cols
+    {lh:nat | lh < LAYER_CAP}
+    {hx,hy,ly:int | hx <= TILE_COORD_MAX; hy <= TILE_COORD_MAX; ~TILE_COORD_MAX <= ly}
+    {tx:int | ~TILE_COORD_MAX <= tx; tx <= hx + 1}
+    .<hx+1-tx>.
+(
     pf: !LAYER_LIVE(lh), gio: !GL_IO | l: int(lh),
     d: DabArgs,
     hx: int(hx),
@@ -205,28 +235,28 @@ fun dab_cols{lh:int}{hx,hy,ly:int}{tx:int | tx <= hx + 1} .<hx+1-tx>. (
         ()
 
 // Tile araligindaki her tile'a dab cizer. Katman kaniti disaridan odunc gelir (!LAYER_LIVE).
-fun dab_on_tiles{lh:int}(
+fn dab_on_tiles{lh:nat | lh < LAYER_CAP}(
     pf: !LAYER_LIVE(lh), gio: !GL_IO | l: int(lh),
     d: DabArgs,
-    min_tx: int,
-    max_tx: int,
-    min_ty: int,
-    max_ty: int
-): void = let
-    val [lo_x:int] lx = airlock_int(min_tx)
-    val [hi_x:int] hxv = airlock_int(max_tx)
-    val [lo_y:int] ly = airlock_int(min_ty)
-    val [hi_y:int] hyv = airlock_int(max_ty)
-in
-    if lx <= hxv + 1 then
-        dab_cols(pf, gio | l, d, hxv, hyv, ly, lx)
+    min_tx: TileCoord,
+    max_tx: TileCoord,
+    min_ty: TileCoord,
+    max_ty: TileCoord
+): void =
+    if min_tx <= max_tx + 1 then
+        dab_cols(pf, gio | l, d, max_tx, max_ty, min_ty, min_tx)
     else
         ()
-end
 
 // Katmani odunc alip dab'i kapladigi tum tile'lara cizer; katman alinamazsa (yok / zaten odunc) cizim atlanir.
-fn draw_dab_claimed(gio: !GL_IO | layer: MpLayer, d: DabArgs): void = let
-    val @(min_tx, max_tx, min_ty, max_ty) = calc_tile_bounds(d.x, d.y, mode_radius(d.mode, d.radius))
+fn draw_dab_claimed(
+    gio: !GL_IO | layer: MpLayer,
+    d: DabArgs,
+    min_tx: TileCoord,
+    max_tx: TileCoord,
+    min_ty: TileCoord,
+    max_ty: TileCoord
+): void = let
     val (pf | ok, l) = layer_claim(layer)
 in
     if ok then let
@@ -244,7 +274,8 @@ in
 end
 
 // --- Dab cizimi: dogrudan tipli cagri (geri cagri/vtable yok) ---
-// Donus her zaman 1'dir: dab islendi sayilir (katmansiz hedef ya da sifir yaricap no-op'tur, ret degil).
+// Donus: 1 = dab islendi (katmansiz hedef ya da sifir yaricap no-op'tur, ret degil); 0 = dab reddedildi
+// (koordinat/yaricap NaN, tile koordinat araligi disi ya da asiri genis dab): hicbir sey cizilmez.
 implement draw_dab_on(gio | tgt, x, y, radius, r, g, b, opaque, hardness, aspect, angle) = let
     val d: DabArgs = @{
         mode = tgt.mode,
@@ -259,7 +290,14 @@ implement draw_dab_on(gio | tgt, x, y, radius, r, g, b, opaque, hardness, aspect
         aspect = aspect,
         angle = angle
     }
-    val () = if (tgt.layer >= 0) && (radius > 0.00001f) then draw_dab_claimed(gio | tgt.layer, d)
+    val @(ok, min_tx, max_tx, min_ty, max_ty) = calc_tile_bounds(x, y, mode_radius(d.mode, radius))
 in
-    1
+    if ok then let
+        val () =
+            if (tgt.layer >= 0) && (radius > 0.00001f) then
+                draw_dab_claimed(gio | tgt.layer, d, min_tx, max_tx, min_ty, max_ty)
+    in
+        1
+    end else
+        0
 end

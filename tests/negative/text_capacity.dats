@@ -1,4 +1,5 @@
 // G09/G27: Text(n) kapasitesi tipte: n baytlik tamponda indeks n okunamaz.
+// modul: sys
 // beklenen: unsolved constraint: .*S2Ecst\(<\)
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"

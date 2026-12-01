@@ -23,7 +23,11 @@ extern fun c_xi2_raw_rawvalue_at(
     nval: int
 ): double = "mac#xi2_raw_rawvalue_at"
 
-fun pow2{r:nat} .<r>. (r: int(r)): int = if r > 0 then 2 * pow2(r - 1) else 1
+// 2^r * acc; r bayt ici bit konumudur (r < 8), sonuc pozitiftir (bolen olarak guvenli).
+fun pow2_acc{r:nat | r < 8}{a:pos} .<r>. (r: int(r), acc: int(a)): [p:pos] int(p) =
+    if r > 0 then pow2_acc(r - 1, 2 * acc) else acc
+
+fn pow2{r:nat | r < 8}(r: int(r)): [p:pos] int(p) = pow2_acc(r, 1)
 
 // k. bit (bayt k/8, bit k mod 8); aralik disi bayt C okuyucusunda 0 okunur. k dogal sayidir (tipte).
 fn bit_set{k:nat}(pf: !RAW_LIVE | data: MpRaw, k: int(k)): bool = let
@@ -33,18 +37,22 @@ in
     (byte / pow2(b)) mod 2 = 1
 end
 
-// [k - rem, k) araligindaki kurulu bit sayisi.
-fun count_set{k:nat}{r:nat | r <= k} .<r>. (pf: !RAW_LIVE | data: MpRaw, k: int(k), rem: int(r)): int =
-    if rem > 0 then let
-        val here: int = if bit_set(pf | data, k - rem) then 1 else 0
-        val rest: int = count_set(pf | data, k, rem - 1)
-    in
-        g0int_add_int(here, rest)
-    end else
-        0
+// acc + [k - rem, k) araligindaki kurulu bit sayisi (biriktiricili kuyruk ozyineleme).
+fun count_set{k:nat}{r:nat | r <= k}{c:nat} .<r>. (
+    pf: !RAW_LIVE | data: MpRaw,
+    k: int(k),
+    rem: int(r),
+    acc: int(c)
+): [m:nat] int(m) =
+    if rem <= 0 then
+        acc
+    else if bit_set(pf | data, k - rem) then
+        count_set(pf | data, k, rem - 1, acc + 1)
+    else
+        count_set(pf | data, k, rem - 1, acc)
 
 // [0, k) araligindaki kurulu bit sayisi.
-fn count_below{k:nat}(pf: !RAW_LIVE | data: MpRaw, k: int(k)): int = count_set(pf | data, k, k)
+fn count_below{k:nat}(pf: !RAW_LIVE | data: MpRaw, k: int(k)): [m:nat] int(m) = count_set(pf | data, k, k, 0)
 
 // Maske bit sayisi: bayt uzunlugu dis veridir ve dogal sayiya bir kez ayristirilir. Negatif uzunluk
 // reddedilir ve bos maske sayilir (fallback=empty_mask); bu durumda C okuyucusu her bayti 0 okudugu icin
@@ -55,7 +63,7 @@ in
     if ok then 8 * len else 0
 end
 
-fn count_all(pf: !RAW_LIVE | data: MpRaw): int = count_below(pf | data, mask_bits(pf | data))
+fn count_all(pf: !RAW_LIVE | data: MpRaw): [m:nat] int(m) = count_below(pf | data, mask_bits(pf | data))
 
 // Kullanilabilir deger yoksa v, sonra ham deger, yoksa 0.0 (v <= 0 yolu).
 fn fallback_value(has_v: bool, has_r: bool, in_range: bool, v: double, r: double): double =

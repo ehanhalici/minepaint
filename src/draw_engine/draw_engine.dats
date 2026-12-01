@@ -6,7 +6,7 @@
 #include "share/atspre_staload.hats"
 
 staload "gl/gl_io.sats"
-staload "./brush.dats"
+staload "draw_engine/brush_internal.sats"
 staload "sys/capability.sats"
 staload "draw_engine/brush_view.sats"
 staload "draw_engine/setting_id.sats"

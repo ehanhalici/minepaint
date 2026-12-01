@@ -1,0 +1,456 @@
+#!/usr/bin/env bash
+# Oturum kaydi/yuklemesi G/C hata yollari: GERCEK minepaint ikilisi Xvfb uzerinde, LD_PRELOAD hata enjeksiyonuyla
+# (tests/fault/fault_shim.c; kaynak degisikligi yok) kosulur. window/effects.dats `perform` yorumlayicisinin her
+# basarisizlik dali tetiklenir ve sonucu denetlenir.
+#
+# Kullanim:
+#   nix-shell -p xdotool --run "nix-shell --run 'bash scripts/fault_tests.sh build-verify/minepaint'"
+# Xvfb, xdotool ya da clang PATH'te yoksa ATLANIR (acik mesaj, cikis 0). Gercek HOME'a ve :0'a HIC dokunulmaz: her
+# kosu kendi gecici HOME'unu kullanir, Xvfb :90..:189 arasindaki bos bir ekranda baslatilir ve cikista kapatilir.
+# FAULT_TESTS_KEEP=1 calisma dizinini birakir.
+#
+# Kayit senaryolari (onceki iyi dosya P = varsayilanlar + `color 0.1 0.2 0.3`; kayit basarili olsaydi renk satiri
+# `%f` bicimine cevrilir ve kenar cubugu tiklamasi rengi degistirirdi, yani P'nin bayt bayt korunmasi anlamlidir):
+#  (k0) kontrol: shim yuklu, enjeksiyon yok -> rc=0, bos stderr, dosya degisti, .tmp yok (shim saydam; Mesa/X etkilenmez)
+#  (k1) fputs 1. satir / (k2) fputs 5. satir -> write_failed
+#  (k3) fflush -> sync_failed            (k4) fsync -> sync_failed
+#  (k5) gecici dosyanin fclose'u (yazim basarili) -> write_failed, rename yok
+#  (k6) rename -> rename_failed
+#  (k7) mkdir ~/.config/minepaint (dizin yok) -> open_tmp_failed; (k8) mkdir hatasi dizin varken zararsiz
+#  (k9) fsync + unlink (gecici dosya silinemez) -> sync_failed; tek artik session.conf.tmp (loglanmaz, belgelenir)
+#  Her (k1..k7, k9) icin: reason/fallback TAM BIR KEZ, stderr'de baska satir yok, rc=0, P bayt bayt ayni,
+#  .tmp yok (k9 haric), enjeksiyon gercekten oturum dosyasinda ve tam bir kez oldu (shim gunlugu); ardindan
+#  shim'siz normal kosu P'yi temiz yukler (rc=0, bos stderr, cikis dosyasi = P'nin `%f` bicimi, .tmp yok).
+#  fwrite: uygulama oturum yolunda fwrite kullanmaz (k0 gunlugunde 0 cagri; senaryo yok).
+# Okuma senaryolari (onceki dosya R = yogun girdili kosunun kaydi, varsayilandan farkli):
+#  (o0) kontrol: shim yuklu, girdisiz kosu -> dosya bayt bayt ayni
+#  RF = R'nin renk satiri `color 0.1 0.2 0.3` (kayit olsaydi `%f` bicimine cevrilirdi: RFC).
+#  (o1) fgets 15. satirda / (o2) ilk satirda okuma hatasi (NULL + ferror): session_load failed read_failed tam bir
+#       kez, hicbir satir uygulanmaz, cikistaki kayit bastirilir (session_save rejected load_failed_earlier tam bir
+#       kez; fputs/rename cagrisi yok), RF bayt bayt ayni; ardindan shim'siz kosu RF'yi temiz yukler (cikis RFC).
+#  (o3) tam 4096 satir (tavan): kesilme yok, kayit yapilir. (o4) 4097 satir: too_many_lines/ignore_rest ve
+#       load_truncated_earlier/keep_previous_file tam birer kez, dosya bayt bayt ayni (okunmayan kisim korunur).
+#  (o5) okuma akisinin fclose'u EIO: yukleme gecerli (sonuc kapanistan once kesin), log yok, kayit yapilir (RFC).
+set -u
+
+BIN="${1:-}"
+if [ -z "$BIN" ]; then
+  echo "kullanim: scripts/fault_tests.sh <ikili>" >&2
+  exit 2
+fi
+if [ ! -x "$BIN" ]; then
+  echo "fault_tests: HATA: ikili yok ya da calistirilamaz: $BIN" >&2
+  exit 2
+fi
+BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+
+missing=""
+command -v Xvfb > /dev/null 2>&1 || missing="$missing Xvfb"
+command -v xdotool > /dev/null 2>&1 || missing="$missing xdotool"
+command -v clang > /dev/null 2>&1 || missing="$missing clang"
+if [ -n "$missing" ]; then
+  echo "fault_tests: ATLANDI: PATH'te yok:$missing"
+  echo "  calistirmak icin: nix-shell -p xdotool --run \"nix-shell --run 'bash scripts/fault_tests.sh $BIN'\""
+  exit 0
+fi
+
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-fault.XXXXXX")"
+XVFB_PID=""
+APP_PID=""
+cleanup() {
+  if [ -n "$APP_PID" ]; then kill -9 "$APP_PID" 2> /dev/null; fi
+  if [ -n "$XVFB_PID" ]; then kill "$XVFB_PID" 2> /dev/null; wait "$XVFB_PID" 2> /dev/null; fi
+  chmod -R u+w "$WORK" 2> /dev/null
+  if [ "${FAULT_TESTS_KEEP:-0}" = "1" ]; then echo "fault_tests: calisma dizini korundu: $WORK"; else rm -rf "$WORK"; fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+SHIM="$WORK/fault_shim.so"
+if ! clang -shared -fPIC -O1 -Wall -Wextra -Werror -o "$SHIM" "$ROOT/tests/fault/fault_shim.c" -ldl -lpthread \
+     > "$WORK/shim.log" 2>&1; then
+  echo "fault_tests: HATA: shim derlenemedi"; head -n 20 "$WORK/shim.log"; exit 1
+fi
+
+total=0
+fail=0
+ok() { total=$((total + 1)); echo "ok   $1"; }
+bad() { total=$((total + 1)); fail=$((fail + 1)); echo "FAIL $1"; }
+note() { echo "     $1"; }
+
+start_xvfb() {
+  local n i
+  for n in $(seq 90 189); do
+    if [ -e "/tmp/.X$n-lock" ] || [ -e "/tmp/.X11-unix/X$n" ]; then continue; fi
+    Xvfb ":$n" -screen 0 1280x800x24 -nolisten tcp > "$WORK/xvfb.log" 2>&1 &
+    XVFB_PID=$!
+    for i in $(seq 50); do
+      if ! kill -0 "$XVFB_PID" 2> /dev/null; then break; fi
+      if DISPLAY=":$n" xdotool getdisplaygeometry > /dev/null 2>&1; then
+        FT_DISPLAY=":$n"
+        return 0
+      fi
+      sleep 0.1
+    done
+    kill "$XVFB_PID" 2> /dev/null
+    wait "$XVFB_PID" 2> /dev/null
+    XVFB_PID=""
+  done
+  return 1
+}
+
+FT_DISPLAY=""
+if ! start_xvfb; then
+  echo "fault_tests: HATA: Xvfb baslatilamadi (:90..:189)"; head -n 5 "$WORK/xvfb.log" 2> /dev/null
+  exit 1
+fi
+echo "fault_tests: ikili=$BIN ekran=$FT_DISPLAY calisma=$WORK"
+
+XDO() { DISPLAY="$FT_DISPLAY" xdotool "$@" >> "$WORK/xdotool.log" 2>&1; }
+click() { XDO mousemove --window "$1" "$2" "$3"; XDO click 1; }
+stroke() {
+  local w="$1" x="$2" y="$3" dx="$4" dy="$5" k="$6" i
+  XDO mousemove --window "$w" "$x" "$y"
+  XDO mousedown 1
+  for i in $(seq "$k"); do XDO mousemove --window "$w" $((x + i * dx)) $((y + i * dy)); done
+  XDO mouseup 1
+}
+input_none() { sleep 0.5; }
+# Kirmizi swatch (bugunku yerlesim: app_smoke.sh ile ayni koordinat): rengi ve active_swatch'i degistirir.
+input_click() { click "$1" 943 65; sleep 0.2; }
+input_rich() {
+  local w="$1"
+  stroke "$w" 120 150 12 4 15
+  click "$w" 943 65
+  click "$w" 897 527
+  click "$w" 900 286
+  click "$w" 900 330
+  sleep 0.2
+}
+
+# run_app ETIKET HOME GIRDI [ORTAM...] -> $WORK/ETIKET.err, RUN_RC (app_smoke.sh ile ayni kalip)
+RUN_RC=0
+run_app() {
+  local tag="$1" home="$2" input="$3"
+  shift 3
+  env -u MINEPAINT_MEMCHECK -u MINEPAINT_ALLOC_FAIL_AT -u MP_FAULT -u LD_PRELOAD \
+    DISPLAY="$FT_DISPLAY" HOME="$home" "$@" "$BIN" > "$WORK/$tag.out" 2> "$WORK/$tag.err" &
+  APP_PID=$!
+  local w="" i
+  for i in $(seq 100); do
+    w="$(DISPLAY="$FT_DISPLAY" xdotool search --name '^MinePaint$' 2> /dev/null | head -n 1)"
+    [ -n "$w" ] && break
+    kill -0 "$APP_PID" 2> /dev/null || break
+    sleep 0.1
+  done
+  if [ -n "$w" ]; then
+    sleep 0.3
+    "$input" "$w"
+    XDO key --window "$w" Escape
+  fi
+  for i in $(seq 150); do
+    kill -0 "$APP_PID" 2> /dev/null || break
+    sleep 0.1
+  done
+  if kill -0 "$APP_PID" 2> /dev/null; then
+    kill -9 "$APP_PID" 2> /dev/null
+    wait "$APP_PID" 2> /dev/null
+    RUN_RC=124
+    echo "fault_tests: $tag: 15 s icinde cikmadi (oldurdu)" >> "$WORK/$tag.err"
+  else
+    wait "$APP_PID"
+    RUN_RC=$?
+  fi
+  APP_PID=""
+  if [ -z "$w" ] && [ "$RUN_RC" -eq 0 ]; then
+    RUN_RC=125
+    echo "fault_tests: $tag: pencere bulunamadi" >> "$WORK/$tag.err"
+  fi
+}
+
+show_err() { head -n 8 "$WORK/$1.err" | sed 's/^/       stderr: /'; }
+token_count() { grep -Ec -- "(^|[^a-z_])$2=$3([^a-z0-9_]|\$)|\"$2\":\"$3\"" "$WORK/$1.err"; }
+conf_of() { echo "$1/.config/minepaint/session.conf"; }
+new_home() { mkdir -p "$WORK/$1" && echo "$WORK/$1"; }
+# Shim gunlugunde op'un oturum dosyasi uzerindeki enjeksiyon / cagri sayisi.
+injects() { grep -c "^inject $2 " "$WORK/$1.flog" 2> /dev/null || true; }
+calls() { grep -c "^call $2 " "$WORK/$1.flog" 2> /dev/null || true; }
+sanitizer_clean() { ! grep -Eq "runtime error:|AddressSanitizer|LeakSanitizer" "$WORK/$1.err"; }
+
+# --- Hazirlik: varsayilan oturum (D), onceki iyi dosya (P) ve onun yeniden yukleme bicimi (PC) ---
+HD="$(new_home home_defaults)"
+run_app defaults "$HD" input_none
+if [ "$RUN_RC" -ne 0 ] || [ ! -s "$(conf_of "$HD")" ] || [ -s "$WORK/defaults.err" ] \
+   || ! grep -q '^color ' "$(conf_of "$HD")"; then
+  echo "fault_tests: HATA: varsayilan oturum uretilemedi (rc=$RUN_RC)"; show_err defaults; exit 1
+fi
+D="$WORK/D.conf"; P="$WORK/P.conf"; PC="$WORK/PC.conf"
+cp "$(conf_of "$HD")" "$D"
+sed 's/^color .*/color 0.1 0.2 0.3/' "$D" > "$P"
+sed 's/^color .*/color 0.100000 0.200000 0.300000/' "$D" > "$PC"
+NLINES="$(wc -l < "$D")"
+
+prep_home() { # prep_home ETIKET -> HOME, icinde P
+  local h
+  h="$(new_home "home_$1")"
+  mkdir -p "$h/.config/minepaint"
+  cp "$P" "$(conf_of "$h")"
+  echo "$h"
+}
+
+# Shim'siz normal kosu: P temiz yuklenir, cikista P'nin `%f` bicimi yazilir, .tmp kalmaz.
+reload_ok() { # reload_ok ETIKET HOME
+  local tag="$1_reload" h="$2"
+  run_app "$tag" "$h" input_none
+  if [ "$RUN_RC" -eq 0 ] && [ ! -s "$WORK/$tag.err" ] && cmp -s "$PC" "$(conf_of "$h")" \
+     && [ ! -e "$(conf_of "$h").tmp" ]; then
+    return 0
+  fi
+  note "sonraki normal kosu: rc=$RUN_RC, stderr $(grep -c . "$WORK/$tag.err") satir, dosya=P(%f) $(cmp -s "$PC" "$(conf_of "$h")" && echo evet || echo HAYIR), .tmp $([ -e "$(conf_of "$h").tmp" ] && echo VAR || echo yok)"
+  show_err "$tag"
+  return 1
+}
+
+# save_case ETIKET ACIKLAMA MP_FAULT REASON TMP_KALIR(0/1) [MP_FAULT_MATCH]
+save_case() {
+  local tag="$1" desc="$2" spec="$3" reason="$4" tmp_left="$5" match="${6:-}"
+  local h c_ok=1 op n
+  h="$(prep_home "$tag")"
+  local -a extra=(LD_PRELOAD="$SHIM" MP_FAULT="$spec" MP_FAULT_LOG="$WORK/$tag.flog")
+  [ -n "$match" ] && extra+=(MP_FAULT_MATCH="$match")
+  run_app "$tag" "$h" input_click "${extra[@]}"
+  [ "$RUN_RC" -eq 0 ] || { c_ok=0; note "rc=$RUN_RC (beklenen 0)"; }
+  n="$(token_count "$tag" reason "$reason")"
+  [ "$n" -eq 1 ] || { c_ok=0; note "reason=$reason $n kez (beklenen 1)"; }
+  n="$(token_count "$tag" fallback keep_previous_file)"
+  [ "$n" -eq 1 ] || { c_ok=0; note "fallback=keep_previous_file $n kez (beklenen 1)"; }
+  grep -q '"event":"session_save"' "$WORK/$tag.err" || { c_ok=0; note "session_save olayi yok"; }
+  n="$(grep -c . "$WORK/$tag.err")"
+  [ "$n" -eq 1 ] || { c_ok=0; note "stderr $n satir (beklenen 1)"; }
+  cmp -s "$P" "$(conf_of "$h")" || { c_ok=0; note "ONCEKI DOSYA DEGISTI"; diff "$P" "$(conf_of "$h")" | head -n 4 | sed 's/^/       diff: /'; }
+  if [ "$tmp_left" = "1" ]; then
+    [ -e "$(conf_of "$h").tmp" ] || { c_ok=0; note ".tmp bekleniyordu (unlink basarisiz) ama yok"; }
+    [ "$(find "$h/.config/minepaint" -type f | wc -l)" -eq 2 ] || { c_ok=0; note "session.conf + .tmp disinda dosya var"; }
+  else
+    [ ! -e "$(conf_of "$h").tmp" ] || { c_ok=0; note ".tmp geride kaldi"; }
+    [ "$(find "$h/.config/minepaint" -type f | wc -l)" -eq 1 ] || { c_ok=0; note "session.conf disinda dosya var"; }
+  fi
+  for op in $(echo "$spec" | tr ',' ' '); do
+    op="${op%%:*}"
+    n="$(injects "$tag" "$op")"
+    [ "$n" -eq 1 ] || { c_ok=0; note "shim: $op enjeksiyonu $n kez (beklenen 1; gunluk $WORK/$tag.flog)"; }
+  done
+  sanitizer_clean "$tag" || { c_ok=0; note "sanitizer tanisi"; }
+  if [ "$c_ok" -eq 1 ]; then
+    ok "($tag) $desc: reason=$reason fallback=keep_previous_file tam bir kez, rc=0, P bayt bayt ayni, $([ "$tmp_left" = 1 ] && echo 'yalniz .tmp kaldi (loglanmadi)' || echo '.tmp yok')"
+    note "$(cat "$WORK/$tag.err")"
+  else
+    bad "($tag) $desc"
+    show_err "$tag"
+  fi
+  if reload_ok "$tag" "$h"; then
+    ok "($tag) sonraki normal kosu P'yi temiz yukledi (rc=0, bos stderr, cikis = P %f bicimi, .tmp yok)"
+  else
+    bad "($tag) sonraki normal kosu"
+  fi
+}
+
+# ---------------------------------------------------------------------------------------------- (k0)
+H0="$(prep_home k0)"
+run_app k0 "$H0" input_click LD_PRELOAD="$SHIM" MP_FAULT_LOG="$WORK/k0.flog"
+k_ok=1
+[ "$RUN_RC" -eq 0 ] || { k_ok=0; note "rc=$RUN_RC"; }
+[ ! -s "$WORK/k0.err" ] || { k_ok=0; note "stderr bos degil"; }
+cmp -s "$P" "$(conf_of "$H0")" && { k_ok=0; note "dosya degismedi (kayit gerceklesmedi ya da girdi ulasmadi)"; }
+[ ! -e "$(conf_of "$H0").tmp" ] || { k_ok=0; note ".tmp kaldi"; }
+nfp="$(calls k0 fputs)"; nfs="$(calls k0 fsync)"; nfl="$(calls k0 fflush)"; nfc="$(calls k0 fclose)"
+nrn="$(calls k0 rename)"; nmk="$(calls k0 mkdir)"; nfg="$(calls k0 fgets)"; nfw="$(calls k0 fwrite)"; nul="$(calls k0 unlink)"
+[ "$nfp" -eq "$NLINES" ] && [ "$nfs" -eq 1 ] && [ "$nfl" -eq 1 ] && [ "$nfc" -eq 2 ] && [ "$nrn" -eq 1 ] \
+  && [ "$nmk" -eq 1 ] && [ "$nfg" -eq $((NLINES + 1)) ] && [ "$nfw" -eq 0 ] && [ "$nul" -eq 0 ] \
+  || { k_ok=0; note "beklenmeyen oturum cagri sayilari"; }
+if [ "$k_ok" -eq 1 ]; then
+  ok "(k0) kontrol (shim yuklu, enjeksiyon yok): rc=0, bos stderr, dosya guncellendi, .tmp yok"
+else
+  bad "(k0) kontrol"
+  show_err k0
+fi
+note "oturum cagrilari: fgets=$nfg fputs=$nfp (satir $NLINES) fflush=$nfl fsync=$nfs fclose=$nfc rename=$nrn mkdir=$nmk unlink=$nul fwrite=$nfw"
+
+save_case k1 "fputs 1. satirda ENOSPC" "fputs:1" write_failed 0
+save_case k2 "fputs 5. satirda ENOSPC" "fputs:5" write_failed 0
+save_case k3 "fflush EIO" "fflush:1" sync_failed 0
+save_case k4 "fsync EIO" "fsync:1" sync_failed 0
+save_case k5 "gecici dosyanin fclose'u EIO (yazim basarili)" "fclose:1" write_failed 0 "session.conf.tmp"
+save_case k6 "rename EACCES" "rename:1" rename_failed 0
+
+# (k7) mkdir: ~/.config/minepaint yok ve olusturulamaz -> gecici dosya acilamaz.
+H7="$(new_home home_k7)"
+run_app k7 "$H7" input_click LD_PRELOAD="$SHIM" MP_FAULT="mkdir:1" MP_FAULT_LOG="$WORK/k7.flog"
+k_ok=1
+[ "$RUN_RC" -eq 0 ] || { k_ok=0; note "rc=$RUN_RC"; }
+[ "$(token_count k7 reason open_tmp_failed)" -eq 1 ] && [ "$(token_count k7 fallback keep_previous_file)" -eq 1 ] \
+  || { k_ok=0; note "open_tmp_failed/keep_previous_file tam bir kez degil"; }
+[ "$(grep -c . "$WORK/k7.err")" -eq 1 ] || { k_ok=0; note "stderr $(grep -c . "$WORK/k7.err") satir"; }
+[ "$(injects k7 mkdir)" -eq 1 ] || { k_ok=0; note "mkdir enjeksiyonu yok"; }
+[ ! -e "$H7/.config/minepaint" ] || { k_ok=0; note "dizin olustu"; }
+[ -d "$H7/.config" ] || { k_ok=0; note "~/.config olusmadi (yalniz minepaint alt dizini basarisiz olmaliydi)"; }
+if [ "$k_ok" -eq 1 ]; then
+  ok "(k7) mkdir ~/.config/minepaint EACCES (dizin yok): open_tmp_failed/keep_previous_file tam bir kez, rc=0, dosya/dizin yok"
+  note "$(cat "$WORK/k7.err")"
+else
+  bad "(k7) mkdir"
+  show_err k7
+fi
+
+# (k8) mkdir hatasi dizin zaten varken: EEXIST yerine EACCES bile olsa kayit basarili (mkdir sonucu yok sayilir).
+H8="$(prep_home k8)"
+run_app k8 "$H8" input_click LD_PRELOAD="$SHIM" MP_FAULT="mkdir:1" MP_FAULT_LOG="$WORK/k8.flog"
+if [ "$RUN_RC" -eq 0 ] && [ ! -s "$WORK/k8.err" ] && ! cmp -s "$P" "$(conf_of "$H8")" \
+   && [ ! -e "$(conf_of "$H8").tmp" ] && [ "$(injects k8 mkdir)" -eq 1 ]; then
+  ok "(k8) mkdir EACCES ama dizin var: kayit basarili, log yok, rc=0"
+else
+  bad "(k8) mkdir dizin varken: rc=$RUN_RC"
+  show_err k8
+fi
+
+save_case k9 "fsync EIO + unlink EACCES (gecici dosya silinemez)" "fsync:1,unlink:1" sync_failed 1
+
+# ---------------------------------------------------------------------------------------------- okuma
+HR="$(new_home home_rich)"
+run_app rich "$HR" input_rich
+R="$WORK/R.conf"
+if [ "$RUN_RC" -ne 0 ] || [ ! -s "$(conf_of "$HR")" ] || cmp -s "$D" "$(conf_of "$HR")"; then
+  bad "(o*) zengin oturum uretilemedi (rc=$RUN_RC ya da varsayilanla ayni)"
+else
+  cp "$(conf_of "$HR")" "$R"
+  # RF: R'nin renk satiri `%f` disi bicimde. Kayit olursa bu satir `%f` bicimine (RFC) cevrilir: dosyanin bayt
+  # bayt korunmasi "kayit yapilmadi" demektir, RFC'ye donusmesi "R yuklendi ve kayit yapildi" demektir.
+  RF="$WORK/RF.conf"; RFC="$WORK/RFC.conf"
+  sed 's/^color .*/color 0.1 0.2 0.3/' "$R" > "$RF"
+  sed 's/^color .*/color 0.100000 0.200000 0.300000/' "$R" > "$RFC"
+  note "R: varsayilandan $(diff "$D" "$R" | grep -c '^>') satir farkli; farkli satirlar: $(diff "$D" "$R" | sed -n 's/^> \([a-z_]*\).*/\1/p' | tr '\n' ' ')"
+  # read_home ETIKET [DOSYA] -> icinde DOSYA (varsayilan R) olan HOME
+  read_home() {
+    local h
+    h="$(new_home "home_$1")"
+    mkdir -p "$h/.config/minepaint"
+    cp "${2:-$R}" "$(conf_of "$h")"
+    echo "$h"
+  }
+  # Shim'siz normal kosu: dosya temiz yuklenir (bos stderr) ve cikista beklenen DOSYA yazilir.
+  reload_same() { # reload_same ETIKET HOME DOSYA
+    local tag="$1_reload" h="$2" f="$3"
+    run_app "$tag" "$h" input_none
+    if [ "$RUN_RC" -eq 0 ] && [ ! -s "$WORK/$tag.err" ] && cmp -s "$f" "$(conf_of "$h")" \
+       && [ ! -e "$(conf_of "$h").tmp" ]; then
+      return 0
+    fi
+    note "sonraki normal kosu: rc=$RUN_RC, stderr $(grep -c . "$WORK/$tag.err") satir, dosya ayni $(cmp -s "$f" "$(conf_of "$h")" && echo evet || echo HAYIR)"
+    show_err "$tag"
+    return 1
+  }
+  # Bastirilmis kayit iddialari: tam beklenen satirlar, dosya bayt bayt ayni, .tmp yok, dizinde tek dosya.
+  # expect_kept ETIKET HOME DOSYA SATIR_SAYISI "reason:sayi fallback:sayi ..."
+  expect_kept() {
+    local tag="$1" h="$2" f="$3" want_lines="$4" pairs="$5" pair key val want n c_ok=1
+    [ "$RUN_RC" -eq 0 ] || { c_ok=0; note "rc=$RUN_RC (beklenen 0)"; }
+    for pair in $pairs; do
+      key="${pair%%=*}"; val="${pair#*=}"; want="${val##*:}"; val="${val%:*}"
+      n="$(token_count "$tag" "$key" "$val")"
+      [ "$n" -eq "$want" ] || { c_ok=0; note "$key=$val $n kez (beklenen $want)"; }
+    done
+    n="$(grep -c . "$WORK/$tag.err")"
+    [ "$n" -eq "$want_lines" ] || { c_ok=0; note "stderr $n satir (beklenen $want_lines)"; }
+    cmp -s "$f" "$(conf_of "$h")" || { c_ok=0; note "ONCEKI DOSYA DEGISTI ($(diff "$f" "$(conf_of "$h")" | grep -c '^>') satir)"; }
+    [ ! -e "$(conf_of "$h").tmp" ] || { c_ok=0; note ".tmp olustu (kayit denendi)"; }
+    [ "$(find "$h/.config/minepaint" -type f | wc -l)" -eq 1 ] || { c_ok=0; note "session.conf disinda dosya var"; }
+    sanitizer_clean "$tag" || { c_ok=0; note "sanitizer tanisi"; }
+    [ "$c_ok" -eq 1 ]
+  }
+
+  # (o0) kontrol: shim yuklu, enjeksiyon yok.
+  H="$(read_home o0)"
+  run_app o0 "$H" input_none LD_PRELOAD="$SHIM" MP_FAULT_LOG="$WORK/o0.flog"
+  if [ "$RUN_RC" -eq 0 ] && [ ! -s "$WORK/o0.err" ] && cmp -s "$R" "$(conf_of "$H")"; then
+    ok "(o0) okuma kontrolu (shim yuklu): R temiz yuklendi, cikista bayt bayt ayni"
+  else
+    bad "(o0) okuma kontrolu: rc=$RUN_RC stderr=$(grep -c . "$WORK/o0.err")"; show_err o0
+  fi
+
+  # (o1) 15. satirda / (o2) ilk satirda okuma hatasi (fgets NULL + ferror): yukleme basarisiz, hicbir satir
+  # uygulanmaz, cikistaki kayit bastirilir. Satirlar: session_load failed read_failed + session_save rejected
+  # load_failed_earlier (fallback keep_previous_file her birinde: 2).
+  for spec in "fgets:15" "fgets:1"; do
+    tag="o1"; [ "$spec" = "fgets:1" ] && tag="o2"
+    H="$(read_home "$tag" "$RF")"
+    run_app "$tag" "$H" input_click LD_PRELOAD="$SHIM" MP_FAULT="$spec" MP_FAULT_LOG="$WORK/$tag.flog"
+    c_ok=1
+    expect_kept "$tag" "$H" "$RF" 2 "reason=read_failed:1 reason=load_failed_earlier:1 fallback=keep_previous_file:2" || c_ok=0
+    grep -q '"event":"session_load","status":"failed"' "$WORK/$tag.err" || { c_ok=0; note "session_load failed satiri yok"; }
+    grep -q '"event":"session_save","status":"rejected"' "$WORK/$tag.err" || { c_ok=0; note "session_save rejected satiri yok"; }
+    [ "$(injects "$tag" fgets)" -eq 1 ] || { c_ok=0; note "shim: fgets enjeksiyonu $(injects "$tag" fgets) kez"; }
+    n="$(calls "$tag" fgets)"
+    [ "$n" -eq "${spec#fgets:}" ] || { c_ok=0; note "hatadan sonra okuma surdu: fgets $n cagri (beklenen ${spec#fgets:})"; }
+    [ "$(calls "$tag" fputs)" -eq 0 ] && [ "$(calls "$tag" rename)" -eq 0 ] || { c_ok=0; note "kayit denendi (fputs/rename cagrisi var)"; }
+    if [ "$c_ok" -eq 1 ]; then
+      ok "($tag) $spec okuma hatasi (EIO + ferror): read_failed ve load_failed_earlier tam birer kez, rc=0, onceki dosya bayt bayt ayni, kayit denenmedi"
+      note "$(tr '\n' ' ' < "$WORK/$tag.err")"
+    else
+      bad "($tag) $spec okuma hatasi"; show_err "$tag"
+      diff "$RF" "$(conf_of "$H")" | grep '^[<>]' | head -n 6 | sed 's/^/       diff: /'
+    fi
+    if reload_same "$tag" "$H" "$RFC"; then
+      ok "($tag) sonraki normal kosu onceki dosyayi temiz yukledi (rc=0, bos stderr, cikis = onun %f bicimi, .tmp yok)"
+    else
+      bad "($tag) sonraki normal kosu"
+    fi
+  done
+
+  # Okuma tavani 4096 satir. Dolgu R'nin kendi `group` satiri (gecerli ve R'deki degerle ayni: durumu degistirmez).
+  filler="$(grep -m 1 '^group ' "$R")"
+  RL="$(wc -l < "$R")"
+  T4096="$WORK/T4096.conf"; T4097="$WORK/T4097.conf"
+  { cat "$R"; for _ in $(seq $((4096 - RL))); do echo "$filler"; done; } > "$T4096"
+  { cat "$T4096"; echo "$filler"; } > "$T4097"
+  # (o3) tam 4096 satir: kesilme yok, yukleme tam, kayit izinli (cikista R'nin 25 satirlik bicimi yazilir).
+  H="$(read_home o3 "$T4096")"
+  run_app o3 "$H" input_none
+  if [ "$RUN_RC" -eq 0 ] && [ ! -s "$WORK/o3.err" ] && cmp -s "$R" "$(conf_of "$H")" && [ "$(wc -l < "$T4096")" -eq 4096 ]; then
+    ok "(o3) tam 4096 satirlik dosya: kesilme yok, ret yok, kayit yapildi (cikis = R)"
+  else
+    bad "(o3) 4096 satir: rc=$RUN_RC stderr=$(grep -c . "$WORK/o3.err") cikis=R $(cmp -s "$R" "$(conf_of "$H")" && echo evet || echo HAYIR)"
+    show_err o3
+  fi
+  # (o4) 4097 satir: tavanda kesilme -> too_many_lines/ignore_rest + kayit bastirilir (load_truncated_earlier):
+  # dosyanin okunmayan kismi cikista silinmez.
+  H="$(read_home o4 "$T4097")"
+  run_app o4 "$H" input_click
+  if expect_kept o4 "$H" "$T4097" 2 "reason=too_many_lines:1 fallback=ignore_rest:1 reason=load_truncated_earlier:1 fallback=keep_previous_file:1"; then
+    ok "(o4) 4097 satir (tavanda kesildi): too_many_lines/ignore_rest ve load_truncated_earlier/keep_previous_file tam birer kez, rc=0, dosya bayt bayt ayni"
+    note "$(tr '\n' ' ' < "$WORK/o4.err")"
+  else
+    bad "(o4) tavanda kesilen dosya"; show_err o4
+  fi
+
+  # (o5) okuma akisinin fclose'u EIO (tum satirlar ferror'suz okundu): sonuc fclose'dan once kesinlesir, okuma
+  # akisinda bosaltilacak tampon yoktur -> yukleme gecerli, log yok, kayit izinli: cikis = RFC (RF yuklendi ve
+  # yazildi; varsayilanlar ya da kismi durum degil).
+  H="$(read_home o5 "$RF")"
+  run_app o5 "$H" input_none LD_PRELOAD="$SHIM" MP_FAULT="fclose:1" MP_FAULT_LOG="$WORK/o5.flog"
+  c_ok=1
+  [ "$RUN_RC" -eq 0 ] || { c_ok=0; note "rc=$RUN_RC"; }
+  [ ! -s "$WORK/o5.err" ] || { c_ok=0; note "stderr bos degil"; }
+  [ "$(injects o5 fclose)" -eq 1 ] && grep -Eq '^inject fclose 1 .*/session\.conf$' "$WORK/o5.flog" \
+    || { c_ok=0; note "fclose enjeksiyonu okuma akisinda degil (gunluk $WORK/o5.flog)"; }
+  cmp -s "$RFC" "$(conf_of "$H")" || { c_ok=0; note "cikis RFC degil ($(diff "$RFC" "$(conf_of "$H")" | grep -c '^>') satir farkli)"; }
+  [ ! -e "$(conf_of "$H").tmp" ] || { c_ok=0; note ".tmp kaldi"; }
+  if [ "$c_ok" -eq 1 ]; then
+    ok "(o5) okuma akisinin fclose'u EIO: dosya yuklendi, log yok, cikista kayit yapildi (cikis = %f bicimi)"
+  else
+    bad "(o5) okuma akisi fclose"; show_err o5
+  fi
+fi
+
+echo "fault_tests: total=$total fail=$fail"
+[ "$fail" -eq 0 ]

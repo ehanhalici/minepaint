@@ -1,4 +1,6 @@
 // G20/G27: sifira bolme denetlenir; "event":"int_overflow" (op div_int) yazip durur.
+// modul: sys
+// beklenen-rc: 70
 // beklenen: "event":"int_overflow".*"op":"div_int"
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"

@@ -107,11 +107,20 @@ fn xi2_is_stylus_name(name: string): bool =
 // Basinc ekseni: ~1 = "eksen yok" nobetcisi tipte gorunur (G15); gecerli eksen dogal sayidir.
 typedef AxisSlot = [a:int | a >= ~1] int(a)
 
+// Yuva durumu (yuva = sunucu aygit kimligi, Ix(128)). Ham olay yalniz DevStylus/DevEraser yuvasinda basinc
+// gunceller; diger her durum olayi yok sayar. Gecisler:
+//   tarama: DevUnknown -> DevMouse | DevStylus | DevEraser (listede olan aygit; master/fare/XTEST/klavye DevMouse)
+//   ilk ham olay DevUnknown yuvadan: BIR tazeleme; kimlik hala yoksa DevIgnored + tek log satiri
+//   DevIgnored: "gorulmus, kullanilamaz" -> olaylari tazeleme TETIKLEMEZ; isaret yalniz ScanFresh ile silinir
+datatype DevSlot =
+    | DevUnknown
+    | DevIgnored
+    | DevMouse
+    | DevStylus
+    | DevEraser
+
 typedef XI2DevInfo = @{
-    deviceid = int,
-    is_stylus = int,
-    is_eraser = int,
-    is_master = int,
+    slot = DevSlot,
     pressure_axis = AxisSlot,
     pressure_min = double,
     pressure_max = double,
@@ -121,60 +130,206 @@ typedef XI2DevInfo = @{
 // Aygit tablosu: XI2_MAX_DEVICES adet tipli kayit referansi (ham ptr aritmetigi yok); indeks Ix(128).
 typedef DevTab = arrayref(ref(XI2DevInfo), 128)
 
+// Taramanin nedeni: tablonun temizlenmesinde DevIgnored isaretinin unutulup unutulmayacagi.
+//   ScanFresh: kurulum ve XI_HierarchyChanged (aygit eklendi/cikarildi/etkinlesti): tum yuvalar unutulur.
+//   ScanKeepIgnored: XI_DeviceChanged (sinif degisimi / slave gecisi) ve bilinmeyen kimlik: aygit kumesi
+//   degismedi sayilir, DevIgnored yuvalar (taramada bulunmadikca) isaretli kalir.
+datatype ScanCause =
+    | ScanFresh
+    | ScanKeepIgnored
+
+// --- Tarama retleri (dis veri) ---
+// Tarama retleri dogrudan loglanmaz: taramanin "ret raporu" (sirali (neden, ham kimlik) kayitlari) tutulur ve
+// yalniz bir onceki taramanin raporundan FARKLIYSA loglanir. Degismeyen aygit listesinin yeniden taranmasi
+// (XI_DeviceChanged, bilinmeyen kimlik) ayni retleri tekrar yazmaz. Rapor en cok XI2_REJ_CAP kayittir; fazlasi
+// karsilastirilmaz ve loglanmaz, tek bir `too_many_rejections` satiri yazilir.
+#define XI2_REJ_CAP 32
+
+datatype ScanReject =
+    | RejQueryFailed
+    | RejDeviceCount
+    | RejDeviceId
+    | RejClassCount
+    | RejAxisNumber
+
+// dev: retin ham kimligi (aygit kimligi; RejDeviceCount icin ham sayi, RejQueryFailed icin 0).
+typedef RejEntry = @{why = ScanReject, dev = int}
+typedef RejCount = [k:nat | k <= XI2_REJ_CAP] int(k)
+typedef RejTab = arrayref(RejEntry, XI2_REJ_CAP)
+
+// rej_n/rej_over: bu (ya da son) taramanin raporu; rej_prev_*: bir onceki taramaninki; rej_same: bu taramanin
+// raporu simdiye kadar oncekiyle ayni mi.
 typedef XI2BackendState = @{
     opcode = int,
     active = int,
-    devs = DevTab
+    devs = DevTab,
+    rejs = RejTab,
+    rej_n = RejCount,
+    rej_over = bool,
+    rej_prev_n = RejCount,
+    rej_prev_over = bool,
+    rej_same = bool
 }
 
 fn new_dev_info(): ref(XI2DevInfo) =
     ref<XI2DevInfo>(@{
-        deviceid = ~1,
-        is_stylus = 0,
-        is_eraser = 0,
-        is_master = 0,
+        slot = DevUnknown(),
         pressure_axis = ~1,
         pressure_min = 0.0,
         pressure_max = 1.0,
         last_pressure = 0.8
     })
 
-val g_devs: DevTab = arrayref_make_elt<ref(XI2DevInfo)>(i2sz(128), new_dev_info())
+// Her yuvaya ayri kayit; tablo tek geciste kurulur (on doldurma + uzerine yazma yetim kayit birakmazdi).
+implement array_tabulate$fopr<ref(XI2DevInfo)>(_) = new_dev_info()
 
-// Her yuvaya ayri kayit (olcu 128 - i).
-fun fill_devs{i:nat | i <= 128} .<128-i>. (i: int(i)): void =
-    if i < 128 then
-        (g_devs[i] := new_dev_info(); fill_devs(i + 1))
-    else
-        ()
+val g_devs: DevTab = arrayref_tabulate<ref(XI2DevInfo)>(i2sz(128))
 
-val () = fill_devs(0)
-
-val g_xi = ref<XI2BackendState>(@{opcode = 0, active = 0, devs = g_devs})
+val g_xi = ref<XI2BackendState>(@{
+    opcode = 0,
+    active = 0,
+    devs = g_devs,
+    rejs = arrayref_make_elt<RejEntry>(i2sz(XI2_REJ_CAP), @{why = RejQueryFailed(), dev = 0}),
+    rej_n = 0,
+    rej_over = false,
+    rej_prev_n = 0,
+    rej_prev_over = false,
+    rej_same = true
+})
 
 fn xi2_state_ref(): ref(XI2BackendState) = g_xi
 
-fn xi2_clear_device(dev: ref(XI2DevInfo)): void = let
-    val () = dev->deviceid := ~1
-    val () = dev->is_stylus := 0
-    val () = dev->is_eraser := 0
-    val () = dev->is_master := 0
+fn slot_is_unknown(s: DevSlot): bool =
+    case+ s of
+    | DevUnknown() => true
+    | DevIgnored() => false
+    | DevMouse() => false
+    | DevStylus() => false
+    | DevEraser() => false
+
+fn slot_keep_ignored(s: DevSlot): DevSlot =
+    case+ s of
+    | DevIgnored() => DevIgnored()
+    | DevUnknown() => DevUnknown()
+    | DevMouse() => DevUnknown()
+    | DevStylus() => DevUnknown()
+    | DevEraser() => DevUnknown()
+
+fn slot_after_clear(s: DevSlot, cause: ScanCause): DevSlot =
+    case+ cause of
+    | ScanFresh() => DevUnknown()
+    | ScanKeepIgnored() => slot_keep_ignored(s)
+
+fn xi2_clear_device(dev: ref(XI2DevInfo), cause: ScanCause): void = let
+    val () = dev->slot := slot_after_clear(dev->slot, cause)
     val () = dev->pressure_axis := ~1
     val () = dev->pressure_min := 0.0
     val () = dev->pressure_max := 1.0
-    val () = dev->last_pressure := 0.8
 in
-    ()
+    dev->last_pressure := 0.8
 end
 
-fn xi2_clear_all_devices(base: DevTab): void = let
+fn xi2_clear_all_devices(base: DevTab, cause: ScanCause): void = let
     fun loop{i:nat | i <= XI2_MAX_DEVICES} .<XI2_MAX_DEVICES-i>. (i: int(i)): void =
         if i < XI2_MAX_DEVICES then
-            (xi2_clear_device(base[i]); loop(i + 1))
+            (xi2_clear_device(base[i], cause); loop(i + 1))
         else
             ()
 in
     loop(0)
+end
+
+// --- Ret raporu ---
+fn scan_reject_code(r: ScanReject): [c:nat | c <= 4] int(c) =
+    case+ r of
+    | RejQueryFailed() => 0
+    | RejDeviceCount() => 1
+    | RejDeviceId() => 2
+    | RejClassCount() => 3
+    | RejAxisNumber() => 4
+
+fn scan_reject_line(r: ScanReject): string =
+    case+ r of
+    | RejQueryFailed() =>
+        "{\"level\":\"warn\",\"event\":\"xi2_query_devices\",\"status\":\"rejected\",\"reason\":\"query_failed\",\"fallback\":\"no_devices\"}"
+    | RejDeviceCount() =>
+        "{\"level\":\"warn\",\"event\":\"xi2_query_devices\",\"status\":\"rejected\",\"reason\":\"negative_device_count\",\"fallback\":\"no_devices\"}"
+    | RejDeviceId() =>
+        "{\"level\":\"warn\",\"event\":\"xi2_device\",\"status\":\"rejected\",\"reason\":\"device_id_out_of_range\",\"fallback\":\"device_ignored\"}"
+    | RejClassCount() =>
+        "{\"level\":\"warn\",\"event\":\"xi2_device_classes\",\"status\":\"rejected\",\"reason\":\"negative_class_count\",\"fallback\":\"no_valuators\"}"
+    | RejAxisNumber() =>
+        "{\"level\":\"warn\",\"event\":\"xi2_pressure_axis\",\"status\":\"rejected\",\"reason\":\"negative_axis_number\",\"fallback\":\"default_pressure\"}"
+
+fn rej_why(e: RejEntry): ScanReject = e.why
+
+fn rej_entry_is(e: RejEntry, why: ScanReject, dev: int): bool =
+    (scan_reject_code(e.why) = scan_reject_code(why)) && (e.dev = dev)
+
+// Onceki rapor bu konumda bitmisse kayit farklidir.
+fn rej_matches_prev(st: ref(XI2BackendState), k: Ix(XI2_REJ_CAP), why: ScanReject, dev: int): bool = let
+    val tab = st->rejs
+in
+    if k < st->rej_prev_n then rej_entry_is(tab[k], why, dev) else false
+end
+
+// Tarama basi: bu taramanin raporu bos baslar, onceki rapor karsilastirma icin saklanir (tablo kayitlari yerinde:
+// k. kayit ancak karsilastirildiktan sonra uzerine yazilir).
+fn rej_begin(st: ref(XI2BackendState)): void = let
+    val () = st->rej_prev_n := st->rej_n
+    val () = st->rej_prev_over := st->rej_over
+    val () = st->rej_n := 0
+    val () = st->rej_over := false
+in
+    st->rej_same := true
+end
+
+// Kurulum: onceki rapor unutulur (ilk taramanin retleri her zaman loglanir).
+fn rej_forget(st: ref(XI2BackendState)): void = let
+    val () = st->rej_n := 0
+in
+    st->rej_over := false
+end
+
+fn rej_note(st: ref(XI2BackendState), why: ScanReject, dev: int): void = let
+    val k = st->rej_n
+in
+    if k < XI2_REJ_CAP then let
+        val () = st->rej_same := st->rej_same && rej_matches_prev(st, k, why, dev)
+        val tab = st->rejs
+        val () = tab[k] := @{why = why, dev = dev}
+    in
+        st->rej_n := k + 1
+    end else
+        st->rej_over := true
+end
+
+fun rej_log_from{n:nat | n <= XI2_REJ_CAP}{i:nat | i <= n} .<n-i>. (
+    logio: !LOG_IO | tab: RejTab,
+    n: int(n),
+    i: int(i)
+): void =
+    if i < n then
+        (log_error(logio | scan_reject_line(rej_why(tab[i]))); rej_log_from(logio | tab, n, i + 1))
+    else
+        ()
+
+fn rej_log(logio: !LOG_IO | st: ref(XI2BackendState)): void = let
+    val () = rej_log_from(logio | st->rejs, st->rej_n, 0)
+in
+    if st->rej_over then
+        log_error(
+            logio | "{\"level\":\"warn\",\"event\":\"xi2_query_devices\",\"status\":\"rejected\",\"reason\":\"too_many_rejections\",\"fallback\":\"rest_not_logged\"}"
+        )
+    else
+        ()
+end
+
+// Tarama sonu: rapor oncekiyle ayniysa (ayni sirada ayni retler, ayni tasma) hicbir sey yazilmaz.
+fn rej_end(logio: !LOG_IO | st: ref(XI2BackendState)): void = let
+    val same = st->rej_same && (st->rej_n = st->rej_prev_n) && (st->rej_over = st->rej_prev_over)
+in
+    if same then () else rej_log(logio | st)
 end
 
 // --- Valuator ve Eksen İnceleme ---
@@ -197,12 +352,23 @@ in
     is_press
 end
 
+// Basinc ekseni olan aygit kalemdir (adi fare olsa da); silgi silgi kalir.
+fn slot_with_pressure(s: DevSlot): DevSlot =
+    case+ s of
+    | DevEraser() => DevEraser()
+    | DevStylus() => DevStylus()
+    | DevMouse() => DevStylus()
+    | DevUnknown() => DevStylus()
+    | DevIgnored() => DevStylus()
+
 // Eksen numarasi dis veridir: dogal sayiya bir kez ayristirilir. Negatif numara reddedilir; aygit basinc
 // eksensiz kalir (fallback=default_pressure: xi2_process_stylus_event varsayilan basinci kullanir).
 fn xi2_set_pressure_axis(
-    logio: !LOG_IO | devs: !DevList,
+    st: ref(XI2BackendState),
+    devs: !DevList,
     dev_idx: int,
     class_idx: int,
+    did: Ix(XI2_MAX_DEVICES),
     dev: ref(XI2DevInfo)
 ): void = let
     val @(ok, axis) = nat_try(c_xi2_device_class_val_axis(devs, dev_idx, class_idx))
@@ -214,145 +380,157 @@ in
         val () = dev->pressure_min := min_v
         val () = dev->pressure_max := (if d_lte(max_v, min_v) then min_v + 1.0 else max_v)
     in
-        dev->is_stylus := 1
+        dev->slot := slot_with_pressure(dev->slot)
     end else
-        log_error(
-            logio | "{\"level\":\"warn\",\"event\":\"xi2_pressure_axis\",\"status\":\"rejected\",\"reason\":\"negative_axis_number\",\"fallback\":\"default_pressure\"}"
-        )
+        rej_note(st, RejAxisNumber(), did)
 end
 
 fn xi2_inspect_valuator(
-    xio: !X_IO, logio: !LOG_IO | dpy: !Display,
+    xio: !X_IO | dpy: !Display,
+    st: ref(XI2BackendState),
     devs: !DevList,
     dev_idx: int,
     class_idx: int,
+    did: Ix(XI2_MAX_DEVICES),
     dev_p: ref(XI2DevInfo)
 ): void =
     if c_xi2_device_class_type(devs, dev_idx, class_idx) != XI2_VALUATOR_CLASS then
         ()
     else if xi2_label_is_pressure(xio | dpy, devs, dev_idx, class_idx) then
-        xi2_set_pressure_axis(logio | devs, dev_idx, class_idx, dev_p)
+        xi2_set_pressure_axis(st, devs, dev_idx, class_idx, did, dev_p)
     else
         ()
 
 // Ust duzey (ic ice degil): dogrusal !DevList ic ice fonksiyona yakalanamaz.
 fun xi2_inspect_class_loop{m:nat}{c:nat | c <= m} .<m-c>. (
-    xio: !X_IO, logio: !LOG_IO | dpy: !Display,
+    xio: !X_IO | dpy: !Display,
+    st: ref(XI2BackendState),
     devs: !DevList,
     dev_idx: int,
+    did: Ix(XI2_MAX_DEVICES),
     dev_p: ref(XI2DevInfo),
     ncls: int(m),
     c: int(c)
 ): void =
     if c < ncls then let
-        val () = xi2_inspect_valuator(xio, logio | dpy, devs, dev_idx, c, dev_p)
+        val () = xi2_inspect_valuator(xio | dpy, st, devs, dev_idx, c, did, dev_p)
     in
-        xi2_inspect_class_loop(xio, logio | dpy, devs, dev_idx, dev_p, ncls, c + 1)
+        xi2_inspect_class_loop(xio | dpy, st, devs, dev_idx, did, dev_p, ncls, c + 1)
     end else
         ()
 
 // Sinif sayisi dis veridir: negatif sayi reddedilir, aygitin valuator'lari taranmaz
 // (fallback=no_valuators: aygit adina gore siniflandirilmis haliyle kalir).
 fn xi2_inspect_device_classes(
-    xio: !X_IO, logio: !LOG_IO | dpy: !Display,
+    xio: !X_IO | dpy: !Display,
+    st: ref(XI2BackendState),
     devs: !DevList,
     dev_idx: int,
+    did: Ix(XI2_MAX_DEVICES),
     dev_p: ref(XI2DevInfo)
 ): void = let
     val @(ok, ncls) = nat_try(c_xi2_device_num_classes(devs, dev_idx))
 in
     if ok then
-        xi2_inspect_class_loop(xio, logio | dpy, devs, dev_idx, dev_p, ncls, 0)
+        xi2_inspect_class_loop(xio | dpy, st, devs, dev_idx, did, dev_p, ncls, 0)
     else
-        log_error(
-            logio | "{\"level\":\"warn\",\"event\":\"xi2_device_classes\",\"status\":\"rejected\",\"reason\":\"negative_class_count\",\"fallback\":\"no_valuators\"}"
-        )
+        rej_note(st, RejClassCount(), did)
 end
 
-// Ada gore kalem/silgi siniflandirmasi (silgi ucu her zaman kalem sayilir).
-fn xi2_classify_by_name(dev: ref(XI2DevInfo), name: string): void = let
-    val is_eraser = xi2_is_eraser_name(name)
-    val () = if is_eraser then dev->is_eraser := 1 else ()
-in
-    if is_eraser || xi2_is_stylus_name(name) then dev->is_stylus := 1 else ()
-end
+// Ada gore siniflandirma: silgi ucu silgidir, kalem anahtar sozcugu (ve "mouse" yok) kalemdir, digeri fare.
+fn slot_of_name(name: string): DevSlot =
+    if xi2_is_eraser_name(name) then
+        DevEraser()
+    else if xi2_is_stylus_name(name) then
+        DevStylus()
+    else
+        DevMouse()
 
 // Fiziksel (master olmayan) aygit: ad siniflandirmasi + valuator taramasi.
 fn xi2_inspect_slave_device(
-    xio: !X_IO, logio: !LOG_IO | dpy: !Display,
+    xio: !X_IO | dpy: !Display,
+    st: ref(XI2BackendState),
     devs: !DevList,
     idx: int,
+    did: Ix(XI2_MAX_DEVICES),
     dev: ref(XI2DevInfo)
 ): void = let
-    val () = xi2_classify_by_name(dev, c_xi2_device_name(devs, idx))
+    val () = dev->slot := slot_of_name(c_xi2_device_name(devs, idx))
 in
-    xi2_inspect_device_classes(xio, logio | dpy, devs, idx, dev)
+    xi2_inspect_device_classes(xio | dpy, st, devs, idx, did, dev)
 end
 
 // Aygit kimligi dis veridir: tablo araligina [0, XI2_MAX_DEVICES) bir kez ayristirilir. Aralik disi kimlik
 // reddedilir (fallback=device_ignored: aygit izlenmez, ham olaylari xi2_handle_motion_event'te yok sayilir).
+// Master aygitlar (cekirdek isaretci/klavye) DevMouse'tur: ham olaylari fiziksel aygittan ayrica gelir.
 fn xi2_inspect_single_device(
-    xio: !X_IO, logio: !LOG_IO | dpy: !Display,
+    xio: !X_IO | dpy: !Display,
+    st: ref(XI2BackendState),
     devs: !DevList,
-    idx: int,
-    base: DevTab
+    idx: int
 ): void = let
-    val @(ok, did) = ix_try(c_xi2_device_id(devs, idx), XI2_MAX_DEVICES)
+    val base = st->devs
+    val raw_id = c_xi2_device_id(devs, idx)
+    val @(ok, did) = ix_try(raw_id, XI2_MAX_DEVICES)
 in
-    if ok then let
-        val dev = base[did]
-        val () = dev->deviceid := did
-        val is_master = c_xi2_device_is_master(devs, idx)
-        val () = dev->is_master := is_master
-    in
-        if is_master = 0 then xi2_inspect_slave_device(xio, logio | dpy, devs, idx, dev) else ()
-    end else
-        log_error(
-            logio | "{\"level\":\"warn\",\"event\":\"xi2_device\",\"status\":\"rejected\",\"reason\":\"device_id_out_of_range\",\"fallback\":\"device_ignored\"}"
-        )
+    if not(ok) then
+        rej_note(st, RejDeviceId(), raw_id)
+    else if c_xi2_device_is_master(devs, idx) = 0 then
+        xi2_inspect_slave_device(xio | dpy, st, devs, idx, did, base[did])
+    else
+        (base[did])->slot := DevMouse()
 end
 
 fun xi2_inspect_devs_loop{m:nat}{i:nat | i <= m} .<m-i>. (
-    xio: !X_IO, logio: !LOG_IO | dpy: !Display,
+    xio: !X_IO | dpy: !Display,
+    st: ref(XI2BackendState),
     devs: !DevList,
-    base: DevTab,
     n: int(m),
     i: int(i)
 ): void =
     if i < n then let
-        val () = xi2_inspect_single_device(xio, logio | dpy, devs, i, base)
+        val () = xi2_inspect_single_device(xio | dpy, st, devs, i)
     in
-        xi2_inspect_devs_loop(xio, logio | dpy, devs, base, n, i + 1)
+        xi2_inspect_devs_loop(xio | dpy, st, devs, n, i + 1)
     end else
         ()
 
 // Sahipli liste: aygit sayisi dis veridir, dogal sayiya bir kez ayristirilir. Negatif sayi reddedilir
 // (fallback=no_devices: tablo temizlenmis kalir); liste her iki yolda da serbest birakilir.
 fn xi2_inspect_device_list(
-    xio: !X_IO, logio: !LOG_IO | dpy: !Display,
+    xio: !X_IO | dpy: !Display,
+    st: ref(XI2BackendState),
     devs: DevList,
-    ndevs: int,
-    base: DevTab
+    ndevs: int
 ): void = let
     val @(ok, n) = nat_try(ndevs)
     val () =
         if ok then
-            xi2_inspect_devs_loop(xio, logio | dpy, devs, base, n, 0)
+            xi2_inspect_devs_loop(xio | dpy, st, devs, n, 0)
         else
-            log_error(
-                logio | "{\"level\":\"warn\",\"event\":\"xi2_query_devices\",\"status\":\"rejected\",\"reason\":\"negative_device_count\",\"fallback\":\"no_devices\"}"
-            )
+            rej_note(st, RejDeviceCount(), ndevs)
 in
     c_xi2_free_devices(devs)
 end
 
-// Tabloyu temizle ve aygitlari yeniden sorgula; NULL liste (sorgu basarisiz) tabloyu bos birakir.
-fn xi2_refresh_devices_internal(xio: !X_IO, logio: !LOG_IO | dpy: !Display, base: DevTab): void = let
-    val () = xi2_clear_all_devices(base)
+// Tabloyu temizle ve aygitlari yeniden sorgula. NULL liste (sorgu basarisiz) reddedilir (fallback=no_devices:
+// tablo bos kalir). Taramanin ret raporu yalniz bir oncekinden farkliysa loglanir (rej_end).
+fn xi2_refresh_devices(
+    xio: !X_IO, logio: !LOG_IO | dpy: !Display,
+    st: ref(XI2BackendState),
+    cause: ScanCause
+): void = let
+    val () = xi2_clear_all_devices(st->devs, cause)
+    val () = rej_begin(st)
     var ndevs: int = 0
     val raw = c_xi2_query_devices(xio | dpy, addr@ ndevs)
+    val () =
+        if ptr_isnot_null(raw) then
+            xi2_inspect_device_list(xio | dpy, st, raw, ndevs)
+        else
+            rej_note(st, RejQueryFailed(), 0)
 in
-    if ptr_isnot_null(raw) then xi2_inspect_device_list(xio, logio | dpy, raw, ndevs, base) else ()
+    rej_end(logio | st)
 end
 
 // --- Basınç Değeri Normalizasyonu ---
@@ -378,7 +556,8 @@ fn xi2_activate(
     opcode: int
 ): Xi2Init = let
     val () = st->opcode := opcode
-    val () = xi2_refresh_devices_internal(xio, logio | dpy, st->devs)
+    val () = rej_forget(st)
+    val () = xi2_refresh_devices(xio, logio | dpy, st, ScanFresh())
 in
     if c_xi2_select_root_events(xio | dpy) = 0 then
         xi2_deactivate(st, Xi2SelectFailed())
@@ -435,40 +614,73 @@ in
     if (evtype = XI2_RAW_BUTTON_PRESS) * (f_lt(norm, 0.05f)) then 0.05f else norm
 end
 
-fn xi2_set_tool_pressure(dev: ref(XI2DevInfo), p: float, now: double): void =
-    if dev->is_eraser > 0 then
-        input_set_eraser_pressure(p, now)
-    else
-        input_set_stylus_pressure(p, now)
+fn xi2_set_tool_pressure(tip: StylusTip, p: float, now: double): void =
+    case+ tip of
+    | TipNib() => input_set_stylus_pressure(p, now)
+    | TipEraser() => input_set_eraser_pressure(p, now)
 
 fn xi2_process_stylus_event(
     pf: !RAW_LIVE | raw_data: MpRaw,
     dev: ref(XI2DevInfo),
+    tip: StylusTip,
     evtype: int,
     now: double
 ): void = let
     val axis = dev->pressure_axis
 in
     if axis >= 0 then
-        xi2_set_tool_pressure(dev, xi2_compute_norm(pf | raw_data, dev, axis, evtype), now)
+        xi2_set_tool_pressure(tip, xi2_compute_norm(pf | raw_data, dev, axis, evtype), now)
     else
-        xi2_set_tool_pressure(dev, input_get_default_pressure(), now)
+        xi2_set_tool_pressure(tip, input_get_default_pressure(), now)
 end
 
-// Tanimsiz yuvadan gelen olay yeni takilmis bir aygita isaret eder: once tablo tazelenir.
-fn xi2_known_device(
+// Tanimsiz yuvadan ilk olay: aygit listesi BIR kez yeniden sorgulanir (DevIgnored isaretleri korunur). Kimlik hala
+// listede yoksa yuva DevIgnored olur ve tek satir loglanir; o kimligin sonraki olaylari tazeleme tetiklemez (isaret
+// yalniz XI_HierarchyChanged / kurulum taramasiyla silinir). Boylece bilinmeyen kimlik basina en cok bir tazeleme.
+fn xi2_rescan_for_unknown(
     xio: !X_IO, logio: !LOG_IO | dpy: !Display,
     st: ref(XI2BackendState),
-    did: Ix(XI2_MAX_DEVICES)
-): ref(XI2DevInfo) = let
-    val base = st->devs
-    val () =
-        if (base[did])->deviceid = ~1 then
-            xi2_refresh_devices_internal(xio, logio | dpy, base)
-        else
-            ()
+    dev: ref(XI2DevInfo)
+): DevSlot = let
+    val () = xi2_refresh_devices(xio, logio | dpy, st, ScanKeepIgnored())
 in
-    base[did]
+    if slot_is_unknown(dev->slot) then let
+        val () = dev->slot := DevIgnored()
+        val () =
+            log_error(
+                logio | "{\"level\":\"warn\",\"event\":\"xi2_device\",\"status\":\"rejected\",\"reason\":\"unknown_device_id\",\"fallback\":\"events_ignored\"}"
+            )
+    in
+        DevIgnored()
+    end else
+        dev->slot
+end
+
+fn xi2_resolve_slot(
+    xio: !X_IO, logio: !LOG_IO | dpy: !Display,
+    st: ref(XI2BackendState),
+    dev: ref(XI2DevInfo)
+): DevSlot =
+    if slot_is_unknown(dev->slot) then xi2_rescan_for_unknown(xio, logio | dpy, st, dev) else dev->slot
+
+// Kimligi tabloya ayristirilmis aygitin ham olayi: yalniz kalem/silgi yuvasi basinci gunceller.
+fn xi2_handle_device_event(
+    xio: !X_IO, logio: !LOG_IO, pf: !RAW_LIVE | dpy: !Display,
+    st: ref(XI2BackendState),
+    raw_data: MpRaw,
+    did: Ix(XI2_MAX_DEVICES),
+    evtype: int,
+    now: double
+): void = let
+    val base = st->devs
+    val dev = base[did]
+in
+    case+ xi2_resolve_slot(xio, logio | dpy, st, dev) of
+    | DevStylus() => xi2_process_stylus_event(pf | raw_data, dev, TipNib(), evtype, now)
+    | DevEraser() => xi2_process_stylus_event(pf | raw_data, dev, TipEraser(), evtype, now)
+    | DevMouse() => ()
+    | DevIgnored() => ()
+    | DevUnknown() => ()
 end
 
 // Ham olayin aygit kimligi tablo araligina ayristirilir. Aralik disi kimlik aygit taramasinda zaten
@@ -485,23 +697,22 @@ fn xi2_handle_motion_event(
     else let
         val @(ok, did) = ix_try(c_xi2_raw_deviceid(pf | raw_data), XI2_MAX_DEVICES)
     in
-        if ok then let
-            val dev = xi2_known_device(xio, logio | dpy, st, did)
-        in
-            if dev->is_stylus > 0 then xi2_process_stylus_event(pf | raw_data, dev, evtype, now) else ()
-        end else
-            ()
+        if not(ok) then () else xi2_handle_device_event(xio, logio, pf | dpy, st, raw_data, did, evtype, now)
     end
 
 // XI2 cerez olay turu sinirda bir kez ayristirilir; dagitim kapsamli case+ ile yapilir.
+// XI_HierarchyChanged ve XI_DeviceChanged xi2_raw.cats xi2_select_root_events'te secilir.
 datatype Xi2EvKind =
-    | Xi2EvTopology
+    | Xi2EvHierarchy
+    | Xi2EvDeviceChanged
     | Xi2EvRaw
     | Xi2EvOther
 
 fn xi2_ev_kind_of(evtype: int): Xi2EvKind =
-    if (evtype = XI2_HIERARCHY_CHANGED) || (evtype = XI2_DEVICE_CHANGED) then
-        Xi2EvTopology()
+    if evtype = XI2_HIERARCHY_CHANGED then
+        Xi2EvHierarchy()
+    else if evtype = XI2_DEVICE_CHANGED then
+        Xi2EvDeviceChanged()
     else if (evtype = XI2_RAW_MOTION)
         || (evtype = XI2_RAW_BUTTON_PRESS)
         || (evtype = XI2_RAW_BUTTON_RELEASE)
@@ -518,7 +729,8 @@ fn xi2_dispatch_event_type(
     now: double
 ): void =
     case+ xi2_ev_kind_of(evtype) of
-    | Xi2EvTopology() => xi2_refresh_devices_internal(xio, logio | dpy, st->devs)
+    | Xi2EvHierarchy() => xi2_refresh_devices(xio, logio | dpy, st, ScanFresh())
+    | Xi2EvDeviceChanged() => xi2_refresh_devices(xio, logio | dpy, st, ScanKeepIgnored())
     | Xi2EvRaw() =>
         xi2_handle_motion_event(xio, logio, pf | dpy, st, c_xi2_cookie_data(pf | p_xev), evtype, now)
     | Xi2EvOther() => ()

@@ -1896,5 +1896,5 @@ val experimental_data: BrushData(949, 129, 361) = @{
 
 implement experimental_brush_name(i) = brush_name_at(experimental_names, 23, i)
 
-implement experimental_apply(b, i) =
-    brush_apply_item(b, i, experimental_b0, experimental_b1, 23, experimental_data)
+implement experimental_apply(pf | b, i) =
+    brush_apply_item(pf | b, i, experimental_b0, experimental_b1, 23, experimental_data)

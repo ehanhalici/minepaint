@@ -2137,4 +2137,4 @@ val ramon_data: BrushData(1138, 115, 375) = @{
 
 implement ramon_brush_name(i) = brush_name_at(ramon_names, 28, i)
 
-implement ramon_apply(b, i) = brush_apply_item(b, i, ramon_b0, ramon_b1, 28, ramon_data)
+implement ramon_apply(pf | b, i) = brush_apply_item(pf | b, i, ramon_b0, ramon_b1, 28, ramon_data)

@@ -14,7 +14,6 @@ staload "draw_engine/rng.sats"
 #define QUALITY 19
 #define TT 7
 
-#define RNG_CAP 8
 #define RNG_NONE (~1)
 #define RNG_BUFS 9
 #define RNG_SCRATCH 8
@@ -40,58 +39,36 @@ fn buf_slot{h:nat | h < RNG_BUFS}{i:nat | i < QUALITY}(
     i: int(i)
 ): [s:nat | s < RNG_BUF_SLOTS] int(s) = h * QUALITY + i
 
-// Sozlesme: erisim her zaman aralik icinde olmalidir; disi tasarim ihlalidir (sessiz varsayilan yok).
-fn mp_rng_get_u(s: RIx, i: int): double = let
-    val @(ok, k) = ix_try(i, KK)
-in
-    if ok then
-        g_u[u_slot(s,k)]
-    else
-        anth_die_dbl(DieContractViolation())
-end
+// Erisim indeksleri tipte aralik icindedir: u icin [0, KK), buf icin [0, QUALITY). Knuth dongulerinin
+// j - KK / j - LL / i - LL ofsetleri dongu niceleyicilerindeki sinirlarla derleme zamaninda kanitlanir.
+typedef UIx = Ix(KK)
+typedef QIx = Ix(QUALITY)
 
-fn mp_rng_set_u(s: RIx, i: int, v: double): void = let
-    val @(ok, k) = ix_try(i, KK)
-in
-    if ok then
-        g_u[u_slot(s,k)] := v
-    else
-        anth_die_void(DieContractViolation())
-end
+fn mp_rng_get_u(s: RIx, i: UIx): double = g_u[u_slot(s, i)]
 
-fn sdget(b: BufIx, i: int): double = let
-    val @(ok, k) = ix_try(i, QUALITY)
-in
-    if ok then
-        g_buf[buf_slot(b,k)]
-    else
-        anth_die_dbl(DieContractViolation())
-end
+fn mp_rng_set_u(s: RIx, i: UIx, v: double): void = g_u[u_slot(s, i)] := v
 
-fn sdset(b: BufIx, i: int, v: double): void = let
-    val @(ok, k) = ix_try(i, QUALITY)
-in
-    if ok then
-        g_buf[buf_slot(b,k)] := v
-    else
-        anth_die_void(DieContractViolation())
-end
+fn sdget(b: BufIx, i: QIx): double = g_buf[buf_slot(b, i)]
+
+fn sdset(b: BufIx, i: QIx, v: double): void = g_buf[buf_slot(b, i)] := v
 
 fn buf_of(s: RIx): BufIx = s
 
-fn mp_rng_get_buf(s: RIx, i: int): double = sdget(buf_of(s), i)
+fn mp_rng_get_buf(s: RIx, i: QIx): double = sdget(buf_of(s), i)
 
-fn mp_rng_set_buf(s: RIx, i: int, v: double): void = sdset(buf_of(s), i, v)
+fn mp_rng_set_buf(s: RIx, i: QIx, v: double): void = sdset(buf_of(s), i, v)
 
 fn mp_rng_get_arr_pos(s: RIx): int = g_pos[s]
 
 fn mp_rng_set_arr_pos(s: RIx, v: int): void = g_pos[s] := v
 
+// Knuth mod_sum: (x + y) mod 1. Girdiler [0, 1) araligindadir (durum ve tohum adimlari), yani s in [0, 2):
+// eski `s - (double)(int)s` ile bit bit ayni sonucu float->int donusumu (NaN/aralik disinda C'de tanimsiz)
+// olmadan verir.
 fn mod_sum(x: double, y: double): double = let
     val s = x + y
-    val i = g0float2int_double_int(s)
 in
-    s - g0int2float_int_double(i)
+    if s >= 1.0 then s - 1.0 else s
 end
 
 fn is_odd(s: lint): bool = g0int_mod_lint(s, 2L) != 0L
@@ -105,7 +82,11 @@ fun rng_copy_state{j:nat | j <= KK} .<KK-j>. (self: RIx, aa: BufIx, j: int(j)): 
         rng_copy_state(self, aa, j + 1)
     end
 
-fun rng_extend{nn:int}{j:nat | j <= nn} .<nn-j>. (aa: BufIx, j: int(j), n_ix: int(nn)): int =
+fun rng_extend{nn:int | nn <= QUALITY}{j:int | KK <= j; j <= nn} .<nn-j>. (
+    aa: BufIx,
+    j: int(j),
+    n_ix: int(nn)
+): int(nn) =
     if j < n_ix then let
         val () = sdset(aa, j, mod_sum(sdget(aa, j - KK), sdget(aa, j - LL)))
     in
@@ -113,7 +94,12 @@ fun rng_extend{nn:int}{j:nat | j <= nn} .<nn-j>. (aa: BufIx, j: int(j), n_ix: in
     end else
         j
 
-fun rng_refill_head{i:nat | i <= LL} .<LL-i>. (self: RIx, aa: BufIx, i: int(i), j: int): int =
+fun rng_refill_head{i:nat | i <= LL}{j:int | KK <= j; j <= QUALITY + i} .<LL-i>. (
+    self: RIx,
+    aa: BufIx,
+    i: int(i),
+    j: int(j)
+): [r:int | KK <= r; r <= QUALITY + LL] int(r) =
     if i >= LL then
         j
     else let
@@ -122,7 +108,12 @@ fun rng_refill_head{i:nat | i <= LL} .<LL-i>. (self: RIx, aa: BufIx, i: int(i), 
         rng_refill_head(self, aa, i + 1, j + 1)
     end
 
-fun rng_refill_tail{i:nat | i <= KK} .<KK-i>. (self: RIx, aa: BufIx, i: int(i), j: int): void =
+fun rng_refill_tail{i:int | LL <= i; i <= KK}{j:int | KK <= j; j <= QUALITY + i} .<KK-i>. (
+    self: RIx,
+    aa: BufIx,
+    i: int(i),
+    j: int(j)
+): void =
     if i >= KK then
         ()
     else let
@@ -132,13 +123,13 @@ fun rng_refill_tail{i:nat | i <= KK} .<KK-i>. (self: RIx, aa: BufIx, i: int(i), 
     end
 
 // n: uretilecek sayi adedi (cagiranlarda sabit QUALITY ya da KK + KK - 1); tipte tasinir, yukseltme yok.
-fn rng_double_get_array{nn:nat}(self: RIx, aa: BufIx, n: int(nn)): void = let
+// n >= KK ise tampon [KK, n) araligi uzatilir ve sonraki indeks n'dir; degilse KK.
+fn rng_extend_from{nn:nat | nn <= QUALITY}(aa: BufIx, n: int(nn)): [j:int | KK <= j; j <= QUALITY] int(j) =
+    if n >= KK then rng_extend(aa, KK, n) else KK
+
+fn rng_double_get_array{nn:nat | nn <= QUALITY}(self: RIx, aa: BufIx, n: int(nn)): void = let
     val () = rng_copy_state(self, aa, 0)
-    val j_after2 =
-        if KK <= n then
-            rng_extend(aa, KK, n)
-        else
-            KK
+    val j_after2 = rng_extend_from(aa, n)
     val j3 = rng_refill_head(self, aa, 0, j_after2)
 in
     rng_refill_tail(self, aa, LL, j3)
@@ -167,7 +158,7 @@ in
 end
 
 fn seed_square_and_fold(u_ptr: BufIx): void = let
-    fnx loop_sq{j:nat} .<j>. (j: int(j)): void =
+    fnx loop_sq{j:nat | j < KK} .<j>. (j: int(j)): void =
         if j > 0 then let
             val () = sdset(u_ptr, j + j, sdget(u_ptr, j))
             val () = sdset(u_ptr, j + j - 1, 0.0)
@@ -178,7 +169,7 @@ fn seed_square_and_fold(u_ptr: BufIx): void = let
 
     val () = loop_sq(KK - 1)
 
-    fnx loop_fold{j:nat} .<j>. (j: int(j)): void =
+    fnx loop_fold{j:nat | j <= KK + KK - 2} .<j>. (j: int(j)): void =
         if j >= KK then let
             val uj = sdget(u_ptr, j)
             val () = sdset(u_ptr, j - (KK - LL), mod_sum(sdget(u_ptr, j - (KK - LL)), uj))
@@ -194,7 +185,7 @@ in
 end
 
 fn seed_shift_odd(u_ptr: BufIx): void = let
-    fnx loop_shift{j:nat} .<j>. (j: int(j)): void =
+    fnx loop_shift{j:nat | j <= KK} .<j>. (j: int(j)): void =
         if j > 0 then let
             val () = sdset(u_ptr, j, sdget(u_ptr, j - 1))
         in
@@ -250,7 +241,7 @@ fn seed_copy_to_ran_u(self: RIx, u_ptr: BufIx): void = let
 
     val () = loop1(0)
 
-    fnx loop2{j:nat | j <= KK} .<KK-j>. (j: int(j)): void =
+    fnx loop2{j:int | LL <= j; j <= KK} .<KK-j>. (j: int(j)): void =
         if j >= KK then
             ()
         else let
@@ -298,20 +289,17 @@ in
     mp_rng_get_buf(self, 0)
 end
 
-// Yasayan rng'nin tipli indeksi: @(yasiyor_mu, indeks). Indeks her zaman aralik icindedir.
-fn live_rng(h: int): @(bool, RIx) = let
-    val @(ok, r) = ix_try(h, RNG_CAP)
-in
-    @(ok * (g_alive[r] != 0), r)
-end
-
+// arr_pos saklanan bir int'tir (libmypaint: < 0 = tampon tuketildi, yoksa [1, KK] araliginda; KK'daki ~1.0
+// nobetcisi okumayi orada durdurur). Okuma konumu bir kez [0, QUALITY) araligina ayristirilir; asan konum
+// saklanan durum degismezinin ihlalidir (belirleyici durma).
 fn next_live(r: RIx): double = let
     val pos = mp_rng_get_arr_pos(r)
 in
     if pos < 0 then
         rng_double_cycle(r)
     else let
-        val v = mp_rng_get_buf(r, pos)
+        val @(ok, k) = ix_try(pos, QUALITY)
+        val v = (if ok then mp_rng_get_buf(r, k) else anth_die_dbl(DieContractViolation())): double
     in
         if v >= 0.0 then let
             val () = mp_rng_set_arr_pos(r, pos + 1)
@@ -322,11 +310,11 @@ in
     end
 end
 
-implement rng_double_next(h) = let
-    val @(ok, r) = live_rng(h)
-in
-    if ok then next_live(r) else 0.0
-end
+// Tutamac tipli (aralik kaniti); yasama ise sahibin (brush.dats firca yuvasi) degismezidir: yuva rng'yi
+// yalniz rng_double_new'den alir ve brush_destroy'da birakip RNG_NONE yapar. Olu yuvadan okuma bu
+// degismezin ihlalidir: eski sessiz 0.0 yerine belirleyici durma.
+implement rng_double_next(h) =
+    if g_alive[h] != 0 then next_live(h) else anth_die_dbl(DieContractViolation())
 
 // Bos yuvayi arar (olcu: RNG_CAP - i); dolu ise tasarim ihlali (yuva sayisi BRUSH_CAP ile esittir).
 fun find_slot{i:nat | i <= RNG_CAP} .<RNG_CAP-i>. (i: int(i)): RIx =
@@ -343,14 +331,7 @@ in
     r
 end
 
-implement rng_double_free(h) = let
-    val @(ok, r) = live_rng(h)
-in
-    if ok then
-        (g_alive[r] := 0; g_pos[r] := RNG_NONE)
-    else
-        ()
-end
+implement rng_double_free(h) = (g_alive[h] := 0; g_pos[h] := RNG_NONE)
 
 implement rand_gauss(h) = let
     val s1 = rng_double_next(h)

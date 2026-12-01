@@ -2758,4 +2758,4 @@ val tanda_data: BrushData(1430, 204, 505) = @{
 
 implement tanda_brush_name(i) = brush_name_at(tanda_names, 35, i)
 
-implement tanda_apply(b, i) = brush_apply_item(b, i, tanda_b0, tanda_b1, 35, tanda_data)
+implement tanda_apply(pf | b, i) = brush_apply_item(pf | b, i, tanda_b0, tanda_b1, 35, tanda_data)

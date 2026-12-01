@@ -1,7 +1,7 @@
 // src/sys/text_io.sats
 // Muhurlu Text(n) yazicilarinin acik yuzu: her yazici sonucu text_seal ile Text(n)'e geri dondurur (sys/text_io.dats).
+// Saf bicimleyicilerdir: dis dunya yuzu (fs_io.sats) ice ALINMAZ; dosyadan okuyan muhurlu `fgets` sys/fs_io.sats'tadir.
 staload "sys/buf.sats"
-staload "sys/fs_io.sats"
 
 // Bicimleme sonucu: >= 0 yazilmak istenen bayt sayisi (>= cap ise cikti kesildi; tampon yine de muhurlu Text'tir),
 // ~1 bicimleme hatasi. Deger C adaptorunde (cprelude.h mp_snprintf_*) bu araliga normalize edilir.
@@ -42,4 +42,3 @@ fun mp_format_path{n:pos}(
     s1: string,
     s2: string
 ): FmtLen = "ext#mp_format_path"
-fun fgets{n:pos}(pf: !FS_IO | b: !Text(n), cnt: int(n), f: !File): bool = "ext#fgets_text"

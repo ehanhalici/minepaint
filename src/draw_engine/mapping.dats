@@ -95,9 +95,9 @@ fn y_set
     {k:nat | k < MAPPING_CURVE_POINTS}
 (h: int(h), j: int(j), k: int(k), v: float): void = g_y[point_slot(h,j,k)] := v
 
-// Bos yuva arar (olcu: MAPPING_CAPACITY - i). Arena dolu ise olumcul (anth_die; eski anth_require ile ayni
-// cikis, sessiz MAPPING_NONE donulmez). DIKKAT: firca basina 65 egri ayrilir; 512 yuvaya 7 firca sigar,
-// BRUSH_CAP (8) fircanin hepsi ayni anda yasarsa 8. firca burada durur.
+// Bos yuva arar (olcu: MAPPING_CAPACITY - i). Arena dolu ise olumcul (anth_die; sessiz MAPPING_NONE donulmez).
+// Egrileri yalniz fircalar ayirir (firca basina 65) ve brush.dats brush_arenas_fit BRUSH_CAP * 65 <=
+// MAPPING_CAPACITY'yi derleme zamaninda kanitlar: arena ancak egri sizintisi (tasarim ihlali) ile dolar.
 fnx find_free_slot{i:nat | i <= MAPPING_CAPACITY} .<MAPPING_CAPACITY-i>. (i: int(i)): MIx =
     if i >= MAPPING_CAPACITY then
         anth_die_flat<MIx>(DieContractViolation())
@@ -147,7 +147,6 @@ in
 end
 
 implement minepaint_mapping_new(inputs) = let
-    val () = anth_require((inputs >= 0) && (inputs <= MAPPING_INPUTS))
     val h = find_free_slot(0)
     val () = mapping_init(h, inputs)
 in

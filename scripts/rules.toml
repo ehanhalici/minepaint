@@ -1,0 +1,10 @@
+# scripts/rules.toml: G28 ratchet tablolari (scripts/check_rules.py okur; elle buyutmeyin).
+#
+# [ratchet.KURAL] tablosu: dosya -> donmus ihlal sayisi. Tabloda yer alan kuralin ihlalleri tek tek
+# engellemez; bunun yerine:
+#   * dosyanin gercek sayisi donmus sayiyi ASARSA            -> G28r (engelleyici)
+#   * donmus sayi gercek sayidan BUYUKSE ya da dosyada 0 ihlal -> G28s bayat satir (engelleyici)
+# yani tablo yalniz kuculur. Kod duzeltilince `python3 scripts/check_rules.py --freeze KURAL` tabloyu yeniden
+# uretir (kucultur). Tabloda olmayan dosya 0 sayilir. Bos `[ratchet.KURAL]` = her dosyada 0.
+# Satir eklemek ya da sayi yukseltmek G28 (HEAD'e gore buyume) olarak raporlanir; --strict ya da
+# MINEPAINT_FREEZE_STRICT=1 ile engelleyicidir.

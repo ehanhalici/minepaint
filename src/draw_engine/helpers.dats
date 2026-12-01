@@ -4,6 +4,7 @@
 #include "share/atspre_staload.hats"
 staload "sys/libc.sats"
 staload "ui/color.sats"
+staload "draw_engine/helpers.sats"
 
 fn f_add(a: float, b: float): float = g0float_add(a, b)
 
@@ -21,17 +22,6 @@ fn f_gt(a: float, b: float): bool = a > b
 
 fn f_gte(a: float, b: float): bool = a >= b
 
-extern fun engine_exp_decay(T_const: float, t: float): float = "ext#engine_exp_decay"
-extern fun engine_mod_arith(a: float, N: float): float = "ext#engine_mod_arith"
-extern fun engine_smallest_angular_difference(
-    angleA: float,
-    angleB: float
-): float = "ext#engine_smallest_angular_difference"
-extern fun engine_hsv_to_rgb(
-    h: float,
-    s: float,
-    v: float
-): @(float, float, float) = "ext#engine_hsv_to_rgb"
 
 // Üstel Sönümleme (Exponential Decay) - Saf ATS2, Guard Clause
 implement engine_exp_decay(T_const, t) =
@@ -223,13 +213,6 @@ fun spectral_fill{i:nat | i <= 10} .<10-i>. (
     end
 
 // RGB -> Spektral Donusum (Sifir Unsafe, Bagimli Tipli Dizi)
-extern fun rgb_to_spectral(
-    r: float,
-    g: float,
-    b: float,
-    spectral: &(@[float][10])
-): void = "ext#rgb_to_spectral"
-
 implement rgb_to_spectral(r, g, b, spectral) = let
     val eps = spec_eps()
     val offset = spec_offset()
@@ -277,9 +260,4 @@ fun spectral_rows_out{i:nat | i <= 3} .<3-i>. (
     end
 
 // Spektral -> RGB Donusum (Sifir Unsafe, Bagimli Tipli Dizi)
-extern fun spectral_to_rgb(
-    spectral: &(@[float][10]),
-    rgb: &(@[float][3])
-): void = "ext#spectral_to_rgb"
-
 implement spectral_to_rgb(spectral, rgb) = spectral_rows_out(spectral, rgb, 0)

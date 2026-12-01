@@ -84,6 +84,8 @@ in
     r
 end
 
+// Muhurlu satir okuyucu: bildirimi dosya sistemi yuzundedir (sys/fs_io.sats, FS_IO ister); muhur burada, Text
+// SOYUTKEN yazilir. text_io.sats bu yuzden fs_io.sats'i ice almaz (saf bicimleyici yuzu).
 implement fgets{n}(pf | b, cnt, f) = let
     val ok = c_fgets_raw(pf | b, cnt, f)
     val () = text_seal(b, cnt)

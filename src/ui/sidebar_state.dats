@@ -4,8 +4,7 @@
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 
-staload "sys/fs_io.sats"
-staload "sys/log_io.sats"
+staload "effect/need.sats"
 staload "ui/state.dats"
 staload "ui/slider_id.sats"
 staload "brushes/brush_group.sats"
@@ -45,8 +44,8 @@ implement tab_label(g) =
 
 // --- Kaydırma Listesi Boyutu ve Kısıtlama ---
 implement list_visible(sh) = let
-    val space = f_sub(sh, 578.0f)
-    val n = airlock_int(g0float2int_float_int(f_div(space, 18.0f)))
+    (* panel yuksekligi tamsayidir: satir sayisi tamsayi bolmeyle (sifira dogru) bulunur, float donusumu yok *)
+    val n = airlock_int((sh - 578) / 18)
 in
     (* clamp: yerlesim politikasi; panel kisa olsa da liste basligi altinda bir satir ayrilir *)
     if n < 1 then 1 else n
@@ -196,39 +195,64 @@ in
 end
 
 // Oturumdan gelen firca secimi katalogda yoksa gorunur ret: baslangic fircasi kullanilir ve secim kaldirilir.
-fn apply_saved_brush(logio: !LOG_IO | canvas_ptr: int): void = let
+// Ret veri olarak listeye eklenir (liste ters siradadir); kaydi kabuk yazar.
+fn apply_saved_brush(rs: SessionRejects, canvas_ptr: int): SessionRejects = let
     val u = ui_get()
     val g = u->active_group
     val sel = u->active_brush
 in
     if not(sel.found) then
-        cv_apply_startup(canvas_ptr)
+        (cv_apply_startup(canvas_ptr); rs)
     else if sel.at < brush_count(g) then
-        cv_apply_catalog_brush(canvas_ptr, g, sel.at)
+        (cv_apply_catalog_brush(canvas_ptr, g, sel.at); rs)
     else let
-        val () = session_log(logio | "minepaint: event=session_restore status=rejected reason=brush_not_in_group fallback=startup_brush")
         val () = u->active_brush := sel_none()
+        val () = cv_apply_startup(canvas_ptr)
     in
-        cv_apply_startup(canvas_ptr)
+        list_vt_cons(RejectBrushNotInGroup(), rs)
     end
 end
 
 // Yuklenen durumu firçaya ve turetilmis HSV alanlarina uygular.
-fn apply_restored_state(logio: !LOG_IO | canvas_ptr: int): void = let
+fn apply_restored_state(rs: SessionRejects, canvas_ptr: int): SessionRejects = let
     val u = ui_get()
-    val () = apply_saved_brush(logio | canvas_ptr)
+    val rs = apply_saved_brush(rs, canvas_ptr)
     val () = push_sliders(canvas_ptr)
     val @(h, s, v) = rgb_to_hsv(u->cur_r, u->cur_g, u->cur_b)
     val () = u->cur_h := h
     val () = u->cur_s := s
     val () = u->cur_v := v
+    val () = cv_set_brush_color(canvas_ptr, u->cur_r, u->cur_g, u->cur_b)
 in
-    cv_set_brush_color(canvas_ptr, u->cur_r, u->cur_g, u->cur_b)
+    rs
 end
 
-// --- Oturum Yonetimi Entegrasyonu ---
-implement widgets_save_session(fsio, logio | ) = session_save(fsio, logio | )
+// --- Oturum: istek/yanit (G22) ---
+// Cekirdek dosyaya ve gunluge dokunmaz: ihtiyacini Need olarak bildirir, kabugun Answer'ini isler.
+implement session_load_need() = NeedSessionRead()
 
-// Oturum dosyasi yoksa ya da okunamadiysa varsayilanlar kalir (session_load nedeni zaten yazdi).
-implement widgets_restore_session(fsio, logio | canvas_ptr) =
-    if session_load(fsio, logio | ) then apply_restored_state(logio | canvas_ptr) else ()
+// Dosya okunduysa gecerli satirlar uygulanir ve durum firçaya aktarilir; okunamadiysa varsayilanlar kalir.
+// Donen retler dosya sirasindadir (geri yukleme reti en sonda); kaydetme politikasi kabuga aynen gecer.
+implement session_load_answer(a, canvas_ptr) = let
+    val @(loaded, policy, rs) = session_read_apply(answer_session_read(a))
+    val restored: SessionRejects =
+        (case+ loaded of
+        | true => apply_restored_state(rs, canvas_ptr)
+        | false => rs): SessionRejects
+in
+    @(policy, list_vt_reverse(restored))
+end
+
+implement session_save_need() = NeedSessionWrite(session_serialize())
+
+// Sonuc kabukta (perform) kaydedildi; cekirdek kaydetmeden sonra durum tutmaz. Kapsamli eslesme: yeni bir
+// sonuc turu eklenirse burada karar verilmesi zorunlu olur.
+implement session_save_answer(a) =
+    case+ answer_session_write(a) of
+    | SaveOk() => ()
+    | SaveNoPath() => ()
+    | SaveFormatOverflow() => ()
+    | SaveOpenFailed() => ()
+    | SaveWriteFailed() => ()
+    | SaveSyncFailed() => ()
+    | SaveRenameFailed() => ()

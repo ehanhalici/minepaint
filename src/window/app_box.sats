@@ -10,9 +10,9 @@ staload "sys/log_io.sats"
 
 absvtype MpApp = ptr
 
-fun app_create(
-    logio: !LOG_IO | w: int,
-    h: int,
+fun app_create{w,h:pos}(
+    logio: !LOG_IO | w: int(w),
+    h: int(h),
     title: string
 ): [ok:bool] (option_v(@(GL_IO, X_IO), ok) | option_vt(MpApp, ok)) = "ext#app_create"
 fun app_destroy(gio: GL_IO, xio: X_IO | app: MpApp): void = "ext#app_destroy"

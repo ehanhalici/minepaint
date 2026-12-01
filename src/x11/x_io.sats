@@ -73,7 +73,8 @@ datatype Xi2Init =
     | Xi2OldVersion
     | Xi2SelectFailed
 
-// Aygit taramasindaki dis veri retleri LOG_IO ile loglanir (event=xi2_* status=rejected).
+// Aygit taramasindaki dis veri retleri LOG_IO ile loglanir (event=xi2_* status=rejected); bir tarama yalniz ret
+// raporu bir oncekinden farkliysa yazar (degismeyen listenin yeniden taranmasi sessizdir).
 fun xi2_init(pf: !X_IO, logio: !LOG_IO | dpy: !Display): Xi2Init = "ext#xi2_init"
 // true: olay XI2 cerezi idi ve verisi islendi; false: baska uzanti ya da verisiz cerez (olay yok sayilir).
 fun xi2_process_raw_event(

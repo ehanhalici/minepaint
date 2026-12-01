@@ -143,16 +143,12 @@ val g_font = arrayref_make_arrpsz($arrpsz{int}(
     0x00, 0x00, 0x00, 0x00, 0x00 // 127
 ))
 
-// Sutun maskesi. ASCII disi kodlar (UTF-8 baytlari) cizilemez: bos glif (0) tanimli davranistir.
-fun font_get_col(c: int, col: int): int = let
-    val @(ok_c, ic) = ix_try(c, 128)
-    val @(ok_k, ik) = ix_try(col, 5)
-in
-    if ok_c * ok_k then g_font[5 * ic + ik] else 0
-end
+// Sutun maskesi: kod ve sutun tipte tablo araligindadir (ayristirma gl_draw_char'da bir kez yapilir).
+fn font_get_col(ic: Ix(128), ik: Ix(5)): int = g_font[5 * ic + ik]
 
 fn gl_draw_row_pixels(gio: !GL_IO | col_x: float, y: float, scale: float, bits: int): void = let
-    fun loop{row:nat | row <= 7} .<7-row>. (gio: !GL_IO | row: int(row), p2: int): void =
+    // p2 = 2^row pozitiftir (tipte): bolen sifir olamaz.
+    fun loop{row:nat | row <= 7}{p:pos} .<7-row>. (gio: !GL_IO | row: int(row), p2: int(p)): void =
         if row < 7 then let
             val bit_set = (bits / p2) mod 2 != 0
             val () =
@@ -165,7 +161,7 @@ in
     loop(gio | 0, 1)
 end
 
-fn gl_draw_glyph_cols(gio: !GL_IO | cur_x: float, y: float, scale: float, code: int): void = let
+fn gl_draw_glyph_cols(gio: !GL_IO | cur_x: float, y: float, scale: float, code: Ix(128)): void = let
     fun loop{col:nat | col <= 5} .<5-col>. (gio: !GL_IO | col: int(col)): void =
         if col < 5 then let
             val bits = font_get_col(code, col)
@@ -179,15 +175,17 @@ in
     loop(gio | 0)
 end
 
-fn gl_draw_char(gio: !GL_IO | cur_x: float, y: float, scale: float, ch: char): void = let
-    val code = char2int0(ch)
+// code: metin tamponunun ham bayti (text_at, 0..255); char'a daraltilmaz (isaretli char donusumu yok).
+fn gl_draw_char(gio: !GL_IO | cur_x: float, y: float, scale: float, code: int): void = let
     val upper =
         if code >= 97 && code <= 122 then
             code - 32
         else
             code
+    val @(ok, ic) = ix_try(upper, 128)
 in
-    gl_draw_glyph_cols(gio | cur_x, y, scale, upper)
+    (* ASCII disi bayt (UTF-8 parcasi) icin glif yoktur: karakter yeri bos kalir (cizim yolunda log yok) *)
+    if ok then gl_draw_glyph_cols(gio | cur_x, y, scale, ic) else ()
 end
 
 // Sahipli metin tamponunu cizer; tampon string'e donusturulmez (sinirli text_len/text_at ile okunur).
@@ -214,8 +212,7 @@ implement gl_draw_text{n}(gio | x, y, scale, str, size, r, g, b) = let
         cur_x: float
     ): void =
         if i < n then let
-            val ch = int2char0(text_at(str, i))
-            val () = gl_draw_char(gio | cur_x, y, scale, ch)
+            val () = gl_draw_char(gio | cur_x, y, scale, text_at(str, i))
         in
             loop(gio | str, i + 1, f_add(cur_x, char_advance))
         end else

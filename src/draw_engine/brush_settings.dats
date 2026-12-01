@@ -1,4 +1,4 @@
-// Brush ayar metaverisi: tipli sabit tablo (brushsettings_fill.hats). Erisim Ix(65) ile; aralik disi tasarim ihlalidir.
+// Brush ayar metaverisi: tipli sabit tablo (brushsettings_fill.hats). Erisim tipli Ix(65) ile (aralik derleme zamaninda).
 // main.dats bu dosyayi baslatir (tablo kullanimdan once dolu).
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
@@ -9,11 +9,4 @@ staload "draw_engine/brush_settings.sats"
 
 #include "./brushsettings_fill.hats"
 
-implement minepaint_brush_setting_def(id) = let
-    val @(ok, i) = ix_try(id, 65)
-in
-    if ok then
-        g_settings[i].def
-    else
-        g0float2float_double_float(anth_die_dbl(DieContractViolation()))
-end
+implement minepaint_brush_setting_def(id) = g_settings[id].def
