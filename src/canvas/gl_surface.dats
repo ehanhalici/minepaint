@@ -5,7 +5,7 @@
 #include "share/atspre_staload.hats"
 staload "gl/gl_io.sats"
 #include "sys/airlock.hats"
-staload "draw_engine/surface_target.sats"
+staload "canvas/surface_target.sats"
 staload "canvas/gl_surface.sats"
 staload "canvas/layer_box.sats"
 staload "sys/libc.sats"

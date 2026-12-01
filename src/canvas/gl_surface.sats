@@ -1,7 +1,7 @@
 // src/canvas/gl_surface.sats
-// Dab cizimi: draw_engine'in cizim hedefine (MpTarget: katman + kip) GL ile tek dab basar; gerceklemesi canvas/gl_surface.dats.
+// Dab cizimi: kabuk surucusunun (canvas/dab_driver.dats) verdigi tek dab'i hedefe (MpTarget: katman + kip) GL ile basar; gerceklemesi canvas/gl_surface.dats.
 staload "gl/gl_io.sats"
-staload "draw_engine/surface_target.sats"
+staload "canvas/surface_target.sats"
 staload "canvas/layer_view.sats"
 
 fun draw_dab_on(

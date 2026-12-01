@@ -6,7 +6,7 @@ staload "gl/gl_io.sats"
 
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
-staload "ui/color.sats"
+staload "draw_engine/color.sats"
 staload "canvas/stroke_queue.sats"
 staload "canvas/layer_view.sats"
 staload "sys/capability.sats"
@@ -17,7 +17,7 @@ staload "canvas/layer_box.sats"
 staload "brushes/brush_group.sats"
 staload "brushes/catalog.sats"
 staload "draw_engine/setting_id.sats"
-staload "draw_engine/surface_target.sats"
+staload "canvas/surface_target.sats"
 
 // Canvas tutamacinin temsili (canvas/canvas.sats): statik indeksi tasiyan int. Yalniz bu dosyada acik.
 assume CanvasId(c:int) = int(c)

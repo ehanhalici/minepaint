@@ -7,7 +7,7 @@
 #include "sys/arena.hats"
 staload "gl/gl_io.sats"
 staload "draw_engine/setting_id.sats"
-staload "draw_engine/surface_target.sats"
+staload "canvas/surface_target.sats"
 staload "canvas/layer_box.sats"
 staload "sys/libc.sats"
 staload "canvas/stroke_queue.sats"
@@ -210,7 +210,7 @@ fn send_stroke_to_engine(
     la: !LayerArena
 ): void =
     if layer_is_some(tgt.layer) then
-        br_stroke_to(gio | brush, tgt, x, y, pressure, 0.0f, 0.0f, dtime, zoom, 0.0f, 0.0f, 0, ba, la)
+        br_stroke_to(gio | brush, tgt, x, y, pressure, dtime, zoom, ba, la)
     else
         ()
 
@@ -345,7 +345,7 @@ implement stroke_queue_teleport(gio | tgt, brush, x, y, ba, la) = let
     val saved_tracking = br_get_base_value(brush, SetSlowTracking(), ba)
     val () = br_set_base_value(brush, SetSlowTracking(), 0.0f, ba)
     val () = br_reset(brush, ba)
-    val () = br_stroke_to(gio | brush, tgt, x, y, 0.0f, 0.0f, 0.0f, 0.0, 1.0f, 0.0f, 0.0f, 0, ba, la)
+    val () = br_stroke_to(gio | brush, tgt, x, y, 0.0f, 0.0, 1.0f, ba, la)
     val () = br_new_stroke(brush, ba)
     val () = br_set_base_value(brush, SetSlowTracking(), saved_tracking, ba)
 in

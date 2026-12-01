@@ -34,6 +34,13 @@ Kurallar:
        (G21/ATS023 karsiligi): src icinde `env_open(` cagrisi tam bir kez; `display_open(` ve `glctx_create(`
        (X_IO / GL_IO kanitini doguran yerler) yalniz src/window/window.dats icinde.
        tests/ M005/M006 disindadir (testler kanit ve yuz ice alabilir; M004 yalniz ozel dosyayi sinirlar).
+  M007 saf cekirdek (Bolum 0 madde 4, G21/G22): PURE_MODULES (src/draw_engine, src/brushes, src/effect) altindaki
+       dosyalar kabuk/etki modullerinin (SHELL_FACE_MODULES: gl, x11, window, canvas, ui, app) HICBIR dosyasini ve
+       etki yuzlerini (EFFECT_FACES: sys/fs_io, sys/clock_io, sys/log_io, sys/effect_root, gl/gl_io, x11/x_io)
+       `staload`/`#include` edemez ve kodda (yorum/dize disinda) hicbir `*_IO` etki kaniti adi gecemez. Motor
+       ihtiyacini veri olarak dondurur (firca: draw_engine/brush_view.sats adim arayuzu; dab'i canvas/dab_driver.dats
+       cizer); ret/log gerekiyorsa ret veri olarak kabuga doner ve kabuk loglar. Istisna tablosu yoktur.
+       `--selftest` gecici bir agacta dedektorun ates ettigini ve yorumda/kabukta ates etmedigini sinar.
 
 Kip: RULE_MODE (hepsi engelleyici); rapor kipindeki kural `[rapor]` onekiyle yazilir, `--strict` hepsini engelleyici yapar.
 `--ozet` kural basina sayi, moduller arasi ice alinan .hats/.dats dosyalarini ve M005 tablosunu listeler.
@@ -82,12 +89,20 @@ EFFECT_ROOT_OWNER = "src/sys/effect_root.dats"
 SINGLE_OPEN = "env_open"                                   # src icinde tam bir cagri
 OPENERS_ONLY_IN = {"display_open": "src/window/window.dats", "glctx_create": "src/window/window.dats"}
 
+# M007: saf cekirdek modulleri, ice alamayacaklari moduller ve etki yuzleri, yasak kanit adi kalibi.
+PURE_MODULES = ("draw_engine", "brushes", "effect")
+SHELL_FACE_MODULES = ("gl", "x11", "window", "canvas", "ui", "app")
+EFFECT_FACES = ("src/sys/fs_io.sats", "src/sys/clock_io.sats", "src/sys/log_io.sats", "src/sys/effect_root.sats",
+                "src/gl/gl_io.sats", "src/x11/x_io.sats")
+EFFECT_PROOF_RE = re.compile(r"\b[A-Z][A-Z0-9]*_IO\b")
+
 # --- M005 tablosu (--freeze uretir; yalniz kuculur) ---
 RAW_FACE_IMPORTERS = {
 }
 # --- M005 tablosu sonu ---
 
-RULE_MODE = {"M001": "block", "M002": "block", "M003": "block", "M004": "block", "M005": "block", "M006": "block"}
+RULE_MODE = {"M001": "block", "M002": "block", "M003": "block", "M004": "block", "M005": "block", "M006": "block",
+             "M007": "block"}
 STRICT = False
 
 IMPORT_RE = re.compile(r'^[ \t]*(?:staload|dynload|#include)\b[^"\n]*"([^"]+)"', re.M)
@@ -258,6 +273,14 @@ def main(argv):
         for line, tgt in imports(r, code):
             if tgt == EFFECT_ROOT_FACE and not is_shell(r) and r != EFFECT_ROOT_OWNER:
                 add("M006", r, line, "etki koku %s yalniz kabuktan (src/main.dats, src/app, src/window) ice alinir" % tgt)
+        # M007 saf cekirdek: kabuk/etki yuzu ice alma ve etki kaniti adi yok
+        if mod in PURE_MODULES:
+            for line, tgt in imports(r, code):
+                if module_of(tgt) in SHELL_FACE_MODULES or tgt in EFFECT_FACES:
+                    add("M007", r, line, "saf cekirdek modulu (%s) kabuk/etki yuzunu ice aliyor: %s; ihtiyac veri olarak kabuga donmeli" % (mod, tgt))
+            for m in EFFECT_PROOF_RE.finditer(bare):
+                line = bare.count("\n", 0, m.start()) + 1
+                add("M007", r, line, "saf cekirdek modulunde etki kaniti adi: %s (etki yalniz kabukta)" % m.group(0))
         if is_root:
             continue
         # M002
@@ -356,5 +379,63 @@ def main(argv):
     return 1 if blocking else 0
 
 
+def selftest():
+    """M007 dedektoru gecici bir agacta: yasak ice alma ve kanit adi ates etmeli; yorum/dizedeki ad, kabuk modulu
+    ve izinli sys yuzu ates etmemeli. Yalniz M007 satirlari karsilastirilir (gecici agacta M006 da ates eder)."""
+    import contextlib
+    import io
+    import shutil
+    import tempfile
+    global ROOT
+    saved = ROOT
+    tmp = tempfile.mkdtemp(prefix="check_modules_selftest.")
+    files = {
+        "src/gl/gl_io.sats": "absview GL_IO\n",
+        "src/sys/log_io.sats": "absview LOG_IO\n",
+        "src/sys/libc.sats": "fun expf(x: float): float\n",
+        "src/canvas/layer_view.sats": "absvtype LayerArena = ptr\n",
+        "src/ui/color.sats": "fun hsv(h: float): float\n",
+        # ates etmeli: 1 gl/gl_io, 2 canvas yuzu, 3 GL_IO adi
+        "src/draw_engine/bad.dats": 'staload "gl/gl_io.sats"\nstaload "canvas/layer_view.sats"\n'
+                                    "fun f(gio: !GL_IO | x: int): int = x\n",
+        # ates etmeli: 1 sys/log_io, 2 ui yuzu, 3 LOG_IO adi
+        "src/brushes/bad.dats": 'staload "sys/log_io.sats"\n#include "ui/color.sats"\nfun g(l: !LOG_IO | ): void = ()\n',
+        # ates etmemeli: izinli sys yuzu, yorum ve dizede kanit adi
+        "src/effect/ok.dats": 'staload "sys/libc.sats"\n// GL_IO yalniz kabukta\nval s = "X_IO"\n',
+        # ates etmemeli: kabuk modulu
+        "src/canvas/shell.dats": 'staload "gl/gl_io.sats"\nfun h(gio: !GL_IO | ): void = ()\n',
+    }
+    want = {
+        ("src/draw_engine/bad.dats", 1), ("src/draw_engine/bad.dats", 2), ("src/draw_engine/bad.dats", 3),
+        ("src/brushes/bad.dats", 1), ("src/brushes/bad.dats", 2), ("src/brushes/bad.dats", 3),
+    }
+    try:
+        for r, text in files.items():
+            os.makedirs(os.path.join(tmp, os.path.dirname(r)), exist_ok=True)
+            with open(os.path.join(tmp, r), "w", encoding="utf-8") as fh:
+                fh.write(text)
+        os.makedirs(os.path.join(tmp, "tests"), exist_ok=True)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            main(["--root", tmp])
+        got = set()
+        for l in buf.getvalue().splitlines():
+            m = re.match(r"^M007 (\S+):(\d+) ", l)
+            if m:
+                got.add((m.group(1), int(m.group(2))))
+    finally:
+        ROOT = saved
+        shutil.rmtree(tmp, ignore_errors=True)
+    ok = got == want
+    for miss in sorted(want - got):
+        print("selftest FAIL M007 ates etmedi: %s:%d" % miss)
+    for extra in sorted(got - want):
+        print("selftest FAIL M007 yanlis alarm: %s:%d" % extra)
+    print("check_modules --selftest: %s (M007 %d/%d)" % ("ok" if ok else "FAIL", len(got & want), len(want)))
+    return 0 if ok else 1
+
+
 if __name__ == "__main__":
+    if "--selftest" in sys.argv[1:]:
+        sys.exit(selftest())
     sys.exit(main(sys.argv[1:]))

@@ -48,3 +48,6 @@
 - [X] Surec omurlu global durum kalkti: arenalar, XI2/girdi ve arayuz durumu dogrusal sahipli; temiz cikista 0 blok / 0 bayt (duman testi tam bunu iddia eder)
 - [X] G12 uretilen C uzerinde de denetlenir (scripts/check_tailcall.py: cagri grafiginde cevrim yok)
 - [X] dab_loop yakiti yeniden arastirildi: kaldirilamaz (her adimda float yeniden hesap, float32 sabit noktasi); gerekce SKILL.md'de
+- [X] Firca motoru saf cekirdek: draw_engine/brushes/effect etki kaniti tutmaz (M007); dab'i kabuk surucusu canvas/dab_driver.dats cizer; tests/engine altin izi (X11/GL'siz, 405765 dab, ayrim oncesiyle bayt bayt ayni)
+- [ ] canvas/ui cizim kodunda hesap ile GL cagrisi hala ic ice (tile siniri, kaydirici yerlesimi, renk seridi, font glif hesabi ...); piksel duzeyi test olmadan ayrilmadi
+- [ ] Tek ornekte cok buyuk sicrama dab_loop yakit tavanina ulasip uygulamayi durdurabilir (exit 70); durmak yerine gorunur ret dusunulecek

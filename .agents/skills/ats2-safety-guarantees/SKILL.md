@@ -677,11 +677,12 @@ Bu bölüm yukarıdaki genel katalogla çeliştiği her noktada MinePaint için 
 |---|---|---|
 | `patsopt -tc` | her `.sats`/`.dats`, her `.hats` tek başına; `cprelude.h` için `clang -fsyntax-only` | G07, G09, G23, G30 |
 | `scripts/check_rules.py` | R1–R19 (R17 yok) ve G01–G28 adlı kaynak-metni kuralları; "burada izinli" listeleri dosyanın içinde (`ASSUME_OWNERS`, `EXT_BOUNDARY`, `BIND_BOUNDARY`, `C_SOURCES`, `CAP_SITES`, `TEXT_C_ALLOWED`, `R16_LOOP_ALLOWED`, `BOUNDED_RECURSION`), donmuş sayılar `scripts/rules.toml`'da | aşağıdaki tablo |
-| `scripts/check_modules.py` | M001–M006 modül sınırları, ham yüz içe alanlar, tek açılış | G21, G24 |
+| `scripts/check_modules.py` | M001–M007 modül sınırları, ham yüz içe alanlar, tek açılış, saf çekirdek (M007: `draw_engine`/`brushes`/`effect` → `gl`/`x11`/`window`/`canvas`/`ui`/`app` yüzü, etki yüzü ve `*_IO` adı yok); `--selftest` | G21, G22, G24 |
 | `scripts/check_ast.py` | `patsopt --jsonize-2` AST'sinde aynı yasaklar; regex kapısının kaçırdığı (`gate=MISSED`) hatadır; tüm ağaç çağrı grafında metriksiz çevrim | G19, G11 |
 | `scripts/check_c_bindings.py` | B001–B006: her `mac#`/`ext#` bağlamasının clang AST'siyle imza karşılaştırması | G18 |
 | `scripts/negative_tests.sh` | `tests/negative/*.dats` derlenmemeli ve beklenen tanıyı vermeli; `tests/runtime/*.dats` beklenen çıkış kodu ve yapılandırılmış satırla bitmeli | G27 |
 | `tests/alloc/run.sh` | ayırıcı testleri: dengeli tahsis 0 canlı blok, sızıntı raporu, tahsis hatası, çift serbest bırakma | G25 |
+| `tests/engine/run.sh` | fırça motoru altın testi: yalnız `draw_engine` + `brushes` + `sys` birimleri, X11/GL kütüphanesiz kaydedici sürücü (`engine_trace.c`); dab izinin satır sayısı ve SHA-256'sı `golden.txt` ile aynı, fırça arenası bırakılınca 0 canlı blok | davranış testi, Bölüm 0 madde 4 |
 | `scripts/check_tailcall.py` | T001: üretilen C ve elle yazılmış C'nin çağrı grafiğinde öz/karşılıklı özyineleme yok; T002: C'si üretilemeyen birim ihlaldir; `--selftest` | G12 |
 | `scripts/check_paranoid.py` | engelleyici **değildir**: kanıtın kapsamadığı her satırı listeler (tek özet satırı). Kabul edilen tasarım kararları dar, gerekçeli `ACCEPTED` tablosundadır (`{listede}`); bayat satır hatadır (`--kabul-ozet`, engelleyici). Açık (`{acik}`) satır sayısı 0'dır | G29 |
 | `scripts/xi2_tests.sh` | gerçek `xi2.dats`/`xi2_axis.dats`/`input.dats` + sahte libX11/libXi (`tests/x11/xi2_harness.c`): cihaz taraması, basınç normalizasyonu, maske sayımı, retler, `RAW_LIVE` tam bir kez serbest | davranış testi |
@@ -715,12 +716,25 @@ engelleyici koşar.
   tutamaç: `LayerId`, `CanvasId`, `MappingId`, `BrushId` (`= int(i)`, yalnız sahip `.dats`'ta).
   Beş durum sahibi: `LayerArena`, `CanvasArena`, `BrushArena`, `Xi2State`, `InputState`
   (`datavtype` kutusu, ham işaretçi değil). Ad bazında denetlenir, her ad tam bir kez.
-- **Tek yakıt (G11):** `draw_engine/brush.dats` `dab_loop` (`FUEL_DABS_PER_MOTION`). İndirgenemez:
+- **Tek yakıt (G11):** `canvas/dab_driver.dats` `dab_loop` (`FUEL_DABS_PER_MOTION`); döngü
+  kabuktadır, motor yalnız adımı verir (`minepaint_brush_motion_pending/step`). İndirgenemez:
   kalan dab miktarı her adımda RNG ve eşleme çıktılarından float olarak yeniden hesaplanır;
   her adımda azalan bir tamsayı nicelik yoktur ve float32'de döngü sabit noktaya oturabilir
   (ör. X=1e6'da adım yarım ulp'un altında kalır). Veriden türetilen her sınır ya meşru bir
   çizimi keser ya da yakıtın adını değiştirir; çıktının bit düzeyinde aynı kalması için sabit
-  tavan kalır. Aşılırsa `{"event":"recursion_fuel","site":"dab_loop"}` ile durur.
+  tavan kalır. Aşılırsa `{"event":"recursion_fuel","site":"dab_loop"}` ile durur. Bilinen sonuç:
+  tek örnekte çok büyük sıçrama (ör. 4 ms'de ~3000 px, yoğun fırça) tavana ulaşıp uygulamayı
+  durdurabilir.
+- **Saf çekirdek / emirli kabuk (fırça):** fırça motoru (`src/draw_engine`) etki kanıtı tutmaz
+  ve çizmez. Bir girdi örneği `minepaint_brush_stroke_kind` ile sınıflanır; yeniden başlatma
+  `minepaint_brush_restart`, hareket `motion_begin` → `motion_pending` iken `motion_step`
+  (`@(Dab, Motion)`) → `motion_finish` ile işlenir. `Dab` ve `Motion` düz kayıttır (dab başına
+  tahsis yok). Dab'ı hedefe yalnız kabuk sürücüsü (`canvas/dab_driver.dats`, `!GL_IO` +
+  `LayerArena`) basar; motor durumu çizim sonucundan bağımsızdır, bu yüzden ayrım bit düzeyinde
+  davranışı korur (`tests/engine` altın izi ayrım öncesi izle aynıdır). Çizim hedefi (`MpTarget`,
+  `canvas/surface_target.sats`) ve renk dönüşümü (`draw_engine/color.sats`) buna göre taşındı;
+  M007 geri sızmayı engeller. "Saf" burada etkisiz demektir: motor kendi doğrusal arenasını
+  yerinde günceller ve float sonuçların doğruluğu kanıtlı değil, altın izle sabitlenmiştir.
 - **Tek sonsuz döngü (G11):** olay döngüsü, "tek izinli sonsuz dongu" işaretiyle (R5).
 - **Derleme bayrakları (G30):** `-Wall -Wextra -Wshadow -pedantic`; `-Werror` kullanılmaz.
   Sanitizer'lar isteğe bağlıdır ve varsayılan kapalıdır: `MINEPAINT_UBSAN=ON` gerçek uygulamayla
@@ -834,8 +848,8 @@ engelleyici koşar.
 | G18 | C bağlama imzaları | Var: `check_c_bindings.py` (B001–B006). Aynı genişlikte işaret farkı (GL `GLenum` ↔ `int`) yalnız nottur. |
 | G19 | AST ikinci görüşü | Var: `check_ast.py` (G01–G06, G06b, ATS dışı `#include`, taranmayan dosya). Statik yapılar (`castvwtp`, `$solver_assert`, `$extype`) ve joker kollar AST'ye ulaşmaz; regex kapısında kalır. |
 | G20 | İşaretli taşma denetimi | Var: `sys/checked_int.cats` (`_ATS_CCOMP_PRELUDE_USER_`); çalışma zamanı testleri `int_overflow_abort`, `int_div_zero_abort`. Float→int dönüşümü ve daraltma kapsam dışı. |
-| G21 | Etki yetkisi | Var (farklı biçim): beş `*_IO` kanıtı, R9/R11/R14/R18; M005 ham yüz içe alanlar, M006 etki kökü ve tek açılış. Kanıt yalnız sahip yetkisiyle (`CAP_AUTH_WINDOW`/`CAP_AUTH_ENV`) üretilir. |
-| G22 | `Need(k)`/`Answer(k)` | Var (oturum için): `effect/need.sats` + `window/effects.dats`; negatif test `wrong_answer_kind`. Saat ve X olayları hâlâ kanıtla doğrudan okunur. |
+| G21 | Etki yetkisi | Var (farklı biçim): beş `*_IO` kanıtı, R9/R11/R14/R18; M005 ham yüz içe alanlar, M006 etki kökü ve tek açılış, M007 saf çekirdek (`draw_engine`/`brushes`/`effect` kabuk ya da etki yüzü içe almaz, `*_IO` adı geçmez). Kanıt yalnız sahip yetkisiyle (`CAP_AUTH_WINDOW`/`CAP_AUTH_ENV`) üretilir. |
+| G22 | `Need(k)`/`Answer(k)` | Var (oturum için): `effect/need.sats` + `window/effects.dats`; negatif test `wrong_answer_kind`. Fırça motoru aynı kalıbı düz veriyle izler: `brush_view.sats` adım arayüzü (`StrokeKind`, `Motion`, `Dab`) kabuğa dab isteği döndürür, kabuk (`canvas/dab_driver.dats`) çizer; tahsis yok. Saat ve X olayları hâlâ kanıtla doğrudan okunur; `canvas` ve `ui` çizim kodunda hesap ile GL çağrısı hâlâ iç içedir. |
 | G23 | Tip-durum makinesi | Var: `Text`↔`TextRaw` (R19), `RAW_LIVE`, `CAP(kind, id)`; negatif testler (`textraw_consumer`, `raw_after_free`, `cap_kind_mix`, `gl_no_proof`, `gl_without_cap`). |
 | G24 | Modül sınırları | Var: `check_modules.py` M001–M006 (doğrudan `staload`; geçişli içe alma aranmaz). Modül durumu sahip modülün soyut doğrusal tipidir (`CanvasArena`, `BrushArena`, `LayerArena`, `Xi2State`, `InputState`). İstisna: çok dosyalı `ui` modülünün `UiState`'i `ui/ui.sats`'ta saydam doğrusal kayıttır; tek tüketicili modül içi arenalar (`MapArena`, `RngArena`, `StrokeArena`) yüzlerinde saydam kayıttır. |
 | G25 | `ATS_MEMALLOC_USER` ayırıcı | Var: sayan ayırıcı `sys/memalloc.c`, `tests/alloc`. Süreç ömürlü tahsis yoktur: tüm durum doğrusal sahiplidir; duman testi temiz çıkışta ve ekransız erken çıkışta tam 0 blok / 0 bayt iddia eder, XI2 koşum takımı 0 blokla biter. Sayaç libc üstündedir; ölümcül çıkış (`exit 70`) rapor yazmaz. |

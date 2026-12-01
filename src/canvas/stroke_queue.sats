@@ -1,7 +1,7 @@
 // src/canvas/stroke_queue.sats
 // Cizgi kuyrugu (spline penceresi) yuzu: tutamac dugum arenasina int indeks; canvas.dats tarafindan surulur.
 staload "gl/gl_io.sats"
-staload "draw_engine/surface_target.sats"
+staload "canvas/surface_target.sats"
 staload "draw_engine/brush_view.sats"
 staload "canvas/layer_view.sats"
 

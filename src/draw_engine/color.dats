@@ -2,7 +2,7 @@
 #include "share/atspre_staload.hats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
-staload "ui/color.sats"
+staload "draw_engine/color.sats"
 
 // --- Renk Uzayı Dönüşümleri (RGB <-> HSV) (Pür ATS2) ---
 

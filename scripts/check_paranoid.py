@@ -106,8 +106,8 @@ ACCEPTED = [
      _ARENA + "uretec yuvasi dolu (BRUSH_CAP <= RNG_CAP kanitli) ya da olu yuvadan okuma"),
     ("PX13", "src/draw_engine/rng.dats", "fn:seed_outer_loop|next_live",
      "Knuth ran_array (libmypaint): tohum dongusu en cok 36 adim, 64 tavan; saklanan arr_pos [0, QUALITY) disi durum bozulmasi"),
-    ("PX13", "src/draw_engine/brush.dats", "fn:dab_loop", "onayli tek yakit (SKILL G11): FUEL_DABS_PER_MOTION asilirsa DieFuelDab"),
-    ("PX13", "src/ui/color.dats", "fn:sector_of",
+    ("PX13", "src/canvas/dab_driver.dats", "fn:dab_loop", "onayli tek yakit (SKILL G11): FUEL_DABS_PER_MOTION asilirsa DieFuelDab"),
+    ("PX13", "src/draw_engine/color.dats", "fn:sector_of",
      "HSV sozlesmesi h in [0,1] (her cagiran kirpar ya da sabit verir): ton disi/NaN tasarim ihlali"),
     # --- PX14 kirpma ---
     ("PX14", "src/draw_engine/brush.dats", "fn:count_dabs_to|update_actual_geometry|restart_stroke",
@@ -124,7 +124,7 @@ ACCEPTED = [
     ("PX24", "src/draw_engine/helpers.dats", "fn:unit_of_row", "spec_offset() = 1 - 1e-7 sabittir (pozitif)"),
     ("PX24", "src/draw_engine/mapping.dats", "fn:eval_segment",
      "den = x1 - x0; ayni fonksiyonun `x0 = x1` koruma kolu bu yolu ayirir (else kolunda sifirdan farkli)"),
-    ("PX24", "src/ui/color.dats", "fn:hue_sextant", "delta tek cagiran rgb_to_hsv'nin `delta < 0.00001` koruma dalindan sonra gelir"),
+    ("PX24", "src/draw_engine/color.dats", "fn:hue_sextant", "delta tek cagiran rgb_to_hsv'nin `delta < 0.00001` koruma dalindan sonra gelir"),
     ("PX24", "src/ui/sidebar_state.dats", "fn:slider_get_pct", "kaydirici araliklari get_slider_info'da sabittir, her kolda lo < hi"),
     # --- PX38 sessiz varsayilan ---
     ("PX38", "src/ui/sidebar_state.dats", "fn:scroll_max", "0 gercek degerdir (liste sigiyor), basarisizlik yedegi degil"),

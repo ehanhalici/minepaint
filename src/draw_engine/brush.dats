@@ -5,7 +5,6 @@
 #include "./minepaint_types.hats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
-staload "gl/gl_io.sats"
 staload "sys/capability.sats"
 staload "draw_engine/brush_view.sats"
 
@@ -13,9 +12,6 @@ staload "./settings.dats"
 staload "draw_engine/setting_id.sats"
 staload "draw_engine/state_id.sats"
 staload "draw_engine/input_id.sats"
-staload "draw_engine/surface_target.sats"
-staload "canvas/gl_surface.sats"
-staload "canvas/layer_view.sats"
 staload "draw_engine/helpers.sats"
 staload "sys/libc.sats"
 staload "draw_engine/rng.sats"
@@ -832,7 +828,9 @@ fn dab_shape(b: BIx, bs: &BrushRec): @(float, float) =
         val_of(b, SetAntiAliasing(), bs)
     )
 
-fn draw_dab(gio: !GL_IO | b: BIx, tgt: MpTarget, bs: &BrushRec, la: !LayerArena): void = let
+// Adimin dab'i: opaklik, jitter (RNG), konum, renk, sekil. Firca durumuna yalniz jitter_rng (ilk kullanimda rng
+// kurulumu) ve RNG ilerlemesi yazar; dab cizimi kabugun isidir (canvas/dab_driver.dats).
+fn dab_of(b: BIx, bs: &BrushRec): Dab = let
     val opaque_final = compute_opaque_final(b, bs)
     val @(jx, jy) = dab_jitter(b, bs)
     val x = f_add(st_get(b, StActualX(), bs), jx)
@@ -841,24 +839,19 @@ fn draw_dab(gio: !GL_IO | b: BIx, tgt: MpTarget, bs: &BrushRec, la: !LayerArena)
     val @(final_radius, final_hardness) = dab_shape(b, bs)
     val aspect = floor_f(st_get(b, StActualEllipticalDabRatio(), bs), 1.0f)
     val angle = st_get(b, StActualEllipticalDabAngle(), bs)
-    (* seen: 1 = dab islendi, 0 = yuzey dab'i reddetti (NaN / tile araligi disi koordinat; canvas/gl_surface.dats).
-       libmypaint'te oldugu gibi firca durumu cizim sonucundan bagimsiz ilerler, bu yuzden bayrak kullanilmaz *)
-    val _ = draw_dab_on(
-        gio | tgt,
-        x,
-        y,
-        final_radius,
-        color_r,
-        color_g,
-        color_b,
-        opaque_final,
-        final_hardness,
-        aspect,
-        angle,
-        la
-    )
 in
-    ()
+    @{
+        x = x,
+        y = y,
+        radius = final_radius,
+        r = color_r,
+        g = color_g,
+        b = color_b,
+        opaque = opaque_final,
+        hardness = final_hardness,
+        aspect = aspect,
+        angle = angle
+    }
 end
 
 // Vurusu yeniden baslatir: konum/basinc hedefe oturur, yaricap ve dab oranlari taban degerlerden kurulur.
@@ -890,79 +883,31 @@ fn step_deltas(
         f_mul(frac, f_sub(p_clean, st_get(b, StPressure(), bs)))
     )
 
-// Bir dab adimi: durumlari ilerletir, dab cizer; kalan sure ve sonraki dab sayisini dondurur.
-fn dab_step(
-    gio: !GL_IO | b: BIx,
-    tgt: MpTarget,
-    target_x: float,
-    target_y: float,
-    p_clean: float,
-    dtime_left: double,
-    dabs_moved: float,
-    dabs_todo: float,
-    viewzoom: float,
-    bs: &BrushRec,
-    la: !LayerArena
-): @(double, float) = let
-    val @(step_ddab, frac) = step_fraction(dabs_moved, dabs_todo)
-    val @(step_dx, step_dy, step_dpress) = step_deltas(b, frac, target_x, target_y, p_clean, bs)
-    val step_dt_float = f_mul(frac, g0float2float_double_float(dtime_left))
-    val () = update_states(b, step_ddab, step_dx, step_dy, step_dpress, step_dt_float, viewzoom, bs)
+// Bir dab adimi: durumlari ilerletir, dab'i hesaplar; kalan sure ve sonraki dab sayisiyla yeni hareket durumunu
+// dondurur. Islem sirasi eski "hesapla + ciz" adimiyla aynidir (dab hesabi count_dabs_to'dan once).
+fn motion_step(b: BIx, m: Motion, bs: &BrushRec): @(Dab, Motion) = let
+    val @(step_ddab, frac) = step_fraction(m.dabs_moved, m.dabs_todo)
+    val @(step_dx, step_dy, step_dpress) = step_deltas(b, frac, m.target_x, m.target_y, m.pressure, bs)
+    val step_dt_float = f_mul(frac, g0float2float_double_float(m.dtime_left))
+    val () = update_states(b, step_ddab, step_dx, step_dy, step_dpress, step_dt_float, m.viewzoom, bs)
     val () = st_set(b, StFlip(), f_mul(st_get(b, StFlip(), bs), ~1.0f), bs)
-    val () = draw_dab(gio | b, tgt, bs, la)
-    val rem_dt = dtime_left - g0float2float_float_double(step_dt_float)
+    val dab = dab_of(b, bs)
+    val rem_dt = m.dtime_left - g0float2float_float_double(step_dt_float)
+    val next_todo = count_dabs_to(b, m.target_x, m.target_y, g0float2float_double_float(rem_dt), bs)
 in
-    @(rem_dt, count_dabs_to(b, target_x, target_y, g0float2float_double_float(rem_dt), bs))
+    @(
+        dab,
+        @{
+            target_x = m.target_x,
+            target_y = m.target_y,
+            pressure = m.pressure,
+            viewzoom = m.viewzoom,
+            dtime_left = rem_dt,
+            dabs_moved = 0.0f,
+            dabs_todo = next_todo
+        }
+    )
 end
-
-fun dab_loop{k:nat} .<k>. (
-    gio: !GL_IO | k: int(k),
-    b: BIx,
-    tgt: MpTarget,
-    target_x: float,
-    target_y: float,
-    p_clean: float,
-    dtime_left: double,
-    dabs_moved: float,
-    dabs_todo: float,
-    viewzoom: float,
-    bs: &BrushRec,
-    la: !LayerArena
-): @(double, float, float) =
-    if k > 0 then
-        if f_add(dabs_moved, dabs_todo) >= 1.0f then let
-            val @(rem_dt, next_todo) = dab_step(
-                gio | b,
-                tgt,
-                target_x,
-                target_y,
-                p_clean,
-                dtime_left,
-                dabs_moved,
-                dabs_todo,
-                viewzoom,
-                bs,
-                la
-            )
-        in
-            dab_loop(
-                gio | k - 1,
-                b,
-                tgt,
-                target_x,
-                target_y,
-                p_clean,
-                rem_dt,
-                0.0f,
-                next_todo,
-                viewzoom,
-                bs,
-                la
-            )
-        end else
-            @(dtime_left, dabs_moved, dabs_todo)
-    else
-        anth_die_flat<@(double, float, float)>(DieFuelDab())
 
 fn smoothed_target(b: BIx, x: float, y: float, dt_float: float, bs: &BrushRec): @(float, float) = let
     val fac = f_sub(1.0f, engine_exp_decay(val_of(b, SetSlowTracking(), bs), f_mul(100.0f, dt_float)))
@@ -971,72 +916,44 @@ in
 end
 
 // Hareketin kalan kismini isler: kalan dab/sure durumlarini yazar.
-fn finish_motion(
-    b: BIx,
-    target_x: float,
-    target_y: float,
-    p_clean: float,
-    viewzoom: float,
-    rem_dt: double,
-    rem_moved: float,
-    rem_todo: float,
-    bs: &BrushRec
-): void = let
-    val end_dx = f_sub(target_x, st_get(b, StX(), bs))
-    val end_dy = f_sub(target_y, st_get(b, StY(), bs))
-    val end_dpress = f_sub(p_clean, st_get(b, StPressure(), bs))
+fn motion_finish(b: BIx, m: Motion, bs: &BrushRec): void = let
+    val end_dx = f_sub(m.target_x, st_get(b, StX(), bs))
+    val end_dy = f_sub(m.target_y, st_get(b, StY(), bs))
+    val end_dpress = f_sub(m.pressure, st_get(b, StPressure(), bs))
     val () = update_states(
         b,
-        rem_todo,
+        m.dabs_todo,
         end_dx,
         end_dy,
         end_dpress,
-        g0float2float_double_float(rem_dt),
-        viewzoom,
+        g0float2float_double_float(m.dtime_left),
+        m.viewzoom,
         bs
     )
 in
-    st_set(b, StPartialDabs(), f_add(rem_moved, rem_todo), bs)
+    st_set(b, StPartialDabs(), f_add(m.dabs_moved, m.dabs_todo), bs)
 end
 
-fn run_motion(
-    gio: !GL_IO | b: BIx,
-    tgt: MpTarget,
-    x: float,
-    y: float,
-    p_clean: float,
-    dt_clean: double,
-    viewzoom: float,
-    bs: &BrushRec,
-    la: !LayerArena
-): void = let
+// Hareketin baslangici: yumusatilmis hedef, ilk dab sayisi, onceki hareketten kalan kismi dab. Dab dongusu
+// (yakit FUEL_DABS_PER_MOTION dahil) kabuktadir: canvas/dab_driver.dats.
+fn motion_begin(b: BIx, x: float, y: float, p_clean: float, dt_clean: double, viewzoom: float, bs: &BrushRec): Motion = let
     val @(target_x, target_y) = smoothed_target(b, x, y, g0float2float_double_float(dt_clean), bs)
     val init_todo = count_dabs_to(b, target_x, target_y, g0float2float_double_float(dt_clean), bs)
     val init_moved = st_get(b, StPartialDabs(), bs)
-    // Olcu yok: dab sayisi float durumuna (dabs_moved + dabs_todo >= 1) bagli; hareket basina ust sinir.
-    val @(rem_dt, rem_moved, rem_todo) = dab_loop(
-        gio | FUEL_DABS_PER_MOTION,
-        b,
-        tgt,
-        target_x,
-        target_y,
-        p_clean,
-        dt_clean,
-        init_moved,
-        init_todo,
-        viewzoom,
-        bs,
-        la
-    )
 in
-    finish_motion(b, target_x, target_y, p_clean, viewzoom, rem_dt, rem_moved, rem_todo, bs)
+    @{
+        target_x = target_x,
+        target_y = target_y,
+        pressure = p_clean,
+        viewzoom = viewzoom,
+        dtime_left = dt_clean,
+        dabs_moved = init_moved,
+        dabs_todo = init_todo
+    }
 end
 
-// Vurus olayinin turu: yeniden baslatma (uzun ara > 5 sn ya da bekleyen reset) ya da hareket.
-datatype StrokeKind =
-    | StrokeRestart
-    | StrokeMotion
-
+// Vurus olayinin turu (StrokeKind, brush_view.sats): yeniden baslatma (uzun ara > 5 sn ya da bekleyen reset) ya da
+// hareket.
 fn stroke_kind(b: BIx, dtime: double, bs: &BrushRec): StrokeKind =
     if (dtime > 5.0) || reset_pending(b, bs) then StrokeRestart() else StrokeMotion()
 
@@ -1075,36 +992,49 @@ in
     ()
 end
 
-fn live_stroke(
-    gio: !GL_IO | b: BIx,
-    tgt: MpTarget,
-    x: float,
-    y: float,
-    pressure: float,
-    dtime: double,
-    viewzoom: float,
-    bs: &BrushRec,
-    la: !LayerArena
-): [r:nat | r <= 1] int(r) = let
-    val p_clean = nonneg_f(pressure)
+implement brush_live_stroke_kind(b, dtime, ba) = let
+    val+ @BRUSH_BOX(bs) = ba
+    val k = stroke_kind(b, dtime, bs)
+    prval () = fold@(ba)
 in
-    case+ stroke_kind(b, dtime, bs) of
-    | StrokeRestart() => (restart_stroke(b, x, y, p_clean, bs); 1)
-    | StrokeMotion() => let
-        val dt_clean = if dtime <= 0.0 then 0.0001 else dtime
-        val () = run_motion(gio | b, tgt, x, y, p_clean, dt_clean, viewzoom, bs, la)
-    in
-        0
-    end
+    k
 end
 
-implement brush_live_stroke(gio | b, tgt, x, y, pressure, dtime, viewzoom, ba, la) = let
+implement brush_live_restart(b, x, y, pressure, ba) = let
     val+ @BRUSH_BOX(bs) = ba
-    val r = live_stroke(gio | b, tgt, x, y, pressure, dtime, viewzoom, bs, la)
+    val () = restart_stroke(b, x, y, nonneg_f(pressure), bs)
+    prval () = fold@(ba)
+in
+    ()
+end
+
+implement brush_live_motion_begin(b, x, y, pressure, dtime, viewzoom, ba) = let
+    val+ @BRUSH_BOX(bs) = ba
+    val dt_clean = if dtime <= 0.0 then 0.0001 else dtime
+    val m = motion_begin(b, x, y, nonneg_f(pressure), dt_clean, viewzoom, bs)
+    prval () = fold@(ba)
+in
+    m
+end
+
+implement brush_live_motion_step(b, m, ba) = let
+    val+ @BRUSH_BOX(bs) = ba
+    val r = motion_step(b, m, bs)
     prval () = fold@(ba)
 in
     r
 end
+
+implement brush_live_motion_finish(b, m, ba) = let
+    val+ @BRUSH_BOX(bs) = ba
+    val () = motion_finish(b, m, bs)
+    prval () = fold@(ba)
+in
+    ()
+end
+
+// Saf: firca durumuna bakmaz (eski dab_loop kosulu).
+implement minepaint_brush_motion_pending(m) = f_add(m.dabs_moved, m.dabs_todo) >= 1.0f
 
 // --- Katalog yukleme yuzu (brush_load.sats): BRUSH_LIVE kaniti yasayan fircayi tasir, ayristirma yok ---
 

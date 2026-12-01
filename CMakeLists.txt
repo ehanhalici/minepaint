@@ -136,6 +136,14 @@ add_custom_target(runtime_tests
   USES_TERMINAL
   VERBATIM)
 
+# Firca motoru altin testi (tests/engine/run.sh; verify.sh'te de kosar): saf motor + katalog + sys birimleri, GL/X11
+# kutuphanesiz kaydedici surucu (tests/engine/engine_trace.c); dab izi tests/engine/golden.txt ile ayni olmali.
+# Secili sanitizer ile: `cmake --build <dizin> --target engine_tests`.
+add_custom_target(engine_tests
+  COMMAND ${CMAKE_COMMAND} -E env "ENGINE_TEST_SANITIZE=${_alloc_test_san}" bash ${CMAKE_SOURCE_DIR}/tests/engine/run.sh
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+  USES_TERMINAL
+  VERBATIM)
 # XI2 kalem yolu kosum takimi (scripts/xi2_tests.sh): gercek xi2/xi2_axis/input birimleri + sahte libX11/libXi
 # (tests/x11/xi2_harness.c); X sunucusu gerekmez. Secili sanitizer ile: `cmake --build <dizin> --target xi2_tests`.
 add_custom_target(xi2_tests

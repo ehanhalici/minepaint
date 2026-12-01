@@ -4,12 +4,20 @@
 // minepaint_brush_stash ile geri verir.
 // Firca tutamaci SOYUT duz tiptir (BrushId(b), C ABI'si int): temsili (int(b)) yalniz sahibi
 // draw_engine/brush.dats'ta acik; CanvasId/LayerId/MappingId yerine verilmesi ve tamsayi islemi tip hatasidir.
+//
+// Saf cekirdek / emirli kabuk: motor hicbir etki kaniti (GL_IO, X_IO, ...) tutmaz ve hicbir sey cizmez. Bir girdi
+// ornegi (x, y, basinc, dtime) su adimlarla islenir; her karar veri olarak doner, cizimi kabuk yapar
+// (canvas/dab_driver.dats, tek `!GL_IO` tutan surucu):
+//   minepaint_brush_stroke_kind     -> StrokeRestart | StrokeMotion
+//   StrokeRestart: minepaint_brush_restart (dab yok)
+//   StrokeMotion : m = minepaint_brush_motion_begin(...)
+//                  minepaint_brush_motion_pending(m) iken @(dab, m) = minepaint_brush_motion_step(m); kabuk dab'i cizer
+//                  minepaint_brush_motion_finish(m)
+// Motor durumu cizim sonucuna bagli degildir (libmypaint'te oldugu gibi): adim dizisi ve float islem sirasi eski
+// "hesapla + ciz" dongusuyle bit duzeyinde aynidir.
 
-staload "gl/gl_io.sats"
 staload "sys/capability.sats"
 staload "draw_engine/setting_id.sats"
-staload "draw_engine/surface_target.sats"
-staload "canvas/layer_view.sats"
 
 #define BRUSH_CAP 8
 
@@ -53,23 +61,80 @@ fun minepaint_brush_apply_startup{b:nat | b < BRUSH_CAP}(
     pf: !BRUSH_LIVE(b) | b: BrushId(b),
     ba: !BrushArena
 ): void = "ext#minepaint_brush_apply_startup"
-// Donus: 1 = vurus yeniden baslatildi (ilk temas / uzun ara / reset; dab cizilmedi), 0 = hareket islendi.
-fun minepaint_brush_stroke_to{b:nat | b < BRUSH_CAP}(
-    pf: !BRUSH_LIVE(b), gio: !GL_IO | b: BrushId(b),
-    tgt: MpTarget,
+
+// --- Saf adim arayuzu (G22 kalibi: cekirdek istegini veri olarak dondurur, kabuk yorumlar) ---
+
+// Motorun cizim istegi: tek dab (duz kayit; kutu/tahsis yok). Konum dunya koordinatidir; renk [0, 1] RGB,
+// opaklik/sertlik dab basinadir; aspect >= 1 elips eksen orani, angle radyan.
+typedef Dab = @{
+    x = float,
+    y = float,
+    radius = float,
+    r = float,
+    g = float,
+    b = float,
+    opaque = float,
+    hardness = float,
+    aspect = float,
+    angle = float
+}
+
+// Suren hareketin durumu (duz kayit): yumusatilmis hedef, temiz basinc, gorunum yakinlastirmasi, kalan sure,
+// tamamlanmis kismi dab ve hedefe kalan dab sayisi. Yalniz motor uretir ve ilerletir; kabuk tasir.
+typedef Motion = @{
+    target_x = float,
+    target_y = float,
+    pressure = float,
+    viewzoom = float,
+    dtime_left = double,
+    dabs_moved = float,
+    dabs_todo = float
+}
+
+// Girdi orneginin turu: yeniden baslatma (ilk temas / uzun ara > 5 sn / bekleyen reset; dab yok) ya da hareket.
+datatype StrokeKind =
+    | StrokeRestart
+    | StrokeMotion
+
+fun minepaint_brush_stroke_kind{b:nat | b < BRUSH_CAP}(
+    pf: !BRUSH_LIVE(b) | b: BrushId(b),
+    dtime: double,
+    ba: !BrushArena
+): StrokeKind = "ext#minepaint_brush_stroke_kind"
+// Vurusu ornege oturtur (konum/basinc/yaricap/dab oranlari); dab uretmez.
+fun minepaint_brush_restart{b:nat | b < BRUSH_CAP}(
+    pf: !BRUSH_LIVE(b) | b: BrushId(b),
     x: float,
     y: float,
     pressure: float,
-    xtilt: float,
-    ytilt: float,
+    ba: !BrushArena
+): void = "ext#minepaint_brush_restart"
+// Hareketi baslatir: hedef yumusatilir, ilk dab sayisi hesaplanir. Egim, gorunum/kalem donusu ve `linear` motor
+// tarafindan kullanilmaz (eski davranis), bu yuzden arayuzde yoktur.
+fun minepaint_brush_motion_begin{b:nat | b < BRUSH_CAP}(
+    pf: !BRUSH_LIVE(b) | b: BrushId(b),
+    x: float,
+    y: float,
+    pressure: float,
     dtime: double,
     viewzoom: float,
-    viewrotation: float,
-    barrel_rotation: float,
-    linear: int,
-    ba: !BrushArena,
-    la: !LayerArena
-): [r:nat | r <= 1] int(r) = "ext#minepaint_brush_stroke_to"
+    ba: !BrushArena
+): Motion = "ext#minepaint_brush_motion_begin"
+// true = siradaki dab var (dabs_moved + dabs_todo >= 1). Saf: firca durumuna bakmaz.
+fun minepaint_brush_motion_pending(m: Motion): bool = "ext#minepaint_brush_motion_pending"
+// Bir adim: durumlar ilerler, dab hesaplanir (RNG dahil) ve kalan dab sayisi yeniden olculur. Dab'i cizmek
+// cagiranin isidir; motor durumu cizim sonucuna bagli degildir. Yalniz pending iken cagrilir.
+fun minepaint_brush_motion_step{b:nat | b < BRUSH_CAP}(
+    pf: !BRUSH_LIVE(b) | b: BrushId(b),
+    m: Motion,
+    ba: !BrushArena
+): @(Dab, Motion) = "ext#minepaint_brush_motion_step"
+// Hareketin kalanini isler (kalan sure ve kismi dab durumlara yazilir).
+fun minepaint_brush_motion_finish{b:nat | b < BRUSH_CAP}(
+    pf: !BRUSH_LIVE(b) | b: BrushId(b),
+    m: Motion,
+    ba: !BrushArena
+): void = "ext#minepaint_brush_motion_finish"
 
 fun minepaint_brush_stash{b:nat | b < BRUSH_CAP}(
     pf: BRUSH_LIVE(b) | b: BrushId(b),

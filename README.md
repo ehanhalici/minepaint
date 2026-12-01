@@ -20,7 +20,7 @@ MinePaint features a native ATS2 reimplementation of the MyPaint brush drawing e
 
 - **`src/draw_engine/`**: Pure ATS2 drawing and brush engine:
   - `brush.dats`: Brush state dynamics and dab calculation.
-  - `surface_target.sats`: drawing target as a pure value (`MpTarget` = layer + `DrawMode`; no vtable, no refcount). The typed `draw_dab_on` entry lives in the canvas face `src/canvas/gl_surface.sats`.
+  - The engine is a pure core: it holds no effect proof and never draws. It emits dabs through the step API in `brush_view.sats` (`motion_begin` → `motion_pending`/`motion_step` → `motion_finish`); the shell driver `src/canvas/dab_driver.dats` draws them with `draw_dab_on` (`src/canvas/gl_surface.sats`). The drawing target (`MpTarget` = layer + `DrawMode`) lives in `src/canvas/surface_target.sats`. `tests/engine/run.sh` replays a golden dab trace with no X11/GL linked.
   - `brush_settings.dats`, `brushsettings_gen.hats`: Brush parameter and input metadata tables.
   - `minepaint_types.hats`: Core type definitions and data structures.
   - `rng.dats`: PRNG.

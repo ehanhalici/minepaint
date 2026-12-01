@@ -9,9 +9,10 @@
 staload "gl/gl_io.sats"
 staload "sys/capability.sats"
 staload "draw_engine/setting_id.sats"
-staload "draw_engine/surface_target.sats"
+staload "canvas/surface_target.sats"
 staload "draw_engine/brush_view.sats"
 staload "canvas/layer_view.sats"
+staload "canvas/dab_driver.sats"
 
 // Kaniti geri verir. minepaint_brush_stash ayni tutamaci dondurur (bilgi tasimaz), sonuc yalniz burada atilir.
 fn br_release{b:nat | b < BRUSH_CAP}(live: BRUSH_LIVE(b) | b: BrushId(b), ba: !BrushArena): void = let
@@ -101,19 +102,16 @@ in
     end
 end
 
+// Bir girdi ornegini fircaya verir; saf motorun dab'larini kabuk surucusu (canvas/dab_driver.dats) cizer.
+// Egim, gorunum/kalem donusu ve `linear` motor tarafindan kullanilmaz (eski davranis), bu yuzden parametre degildir.
 fn br_stroke_to(
     gio: !GL_IO | raw: BrushRef,
     tgt: MpTarget,
     x: float,
     y: float,
     pressure: float,
-    xtilt: float,
-    ytilt: float,
     dtime: double,
     viewzoom: float,
-    viewrotation: float,
-    barrel_rotation: float,
-    linear: int,
     ba: !BrushArena,
     la: !LayerArena
 ): void = let
@@ -121,24 +119,7 @@ fn br_stroke_to(
 in
     if ok then let
         prval Some_v(live) = pf
-        (* seen: sonuc 1 = firca durumu sifirlandi (yeni cizgi basi), 0 = hareket cizildi; canvas kuyrugu
-           (stroke_queue) iki durumda da ayni ilerler, bu yuzden bayrak burada kullanilmaz *)
-        val _ = minepaint_brush_stroke_to(
-            live, gio | b,
-            tgt,
-            x,
-            y,
-            pressure,
-            xtilt,
-            ytilt,
-            dtime,
-            viewzoom,
-            viewrotation,
-            barrel_rotation,
-            linear,
-            ba,
-            la
-        )
+        val () = brush_stroke_draw(live, gio | b, tgt, x, y, pressure, dtime, viewzoom, ba, la)
         val () = br_release(live | b, ba)
     in
         ()

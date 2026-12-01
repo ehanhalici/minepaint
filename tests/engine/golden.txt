@@ -1,0 +1,6 @@
+# tests/engine/run.sh altin degeri: engine_trace.c izinin satir sayisi ve SHA-256'si (iz git'te tutulmaz, ~56 MB).
+# Uretim: refactor oncesi agac (HEAD 1aa5340; motor dab'i kendisi cizerken, draw_dab_on saplamasiyla) ayni senaryo;
+# saf adim arayuzu + kaydedici surucu ile bayt bayt aynidir (405765 dab). Degistirmek motorun float davranisini
+# degistirmek demektir: gerekce ister.
+lines 409513
+sha256 c4f113a98c4a237c876fa335bbad63f90e7c553cf77b817b30f85ac1a015cb0c

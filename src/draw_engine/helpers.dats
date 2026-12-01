@@ -3,7 +3,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 staload "sys/libc.sats"
-staload "ui/color.sats"
+staload "draw_engine/color.sats"
 staload "draw_engine/helpers.sats"
 
 fn f_add(a: float, b: float): float = g0float_add(a, b)
@@ -58,7 +58,7 @@ fn unit_clamp(x: float): float =
     else
         x
 
-// HSV -> RGB (motor girdisi): ton [0,1) dilimine, doygunluk ve deger [0,1] araligina oturtulur, donusumu ui/color.dats yapar.
+// HSV -> RGB (motor girdisi): ton [0,1) dilimine, doygunluk ve deger [0,1] araligina oturtulur, donusumu draw_engine/color.dats yapar.
 implement engine_hsv_to_rgb(h_in, s_in, v_in) = let
     val h0 = f_sub(h_in, floorf(h_in))
     val hue = if h0 = 1.0f then 0.0f else h0

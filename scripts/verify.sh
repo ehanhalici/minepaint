@@ -76,8 +76,8 @@ run_gate() {
   fi
 }
 run_gate "kural kapisi (scripts/check_rules.py)" python3 scripts/check_rules.py "${STRICT_FLAG[@]}"
-# G24 modul sinirlari (M001..M004) + G21 ham dis dunya yuzleri (M005, yalniz kuculen ice alici tablosu) ve
-# etki koku / tek acilis (M006).
+# G24 modul sinirlari (M001..M004) + G21 ham dis dunya yuzleri (M005, yalniz kuculen ice alici tablosu),
+# etki koku / tek acilis (M006) ve saf cekirdek (M007: draw_engine/brushes/effect kabuk/etki yuzu ve *_IO kaniti yok).
 run_gate "modul kapisi (scripts/check_modules.py)" python3 scripts/check_modules.py "${STRICT_FLAG[@]}"
 # G19 AST ikinci gorusu: patsopt --jsonize-2 ile regex kapisinin kacirdigini (gate=MISSED) yakalar.
 run_gate "AST kapisi (scripts/check_ast.py)" python3 scripts/check_ast.py "${STRICT_FLAG[@]}"
@@ -94,10 +94,14 @@ fi
 run_gate "negatif testler (scripts/negative_tests.sh)" bash scripts/negative_tests.sh
 # G25 ayirici testleri: uygulama ile ayni ayirici ve bayraklarla (ATS_MEMALLOC_USER).
 run_gate "ayirici testleri (tests/alloc/run.sh)" bash tests/alloc/run.sh
+# Firca motoru altin testi: saf motor + katalog + sys, GL/X11 kutuphanesiz kaydedici surucu; dab izi altin SHA-256
+# ile bayt bayt ayni, firca arenasi birakilinca 0 canli blok.
+run_gate "motor altin testi (tests/engine/run.sh)" bash tests/engine/run.sh
 # XI2 kalem yolu: gercek xi2/xi2_axis/input + sahte libX11/libXi (X sunucusu gerekmez).
 run_gate "XI2 kosum takimi (scripts/xi2_tests.sh)" bash scripts/xi2_tests.sh
 # Kapi oz-sinamalari: her dedektor kendi fiksturunde ates etmeli; paranoyak kabul tablosunda bayat satir olmamali.
 run_gate "kural kapisi oz-sinamasi" python3 scripts/check_rules.py --selftest
+run_gate "modul kapisi oz-sinamasi" python3 scripts/check_modules.py --selftest
 run_gate "AST kapisi oz-sinamasi" python3 scripts/check_ast.py --selftest
 run_gate "kuyruk-cagri kapisi oz-sinamasi" python3 scripts/check_tailcall.py --selftest
 run_gate "paranoyak denetci oz-sinamasi" python3 scripts/check_paranoid.py --selftest
