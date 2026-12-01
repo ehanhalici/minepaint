@@ -4,42 +4,49 @@
 #include "brushes/brush_helpers.hats"
 staload "brushes/brush_sets.sats"
 
-// kaerhon: veri dosya duzeyinde tablolardir (govde yok); erisim brush_helpers.hats `Ix` kapilariyla.
+// kaerhon: veri tablolari ureten fonksiyonlardir (dosya duzeyinde tahsis yok, G25); erisim brush_helpers.hats `Ix`
+// kapilariyla.
 
 implement kaerhon_brush_count() = 20
 
-val kaerhon_names = arrayref_make_arrpsz($arrpsz{string}(
-    "flat_bar_l",
-    "inkster_l",
-    "extreme_round_l",
-    "ink_slow_s",
-    "ink-slowline_s",
-    "smudge_ink(0.7)_sm",
-    "paint_radius_2_sm",
-    "Smear_sm",
-    "paint_sm",
-    "paint_barrr_sm",
-    "wet_paint_sm",
-    "Dirty_Transparent_sk",
-    "classic_sk",
-    "airsmudgeultimate_sk",
-    "Sketcher2_sk",
-    "airsmudge_a",
-    "airbruch_press_a",
-    "Airbrush_a",
-    "classicroundblock_static_c",
-    "fill_c"
-))
+// Ad tablosu dosya duzeyinde degil yigin dizisidir: tahsis yok (G25), her cagrida kurulur.
+fn kaerhon_names_at(k: Ix(20)): string = let
+    var tab = @[@{v = string}][20](
+        @{v = "flat_bar_l"},
+        @{v = "inkster_l"},
+        @{v = "extreme_round_l"},
+        @{v = "ink_slow_s"},
+        @{v = "ink-slowline_s"},
+        @{v = "smudge_ink(0.7)_sm"},
+        @{v = "paint_radius_2_sm"},
+        @{v = "Smear_sm"},
+        @{v = "paint_sm"},
+        @{v = "paint_barrr_sm"},
+        @{v = "wet_paint_sm"},
+        @{v = "Dirty_Transparent_sk"},
+        @{v = "classic_sk"},
+        @{v = "airsmudgeultimate_sk"},
+        @{v = "Sketcher2_sk"},
+        @{v = "airsmudge_a"},
+        @{v = "airbruch_press_a"},
+        @{v = "Airbrush_a"},
+        @{v = "classicroundblock_static_c"},
+        @{v = "fill_c"}
+    )
+    val e = tab[k]
+in
+    e.v
+end
 
-val kaerhon_b0 = arrayref_make_arrpsz($arrpsz{int}(
+fn kaerhon_b0(): arrayptr(int, 20) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 42, 84, 126, 168, 210, 252, 294, 336, 378, 420, 462, 504, 546, 588, 630, 672, 714, 756, 798
 ))
 
-val kaerhon_b1 = arrayref_make_arrpsz($arrpsz{int}(
+fn kaerhon_b1(): arrayptr(int, 20) = arrayptr_make_arrpsz($arrpsz{int}(
     42, 84, 126, 168, 210, 252, 294, 336, 378, 420, 462, 504, 546, 588, 630, 672, 714, 756, 798, 840
 ))
 
-val kaerhon_sids = arrayref_make_arrpsz($arrpsz{int}(
+fn kaerhon_sids(): arrayptr(int, 840) = arrayptr_make_arrpsz($arrpsz{int}(
     6, 38, 40, 42, 39, 41, 60, 54, 55, 8, 7, 9, 58, 57, 56, 50, 4, 59, 18, 29, 30, 0, 2, 1, 64, 13,
     3, 37, 31, 32, 43, 46, 49, 63, 16, 14, 17, 15, 52, 53, 51, 33, 6, 38, 40, 42, 39, 41, 60, 54,
     55, 8, 7, 9, 58, 57, 56, 50, 4, 59, 18, 29, 30, 0, 2, 1, 64, 13, 3, 37, 31, 32, 43, 46, 49, 63,
@@ -76,7 +83,7 @@ val kaerhon_sids = arrayref_make_arrpsz($arrpsz{int}(
     16, 14, 17, 15, 52, 53, 51, 33
 ))
 
-val kaerhon_bases = arrayref_make_arrpsz($arrpsz{float}(
+fn kaerhon_bases(): arrayptr(float, 840) = arrayptr_make_arrpsz($arrpsz{float}(
     1.10000000f,
     0.00000000f,
     0.00000000f,
@@ -919,7 +926,7 @@ val kaerhon_bases = arrayref_make_arrpsz($arrpsz{float}(
     0.00000000f
 ))
 
-val kaerhon_c0s = arrayref_make_arrpsz($arrpsz{int}(
+fn kaerhon_c0s(): arrayptr(int, 840) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5, 5, 5,
     5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5,
     6, 6, 7, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
@@ -956,7 +963,7 @@ val kaerhon_c0s = arrayref_make_arrpsz($arrpsz{int}(
     94, 94, 94, 94, 95, 95, 95, 95, 95, 95, 95, 96, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97
 ))
 
-val kaerhon_c1s = arrayref_make_arrpsz($arrpsz{int}(
+fn kaerhon_c1s(): arrayptr(int, 840) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5, 5, 5, 5,
     5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 6,
     6, 7, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
@@ -993,14 +1000,14 @@ val kaerhon_c1s = arrayref_make_arrpsz($arrpsz{int}(
     94, 94, 94, 95, 95, 95, 95, 95, 95, 95, 96, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97, 97
 ))
 
-val kaerhon_inps = arrayref_make_arrpsz($arrpsz{int}(
+fn kaerhon_inps(): arrayptr(int, 97) = arrayptr_make_arrpsz($arrpsz{int}(
     3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 2, 0, 3, 0, 0,
     8, 0, 8, 3, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 8, 0, 0, 3, 0, 8, 0, 0, 3, 0, 8, 3, 0, 0, 0, 0, 0, 0,
     0
 ))
 
-val kaerhon_p0s = arrayref_make_arrpsz($arrpsz{int}(
+fn kaerhon_p0s(): arrayptr(int, 97) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 2, 5, 9, 14, 19, 25, 30, 36, 39, 43, 48, 53, 55, 59, 64, 66, 68, 71, 73, 75, 80, 82, 84, 87,
     91, 96, 101, 103, 107, 112, 116, 118, 121, 125, 130, 135, 137, 139, 143, 148, 152, 155, 157,
     161, 166, 168, 171, 175, 180, 185, 188, 193, 198, 200, 204, 209, 211, 213, 216, 219, 221, 223,
@@ -1008,14 +1015,14 @@ val kaerhon_p0s = arrayref_make_arrpsz($arrpsz{int}(
     285, 289, 291, 293, 295, 297, 301, 303, 305, 309, 314, 316, 319, 324, 326
 ))
 
-val kaerhon_pns = arrayref_make_arrpsz($arrpsz{int}(
+fn kaerhon_pns(): arrayptr(int, 97) = arrayptr_make_arrpsz($arrpsz{int}(
     2, 3, 4, 5, 5, 6, 5, 6, 3, 4, 5, 5, 2, 4, 5, 2, 2, 3, 2, 2, 5, 2, 2, 3, 4, 5, 5, 2, 4, 5, 4, 2,
     3, 4, 5, 5, 2, 2, 4, 5, 4, 3, 2, 4, 5, 2, 3, 4, 5, 5, 3, 5, 5, 2, 4, 5, 2, 2, 3, 3, 2, 2, 2, 4,
     2, 2, 5, 2, 7, 4, 5, 5, 2, 3, 2, 2, 3, 4, 2, 2, 2, 2, 4, 2, 2, 2, 2, 4, 2, 2, 4, 5, 2, 3, 5, 2,
     3
 ))
 
-val kaerhon_xs = arrayref_make_arrpsz($arrpsz{float}(
+fn kaerhon_xs(): arrayptr(float, 329) = arrayptr_make_arrpsz($arrpsz{float}(
     0.00000000f,
     180.00000000f,
     0.00000000f,
@@ -1347,7 +1354,7 @@ val kaerhon_xs = arrayref_make_arrpsz($arrpsz{float}(
     1.00000000f
 ))
 
-val kaerhon_ys = arrayref_make_arrpsz($arrpsz{float}(
+fn kaerhon_ys(): arrayptr(float, 329) = arrayptr_make_arrpsz($arrpsz{float}(
     0.00000000f,
     180.00000000f,
     (~0.20000000f),
@@ -1679,21 +1686,30 @@ val kaerhon_ys = arrayref_make_arrpsz($arrpsz{float}(
     0.49000000f
 ))
 
-val kaerhon_data: BrushData(840, 97, 329) = @{
-    ns = 840,
-    nc = 97,
-    np = 329,
-    sids = kaerhon_sids,
-    bases = kaerhon_bases,
-    c0s = kaerhon_c0s,
-    c1s = kaerhon_c1s,
-    inps = kaerhon_inps,
-    p0s = kaerhon_p0s,
-    pns = kaerhon_pns,
-    xs = kaerhon_xs,
-    ys = kaerhon_ys
-}
 
-implement kaerhon_brush_name(i) = brush_name_at(kaerhon_names, 20, i)
+implement kaerhon_brush_name(i) = kaerhon_names_at(table_sget(20, i))
 
-implement kaerhon_apply(pf | b, i) = brush_apply_item(pf | b, i, kaerhon_b0, kaerhon_b1, 20, kaerhon_data)
+// Yukleme basina tablolar kurulur (dogrusal), uygulanir ve serbest birakilir: surec omurlu tablo yok (G25).
+implement kaerhon_apply(pf | b, i, ba) = let
+    var d: BrushData(840, 97, 329) = @{
+        ns = 840,
+        nc = 97,
+        np = 329,
+        sids = kaerhon_sids(),
+        bases = kaerhon_bases(),
+        c0s = kaerhon_c0s(),
+        c1s = kaerhon_c1s(),
+        inps = kaerhon_inps(),
+        p0s = kaerhon_p0s(),
+        pns = kaerhon_pns(),
+        xs = kaerhon_xs(),
+        ys = kaerhon_ys()
+    }
+    val lo = kaerhon_b0()
+    val hi = kaerhon_b1()
+    val () = brush_apply_item(pf | b, i, lo, hi, 20, d, ba)
+    val () = arrayptr_free(lo)
+    val () = arrayptr_free(hi)
+in
+    brush_data_free(d)
+end

@@ -12,7 +12,8 @@ G01 staload dizesi, G16 bagama dizesi) yalniz yorumlari maskelenmis metni tarar.
 Kurallar (eski, hepsi engelleyici):
   R1 yasakli simgeler: $UNSAFE, castfn, %{ ... , $extfcall (src altinda hicbir yerde)
   R2 `assume` yalniz izinli sahip modullerde (ASSUME_ALLOWED: dosya -> sayi)
-  R3 `praxi` yalniz src/sys/capability.sats; `extern prfun` hicbir yerde yok
+  R3 `praxi` hicbir yerde yok (aksiyom yok; cap_mint/cap_burn sys/capability.dats'ta primplement ile ispatli);
+     `extern prfun` hicbir yerde yok
   R4 `mp_id_ptr` .dats/.hats icinde adlandirilamaz (yalniz .sats ve cprelude.h)
   R5 kendini cagiran fun/fnx metrik (.<...>.) tasimali; tek istisna "tek izinli sonsuz dongu" isaretli fonksiyon
   R6 fonksiyon govdesi icinde `case-` yok (duz `case` icin G05)
@@ -24,7 +25,9 @@ Kurallar (eski, hepsi engelleyici):
   R15 joker kolu yok: `| _ =>` yasak (kapsamli case+; dis dunya tamsayilari tipli tablolarla ayristirilir)
   R16 .cats/.h icinde algoritma yok: for/while yalniz sinir korumasi airlock_cstr_len'de (algoritma ATS'tedir)
   R19 Text(n) NUL kaniti (tip durumu): `!Text` alan C islemleri yalniz salt okurlardir; yazicilar `!Text(n) >> TextRaw(n)` tipindedir ve ancak text_seal ile Text'e doner
-  R18 cap_mint/cap_burn yalniz kanit ureten kaynak modullerde (mapping, brush, layer, canvas, window, effect_root)
+  R18 cap_mint/cap_burn yalniz kanit ureten kaynak modullerde (mapping, brush, layer, canvas, window, effect_root).
+      Ikinci savunma hattidir: asil sinir tiptedir (CAP_AUTH_* yetkisi yalniz sahip dosyada assume edilir, G03).
+      CAP_AUTH_X adi yalniz capability.sats ve X'in ASSUME_OWNERS sahibinde gecebilir (yetki disari sizdirilmaz)
   R14 ekran/baglam yasam dongusu cagrilari (mp_x_open_display, mp_x_close_display, glXCreateContext, glXDestroyContext) yalniz window.dats
   R7 duz `Option(`/`Some(`/`None()` yok: kutulu kurucu her cagrida bellek ayirir ve GC yoktur
      (Option_vt / option_v / duz demet @(bool, x) kullanin)
@@ -32,7 +35,7 @@ Kurallar (eski, hepsi engelleyici):
 Kurallar (garanti adli; .agents/skills/ats2-safety-guarantees/SKILL.md G01..G30). Kip RULE_MODE tablosundadir:
   G01  tip sistemi atlanamaz: `$UN`, unsafe.sats/unsafe.dats yukleyen dize
   G02  denetimsiz donusum/aksiyom: `castvwtp*`, `$solver_assert`; govdesiz `prfun`/`prfn` ancak src icinde
-       ayni adin `primplement`i varsa (praxi: R3; kabul edilmis cap_mint/cap_burn yalniz capability.sats)
+       ayni adin `primplement`i varsa (praxi: R3, hicbir yerde)
   G03  `assume` AD ile denetlenir: ASSUME_OWNERS (ad -> sahip dosya), her ad tam bir kez
   G04  `g1ofg0*`, `g0ofg1*` hicbir yerde (yukseltme yalniz airlock_int + `if`)
   G05  kapsamli eslesme: duz `case` (case+ degil), `val-`, `$showtype`
@@ -256,8 +259,8 @@ def check_tokens(s):
             report("R1", path, n, "yasakli simge", raw)
         if re.search(r"\bextern\s+prfun\b", b):
             report("R3", path, n, "extern prfun yasak", raw)
-        if re.search(r"\bpraxi\b", b) and not path.endswith("sys/capability.sats"):
-            report("R3", path, n, "praxi yalniz capability.sats", raw)
+        if re.search(r"\bpraxi\b", b):
+            report("R3", path, n, "praxi yasak (aksiyom yok; prfun + primplement kullanin)", raw)
         if re.search(r"\bmp_id_ptr\b", b) and path.endswith((".dats", ".hats")):
             report("R4", path, n, "mp_id_ptr yalniz .sats/cprelude.h", raw)
         if re.search(r"\bOption\(|\bSome\(|\bNone\(\)", b):
@@ -285,11 +288,18 @@ def check_tokens(s):
             report("R19", path, n, "Text(n) degismezi (NUL sonlu): yalniz izinli C islemleri Text alir", raw)
         if m19 and ">> TextRaw" not in l and m19.group(1) in TEXT_C_ALLOWED:
             table_use["TEXT_C_ALLOWED"][m19.group(1)] += 1
-        if path.endswith((".dats", ".hats")) and re.search(r"\bcap_(mint|burn)\b", b):
+        # primplement satiri (sys/capability.dats: ispat) cagri yeri degildir.
+        if path.endswith((".dats", ".hats")) and re.search(r"\bcap_(mint|burn)\b", b) and not re.match(r"\s*primplement\b", b):
             if not path.endswith(CAP_SITES):
                 report("R18", path, n, "cap_mint/cap_burn yalniz *_new/*_claim/*_stash/*_free kaynak modullerinde", raw)
             else:
                 table_use["CAP_SITES"][next(c for c in CAP_SITES if path.endswith(c))] += 1
+        # Yetki sizmaz: CAP_AUTH_X adi yalniz capability.sats'ta ve X'in assume sahibinde gecer (bir sahip yetkisini
+        # dondururen bir fonksiyon yayimlarsa tipteki sinir delinirdi).
+        for m in re.finditer(r"\bCAP_AUTH_\w+", b):
+            owner = ASSUME_OWNERS.get(m.group(0))
+            if not path.endswith("sys/capability.sats") and rel(path) != owner:
+                report("R18", path, n, "%s yalniz sys/capability.sats ve sahibi %s icinde" % (m.group(0), owner), raw)
         if re.search(r"\bairlock_[a-z0-9]*_n\b|\bairlock_alloc\b", b):
             report("R8", path, n, "ptr tamponu hava kilidi yasak (tipli arrayref kullanin)", raw)
         if s.ats and re.search(r"\bcase-", b):
@@ -297,6 +307,7 @@ def check_tokens(s):
 
 
 TEXT_C_ALLOWED = ("sscanf", "fopen", "fputs", "rename", "mkdir", "strcasestr", "mp_text_byte", "unlink")
+# R18 cagri yerleri = CAP_AUTH_* assume sahipleri (ASSUME_OWNERS); tip zaten baska yerde uretimi reddeder.
 CAP_SITES = ("draw_engine/mapping.dats", "draw_engine/brush.dats", "canvas/layer.dats", "canvas/canvas.dats", "window/window.dats", "sys/effect_root.dats")
 
 
@@ -340,12 +351,23 @@ ASSUME_RE = re.compile(r"^\s*assume\s+(\w+)")
 
 # Sahipli (dogrusal) tip basina tek `assume`, sahip modulde. dosya -> beklenen sayi.
 ASSUME_ALLOWED = {
-    "window/window.dats": 4,   # MpApp, Display, GlCtx, Vis
-    "x11/xi2.dats": 1,         # DevList
+    "window/window.dats": 5,   # MpApp, Display, GlCtx, Vis + CAP_AUTH_WINDOW
+    "x11/xi2.dats": 2,         # DevList + Xi2State
+    "window/input.dats": 1,    # InputState
     "sys/libc.dats": 4,        # File, Buf, Text, TextRaw
+    "sys/capability.dats": 1,  # CAP (= unit_v: tek model, ispatlar burada)
+    "sys/effect_root.dats": 1, # CAP_AUTH_ENV
+    "canvas/layer.dats": 3,    # CAP_AUTH_LAYER + LayerId + LayerArena
+    "canvas/canvas.dats": 3,   # CAP_AUTH_CANVAS + CanvasId + CanvasArena
+    "draw_engine/mapping.dats": 2,  # CAP_AUTH_MAPPING + MappingId
+    "draw_engine/brush.dats": 3,    # CAP_AUTH_BRUSH + BrushId + BrushArena
 }
 
-# G03: ad -> sahip dosya (kullanici onayli 9 assume; tablo yalniz kuculur).
+# G03: ad -> sahip dosya. Iki grup:
+#  * temsil assume'lari (kullanici onayli 9; tablo yalniz kuculur): sahip modul ham `ptr` tutar, degismez yazarla
+#    korunur (libc.dats'takilerin degismezleri assume satirinda yazili).
+#  * yetki/kanit assume'lari (7): `= unit_p` / `= unit_v`, calisma zamani temsili ve aksiyomu yoktur; yalniz soyutlugu
+#    sahip dosyaya acar. Bu tablonun "tek sahip" kurali, cap_mint'in sahip disinda TIPCE uretilememesinin dayanagidir.
 ASSUME_OWNERS = {
     "MpApp": "src/window/window.dats",
     "Display": "src/window/window.dats",
@@ -356,6 +378,26 @@ ASSUME_OWNERS = {
     "Buf": "src/sys/libc.dats",
     "Text": "src/sys/libc.dats",
     "TextRaw": "src/sys/libc.dats",
+    "CAP": "src/sys/capability.dats",
+    "CAP_AUTH_ENV": "src/sys/effect_root.dats",
+    "CAP_AUTH_WINDOW": "src/window/window.dats",
+    "CAP_AUTH_LAYER": "src/canvas/layer.dats",
+    "CAP_AUTH_CANVAS": "src/canvas/canvas.dats",
+    "CAP_AUTH_MAPPING": "src/draw_engine/mapping.dats",
+    "CAP_AUTH_BRUSH": "src/draw_engine/brush.dats",
+    # Tutamac assume'lari (4): soyut duz tutamac tipi (abst@ype X(i) = int) temsilini (int(i)) yalniz arena sahibine
+    # acar; baska modulde tutamac turleri karistirilamaz ve tamsayi islemi yapilamaz. C ABI'si int (degismez).
+    "LayerId": "src/canvas/layer.dats",
+    "CanvasId": "src/canvas/canvas.dats",
+    "MappingId": "src/draw_engine/mapping.dats",
+    "BrushId": "src/draw_engine/brush.dats",
+    # Durum sahibi assume'lari (5; G25: surec omurlu global yok): dogrusal kutu (datavtype) icindeki dogrusal kayit;
+    # kabuk acar, odunc verir, kapanista birakir. Temsil yalniz sahip dosyada acik; ham ptr/aksiyom yoktur.
+    "BrushArena": "src/draw_engine/brush.dats",
+    "LayerArena": "src/canvas/layer.dats",
+    "CanvasArena": "src/canvas/canvas.dats",
+    "Xi2State": "src/x11/xi2.dats",
+    "InputState": "src/window/input.dats",
 }
 
 
@@ -1234,11 +1276,11 @@ FIXTURE_DIR = os.path.join(ROOT, "tests", "rule_fixtures")
 
 def selftest():
     """tests/rule_fixtures/*.dats: `// beklenen: KURAL` ile isaretli her satir o kurali tam olarak vermeli
-    (yeni G12/G14a/G14b/G14c kurallari icin eksik ya da fazla bulgu hatadir); ardindan ratchet, bayat tablo ve
+    (G12/G14a/G14b/G14c ve R3/R18 icin eksik ya da fazla bulgu hatadir); ardindan ratchet, bayat tablo ve
     HEAD buyume denetimleri uydurma girdilerle sinanir."""
     global SRC, RATCHET, BOUNDED_RECURSION, EXT_BOUNDARY
     ok = True
-    new_rules = ("G12", "G14a", "G14b", "G14c")
+    new_rules = ("G12", "G14a", "G14b", "G14c", "R3", "R18")
     SRC = FIXTURE_DIR
     srcs = load_srcs()
     want = set()

@@ -27,35 +27,45 @@ typedef TileIx = [t:nat | t < TILE_ARR] int(t)
 
 stadef LAYER_LIVE(l:int) = CAP(KIND_LAYER, l)
 
-fun layer_new(): [l:nat | l < LAYER_CAP] (LAYER_LIVE(l) | int(l)) = "ext#layer_new"
+// Katman arenasi (katman kayitlari + tile tablolari): dogrusal sahip (G25: surec omurlu global yok); canvas arenasi
+// tutar, kapanista layer_arena_free serbest birakir. Temsili yalniz canvas/layer.dats'ta acik (assume).
+absvtype LayerArena = ptr
+fun layer_arena_new(): LayerArena = "ext#layer_arena_new"
+fun layer_arena_free(la: LayerArena): void = "ext#layer_arena_free"
+
+fun layer_new(la: !LayerArena): [l:nat | l < LAYER_CAP] (LAYER_LIVE(l) | LayerId(l)) = "ext#layer_new"
 
 fun layer_find_tile{l:nat | l < LAYER_CAP}(
-    pf: !LAYER_LIVE(l) | l: int(l),
+    pf: !LAYER_LIVE(l) | l: LayerId(l),
     tx: TileCoord,
-    ty: TileCoord
+    ty: TileCoord,
+    la: !LayerArena
 ): @(bool, TileIx) = "ext#layer_find_tile"
 // Katman dolu (MAX_TILES) ise @(false, 0): tile olusturulmaz.
 fun layer_get_or_create_tile{l:nat | l < LAYER_CAP}(
-    pf: !LAYER_LIVE(l), gio: !GL_IO | l: int(l),
+    pf: !LAYER_LIVE(l), gio: !GL_IO | l: LayerId(l),
     tx: TileCoord,
-    ty: TileCoord
+    ty: TileCoord,
+    la: !LayerArena
 ): @(bool, TileIx) = "ext#layer_get_or_create_tile"
 fun layer_draw_tiles{l:nat | l < LAYER_CAP}(
-    pf: !LAYER_LIVE(l), gio: !GL_IO | l: int(l),
+    pf: !LAYER_LIVE(l), gio: !GL_IO | l: LayerId(l),
     view_l: float,
     view_t: float,
     view_r: float,
     view_b: float,
-    zoom: float
+    zoom: float,
+    la: !LayerArena
 ): void = "ext#layer_draw_tiles"
-fun layer_clear{l:nat | l < LAYER_CAP}(pf: !LAYER_LIVE(l), gio: !GL_IO | l: int(l)): void = "ext#layer_clear"
-fun layer_destroy{l:nat | l < LAYER_CAP}(pf: LAYER_LIVE(l), gio: !GL_IO | l: int(l)): void = "ext#layer_destroy"
+fun layer_clear{l:nat | l < LAYER_CAP}(pf: !LAYER_LIVE(l), gio: !GL_IO | l: LayerId(l), la: !LayerArena): void = "ext#layer_clear"
+fun layer_destroy{l:nat | l < LAYER_CAP}(pf: LAYER_LIVE(l), gio: !GL_IO | l: LayerId(l), la: !LayerArena): void = "ext#layer_destroy"
 
-fun layer_stash{l:nat | l < LAYER_CAP}(pf: LAYER_LIVE(l) | l: int(l)): MpLayer = "ext#layer_stash"
+fun layer_stash{l:nat | l < LAYER_CAP}(pf: LAYER_LIVE(l) | l: LayerId(l), la: !LayerArena): LayerId(l) = "ext#layer_stash"
 fun layer_claim(
-    layer: MpLayer
-): [ok:bool][l:nat | l < LAYER_CAP] (option_v(LAYER_LIVE(l), ok) | bool(ok), int(l)) = "ext#layer_claim"
+    layer: MpLayer,
+    la: !LayerArena
+): [ok:bool][l:nat | l < LAYER_CAP] (option_v(LAYER_LIVE(l), ok) | bool(ok), LayerId(l)) = "ext#layer_claim"
 
 // Tile tabanli islemler katmana ihtiyac duymaz.
-fun layer_bind_tile(gio: !GL_IO | tile: TileIx): void = "ext#layer_bind_tile"
+fun layer_bind_tile(gio: !GL_IO | tile: TileIx, la: !LayerArena): void = "ext#layer_bind_tile"
 fun layer_unbind_tile(gio: !GL_IO | ): void = "ext#layer_unbind_tile"

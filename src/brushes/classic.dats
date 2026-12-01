@@ -4,59 +4,66 @@
 #include "brushes/brush_helpers.hats"
 staload "brushes/brush_sets.sats"
 
-// classic: veri dosya duzeyinde tablolardir (govde yok); erisim brush_helpers.hats `Ix` kapilariyla.
+// classic: veri tablolari ureten fonksiyonlardir (dosya duzeyinde tahsis yok, G25); erisim brush_helpers.hats `Ix`
+// kapilariyla.
 
 implement classic_brush_count() = 35
 
-val classic_names = arrayref_make_arrpsz($arrpsz{string}(
-    "pencil",
-    "charcoal",
-    "dry_brush",
-    "rounded",
-    "knife",
-    "smudge+paint",
-    "ink_eraser",
-    "blend+paint",
-    "modelling2",
-    "modelling",
-    "marker_fat",
-    "marker_small",
-    "kabura",
-    "pen",
-    "slow_ink",
-    "pointy_ink",
-    "brush",
-    "textured_ink",
-    "ink_blot",
-    "coarse_bulk_3",
-    "coarse_bulk_2",
-    "coarse_bulk_1",
-    "short_grass",
-    "long_grass",
-    "bulk",
-    "calligraphy",
-    "puantilism",
-    "puantilism2",
-    "impressionism",
-    "imp_details",
-    "imp_blending",
-    "wet_knife",
-    "blending_knife",
-    "smudge",
-    "blur"
-))
+// Ad tablosu dosya duzeyinde degil yigin dizisidir: tahsis yok (G25), her cagrida kurulur.
+fn classic_names_at(k: Ix(35)): string = let
+    var tab = @[@{v = string}][35](
+        @{v = "pencil"},
+        @{v = "charcoal"},
+        @{v = "dry_brush"},
+        @{v = "rounded"},
+        @{v = "knife"},
+        @{v = "smudge+paint"},
+        @{v = "ink_eraser"},
+        @{v = "blend+paint"},
+        @{v = "modelling2"},
+        @{v = "modelling"},
+        @{v = "marker_fat"},
+        @{v = "marker_small"},
+        @{v = "kabura"},
+        @{v = "pen"},
+        @{v = "slow_ink"},
+        @{v = "pointy_ink"},
+        @{v = "brush"},
+        @{v = "textured_ink"},
+        @{v = "ink_blot"},
+        @{v = "coarse_bulk_3"},
+        @{v = "coarse_bulk_2"},
+        @{v = "coarse_bulk_1"},
+        @{v = "short_grass"},
+        @{v = "long_grass"},
+        @{v = "bulk"},
+        @{v = "calligraphy"},
+        @{v = "puantilism"},
+        @{v = "puantilism2"},
+        @{v = "impressionism"},
+        @{v = "imp_details"},
+        @{v = "imp_blending"},
+        @{v = "wet_knife"},
+        @{v = "blending_knife"},
+        @{v = "smudge"},
+        @{v = "blur"}
+    )
+    val e = tab[k]
+in
+    e.v
+end
 
-val classic_b0 = arrayref_make_arrpsz($arrpsz{int}(
+fn classic_b0(): arrayptr(int, 35) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 40, 80, 122, 162, 202, 244, 286, 326, 368, 410, 450, 490, 532, 574, 616, 658, 698, 740, 782,
     822, 864, 906, 946, 988, 1028, 1070, 1110, 1150, 1192, 1234, 1276, 1316, 1358, 1400
 ))
 
-val classic_b1 = arrayref_make_arrpsz($arrpsz{int}(
+fn classic_b1(): arrayptr(int, 35) = arrayptr_make_arrpsz($arrpsz{int}(
     40, 80, 122, 162, 202, 244, 286, 326, 368, 410, 450, 490, 532, 574, 616, 658, 698, 740, 782,
     822, 864, 906, 946, 988, 1028, 1070, 1110, 1150, 1192, 1234, 1276, 1316, 1358, 1400, 1442
 ))
 
-val classic_sids = arrayref_make_arrpsz($arrpsz{int}(
+fn classic_sids(): arrayptr(int, 1442) = arrayptr_make_arrpsz($arrpsz{int}(
     6, 38, 40, 42, 39, 41, 60, 54, 55, 8, 7, 9, 58, 57, 56, 50, 4, 59, 18, 29, 30, 0, 2, 1, 13, 3,
     37, 31, 32, 43, 46, 49, 16, 14, 17, 15, 52, 53, 51, 33, 6, 38, 40, 42, 39, 41, 60, 54, 55, 8, 7,
     9, 58, 57, 56, 50, 4, 59, 18, 29, 30, 0, 2, 1, 13, 3, 37, 31, 32, 43, 46, 49, 16, 14, 17, 15,
@@ -117,7 +124,7 @@ val classic_sids = arrayref_make_arrpsz($arrpsz{int}(
     52, 53, 51, 33
 ))
 
-val classic_bases = arrayref_make_arrpsz($arrpsz{float}(
+fn classic_bases(): arrayptr(float, 1442) = arrayptr_make_arrpsz($arrpsz{float}(
     0.00000000f,
     0.00000000f,
     0.00000000f,
@@ -1562,7 +1569,7 @@ val classic_bases = arrayref_make_arrpsz($arrpsz{float}(
     0.00000000f
 ))
 
-val classic_c0s = arrayref_make_arrpsz($arrpsz{int}(
+fn classic_c0s(): arrayptr(int, 1442) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3,
     3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 5, 5,
     6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,
@@ -1630,7 +1637,7 @@ val classic_c0s = arrayref_make_arrpsz($arrpsz{int}(
     209, 209, 209, 209, 209, 209
 ))
 
-val classic_c1s = arrayref_make_arrpsz($arrpsz{int}(
+fn classic_c1s(): arrayptr(int, 1442) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3,
     3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 5, 5, 6,
     6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,
@@ -1698,7 +1705,7 @@ val classic_c1s = arrayref_make_arrpsz($arrpsz{int}(
     209, 209, 209, 209, 209, 209, 209
 ))
 
-val classic_inps = arrayref_make_arrpsz($arrpsz{int}(
+fn classic_inps(): arrayptr(int, 209) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0, 8, 0, 3, 0, 0, 6, 0, 0, 0, 0, 6, 0, 0, 6, 0, 0, 1, 0, 6, 7, 0,
     6, 7, 15, 0, 2, 7, 0, 0, 6, 7, 15, 0, 5, 4, 0, 4, 5, 4, 0, 4, 0, 0, 0, 6, 7, 0, 6, 0, 0, 6, 0,
     6, 0, 0, 6, 0, 6, 0, 0, 6, 2, 0, 0, 0, 0, 0, 0, 7, 8, 0, 0, 0, 1, 0, 1, 2, 1, 1, 2, 1, 0, 0, 0,
@@ -1708,7 +1715,7 @@ val classic_inps = arrayref_make_arrpsz($arrpsz{int}(
     2, 0, 3, 0, 5, 6, 0, 0, 6, 0, 4, 0, 6, 0, 0, 0, 6, 0
 ))
 
-val classic_p0s = arrayref_make_arrpsz($arrpsz{int}(
+fn classic_p0s(): arrayptr(int, 209) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 26, 28, 30, 32, 34, 36, 41, 43, 49, 51, 53, 57, 59,
     61, 65, 71, 76, 81, 83, 89, 92, 94, 96, 98, 103, 109, 113, 115, 117, 119, 121, 123, 127, 129,
     132, 135, 138, 140, 143, 146, 149, 153, 158, 163, 165, 167, 169, 171, 175, 177, 179, 181, 183,
@@ -1722,7 +1729,7 @@ val classic_p0s = arrayref_make_arrpsz($arrpsz{int}(
     522, 524, 526, 528, 530, 532, 534, 536, 538, 540, 542
 ))
 
-val classic_pns = arrayref_make_arrpsz($arrpsz{int}(
+fn classic_pns(): arrayptr(int, 209) = arrayptr_make_arrpsz($arrpsz{int}(
     2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2, 5, 2, 6, 2, 2, 4, 2, 2, 4, 6, 5, 5, 2, 6, 3,
     2, 2, 2, 5, 6, 4, 2, 2, 2, 2, 2, 4, 2, 3, 3, 3, 2, 3, 3, 3, 4, 5, 5, 2, 2, 2, 2, 4, 2, 2, 2, 2,
     4, 2, 2, 2, 2, 4, 2, 2, 6, 4, 5, 5, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 4, 2, 2, 2, 2,
@@ -1732,7 +1739,7 @@ val classic_pns = arrayref_make_arrpsz($arrpsz{int}(
     2, 2, 4, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2
 ))
 
-val classic_xs = arrayref_make_arrpsz($arrpsz{float}(
+fn classic_xs(): arrayptr(float, 544) = arrayptr_make_arrpsz($arrpsz{float}(
     0.00000000f,
     1.00000000f,
     0.00000000f,
@@ -2279,7 +2286,7 @@ val classic_xs = arrayref_make_arrpsz($arrpsz{float}(
     1.00000000f
 ))
 
-val classic_ys = arrayref_make_arrpsz($arrpsz{float}(
+fn classic_ys(): arrayptr(float, 544) = arrayptr_make_arrpsz($arrpsz{float}(
     0.00000000f,
     0.30000000f,
     0.00000000f,
@@ -2826,21 +2833,30 @@ val classic_ys = arrayref_make_arrpsz($arrpsz{float}(
     1.00000000f
 ))
 
-val classic_data: BrushData(1442, 209, 544) = @{
-    ns = 1442,
-    nc = 209,
-    np = 544,
-    sids = classic_sids,
-    bases = classic_bases,
-    c0s = classic_c0s,
-    c1s = classic_c1s,
-    inps = classic_inps,
-    p0s = classic_p0s,
-    pns = classic_pns,
-    xs = classic_xs,
-    ys = classic_ys
-}
 
-implement classic_brush_name(i) = brush_name_at(classic_names, 35, i)
+implement classic_brush_name(i) = classic_names_at(table_sget(35, i))
 
-implement classic_apply(pf | b, i) = brush_apply_item(pf | b, i, classic_b0, classic_b1, 35, classic_data)
+// Yukleme basina tablolar kurulur (dogrusal), uygulanir ve serbest birakilir: surec omurlu tablo yok (G25).
+implement classic_apply(pf | b, i, ba) = let
+    var d: BrushData(1442, 209, 544) = @{
+        ns = 1442,
+        nc = 209,
+        np = 544,
+        sids = classic_sids(),
+        bases = classic_bases(),
+        c0s = classic_c0s(),
+        c1s = classic_c1s(),
+        inps = classic_inps(),
+        p0s = classic_p0s(),
+        pns = classic_pns(),
+        xs = classic_xs(),
+        ys = classic_ys()
+    }
+    val lo = classic_b0()
+    val hi = classic_b1()
+    val () = brush_apply_item(pf | b, i, lo, hi, 35, d, ba)
+    val () = arrayptr_free(lo)
+    val () = arrayptr_free(hi)
+in
+    brush_data_free(d)
+end

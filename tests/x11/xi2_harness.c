@@ -42,14 +42,22 @@ void MP_CAT(XI2_DL_XI2, _dynload)(void);
 void MP_CAT(XI2_DL_INPUT, _dynload)(void);
 
 /* GERCEK ATS girisleri (ext#). Kanitlar silinir: C imzasi yalniz degerlerdir. Xi2Init tamamen bos kuruculu
-   datatype'tir: 0 Xi2Active, 1 Xi2NoExtension, 2 Xi2OldVersion, 3 Xi2SelectFailed (ATSINSmove_con0). */
-void *xi2_init(void *dpy);
-int xi2_process_raw_event(void *dpy, void *xev, double now);
-float input_get_pressure(double now);
-int input_is_stylus_active(double now);
-int input_is_eraser_active(double now);
-void *input_stylus_tip(double now); /* 0 TipNib, 1 TipEraser */
+   datatype'tir: 0 Xi2Active, 1 Xi2NoExtension, 2 Xi2OldVersion, 3 Xi2SelectFailed (ATSINSmove_con0).
+   XI2 ve girdi durumu dogrusal sahiplidir (G25: surec omurlu global yok): kosum takimi ikisini bir kez acar
+   (g_xs, g_inp), tum cagrilara verir ve sonda serbest birakir (m5: ATS ayiricisinda canli blok kalmaz). */
+void *xi2_state_new(void);
+void xi2_state_free(void *xs);
+void *input_state_new(void);
+void input_state_free(void *inp);
+void *xi2_init(void *dpy, void *xs);
+int xi2_process_raw_event(void *dpy, void *xev, double now, void *xs, void *inp);
+float input_get_pressure(double now, void *inp);
+int input_is_stylus_active(double now, void *inp);
+int input_is_eraser_active(double now, void *inp);
+void *input_stylus_tip(double now, void *inp); /* 0 TipNib, 1 TipEraser */
 float input_get_default_pressure(void);
+static void *g_xs;
+static void *g_inp;
 
 /* ------------------------------------------------------------------ iddia altyapisi */
 static int g_total, g_fail;
@@ -341,7 +349,7 @@ static int send_event(int extension, int evtype) {
   ev.xcookie.type = GenericEvent;
   ev.xcookie.extension = extension;
   ev.xcookie.evtype = evtype;
-  return xi2_process_raw_event(g_dpy, &ev, g_now);
+  return xi2_process_raw_event(g_dpy, &ev, g_now, g_xs, g_inp);
 }
 
 static int g_free_mismatch;
@@ -365,7 +373,7 @@ static int raw_event(int evtype, int dev, int mask_len, const unsigned char *mas
   ev.xcookie.extension = OPCODE;
   ev.xcookie.evtype = evtype;
   g_now += 0.01;
-  r = xi2_process_raw_event(g_dpy, &ev, g_now);
+  r = xi2_process_raw_event(g_dpy, &ev, g_now, g_xs, g_inp);
   if ((cnt.get_data_ok - gets) != (cnt.free_data - frees)) g_free_mismatch++;
   return r;
 }
@@ -386,8 +394,8 @@ static int press_p(int dev, double p) {
 /* (e11)'den sonra aygit 8'in izlenen araligi [-100, 131070]: normalize p veren ham deger. */
 #define D8(p) ((p) * 131170.0 - 100.0)
 
-static float P(void) { return input_get_pressure(g_now); }
-static int TIP(void) { return (int)(intptr_t)input_stylus_tip(g_now); }
+static float P(void) { return input_get_pressure(g_now, g_inp); }
+static int TIP(void) { return (int)(intptr_t)input_stylus_tip(g_now, g_inp); }
 
 /* ------------------------------------------------------------------ aygit tablolari */
 static const DevSpec MAIN_DEVS[] = {
@@ -443,6 +451,10 @@ int main(void) {
 
   MP_CAT(XI2_DL_INPUT, _dynload)();
   MP_CAT(XI2_DL_XI2, _dynload)();
+  b0 = mp_mem_live_blocks();
+  check(b0 == 0, "(d0) dynload ATS ayiricisinda blok birakmadi (canli blok %d; XI2/girdi tablolari global degil)", b0);
+  g_xs = xi2_state_new();
+  g_inp = input_state_new();
   fake_display_init();
   memset(g_long_label, 'A', 150);
   memcpy(g_long_label + 150, " Pressure", 10); /* 159 bayt: 128'lik etiket tamponuna sigmaz */
@@ -450,20 +462,20 @@ int main(void) {
   /* ---------------------------------------------------------------- (i) kurulum sonuclari */
   use_devs(MAIN_DEVS, NMAIN);
   fx_reset_ok(); fx.ext_ok = 0;
-  cap_begin(); r = xi2_init(g_dpy); log = cap_end();
+  cap_begin(); r = xi2_init(g_dpy, g_xs); log = cap_end();
   check((intptr_t)r == 1 && cnt.query_devices == 0 && count_lines(log) == 0,
         "(i1) uzanti yok: xi2_init=%ld (1=Xi2NoExtension), XIQueryDevice=%d, stderr %d satir",
         (long)(intptr_t)r, cnt.query_devices, count_lines(log));
 
   fx_reset_ok(); fx.ver22_ok = 0; fx.ver20_ok = 0;
   q0 = cnt.query_version;
-  cap_begin(); r = xi2_init(g_dpy); log = cap_end();
+  cap_begin(); r = xi2_init(g_dpy, g_xs); log = cap_end();
   check((intptr_t)r == 2 && cnt.query_version - q0 == 2 && cnt.query_devices == 0,
         "(i2) surum < 2.0: xi2_init=%ld (2=Xi2OldVersion), XIQueryVersion %d kez (2.2 sonra 2.0)",
         (long)(intptr_t)r, cnt.query_version - q0);
 
   fx_reset_ok(); fx.select_ok = 0;
-  cap_begin(); r = xi2_init(g_dpy); log = cap_end();
+  cap_begin(); r = xi2_init(g_dpy, g_xs); log = cap_end();
   check((intptr_t)r == 3 && cnt.query_devices == 1 && cnt.free_devices == 1 && main_scan_log_ok(log, 1),
         "(i3) XISelectEvents basarisiz: xi2_init=%ld (3=Xi2SelectFailed); aygitlar yine tarandi (sorgu %d, serbest %d)",
         (long)(intptr_t)r, cnt.query_devices, cnt.free_devices);
@@ -472,7 +484,7 @@ int main(void) {
   fx_reset_ok(); fx.ver22_ok = 0; /* 2.2 yok, 2.0 var -> yine etkin */
   b0 = mp_mem_live_blocks();
   q0 = cnt.query_devices;
-  cap_begin(); r = xi2_init(g_dpy); log = cap_end();
+  cap_begin(); r = xi2_init(g_dpy, g_xs); log = cap_end();
   b1 = mp_mem_live_blocks();
   check((intptr_t)r == 0, "(s1) 2.0 sunucu: xi2_init=%ld (0=Xi2Active)", (long)(intptr_t)r);
   ok = main_scan_log_ok(log, 1);
@@ -491,7 +503,7 @@ int main(void) {
   cap_begin();
   /* kalem (id 8, basinc ekseni 2, 0..65535) */
   i = motion_p(8, 32767.5);
-  check(i == 1 && feq(P(), 0.5f) && input_is_stylus_active(g_now) && !input_is_eraser_active(g_now) && TIP() == 0,
+  check(i == 1 && feq(P(), 0.5f) && input_is_stylus_active(g_now, g_inp) && !input_is_eraser_active(g_now, g_inp) && TIP() == 0,
         "(e1) kalem orta basinc: 32767.5/65535 -> p=%.6f, kalem etkin, silgi degil, uc=Nib", P());
   motion_p(8, 0.0);
   check(feq(P(), 0.01f), "(e2) kalem min (0) hareket: norm 0 -> input tabani 0.01 (p=%.6f)", P());
@@ -525,19 +537,19 @@ int main(void) {
     memset(&ev, 0, sizeof ev);
     ev.xcookie.type = GenericEvent; ev.xcookie.extension = OPCODE; ev.xcookie.evtype = XI_RawMotion;
     g_now += 0.01;
-    xi2_process_raw_event(g_dpy, &ev, g_now);
+    xi2_process_raw_event(g_dpy, &ev, g_now, g_xs, g_inp);
     check(feq(P(), (65485.0 + 100.0) / 131170.0),
           "(e12) values[2]=0, raw_values[2]=65485: ham degere dusuldu (p=%.6f)", P());
   }
   /* silgi (id 9, 0..2047) */
   motion_p(9, 1023.5);
-  check(feq(P(), 0.5f) && input_is_eraser_active(g_now) && input_is_stylus_active(g_now) && TIP() == 1,
+  check(feq(P(), 0.5f) && input_is_eraser_active(g_now, g_inp) && input_is_stylus_active(g_now, g_inp) && TIP() == 1,
         "(e13) silgi: p=%.6f, silgi etkin, uc=Eraser (input_stylus_tip=%d)", P(), TIP());
   motion_p(10, 30000.0);
-  check(feq(P(), 0.5f) && input_is_eraser_active(g_now) && TIP() == 1,
+  check(feq(P(), 0.5f) && input_is_eraser_active(g_now, g_inp) && TIP() == 1,
         "(e14) fare (id 10) olayi yok sayildi: silgi durumu ve p=%.6f degismedi", P());
   motion_p(11, 50.0);
-  check(feq(P(), input_get_default_pressure()) && input_is_stylus_active(g_now) && !input_is_eraser_active(g_now),
+  check(feq(P(), input_get_default_pressure()) && input_is_stylus_active(g_now, g_inp) && !input_is_eraser_active(g_now, g_inp),
         "(e15) basinc ekseni olmayan kalem (\"HUION Tablet Pad\"): varsayilan p=%.6f, kalem etkin", P());
   motion_p(8, D8(0.25));
   motion_p(12, 999.0);
@@ -587,8 +599,8 @@ int main(void) {
   if (count_lines(log)) print_log(log);
 
   /* zaman asimi: 0.5 s sonra kalem etkin degil, varsayilan basinc */
-  check(!input_is_stylus_active(g_now + 0.6) && feq(input_get_pressure(g_now + 0.6), 0.8f),
-        "(e30) 0.6 s sonra kalem etkin degil, p=%.6f", input_get_pressure(g_now + 0.6));
+  check(!input_is_stylus_active(g_now + 0.6, g_inp) && feq(input_get_pressure(g_now + 0.6, g_inp), 0.8f),
+        "(e30) 0.6 s sonra kalem etkin degil, p=%.6f", input_get_pressure(g_now + 0.6, g_inp));
 
   /* ---------------------------------------------------------------- (c) cerez yolu */
   {
@@ -604,7 +616,7 @@ int main(void) {
     motion_p(8, D8(0.75));
     g0 = cnt.get_data_ok; f0 = cnt.free_data;
     i = send_event(OPCODE, XI_Motion);
-    check(i == 1 && cnt.get_data_ok == g0 + 1 && cnt.free_data == f0 + 1 && feq(input_get_pressure(g_now), 0.75f),
+    check(i == 1 && cnt.get_data_ok == g0 + 1 && cnt.free_data == f0 + 1 && feq(input_get_pressure(g_now, g_inp), 0.75f),
           "(c3) ham olmayan XI2 olayi (XI_Motion): true, veri bir kez alindi/serbest, durum degismedi");
     fx.data_null = 1;
     i = send_event(OPCODE, XI_RawMotion);
@@ -660,7 +672,7 @@ int main(void) {
     motion_p(50, 500.0);
     motion_p(50, 250.0);
     log = cap_end();
-    check(cnt.query_devices == q0 + 1 && feq(P(), 0.25f) && input_is_stylus_active(g_now),
+    check(cnt.query_devices == q0 + 1 && feq(P(), 0.25f) && input_is_stylus_active(g_now, g_inp),
           "(t6) XI_HierarchyChanged (kalem 50 eklendi): yeniden tarandi (sorgu +%d), DevIgnored isareti silindi, "
           "kimlik 50 kalem olarak islendi (p=%.6f)", cnt.query_devices - q0, P());
     check(count_lines(log) == 0,
@@ -759,6 +771,11 @@ int main(void) {
   check(cnt.query_devices == cnt.free_devices + 2 /* (b5, b8) NULL sorgu */ && cnt.atom_get == cnt.xfree,
         "(m4) XIQueryDevice=%d (2'si NULL), XIFreeDeviceInfo=%d; XGetAtomName=%d, XFree=%d",
         cnt.query_devices, cnt.free_devices, cnt.atom_get, cnt.xfree);
+
+  xi2_state_free(g_xs);
+  input_state_free(g_inp);
+  b1 = mp_mem_live_blocks();
+  check(b1 == 0, "(m5) XI2 ve girdi durumu serbest birakildi: canli blok %d (beklenen 0)", b1);
 
   printf("xi2_harness: total=%d fail=%d\n", g_total, g_fail);
   return g_fail ? 1 : 0;

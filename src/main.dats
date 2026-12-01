@@ -3,8 +3,9 @@
 
 staload "app/app.sats"
 
-// mapping.dats keeps its arena in top-level values. Those run only when this
-// file initialises mapping. The path must match patsopt -d.
+// Dynload runs each unit's top-level initialisers. No unit allocates at top level any more (G25): arenas,
+// tables and UI/input/XI2 state are linear values created in app/ui.dats and freed at shutdown. The paths must
+// match patsopt -d.
 #dynload "src/draw_engine/setting_id.dats"
 #dynload "src/draw_engine/state_id.dats"
 #dynload "src/draw_engine/input_id.dats"

@@ -197,84 +197,76 @@ end
 
 // ===================== 3. Durum eylemleri =====================
 
-fn set_current_rgb(canvas_ptr: int, r: float, g: float, b: float): void = let
-    val u = ui_get()
-    val () = u->cur_r := r
-    val () = u->cur_g := g
-    val () = u->cur_b := b
+fn set_current_rgb(canvas_ptr: CanvasRef, r: float, g: float, b: float, ca: !CanvasArena, u: &UiState): void = let
+    val () = u.cur_r := r
+    val () = u.cur_g := g
+    val () = u.cur_b := b
 in
-    cv_set_brush_color(canvas_ptr, r, g, b)
+    cv_set_brush_color(canvas_ptr, r, g, b, ca)
 end
 
-fn activate_swatch(i: Ix(12), canvas_ptr: int): void = let
-    val u = ui_get()
-    val @(pr, pg, pb) = pal_get_color(i)
+fn activate_swatch(i: Ix(12), canvas_ptr: CanvasRef, ca: !CanvasArena, u: &UiState): void = let
+    val @(pr, pg, pb) = pal_get_color(i, u)
     val @(ph, ps, pv) = rgb_to_hsv(pr, pg, pb)
-    val () = u->active_swatch := sel_at(i)
-    val () = u->cur_h := ph
-    val () = u->cur_s := ps
-    val () = u->cur_v := pv
+    val () = u.active_swatch := sel_at(i)
+    val () = u.cur_h := ph
+    val () = u.cur_s := ps
+    val () = u.cur_v := pv
 in
-    set_current_rgb(canvas_ptr, pr, pg, pb)
+    set_current_rgb(canvas_ptr, pr, pg, pb, ca, u)
 end
 
-fn set_hue(h: float, canvas_ptr: int): void = let
-    val u = ui_get()
-    val () = u->cur_h := h
-    val @(nr, ng, nb) = hsv_to_rgb(h, u->cur_s, u->cur_v)
-    val () = set_current_rgb(canvas_ptr, nr, ng, nb)
+fn set_hue(h: float, canvas_ptr: CanvasRef, ca: !CanvasArena, u: &UiState): void = let
+    val () = u.cur_h := h
+    val @(nr, ng, nb) = hsv_to_rgb(h, u.cur_s, u.cur_v)
+    val () = set_current_rgb(canvas_ptr, nr, ng, nb, ca, u)
 in
-    commit_swatch()
+    commit_swatch(u)
 end
 
-fn set_sv(s: float, v: float, canvas_ptr: int): void = let
-    val u = ui_get()
-    val () = u->cur_s := s
-    val () = u->cur_v := v
-    val @(nr, ng, nb) = hsv_to_rgb(u->cur_h, s, v)
-    val () = set_current_rgb(canvas_ptr, nr, ng, nb)
+fn set_sv(s: float, v: float, canvas_ptr: CanvasRef, ca: !CanvasArena, u: &UiState): void = let
+    val () = u.cur_s := s
+    val () = u.cur_v := v
+    val @(nr, ng, nb) = hsv_to_rgb(u.cur_h, s, v)
+    val () = set_current_rgb(canvas_ptr, nr, ng, nb, ca, u)
 in
-    commit_swatch()
+    commit_swatch(u)
 end
 
-fn select_group(g: BrushGroup): void = let
-    val u = ui_get()
-    val () = u->active_group := g
+fn select_group(g: BrushGroup, u: &UiState): void = let
+    val () = u.active_group := g
 in
-    u->brush_scroll := 0
+    u.brush_scroll := 0
 end
 
-fn select_brush{k:nat}(k: int(k), canvas_ptr: int): void = let
-    val u = ui_get()
-    val () = cv_apply_catalog_brush(canvas_ptr, u->active_group, k)
-    val () = sync_sliders(canvas_ptr)
+fn select_brush{k:nat}(k: int(k), canvas_ptr: CanvasRef, ca: !CanvasArena, u: &UiState): void = let
+    val () = cv_apply_catalog_brush(canvas_ptr, u.active_group, k, ca)
+    val () = sync_sliders(canvas_ptr, ca, u)
 in
-    u->active_brush := sel_at(k)
+    u.active_brush := sel_at(k)
 end
 
 // Siniflandirilmis tiklamayi uygular; true = tiklama kenar cubugunda tuketildi.
-fn apply_click(canvas_ptr: int, c: SidebarClick): bool = let
-    val u = ui_get()
+fn apply_click(canvas_ptr: CanvasRef, c: SidebarClick, ca: !CanvasArena, u: &UiState): bool = let
 in
     case+ c of
     | ~ClickNone() => false
-    | ~ClickCollapse() => (u->sidebar := SidebarHidden(); true)
-    | ~ClickSwatch(i) => (activate_swatch(i, canvas_ptr); true)
-    | ~ClickHue(h) => (u->active_drag := drag_hue(); set_hue(h, canvas_ptr); true)
-    | ~ClickSv(s, v) => (u->active_drag := drag_sv(); set_sv(s, v, canvas_ptr); true)
-    | ~ClickSlider(id, pct) => (u->active_drag := drag_slider(id); slider_update_from_pct(canvas_ptr, id, pct); true)
-    | ~ClickReset() => (do_reset(canvas_ptr); true)
-    | ~ClickTab(g) => (select_group(g); true)
-    | ~ClickBrush(k) => (select_brush(k, canvas_ptr); true)
+    | ~ClickCollapse() => (u.sidebar := SidebarHidden(); true)
+    | ~ClickSwatch(i) => (activate_swatch(i, canvas_ptr, ca, u); true)
+    | ~ClickHue(h) => (u.active_drag := drag_hue(); set_hue(h, canvas_ptr, ca, u); true)
+    | ~ClickSv(s, v) => (u.active_drag := drag_sv(); set_sv(s, v, canvas_ptr, ca, u); true)
+    | ~ClickSlider(id, pct) => (u.active_drag := drag_slider(id); slider_update_from_pct(canvas_ptr, id, pct, ca, u); true)
+    | ~ClickReset() => (do_reset(canvas_ptr, ca, u); true)
+    | ~ClickTab(g) => (select_group(g, u); true)
+    | ~ClickBrush(k) => (select_brush(k, canvas_ptr, ca, u); true)
 end
 
 fn flag(b: bool): [r:nat | r <= 1] int(r) = if b then 1 else 0
 
 // ===================== Olay girisleri (ui.sats) =====================
 
-implement widgets_is_dragging() = let
-    val u = ui_get()
-    val d = u->active_drag
+implement widgets_is_dragging(u) = let
+    val d = u.active_drag
 in
     case+ d.kind of
     | DragNone() => 0
@@ -283,40 +275,36 @@ in
     | DragSlider() => 1
 end
 
-implement widgets_on_mouse_up(canvas_ptr) = let
-    val u = ui_get()
+implement widgets_on_mouse_up(canvas_ptr, ca, u) = let
 in
-    u->active_drag := drag_none()
+    u.active_drag := drag_none()
 end
 
-implement widgets_on_mouse_down(mx, my, btn, canvas_ptr) =
+implement widgets_on_mouse_down(mx, my, btn, canvas_ptr, ca, u) =
     if btn != 1 then
         0
     else let
-        val u = ui_get()
-        val c = classify_click(mx, my, u->panel_h, u->brush_scroll, brush_count(u->active_group))
+        val c = classify_click(mx, my, u.panel_h, u.brush_scroll, brush_count(u.active_group))
     in
-        flag(apply_click(canvas_ptr, c))
+        flag(apply_click(canvas_ptr, c, ca, u))
     end
 
-implement widgets_on_mouse_move(mx, my, canvas_ptr) = let
-    val u = ui_get()
-    val d = u->active_drag
+implement widgets_on_mouse_move(mx, my, canvas_ptr, ca, u) = let
+    val d = u.active_drag
 in
     case+ d.kind of
     | DragNone() => 0
-    | DragHue() => (set_hue(track_frac(mx), canvas_ptr); 1)
-    | DragSv() => (set_sv(track_frac(mx), sv_value_at(my), canvas_ptr); 1)
-    | DragSlider() => (slider_update_from_pct(canvas_ptr, d.slider, f_div(f_sub(mx, 20.0f), 210.0f)); 1)
+    | DragHue() => (set_hue(track_frac(mx), canvas_ptr, ca, u); 1)
+    | DragSv() => (set_sv(track_frac(mx), sv_value_at(my), canvas_ptr, ca, u); 1)
+    | DragSlider() => (slider_update_from_pct(canvas_ptr, d.slider, f_div(f_sub(mx, 20.0f), 210.0f), ca, u); 1)
 end
 
-implement widgets_on_wheel(mx, my, dy) = let
-    val u = ui_get()
-    val ph = u->panel_h
+implement widgets_on_wheel(mx, my, dy, u) = let
+    val ph = u.panel_h
 in
     if hit_brush_window(mx, my, g0int2float(ph)) then let
-        val n = brush_count(u->active_group)
-        val () = u->brush_scroll := clamp_scroll(u->brush_scroll + dy, n, list_visible(ph))
+        val n = brush_count(u.active_group)
+        val () = u.brush_scroll := clamp_scroll(u.brush_scroll + dy, n, list_visible(ph))
     in
         1
     end else
@@ -328,35 +316,32 @@ fn sidebar_is_shown(m: SidebarMode): bool =
     | SidebarShown() => true
     | SidebarHidden() => false
 
-implement widgets_sidebar_shown() = let
-    val u = ui_get()
+implement widgets_sidebar_shown(u) = let
 in
-    sidebar_is_shown(u->sidebar)
+    sidebar_is_shown(u.sidebar)
 end
 
-implement widgets_on_edge_hover(mx, my, win_w, cur_time) = let
-    val u = ui_get()
+implement widgets_on_edge_hover(mx, my, win_w, cur_time, u) = let
 in
-    if sidebar_is_shown(u->sidebar) then
+    if sidebar_is_shown(u.sidebar) then
         ()
     else if hit_edge_zone(mx, my, win_w) then
-        u->edge_hover_time := cur_time
+        u.edge_hover_time := cur_time
     else
         ()
 end
 
-implement widgets_try_click_floating_toggle(mx, my, win_w, cur_time) = let
-    val u = ui_get()
-    val dt = d_sub(cur_time, u->edge_hover_time)
+implement widgets_try_click_floating_toggle(mx, my, win_w, cur_time, u) = let
+    val dt = d_sub(cur_time, u.edge_hover_time)
 in
-    if sidebar_is_shown(u->sidebar) then
+    if sidebar_is_shown(u.sidebar) then
         0
     else if not(toggle_window_open(dt)) then
         0
     else if not(hit_floating_toggle(mx, my, win_w)) then
         0
     else
-        (u->sidebar := SidebarShown(); 1)
+        (u.sidebar := SidebarShown(); 1)
 end
 
 // ===================== 4. Cizim =====================
@@ -411,43 +396,40 @@ end
 fn render_swatch_outline_idle(gio: !GL_IO | bx: float, by: float): void =
     gl_draw_rect_outline(gio | bx, by, 22.0f, 20.0f, 0.3f, 0.3f, 0.35f, 1.0f)
 
-fn render_current_color(gio: !GL_IO | sx: float): void = let
-    val u = ui_get()
-    val () = gl_draw_rect(gio | f_add(sx, 20.0f), 55.0f, 45.0f, 45.0f, u->cur_r, u->cur_g, u->cur_b, 1.0f)
+fn render_current_color(gio: !GL_IO | sx: float, u: &UiState): void = let
+    val () = gl_draw_rect(gio | f_add(sx, 20.0f), 55.0f, 45.0f, 45.0f, u.cur_r, u.cur_g, u.cur_b, 1.0f)
 in
     gl_draw_rect_outline(gio | f_add(sx, 20.0f), 55.0f, 45.0f, 45.0f, 0.5f, 0.5f, 0.55f, 1.0f)
 end
 
-fn render_palette_swatches(gio: !GL_IO | sx: float): void = let
-    val u = ui_get()
-    val () = render_current_color(gio | sx)
+fn render_palette_swatches(gio: !GL_IO | sx: float, u: &UiState): void = let
+    val () = render_current_color(gio | sx, u)
 
-    fun loop{i:nat | i <= 12} .<12-i>. (gio: !GL_IO | i: int(i)): void =
+    fun loop{i:nat | i <= 12} .<12-i>. (gio: !GL_IO | i: int(i), u: &UiState): void =
         if i < 12 then let
             val @(ox, by) = swatch_origin(i)
             val bx = f_add(sx, ox)
-            val @(pr, pg, pb) = pal_get_color(i)
+            val @(pr, pg, pb) = pal_get_color(i, u)
             val () = gl_draw_rect(gio | bx, by, 22.0f, 20.0f, pr, pg, pb, 1.0f)
             val () =
-                if selection_is_at(u->active_swatch, i) then
+                if selection_is_at(u.active_swatch, i) then
                     render_swatch_outline_active(gio | bx, by)
                 else
                     render_swatch_outline_idle(gio | bx, by)
         in
-            loop(gio | i + 1)
+            loop(gio | i + 1, u)
         end else
             ()
 in
-    loop(gio | 0)
+    loop(gio | 0, u)
 end
 
-fn render_hue_bar(gio: !GL_IO | sx: float, bar_w: float): void = let
-    val u = ui_get()
+fn render_hue_bar(gio: !GL_IO | sx: float, bar_w: float, u: &UiState): void = let
     val hue_y = 115.0f
     val hue_h = 16.0f
     val () = glBegin(gio | GL_QUAD_STRIP)
 
-    fun loop{i:nat | i <= 37} .<37-i>. (gio: !GL_IO | i: int(i)): void =
+    fun loop{i:nat | i <= 37} .<37-i>. (gio: !GL_IO | i: int(i), u: &UiState): void =
         if i <= 36 then let
             val h_val = f_div(g0int2float(i), 36.0f)
             val @(hr, hg, hb) = hsv_to_rgb(h_val, 1.0f, 1.0f)
@@ -456,15 +438,15 @@ fn render_hue_bar(gio: !GL_IO | sx: float, bar_w: float): void = let
             val () = glVertex2f(gio | vx, hue_y)
             val () = glVertex2f(gio | vx, f_add(hue_y, hue_h))
         in
-            loop(gio | i + 1)
+            loop(gio | i + 1, u)
         end else
             ()
 
-    val () = loop(gio | 0)
+    val () = loop(gio | 0, u)
     val () = glEnd(gio | )
     val () =
         gl_draw_rect_outline(gio | f_add(sx, 20.0f), hue_y, bar_w, hue_h, 0.4f, 0.4f, 0.45f, 1.0f)
-    val cursor_x = f_add(f_add(sx, 20.0f), f_mul(u->cur_h, bar_w))
+    val cursor_x = f_add(f_add(sx, 20.0f), f_mul(u.cur_h, bar_w))
     val () = gl_draw_rect(
         gio | f_sub(cursor_x, 2.0f),
         f_sub(hue_y, 2.0f),
@@ -479,11 +461,10 @@ in
     ()
 end
 
-fn render_sv_box(gio: !GL_IO | sx: float, bar_w: float): void = let
-    val u = ui_get()
+fn render_sv_box(gio: !GL_IO | sx: float, bar_w: float, u: &UiState): void = let
     val sv_y = 145.0f
     val sv_h = 75.0f
-    val @(pure_r, pure_g, pure_b) = hsv_to_rgb(u->cur_h, 1.0f, 1.0f)
+    val @(pure_r, pure_g, pure_b) = hsv_to_rgb(u.cur_h, 1.0f, 1.0f)
     val () = glBegin(gio | GL_QUADS)
     val () = (glColor3f(gio | 1.0f, 1.0f, 1.0f); glVertex2f(gio | f_add(sx, 20.0f), sv_y))
     val () =
@@ -501,8 +482,8 @@ fn render_sv_box(gio: !GL_IO | sx: float, bar_w: float): void = let
     val () = glEnd(gio | )
     val () =
         gl_draw_rect_outline(gio | f_add(sx, 20.0f), sv_y, bar_w, sv_h, 0.4f, 0.4f, 0.45f, 1.0f)
-    val cx = f_add(f_add(sx, 20.0f), f_mul(u->cur_s, bar_w))
-    val cy = f_add(sv_y, f_mul(f_sub(1.0f, u->cur_v), sv_h))
+    val cx = f_add(f_add(sx, 20.0f), f_mul(u.cur_s, bar_w))
+    val cy = f_add(sv_y, f_mul(f_sub(1.0f, u.cur_v), sv_h))
     val () = gl_draw_circle(gio | cx, cy, 4.0f, 1.0f, 1.0f, 1.0f, 1.0f)
     val () = gl_draw_circle(gio | cx, cy, 3.0f, 0.0f, 0.0f, 0.0f, 1.0f)
     val () = gl_draw_rect(gio | f_add(sx, 20.0f), 235.0f, bar_w, 1.0f, 0.2f, 0.2f, 0.22f, 1.0f)
@@ -516,12 +497,13 @@ fn render_single_slider(
     bar_w: float,
     i: int,
     id: SliderId,
-    buf: !Text(16)
+    buf: !Text(16),
+    u: &UiState
 ): void = let
     val sy_pos = slider_row_y(i)
-    val lbl = slider_get_label(id)
-    val v = slider_get_val(id)
-    val pct = slider_get_pct(id)
+    val lbl = slider_get_label(id, u)
+    val v = slider_get_val(id, u)
+    val pct = slider_get_pct(id, u)
     val () = glPointSize(gio | 1.2f)
     val () = gl_draw_string(gio | f_add(sx, 20.0f), sy_pos, 1.0f, lbl, 0.85f, 0.85f, 0.85f)
     val () = format_slider_val(buf, 16, v)
@@ -552,18 +534,19 @@ fun render_slider_rows{i:nat | i <= 8} .<8-i>. (
     sx: float,
     sw: float,
     bar_w: float,
-    i: int(i)
+    i: int(i),
+    u: &UiState
 ): void =
     if i < 8 then let
-        val () = render_single_slider(gio | sx, sw, bar_w, i, slider_id_at(i), buf)
+        val () = render_single_slider(gio | sx, sw, bar_w, i, slider_id_at(i), buf, u)
     in
-        render_slider_rows(gio | buf, sx, sw, bar_w, i + 1)
+        render_slider_rows(gio | buf, sx, sw, bar_w, i + 1, u)
     end else
         ()
 
-fn render_sliders_section(gio: !GL_IO | sx: float, sw: float, bar_w: float): void = let
+fn render_sliders_section(gio: !GL_IO | sx: float, sw: float, bar_w: float, u: &UiState): void = let
     val buf = text_new(16)
-    val () = render_slider_rows(gio | buf, sx, sw, bar_w, 0)
+    val () = render_slider_rows(gio | buf, sx, sw, bar_w, 0, u)
 in
     text_free(buf)
 end
@@ -608,11 +591,10 @@ fn tab_ink(e: Emphasis): @(float, float, float) =
     | EmphActive() => @(1.0f, 1.0f, 1.0f)
     | EmphIdle() => @(0.70f, 0.70f, 0.75f)
 
-fn render_brush_tab(gio: !GL_IO | sx: float, t: int, g: BrushGroup): void = let
-    val u = ui_get()
+fn render_brush_tab(gio: !GL_IO | sx: float, t: int, g: BrushGroup, u: &UiState): void = let
     val @(ox, by) = tab_origin(t)
     val bx = f_add(sx, ox)
-    val e = if brush_group_to_int(u->active_group) = t then EmphActive() else EmphIdle()
+    val e = if brush_group_to_int(u.active_group) = t then EmphActive() else EmphIdle()
     val label = tab_label(g)
     // Etiket uzunlugu tipli hava kilidinden (sinirli strlen, [k:nat]); size_t -> int daraltmasi yok.
     val txt_w = f_mul(g0int2float(airlock_cstr_len(label)), 7.0f)
@@ -627,17 +609,17 @@ in
     gl_draw_string(gio | tx, f_add(by, 6.0f), 1.0f, label, ir, ig, ib)
 end
 
-fn render_brush_tabs(gio: !GL_IO | sx: float): void = let
-    fun loop{t:nat | t <= 8} .<8-t>. (gio: !GL_IO | t: int(t)): void =
+fn render_brush_tabs(gio: !GL_IO | sx: float, u: &UiState): void = let
+    fun loop{t:nat | t <= 8} .<8-t>. (gio: !GL_IO | t: int(t), u: &UiState): void =
         if t < 8 then let
             val @(ok, g) = brush_group_try(t)
-            val () = if ok then render_brush_tab(gio | sx, t, g) else ()
+            val () = if ok then render_brush_tab(gio | sx, t, g, u) else ()
         in
-            loop(gio | t + 1)
+            loop(gio | t + 1, u)
         end else
             ()
 in
-    loop(gio | 0)
+    loop(gio | 0, u)
 end
 
 fn row_ink(e: Emphasis): @(float, float, float) =
@@ -651,44 +633,41 @@ fn row_highlight(gio: !GL_IO | e: Emphasis, x: float, y: float): void =
     | EmphActive() => gl_draw_rect(gio | x, y, 218.0f, 16.0f, 0.0f, 0.48f, 0.80f, 1.0f)
     | EmphIdle() => ()
 
-fn render_brush_row(gio: !GL_IO | sx: float, row: int, i: int): void = let
-    val u = ui_get()
+fn render_brush_row(gio: !GL_IO | sx: float, row: int, i: int, u: &UiState): void = let
     val y = f_add(568.0f, f_mul(g0int2float(row), 18.0f))
     val bx = f_add(sx, 16.0f)
-    val e = if selection_is_at(u->active_brush, i) then EmphActive() else EmphIdle()
+    val e = if selection_is_at(u.active_brush, i) then EmphActive() else EmphIdle()
     val () = row_highlight(gio | e, bx, y)
     val () = glPointSize(gio | 1.2f)
-    val name = brush_name(u->active_group, i)
+    val name = brush_name(u.active_group, i)
     val @(ir, ig, ib) = row_ink(e)
 in
     gl_draw_string(gio | f_add(bx, 4.0f), f_add(y, 3.0f), 1.0f, name, ir, ig, ib)
 end
 
-fn render_brush_list(gio: !GL_IO | sx: float, sh: int): void = let
-    val u = ui_get()
-    val nbrush = brush_count(u->active_group)
+fn render_brush_list(gio: !GL_IO | sx: float, sh: int, u: &UiState): void = let
+    val nbrush = brush_count(u.active_group)
     val [v:int] vis = list_visible(sh)
 
-    fun loop{row:nat | row <= v} .<v-row>. (gio: !GL_IO | row: int(row)): void =
+    fun loop{row:nat | row <= v} .<v-row>. (gio: !GL_IO | row: int(row), u: &UiState): void =
         if row < vis then let
-            val i = u->brush_scroll + row
+            val i = u.brush_scroll + row
         in
-            if i < nbrush then (render_brush_row(gio | sx, row, i); loop(gio | row + 1)) else ()
+            if i < nbrush then (render_brush_row(gio | sx, row, i, u); loop(gio | row + 1, u)) else ()
         end else
             ()
 in
-    loop(gio | 0)
+    loop(gio | 0, u)
 end
 
 // Cizimden once: panel yuksekligini kaydeder ve kaydirmayi yeni yukseklige gore oturtur (durum guncelleme).
-fn sync_panel_layout(sh: int): void = let
-    val u = ui_get()
-    val () = u->panel_h := sh
+fn sync_panel_layout(sh: int, u: &UiState): void = let
+    val () = u.panel_h := sh
 in
-    u->brush_scroll := clamp_scroll(u->brush_scroll, brush_count(u->active_group), list_visible(sh))
+    u.brush_scroll := clamp_scroll(u.brush_scroll, brush_count(u.active_group), list_visible(sh))
 end
 
-fn render_sidebar(gio: !GL_IO | sx: float, sy: float, sw: float, sh: int): void = let
+fn render_sidebar(gio: !GL_IO | sx: float, sy: float, sw: float, sh: int, u: &UiState): void = let
     val shf = g0int2float(sh)
     val () = glDisable(gio | GL_DEPTH_TEST)
     val () = glDisable(gio | GL_TEXTURE_2D)
@@ -697,20 +676,20 @@ fn render_sidebar(gio: !GL_IO | sx: float, sy: float, sw: float, sh: int): void 
     val bar_w = f_sub(sw, 40.0f)
     val () = render_sidebar_background(gio | sx, sy, sw, shf)
     val () = render_header_and_collapse(gio | sx, sw)
-    val () = render_palette_swatches(gio | sx)
-    val () = render_hue_bar(gio | sx, bar_w)
-    val () = render_sv_box(gio | sx, bar_w)
-    val () = render_sliders_section(gio | sx, sw, bar_w)
+    val () = render_palette_swatches(gio | sx, u)
+    val () = render_hue_bar(gio | sx, bar_w, u)
+    val () = render_sv_box(gio | sx, bar_w, u)
+    val () = render_sliders_section(gio | sx, sw, bar_w, u)
     val () = render_brush_panel_bg(gio | sx, sw, shf)
-    val () = render_brush_tabs(gio | sx)
+    val () = render_brush_tabs(gio | sx, u)
 in
-    render_brush_list(gio | sx, sh)
+    render_brush_list(gio | sx, sh, u)
 end
 
-implement widgets_render(gio | sx, sy, sw, sh) = let
-    val () = sync_panel_layout(sh)
+implement widgets_render(gio | sx, sy, sw, sh, u) = let
+    val () = sync_panel_layout(sh, u)
 in
-    render_sidebar(gio | sx, sy, sw, sh)
+    render_sidebar(gio | sx, sy, sw, sh, u)
 end
 
 fn render_toggle_button(gio: !GL_IO | win_w: float, fa: float): void = let
@@ -727,11 +706,10 @@ in
     gl_draw_string(gio | f_add(bx, 9.0f), f_add(by, 8.0f), 1.3f, "<<", 0.3f, 0.8f, 1.0f)
 end
 
-implement widgets_render_floating_toggle(gio | win_w, cur_time) = let
-    val u = ui_get()
-    val dt = d_sub(cur_time, u->edge_hover_time)
+implement widgets_render_floating_toggle(gio | win_w, cur_time, u) = let
+    val dt = d_sub(cur_time, u.edge_hover_time)
 in
-    if sidebar_is_shown(u->sidebar) then
+    if sidebar_is_shown(u.sidebar) then
         ()
     else if toggle_window_open(dt) then
         render_toggle_button(gio | win_w, toggle_alpha(dt))

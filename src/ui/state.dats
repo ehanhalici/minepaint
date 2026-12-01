@@ -8,75 +8,12 @@ staload "ui/slider_id.sats"
 staload "ui/widget_drag.sats"
 staload "ui/ui.sats"
 
-// Secim: "yok" degeri -1 yerine tipte tasinir. Kalici durumda saklandigi icin DUZ kayittir (G08: yuklu
-// kurucu her kurulumda GC'siz kutu ayirir). found = false iken at = 0'dir (tipte) ve okunmaz.
-typedef Selection = [b:bool][k:nat | b || k == 0] @{found = bool(b), at = int(k)}
-
-// Kenar çubuğu görünürlüğü
-datatype SidebarMode =
-      SidebarShown
-    | SidebarHidden
-
-typedef UIWidgetsState = @{
-    edge_hover_time = double,
-    cur_r = float,
-    cur_g = float,
-    cur_b = float,
-    cur_h = float,
-    cur_s = float,
-    cur_v = float,
-    val0 = float,
-    val1 = float,
-    val2 = float,
-    val3 = float,
-    val4 = float,
-    val5 = float,
-    val6 = float,
-    val7 = float,
-    active_drag = WidgetDrag,
-    active_group = BrushGroup,
-    sidebar = SidebarMode,
-    active_brush = Selection,
-    brush_scroll = int,
-    panel_h = int,
-    active_swatch = Selection,
-    pal = arrayref(float, 36)
-}
-
-val g_pal = arrayref_make_elt<float>(i2sz(36), 0.0f)
-val g_ui = ref<UIWidgetsState>(@{
-    edge_hover_time = 0.0,
-    cur_r = 0.0f,
-    cur_g = 0.0f,
-    cur_b = 0.0f,
-    cur_h = 0.0f,
-    cur_s = 0.0f,
-    cur_v = 0.0f,
-    val0 = 0.0f,
-    val1 = 0.0f,
-    val2 = 0.0f,
-    val3 = 0.0f,
-    val4 = 0.0f,
-    val5 = 0.0f,
-    val6 = 0.0f,
-    val7 = 0.0f,
-    active_drag = @{kind = DragNone(), slider = SliderSize()},
-    active_group = GroupClassic(),
-    sidebar = SidebarHidden(),
-    active_brush = @{found = true, at = 0},
-    brush_scroll = 0,
-    panel_h = 0,
-    active_swatch = @{found = true, at = 0},
-    pal = g_pal
-})
-
-extern fun ui_get(): ref(UIWidgetsState) = "ext#ui_get"
-
-implement ui_get() = g_ui
+// UI durumu (Selection, SidebarMode, UiState) ui/ui.sats'tadir: kayit dogrusaldir (palet arrayptr) ve kabuk yiginda
+// (`var`) yasar; dosya duzeyinde ref/arrayref yoktur (G25). ui_state_new kurar, ui_state_free paleti birakir.
 
 // Palet satiri i (0..11) icin RGB; 3*i + c < 36 derleme zamaninda kanitlanir.
 fn pal_init_put{i:nat | i < 12}(
-    p: arrayref(float, 36),
+    p: !arrayptr(float, 36),
     i: int(i),
     r: float,
     g: float,
@@ -87,7 +24,7 @@ fn pal_init_put{i:nat | i < 12}(
     val () = p[3 * i + 2] := b
 }
 
-fn init_palette_colors(p: arrayref(float, 36)): void = {
+fn init_palette_colors(p: !arrayptr(float, 36)): void = {
     val () = pal_init_put(p, 0, 1.00f, 1.00f, 1.00f)
     val () = pal_init_put(p, 1, 0.73f, 0.73f, 0.73f)
     val () = pal_init_put(p, 2, 0.30f, 0.30f, 0.30f)
@@ -100,27 +37,6 @@ fn init_palette_colors(p: arrayref(float, 36)): void = {
     val () = pal_init_put(p, 9, 0.20f, 0.45f, 0.95f)
     val () = pal_init_put(p, 10, 0.65f, 0.25f, 0.85f)
     val () = pal_init_put(p, 11, 0.55f, 0.35f, 0.20f)
-}
-
-fn ui_defaults_color(u: ref(UIWidgetsState)): void = {
-    val () = u->edge_hover_time := 0.0
-    val () = u->cur_r := 0.73f
-    val () = u->cur_g := 0.73f
-    val () = u->cur_b := 0.73f
-    val () = u->cur_h := 0.0f
-    val () = u->cur_s := 0.0f
-    val () = u->cur_v := 0.73f
-}
-
-fn ui_defaults_sliders(u: ref(UIWidgetsState)): void = {
-    val () = u->val0 := 1.2f
-    val () = u->val1 := 1.0f
-    val () = u->val2 := 0.1f
-    val () = u->val3 := 0.0f
-    val () = u->val4 := 0.0f
-    val () = u->val5 := 3.0f
-    val () = u->val6 := 0.0f
-    val () = u->val7 := 1.0f
 }
 
 // --- Secim kuruculari ---
@@ -150,23 +66,39 @@ extern fun drag_slider(s: SliderId): WidgetDrag = "ext#drag_slider"
 
 implement drag_slider(s) = @{kind = DragSlider(), slider = s}
 
-fn ui_defaults_selection(u: ref(UIWidgetsState)): void = {
-    val () = u->active_drag := drag_none()
-    val () = u->active_group := GroupClassic()
-    val () = u->sidebar := SidebarShown()
-    val () = u->active_brush := sel_none()
-    val () = u->brush_scroll := 0
-    val () = u->panel_h := 0
-    val () = u->active_swatch := sel_none()
-}
-
+// Baslangic degerleri eski ui_state_new (ui_defaults_color/sliders/selection + init_palette_colors) ile aynidir.
 implement ui_state_new() = let
-    val () = init_palette_colors(g_pal)
-    val () = ui_defaults_color(g_ui)
-    val () = ui_defaults_sliders(g_ui)
+    val pal = arrayptr_make_elt<float>(i2sz(36), 0.0f)
+    val () = init_palette_colors(pal)
 in
-    ui_defaults_selection(g_ui)
+    @{
+        edge_hover_time = 0.0,
+        cur_r = 0.73f,
+        cur_g = 0.73f,
+        cur_b = 0.73f,
+        cur_h = 0.0f,
+        cur_s = 0.0f,
+        cur_v = 0.73f,
+        val0 = 1.2f,
+        val1 = 1.0f,
+        val2 = 0.1f,
+        val3 = 0.0f,
+        val4 = 0.0f,
+        val5 = 3.0f,
+        val6 = 0.0f,
+        val7 = 1.0f,
+        active_drag = drag_none(),
+        active_group = GroupClassic(),
+        sidebar = SidebarShown(),
+        active_brush = sel_none(),
+        brush_scroll = 0,
+        panel_h = 0,
+        active_swatch = sel_none(),
+        pal = pal
+    }
 end
+
+implement ui_state_free(u) = arrayptr_free(u.pal)
 
 // --- Secim sinir donusumleri ---
 // Dis dunya tamsayisi: ~1 = kayitli "secim yok" (selection_code'un yazdigi), [0, limit) = secim. Baska her deger

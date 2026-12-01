@@ -4,52 +4,59 @@
 #include "brushes/brush_helpers.hats"
 staload "brushes/brush_sets.sats"
 
-// ramon: veri dosya duzeyinde tablolardir (govde yok); erisim brush_helpers.hats `Ix` kapilariyla.
+// ramon: veri tablolari ureten fonksiyonlardir (dosya duzeyinde tahsis yok, G25); erisim brush_helpers.hats `Ix`
+// kapilariyla.
 
 implement ramon_brush_count() = 28
 
-val ramon_names = arrayref_make_arrpsz($arrpsz{string}(
-    "B-pencil",
-    "2B_pencil",
-    "P._Shade",
-    "Sketch_1",
-    "Soft_Eraser",
-    "Hard_Eraser",
-    "Thin_Pen",
-    "Pen",
-    "PenBrush",
-    "Marker",
-    "Delayed_",
-    "100%_Opaque",
-    "Round",
-    "Round_Bl",
-    "BigAirbrush",
-    "RS_blendOP",
-    "wet_round",
-    "Wet_Direction",
-    "Classic_Paint",
-    "Blur_Fast",
-    "Smear",
-    "Knife",
-    "Grain",
-    "Dirty_Noise",
-    "Pastel_1",
-    "Beamlight",
-    "Glow_Airbrush",
-    "Clouds"
-))
+// Ad tablosu dosya duzeyinde degil yigin dizisidir: tahsis yok (G25), her cagrida kurulur.
+fn ramon_names_at(k: Ix(28)): string = let
+    var tab = @[@{v = string}][28](
+        @{v = "B-pencil"},
+        @{v = "2B_pencil"},
+        @{v = "P._Shade"},
+        @{v = "Sketch_1"},
+        @{v = "Soft_Eraser"},
+        @{v = "Hard_Eraser"},
+        @{v = "Thin_Pen"},
+        @{v = "Pen"},
+        @{v = "PenBrush"},
+        @{v = "Marker"},
+        @{v = "Delayed_"},
+        @{v = "100%_Opaque"},
+        @{v = "Round"},
+        @{v = "Round_Bl"},
+        @{v = "BigAirbrush"},
+        @{v = "RS_blendOP"},
+        @{v = "wet_round"},
+        @{v = "Wet_Direction"},
+        @{v = "Classic_Paint"},
+        @{v = "Blur_Fast"},
+        @{v = "Smear"},
+        @{v = "Knife"},
+        @{v = "Grain"},
+        @{v = "Dirty_Noise"},
+        @{v = "Pastel_1"},
+        @{v = "Beamlight"},
+        @{v = "Glow_Airbrush"},
+        @{v = "Clouds"}
+    )
+    val e = tab[k]
+in
+    e.v
+end
 
-val ramon_b0 = arrayref_make_arrpsz($arrpsz{int}(
+fn ramon_b0(): arrayptr(int, 28) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 40, 80, 122, 162, 202, 244, 286, 328, 368, 410, 450, 490, 532, 572, 612, 652, 692, 732, 772,
     812, 854, 894, 934, 974, 1016, 1056, 1096
 ))
 
-val ramon_b1 = arrayref_make_arrpsz($arrpsz{int}(
+fn ramon_b1(): arrayptr(int, 28) = arrayptr_make_arrpsz($arrpsz{int}(
     40, 80, 122, 162, 202, 244, 286, 328, 368, 410, 450, 490, 532, 572, 612, 652, 692, 732, 772,
     812, 854, 894, 934, 974, 1016, 1056, 1096, 1138
 ))
 
-val ramon_sids = arrayref_make_arrpsz($arrpsz{int}(
+fn ramon_sids(): arrayptr(int, 1138) = arrayptr_make_arrpsz($arrpsz{int}(
     6, 38, 40, 42, 39, 41, 60, 54, 55, 8, 7, 9, 58, 57, 56, 50, 4, 59, 18, 29, 30, 0, 2, 1, 13, 3,
     37, 31, 32, 43, 46, 49, 16, 14, 17, 15, 52, 53, 51, 33, 6, 38, 40, 42, 39, 41, 60, 54, 55, 8, 7,
     9, 58, 57, 56, 50, 4, 59, 18, 29, 30, 0, 2, 1, 13, 3, 37, 31, 32, 43, 46, 49, 16, 14, 17, 15,
@@ -98,7 +105,7 @@ val ramon_sids = arrayref_make_arrpsz($arrpsz{int}(
     51, 33
 ))
 
-val ramon_bases = arrayref_make_arrpsz($arrpsz{float}(
+fn ramon_bases(): arrayptr(float, 1138) = arrayptr_make_arrpsz($arrpsz{float}(
     0.00000000f,
     0.00000000f,
     0.00000000f,
@@ -1239,7 +1246,7 @@ val ramon_bases = arrayref_make_arrpsz($arrpsz{float}(
     0.00000000f
 ))
 
-val ramon_c0s = arrayref_make_arrpsz($arrpsz{int}(
+fn ramon_c0s(): arrayptr(int, 1138) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 3,
     3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 5, 5,
     6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,
@@ -1290,7 +1297,7 @@ val ramon_c0s = arrayref_make_arrpsz($arrpsz{int}(
     113, 113, 113, 115, 115, 115, 115, 115, 115, 115, 115, 115, 115, 115, 115, 115, 115, 115
 ))
 
-val ramon_c1s = arrayref_make_arrpsz($arrpsz{int}(
+fn ramon_c1s(): arrayptr(int, 1138) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 3, 3,
     3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 5, 5, 6,
     6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6,
@@ -1341,14 +1348,14 @@ val ramon_c1s = arrayref_make_arrpsz($arrpsz{int}(
     113, 113, 113, 115, 115, 115, 115, 115, 115, 115, 115, 115, 115, 115, 115, 115, 115, 115, 115
 ))
 
-val ramon_inps = arrayref_make_arrpsz($arrpsz{int}(
+fn ramon_inps(): arrayptr(int, 115) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 0, 0, 0, 0, 0, 0, 6, 7, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 6, 0, 6, 0, 6, 0, 0, 0, 3, 0, 6, 0, 6,
     0, 0, 6, 0, 0, 0, 0, 7, 0, 0, 6, 7, 0, 2, 0, 3, 0, 8, 0, 8, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0,
     0, 0, 3, 0, 8, 0, 3, 0, 8, 0, 0, 0, 0, 0, 6, 0, 0, 0, 3, 0, 0, 1, 1, 0, 0, 3, 1, 0, 2, 0, 0, 2,
     0, 0, 0, 6, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0, 6, 7
 ))
 
-val ramon_p0s = arrayref_make_arrpsz($arrpsz{int}(
+fn ramon_p0s(): arrayptr(int, 115) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 5, 10, 15, 21, 23, 25, 27, 29, 31, 33, 35, 40, 43, 45, 48, 50, 52, 56, 61, 67, 72, 76, 80,
     83, 87, 92, 97, 99, 101, 103, 111, 117, 121, 123, 125, 129, 134, 140, 144, 148, 150, 152, 154,
     156, 160, 163, 165, 167, 173, 175, 177, 183, 185, 189, 191, 193, 197, 199, 204, 206, 211, 213,
@@ -1357,14 +1364,14 @@ val ramon_p0s = arrayref_make_arrpsz($arrpsz{int}(
     322, 325, 331, 335, 338, 341, 343, 349, 353, 355, 360, 363, 365, 369
 ))
 
-val ramon_pns = arrayref_make_arrpsz($arrpsz{int}(
+fn ramon_pns(): arrayptr(int, 115) = arrayptr_make_arrpsz($arrpsz{int}(
     5, 5, 5, 6, 2, 2, 2, 2, 2, 2, 2, 5, 3, 2, 3, 2, 2, 4, 5, 6, 5, 4, 4, 3, 4, 5, 5, 2, 2, 2, 8, 6,
     4, 2, 2, 4, 5, 6, 4, 4, 2, 2, 2, 2, 4, 3, 2, 2, 6, 2, 2, 6, 2, 4, 2, 2, 4, 2, 5, 2, 5, 2, 4, 4,
     3, 2, 2, 2, 2, 2, 2, 5, 2, 4, 4, 2, 2, 2, 2, 2, 4, 2, 2, 4, 2, 2, 2, 2, 4, 2, 2, 4, 3, 3, 5, 3,
     2, 5, 4, 2, 2, 3, 6, 4, 3, 3, 2, 6, 4, 2, 5, 3, 2, 4, 6
 ))
 
-val ramon_xs = arrayref_make_arrpsz($arrpsz{float}(
+fn ramon_xs(): arrayptr(float, 375) = arrayptr_make_arrpsz($arrpsz{float}(
     0.00000000f,
     0.12647100f,
     0.25882400f,
@@ -1742,7 +1749,7 @@ val ramon_xs = arrayref_make_arrpsz($arrpsz{float}(
     1.00000000f
 ))
 
-val ramon_ys = arrayref_make_arrpsz($arrpsz{float}(
+fn ramon_ys(): arrayptr(float, 375) = arrayptr_make_arrpsz($arrpsz{float}(
     0.08333300f,
     0.25000000f,
     0.00000000f,
@@ -2120,21 +2127,30 @@ val ramon_ys = arrayref_make_arrpsz($arrpsz{float}(
     0.41000000f
 ))
 
-val ramon_data: BrushData(1138, 115, 375) = @{
-    ns = 1138,
-    nc = 115,
-    np = 375,
-    sids = ramon_sids,
-    bases = ramon_bases,
-    c0s = ramon_c0s,
-    c1s = ramon_c1s,
-    inps = ramon_inps,
-    p0s = ramon_p0s,
-    pns = ramon_pns,
-    xs = ramon_xs,
-    ys = ramon_ys
-}
 
-implement ramon_brush_name(i) = brush_name_at(ramon_names, 28, i)
+implement ramon_brush_name(i) = ramon_names_at(table_sget(28, i))
 
-implement ramon_apply(pf | b, i) = brush_apply_item(pf | b, i, ramon_b0, ramon_b1, 28, ramon_data)
+// Yukleme basina tablolar kurulur (dogrusal), uygulanir ve serbest birakilir: surec omurlu tablo yok (G25).
+implement ramon_apply(pf | b, i, ba) = let
+    var d: BrushData(1138, 115, 375) = @{
+        ns = 1138,
+        nc = 115,
+        np = 375,
+        sids = ramon_sids(),
+        bases = ramon_bases(),
+        c0s = ramon_c0s(),
+        c1s = ramon_c1s(),
+        inps = ramon_inps(),
+        p0s = ramon_p0s(),
+        pns = ramon_pns(),
+        xs = ramon_xs(),
+        ys = ramon_ys()
+    }
+    val lo = ramon_b0()
+    val hi = ramon_b1()
+    val () = brush_apply_item(pf | b, i, lo, hi, 28, d, ba)
+    val () = arrayptr_free(lo)
+    val () = arrayptr_free(hi)
+in
+    brush_data_free(d)
+end

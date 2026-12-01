@@ -129,8 +129,8 @@ typedef DabArgs = @{
     angle = float
 }
 
-fn render_tile_dab(gio: !GL_IO | tile: TileIx, d: DabArgs): void = let
-    val () = layer_bind_tile(gio | tile)
+fn render_tile_dab(gio: !GL_IO | tile: TileIx, d: DabArgs, la: !LayerArena): void = let
+    val () = layer_bind_tile(gio | tile, la)
     val () = glDisable(gio | GL_TEXTURE_2D)
     val () = glDisable(gio | GL_DEPTH_TEST)
     val () = glPushMatrix(gio | )
@@ -181,32 +181,34 @@ in
 end
 
 fn dab_tile{lh:nat | lh < LAYER_CAP}(
-    pf: !LAYER_LIVE(lh), gio: !GL_IO | l: int(lh),
+    pf: !LAYER_LIVE(lh), gio: !GL_IO | l: LayerId(lh),
     d: DabArgs,
     tx: TileCoord,
-    ty: TileCoord
+    ty: TileCoord,
+    la: !LayerArena
 ): void = let
     // Silgi bos bolgede tile olusturmaz; tile bulunamazsa (silgide bos bolge / katman dolu) o tile atlanir.
     val @(found, tile) = (
         case+ d.mode of
-        | DrawErase() => layer_find_tile(pf | l, tx, ty)
-        | DrawPaint() => layer_get_or_create_tile(pf, gio | l, tx, ty)
+        | DrawErase() => layer_find_tile(pf | l, tx, ty, la)
+        | DrawPaint() => layer_get_or_create_tile(pf, gio | l, tx, ty, la)
     ): @(bool, TileIx)
 in
-    if found then render_tile_dab(gio | tile, d)
+    if found then render_tile_dab(gio | tile, d, la)
 end
 
 fun dab_row{lh:nat | lh < LAYER_CAP}{hy:int | hy <= TILE_COORD_MAX}{ty:int | ~TILE_COORD_MAX <= ty; ty <= hy + 1} .<hy+1-ty>. (
-    pf: !LAYER_LIVE(lh), gio: !GL_IO | l: int(lh),
+    pf: !LAYER_LIVE(lh), gio: !GL_IO | l: LayerId(lh),
     d: DabArgs,
     hy: int(hy),
     tx: TileCoord,
-    ty: int(ty)
+    ty: int(ty),
+    la: !LayerArena
 ): void =
     if ty <= hy then let
-        val () = dab_tile(pf, gio | l, d, tx, ty)
+        val () = dab_tile(pf, gio | l, d, tx, ty, la)
     in
-        dab_row(pf, gio | l, d, hy, tx, ty + 1)
+        dab_row(pf, gio | l, d, hy, tx, ty + 1, la)
     end else
         ()
 
@@ -216,35 +218,37 @@ fun dab_cols
     {tx:int | ~TILE_COORD_MAX <= tx; tx <= hx + 1}
     .<hx+1-tx>.
 (
-    pf: !LAYER_LIVE(lh), gio: !GL_IO | l: int(lh),
+    pf: !LAYER_LIVE(lh), gio: !GL_IO | l: LayerId(lh),
     d: DabArgs,
     hx: int(hx),
     hy: int(hy),
     ly: int(ly),
-    tx: int(tx)
+    tx: int(tx),
+    la: !LayerArena
 ): void =
     if tx <= hx then let
         val () =
             if ly <= hy + 1 then
-                dab_row(pf, gio | l, d, hy, tx, ly)
+                dab_row(pf, gio | l, d, hy, tx, ly, la)
             else
                 ()
     in
-        dab_cols(pf, gio | l, d, hx, hy, ly, tx + 1)
+        dab_cols(pf, gio | l, d, hx, hy, ly, tx + 1, la)
     end else
         ()
 
 // Tile araligindaki her tile'a dab cizer. Katman kaniti disaridan odunc gelir (!LAYER_LIVE).
 fn dab_on_tiles{lh:nat | lh < LAYER_CAP}(
-    pf: !LAYER_LIVE(lh), gio: !GL_IO | l: int(lh),
+    pf: !LAYER_LIVE(lh), gio: !GL_IO | l: LayerId(lh),
     d: DabArgs,
     min_tx: TileCoord,
     max_tx: TileCoord,
     min_ty: TileCoord,
-    max_ty: TileCoord
+    max_ty: TileCoord,
+    la: !LayerArena
 ): void =
     if min_tx <= max_tx + 1 then
-        dab_cols(pf, gio | l, d, max_tx, max_ty, min_ty, min_tx)
+        dab_cols(pf, gio | l, d, max_tx, max_ty, min_ty, min_tx, la)
     else
         ()
 
@@ -255,15 +259,16 @@ fn draw_dab_claimed(
     min_tx: TileCoord,
     max_tx: TileCoord,
     min_ty: TileCoord,
-    max_ty: TileCoord
+    max_ty: TileCoord,
+    la: !LayerArena
 ): void = let
-    val (pf | ok, l) = layer_claim(layer)
+    val (pf | ok, l) = layer_claim(layer, la)
 in
     if ok then let
         prval Some_v(live) = pf
-        val () = dab_on_tiles(live, gio | l, d, min_tx, max_tx, min_ty, max_ty)
+        val () = dab_on_tiles(live, gio | l, d, min_tx, max_tx, min_ty, max_ty, la)
         (* seen: layer_stash odunc alinan tutamacin aynisini dondurur; katman tgt.layer'da zaten kayitli *)
-        val _ = layer_stash(live | l)
+        val _ = layer_stash(live | l, la)
     in
         ()
     end else let
@@ -276,7 +281,7 @@ end
 // --- Dab cizimi: dogrudan tipli cagri (geri cagri/vtable yok) ---
 // Donus: 1 = dab islendi (katmansiz hedef ya da sifir yaricap no-op'tur, ret degil); 0 = dab reddedildi
 // (koordinat/yaricap NaN, tile koordinat araligi disi ya da asiri genis dab): hicbir sey cizilmez.
-implement draw_dab_on(gio | tgt, x, y, radius, r, g, b, opaque, hardness, aspect, angle) = let
+implement draw_dab_on(gio | tgt, x, y, radius, r, g, b, opaque, hardness, aspect, angle, la) = let
     val d: DabArgs = @{
         mode = tgt.mode,
         x = x,
@@ -294,8 +299,8 @@ implement draw_dab_on(gio | tgt, x, y, radius, r, g, b, opaque, hardness, aspect
 in
     if ok then let
         val () =
-            if (tgt.layer >= 0) && (radius > 0.00001f) then
-                draw_dab_claimed(gio | tgt.layer, d, min_tx, max_tx, min_ty, max_ty)
+            if layer_is_some(tgt.layer) && (radius > 0.00001f) then
+                draw_dab_claimed(gio | tgt.layer, d, min_tx, max_tx, min_ty, max_ty, la)
     in
         1
     end else

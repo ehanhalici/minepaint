@@ -11,16 +11,19 @@ staload "sys/fs_io.sats"
 staload "sys/effect_root.sats"
 staload "sys/mem_io.sats"
 
+// Ortam yetkisi (sys/capability.sats): LOG/CLOCK/FS kanitlarini yalniz bu dosya uretip yakabilir (G03 tek sahip).
+assume CAP_AUTH_ENV = unit_p
+
 implement env_open() =
-    (cap_mint{KIND_LOG,0}(), cap_mint{KIND_CLOCK,0}(), cap_mint{KIND_FS,0}() | ())
+    (cap_mint(OWN_LOG(), unit_p()), cap_mint(OWN_CLOCK(), unit_p()), cap_mint(OWN_FS(), unit_p()) | ())
 
 // Kapanis: kanitlar yakilmadan once G25 ayirici sayaclari (MINEPAINT_MEMCHECK=1|2 ise) LOG_IO ile yazilir.
 // Surecin son tahsis/serbest birakma noktasi burasidir: env_close'tan sonra main yalniz donus kodunu dondurur.
 implement env_close(logio, clk, fsio |) = let
     val () = mem_live_report(logio, fsio | )
-    prval () = cap_burn(logio)
-    prval () = cap_burn(clk)
-    prval () = cap_burn(fsio)
+    prval () = cap_burn(OWN_LOG(), unit_p(), logio)
+    prval () = cap_burn(OWN_CLOCK(), unit_p(), clk)
+    prval () = cap_burn(OWN_FS(), unit_p(), fsio)
 in
     ()
 end

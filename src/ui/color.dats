@@ -29,14 +29,26 @@ datatype Sector =
     | Sec4
     | Sec5
 
-val g_sector_tab =
-    arrayref_make_arrpsz($arrpsz{Sector}(Sec0(), Sec1(), Sec2(), Sec3(), Sec4(), Sec5()))
+// Ters tablo (indeks -> varyant) dosya duzeyinde degil yigin dizisidir: tahsis yok (G25), her cagrida kurulur.
+fn sector_tab_at(k: Ix(6)): Sector = let
+    var tab = @[@{v = Sector}][6](
+        @{v = Sec0()},
+        @{v = Sec1()},
+        @{v = Sec2()},
+        @{v = Sec3()},
+        @{v = Sec4()},
+        @{v = Sec5()}
+    )
+    val e = tab[k]
+in
+    e.v
+end
 
 fn sector_of(i: int): Sector = let
     val @(ok, k) = ix_try(i, 6)
 in
     if ok then
-        g_sector_tab[k]
+        sector_tab_at(k)
     else
         anth_die_box{Sector}(DieContractViolation())
 end

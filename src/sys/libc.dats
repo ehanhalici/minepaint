@@ -45,11 +45,14 @@ end
 // --- Bellek sinirinin tek yeri (kural R10): ham tahsis/serbest birakma yalniz bu dosyada cagrilir. ---
 // G25: heap_new/heap_free ATS_MALLOC/ATS_MFREE ile AYNI ayiricidir (src/sys/memalloc.c, ATS_MEMALLOC_USER);
 // sayaclar (sys/mem_io.sats) her ikisini de gorur. Ayirici NULL dondurmez: hata yapilandirilmis satir + exit(70).
-extern fun c_mem_calloc(n: size_t, sz: size_t): ptr = "mac#atsruntime_calloc_user"
+// GUVENILEN C SOZLESMESI (agz): sayan ayirici NULL dondurmez; tahsis hatasinda `"event":"alloc_failed"` + exit(70)
+// (src/sys/memalloc.c mp_mem_alloc_site; tests/alloc/alloc_fail.dats bunu calisma zamaninda sinar). Denetim ATS'te
+// yapilmaz: anth_die_* libc.dats'i airlock.dats'a baglardi (tests/alloc ortak birimleri yalniz libc + effect_root).
+extern fun c_mem_calloc(n: size_t, sz: size_t): [l:agz] ptr(l) = "mac#atsruntime_calloc_user"
 extern fun c_mem_free(p: ptr): void = "mac#atsruntime_mfree_user"
 
-// heap_new sifirlanmis bellek dondurur (calloc).
-extern fun heap_new(sz: size_t): ptr = "ext#heap_new"
+// heap_new sifirlanmis bellek dondurur (calloc). NULL olmamasi tiptedir (`agz`), dayanagi c_mem_calloc sozlesmesi.
+extern fun heap_new(sz: size_t): [l:agz] ptr(l) = "ext#heap_new"
 
 implement heap_new(sz) = c_mem_calloc(g0int2uint_int_size(1), sz)
 
@@ -113,15 +116,20 @@ in
 end
 
 // --- Dosya sahipligi (sanctioned assume: File) ---
-assume File = ptr
+// GUVENILEN DEGISMEZ (File): deger, fopen(3)'un dondurdugu ve henuz fclose edilmemis bir `FILE *`'dir.
+//   * NULL degildir: TIPTE (`[l:agz] ptr l`); tek kurucu file_open bunu ptr_isnot_null ile kanitlar.
+//   * fopen'dan geldigi ve tam bir kez fclose edildigi: tipte DEGIL, bu dosyanin yazari korur. Dogrusallik
+//     (absvtype File) disarida kopyalamayi/unutmayi engeller; burada kurucu yalniz file_open, tuketici yalniz
+//     file_close / file_close_ok'tur.
+assume File = [l:agz] ptr(l)
 
-extern fun c_fopen{n:int}(path: !Text(n), mode: string): ptr = "mac#fopen"
+extern fun c_fopen{n:int}(path: !Text(n), mode: string): [l:addr] ptr(l) = "mac#fopen"
 extern fun c_fclose(f: ptr): int = "mac#fclose"
 
 implement file_open{n}(pf | path, mode) = let
     val p = c_fopen(path, mode)
 in
-    if p > the_null_ptr then Some_vt(p) else None_vt()
+    if ptr_isnot_null(p) then Some_vt(p) else None_vt()
 end
 
 implement file_close(pf | f) = let
@@ -144,10 +152,24 @@ extern fun c_unlink{n:int}(path: !Text(n)): int = "mac#unlink"
 
 implement file_remove{n}(pf | path) = c_unlink(path) = 0
 
-// --- Tampon sahipligi (sanctioned assume: Buf) ---
-assume Buf(k,n) = ptr
-assume Text(n) = ptr
-assume TextRaw(n) = ptr
+// --- Tampon sahipligi (sanctioned assume: Buf, Text, TextRaw) ---
+// Temsil `[l:agz] ptr l`: NULL olmamasi TIPTEDIR (heap_new'un donus tipinden; dayanagi c_mem_calloc sozlesmesi).
+// Bayt gorunumu (bytes_v) TASINMAZ: tamponun tum okur/yazarlari C baglamalaridir (fgets, snprintf, sscanf,
+// XNextEvent ...; C ptr gorur) ve NUL degismezi bytes_v ile ifade edilemez (icerik indekslenmez); gorunum yalniz
+// ayirici baglamasina yeni bir guvenilen imza eklerdi. Kalan GUVENILEN DEGISMEZLER (bu dosyanin yazari korur):
+//   Buf(k, n)  : (B1) deger, heap_new(n) ile sayan ayiricidan alinmis, EN AZ n baytlik, henuz serbest
+//                birakilmamis blogun basidir; (B2) tam bir kez heap_free edilir (buf_free; dogrusallik disarida).
+//                k yalniz tur etiketidir (temsilde iz yok); XEv/Swa/Hints icin sizeof <= 256 cprelude.h'de
+//                _Static_assert ile dogrulanir.
+//   Text(n)    : B1 + B2 (text_new / text_free) + (T1) indeks n-1'deki bayt 0'dir. T1'i kuranlar yalniz:
+//                text_new (calloc sifirli bellek, n >= 1) ve text_seal (c_text_store0: s[n-1] = 0). Bu dosyada
+//                Text ve TextRaw ayni temsildir; disarida (text_io.dats dahil) soyutturlar ve T1'i bozan her C
+//                yazicisi `!Text(n) >> TextRaw(n)` tiplidir (R19).
+//   TextRaw(n) : B1 + B2; T1 garantisi YOK (C yazicisi n bayta kadar yazdi, sonlandirmamis olabilir).
+// C yazicilarinin n bayti asmamasi (kapasite tipte n'e esit verilir) C kutuphanesine guvendir (G18 imzalari).
+assume Buf(k,n) = [l:agz] ptr(l)
+assume Text(n) = [l:agz] ptr(l)
+assume TextRaw(n) = [l:agz] ptr(l)
 
 implement buf_new{k}{n}(n) = heap_new(g0int2uint_int_size(n))
 

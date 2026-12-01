@@ -12,15 +12,15 @@ staload "draw_engine/brush_view.sats"
 staload "draw_engine/setting_id.sats"
 staload "draw_engine/surface_target.sats"
 
-implement minepaint_brush_reset(pf | b) = brush_live_reset(b)
+implement minepaint_brush_reset(pf | b, ba) = brush_live_reset(b, ba)
 
-implement minepaint_brush_new_stroke(pf | b) = ()
+implement minepaint_brush_new_stroke(pf | b, ba) = ()
 
-implement minepaint_brush_set_base_value(pf | b, id, v) = brush_live_set_base_value(b, id, v)
+implement minepaint_brush_set_base_value(pf | b, id, v, ba) = brush_live_set_base_value(b, id, v, ba)
 
-implement minepaint_brush_get_base_value(pf | b, id) = brush_live_get_base_value(b, id)
+implement minepaint_brush_get_base_value(pf | b, id, ba) = brush_live_get_base_value(b, id, ba)
 
-implement minepaint_brush_apply_startup(pf | b) = brush_live_apply_startup(b)
+implement minepaint_brush_apply_startup(pf | b, ba) = brush_live_apply_startup(b, ba)
 
 // Egim, gorunum donusu, kalem donusu ve `linear` bugun motor tarafindan kullanilmaz (eski davranis).
 implement minepaint_brush_stroke_to(
@@ -35,5 +35,7 @@ implement minepaint_brush_stroke_to(
     viewzoom,
     viewrotation,
     barrel_rotation,
-    linear
-) = brush_live_stroke(gio | b, tgt, x, y, pressure, dtime, viewzoom)
+    linear,
+    ba,
+    la
+) = brush_live_stroke(gio | b, tgt, x, y, pressure, dtime, viewzoom, ba, la)

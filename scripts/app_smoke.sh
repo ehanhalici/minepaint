@@ -24,10 +24,12 @@
 #      too_many_lines/ignore_rest ve load_truncated_earlier/keep_previous_file birer kez, dosya bayt bayt korunur
 #  (d) yazilamaz yapilandirma dizini: kayit hatasi (`open_tmp_failed`) tam bir kez loglanir, rc=0, onceki dosya
 #      degismedi, `.tmp` kalmadi (root ise atlanir: izinler etkisiz)
-#  (e) MINEPAINT_MEMCHECK=1: `mem_live` satiri yazilir; girdisiz kosu ile yogun girdili kosunun canli blok sayisi
-#      AYNI (girdi basina buyume yok). Mutlak sayi sabitlenmez.
+#  (e) MINEPAINT_MEMCHECK=1: `mem_live` satiri tam bir kez yazilir ve hem girdisiz hem yogun girdili kosuda temiz
+#      cikista canli ATS blogu TAM 0'dir (`"blocks":0,"bytes":0`): surec omurlu tablo yoktur, her sahip (canvas/firca/
+#      katman/egri/rng/vurus arenalari, arayuz, girdi ve XI2 durumu) normal kapanista serbest birakilir (G25). Ekransiz
+#      acilisin erken cikisi (f2) da 0 blokla raporlanir. Izinli kalinti kumesi (MEM_RESIDUAL) bostur.
 #  (f) ekran yok (DISPLAY tanimsiz): yapilandirilmis basarisizlik satiri (JSON `"event":` ya da `event=`, ekran
-#      adini anar) ve rc=1
+#      adini anar) ve rc=1; (f2) ayni erken cikis MINEPAINT_MEMCHECK=1 ile: canli blok tam 0
 set -u
 
 UBSAN=0
@@ -348,12 +350,14 @@ else
 fi
 
 # ---------------------------------------------------------------------------------------------- (e)
-mem_blocks() { # mem_live satiri tam bir kez olmali; blok sayisini yazar
+mem_blocks() { # mem_live satiri tam bir kez olmali; "blocks bytes" yazar
   local n
   n="$(grep -c '"event":"mem_live"' "$WORK/$1.err")"
   [ "$n" -eq 1 ] || { echo "x"; return; }
-  sed -n 's/.*"event":"mem_live","blocks":\([0-9][0-9]*\).*/\1/p' "$WORK/$1.err"
+  sed -n 's/.*"event":"mem_live","blocks":\([0-9][0-9]*\),"bytes":\([0-9][0-9]*\).*/\1 \2/p' "$WORK/$1.err"
 }
+# Temiz cikista izinli canli blok kalintisi: BOS (tam 0 blok, 0 bayt).
+MEM_RESIDUAL="0 0"
 HE1="$(new_home home_e1)"
 HE2="$(new_home home_e2)"
 if [ -s "$DEFAULTS" ]; then
@@ -367,11 +371,12 @@ run_app e_heavy "$HE2" input_heavy MINEPAINT_MEMCHECK=1
 rc2=$RUN_RC
 b1="$(mem_blocks e_idle)"
 b2="$(mem_blocks e_heavy)"
-if [ "$rc1" -eq 0 ] && [ "$rc2" -eq 0 ] && [ "$b1" != "x" ] && [ -n "$b1" ] && [ "$b1" = "$b2" ] \
+if [ "$rc1" -eq 0 ] && [ "$rc2" -eq 0 ] && [ "$b1" = "$MEM_RESIDUAL" ] && [ "$b2" = "$MEM_RESIDUAL" ] \
    && sanitizer_clean e_idle && sanitizer_clean e_heavy; then
-  ok "(e) MINEPAINT_MEMCHECK=1: canli blok girdisiz=$b1, yogun girdi=$b2 (buyume yok)"
+  ok "(e) MINEPAINT_MEMCHECK=1: temiz cikista canli blok/bayt girdisiz=[$b1], yogun girdi=[$b2] (beklenen tam [$MEM_RESIDUAL])"
 else
-  bad "(e) MINEPAINT_MEMCHECK=1: rc=$rc1/$rc2, canli blok girdisiz=${b1:-?} yogun=${b2:-?} (esit olmali, satir tam bir kez)"
+  bad "(e) MINEPAINT_MEMCHECK=1: rc=$rc1/$rc2, canli blok/bayt girdisiz=[${b1:-?}] yogun=[${b2:-?}] (beklenen tam [$MEM_RESIDUAL], satir tam bir kez)"
+  show_err e_idle
   show_err e_heavy
 fi
 
@@ -399,6 +404,23 @@ if [ "$f_ok" -eq 1 ]; then
 else
   bad "(f) ekran yok"
   show_err f
+fi
+
+# (f2) ekran yok + MINEPAINT_MEMCHECK=1: erken (rc=1) cikis yolunda da sahipler birakilir, kalinti tam bos.
+HF2="$(new_home home_f2)"
+env -u DISPLAY -u WAYLAND_DISPLAY HOME="$HF2" MINEPAINT_MEMCHECK=1 "$BIN" > "$WORK/f2.out" 2> "$WORK/f2.err" &
+APP_PID=$!
+for _ in $(seq 100); do kill -0 "$APP_PID" 2> /dev/null || break; sleep 0.1; done
+if kill -0 "$APP_PID" 2> /dev/null; then kill -9 "$APP_PID" 2> /dev/null; fi
+wait "$APP_PID"
+rcf2=$?
+APP_PID=""
+bf2="$(mem_blocks f2)"
+if [ "$rcf2" -eq 1 ] && [ "$bf2" = "$MEM_RESIDUAL" ] && sanitizer_clean f2; then
+  ok "(f2) ekran yok + MINEPAINT_MEMCHECK=1: rc=1, canli blok/bayt [$bf2] (beklenen tam [$MEM_RESIDUAL])"
+else
+  bad "(f2) ekran yok + MINEPAINT_MEMCHECK=1: rc=$rcf2, canli blok/bayt [${bf2:-?}] (beklenen rc=1 ve [$MEM_RESIDUAL])"
+  show_err f2
 fi
 
 echo "app_smoke: total=$total fail=$fail"

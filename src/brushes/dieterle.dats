@@ -4,41 +4,48 @@
 #include "brushes/brush_helpers.hats"
 staload "brushes/brush_sets.sats"
 
-// dieterle: veri dosya duzeyinde tablolardir (govde yok); erisim brush_helpers.hats `Ix` kapilariyla.
+// dieterle: veri tablolari ureten fonksiyonlardir (dosya duzeyinde tahsis yok, G25); erisim brush_helpers.hats `Ix`
+// kapilariyla.
 
 implement dieterle_brush_count() = 19
 
-val dieterle_names = arrayref_make_arrpsz($arrpsz{string}(
-    "8B_Pencil#1",
-    "Flat2#1",
-    "HalfToneCMY#1",
-    "Round#1",
-    "arrow#1",
-    "Fan#1",
-    "Fountain_SF#1",
-    "Fount-offset#1",
-    "HalfTone#1",
-    "Pencil-_Left_Handed",
-    "Blender",
-    "Dissolver",
-    "Eraser",
-    "Splash",
-    "Flight_Feathers",
-    "Tail_Feathers2",
-    "Tail_Feathers",
-    "Posterizer",
-    "WateryFlatbrush"
-))
+// Ad tablosu dosya duzeyinde degil yigin dizisidir: tahsis yok (G25), her cagrida kurulur.
+fn dieterle_names_at(k: Ix(19)): string = let
+    var tab = @[@{v = string}][19](
+        @{v = "8B_Pencil#1"},
+        @{v = "Flat2#1"},
+        @{v = "HalfToneCMY#1"},
+        @{v = "Round#1"},
+        @{v = "arrow#1"},
+        @{v = "Fan#1"},
+        @{v = "Fountain_SF#1"},
+        @{v = "Fount-offset#1"},
+        @{v = "HalfTone#1"},
+        @{v = "Pencil-_Left_Handed"},
+        @{v = "Blender"},
+        @{v = "Dissolver"},
+        @{v = "Eraser"},
+        @{v = "Splash"},
+        @{v = "Flight_Feathers"},
+        @{v = "Tail_Feathers2"},
+        @{v = "Tail_Feathers"},
+        @{v = "Posterizer"},
+        @{v = "WateryFlatbrush"}
+    )
+    val e = tab[k]
+in
+    e.v
+end
 
-val dieterle_b0 = arrayref_make_arrpsz($arrpsz{int}(
+fn dieterle_b0(): arrayptr(int, 19) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 61, 122, 183, 244, 305, 366, 427, 488, 549, 610, 671, 732, 793, 854, 915, 976, 1037, 1098
 ))
 
-val dieterle_b1 = arrayref_make_arrpsz($arrpsz{int}(
+fn dieterle_b1(): arrayptr(int, 19) = arrayptr_make_arrpsz($arrpsz{int}(
     61, 122, 183, 244, 305, 366, 427, 488, 549, 610, 671, 732, 793, 854, 915, 976, 1037, 1098, 1159
 ))
 
-val dieterle_sids = arrayref_make_arrpsz($arrpsz{int}(
+fn dieterle_sids(): arrayptr(int, 1159) = arrayptr_make_arrpsz($arrpsz{int}(
     6, 38, 40, 42, 39, 41, 60, 54, 55, 8, 7, 9, 58, 57, 56, 50, 10, 11, 12, 4, 59, 21, 24, 25, 26,
     27, 22, 23, 18, 29, 30, 28, 20, 19, 0, 2, 1, 44, 61, 62, 64, 13, 3, 37, 31, 32, 43, 48, 46, 47,
     49, 45, 63, 16, 14, 17, 15, 52, 53, 51, 33, 6, 38, 40, 42, 39, 41, 60, 54, 55, 8, 7, 9, 58, 57,
@@ -88,7 +95,7 @@ val dieterle_sids = arrayref_make_arrpsz($arrpsz{int}(
     31, 32, 43, 48, 46, 47, 49, 45, 63, 16, 14, 17, 15, 52, 53, 51, 33
 ))
 
-val dieterle_bases = arrayref_make_arrpsz($arrpsz{float}(
+fn dieterle_bases(): arrayptr(float, 1159) = arrayptr_make_arrpsz($arrpsz{float}(
     0.52000000f,
     0.00000000f,
     0.00000000f,
@@ -1250,7 +1257,7 @@ val dieterle_bases = arrayref_make_arrpsz($arrpsz{float}(
     0.00000000f
 ))
 
-val dieterle_c0s = arrayref_make_arrpsz($arrpsz{int}(
+fn dieterle_c0s(): arrayptr(int, 1159) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 0, 0, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 6, 6, 6, 6, 6, 6, 6, 8, 8, 11, 12,
     12, 14, 14, 14, 15, 15, 17, 17, 17, 17, 17, 20, 22, 22, 22, 22, 24, 25, 25, 25, 25, 25, 25, 25,
     25, 25, 25, 25, 26, 26, 26, 27, 27, 27, 27, 28, 31, 31, 34, 34, 36, 36, 36, 36, 38, 39, 39, 39,
@@ -1312,7 +1319,7 @@ val dieterle_c0s = arrayref_make_arrpsz($arrpsz{int}(
     696, 696, 700, 702, 704, 704, 704, 705, 705, 705, 705, 705, 705, 705, 706, 706
 ))
 
-val dieterle_c1s = arrayref_make_arrpsz($arrpsz{int}(
+fn dieterle_c1s(): arrayptr(int, 1159) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 0, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 6, 6, 6, 6, 6, 6, 6, 8, 8, 11, 12, 12,
     14, 14, 14, 15, 15, 17, 17, 17, 17, 17, 20, 22, 22, 22, 22, 24, 25, 25, 25, 25, 25, 25, 25, 25,
     25, 25, 25, 26, 26, 26, 27, 27, 27, 27, 28, 31, 31, 34, 34, 36, 36, 36, 36, 38, 39, 39, 39, 39,
@@ -1374,7 +1381,7 @@ val dieterle_c1s = arrayref_make_arrpsz($arrpsz{int}(
     696, 696, 700, 702, 704, 704, 704, 705, 705, 705, 705, 705, 705, 705, 706, 706, 706
 ))
 
-val dieterle_inps = arrayref_make_arrpsz($arrpsz{int}(
+fn dieterle_inps(): arrayptr(int, 706) = arrayptr_make_arrpsz($arrpsz{int}(
     2, 4, 4, 10, 10, 2, 1, 4, 10, 0, 4, 10, 10, 4, 1, 0, 4, 10, 0, 4, 16, 4, 2, 4, 8, 4, 8, 8, 10,
     8, 1, 0, 1, 6, 16, 6, 9, 1, 8, 8, 8, 1, 10, 0, 1, 1, 16, 8, 4, 1, 0, 10, 16, 0, 1, 0, 1, 6, 15,
     8, 10, 0, 16, 4, 13, 2, 4, 4, 5, 10, 4, 4, 16, 10, 16, 2, 4, 4, 1, 4, 10, 0, 4, 10, 10, 4, 14,
@@ -1401,7 +1408,7 @@ val dieterle_inps = arrayref_make_arrpsz($arrpsz{int}(
     4, 2, 2, 1, 0, 2, 10, 16, 0, 2, 0, 1, 6, 15, 8, 2, 10, 2, 2, 0
 ))
 
-val dieterle_p0s = arrayref_make_arrpsz($arrpsz{int}(
+fn dieterle_p0s(): arrayptr(int, 706) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 2, 4, 6, 11, 13, 15, 17, 19, 21, 23, 26, 28, 33, 36, 38, 40, 44, 46, 48, 50, 53, 56, 58, 62,
     64, 66, 68, 70, 72, 74, 76, 78, 99, 101, 103, 106, 108, 110, 112, 114, 116, 118, 120, 122, 124,
     126, 128, 130, 132, 134, 137, 139, 143, 145, 147, 152, 154, 156, 158, 160, 162, 164, 166, 168,
@@ -1445,7 +1452,7 @@ val dieterle_p0s = arrayref_make_arrpsz($arrpsz{int}(
     1903, 1907, 1911
 ))
 
-val dieterle_pns = arrayref_make_arrpsz($arrpsz{int}(
+fn dieterle_pns(): arrayptr(int, 706) = arrayptr_make_arrpsz($arrpsz{int}(
     2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 3, 2, 5, 3, 2, 2, 4, 2, 2, 2, 3, 3, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2,
     21, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 4, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2,
     6, 2, 2, 2, 2, 2, 2, 2, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 11, 11, 2, 2, 2, 2, 2, 2, 2,
@@ -1471,7 +1478,7 @@ val dieterle_pns = arrayref_make_arrpsz($arrpsz{int}(
     2, 4, 2, 4, 4, 2
 ))
 
-val dieterle_xs = arrayref_make_arrpsz($arrpsz{float}(
+fn dieterle_xs(): arrayptr(float, 1913) = arrayptr_make_arrpsz($arrpsz{float}(
     0.00000000f,
     1.00000000f,
     0.00000000f,
@@ -3387,7 +3394,7 @@ val dieterle_xs = arrayref_make_arrpsz($arrpsz{float}(
     1.00000000f
 ))
 
-val dieterle_ys = arrayref_make_arrpsz($arrpsz{float}(
+fn dieterle_ys(): arrayptr(float, 1913) = arrayptr_make_arrpsz($arrpsz{float}(
     0.00000000f,
     0.00000000f,
     0.00000000f,
@@ -5303,21 +5310,30 @@ val dieterle_ys = arrayref_make_arrpsz($arrpsz{float}(
     0.00000000f
 ))
 
-val dieterle_data: BrushData(1159, 706, 1913) = @{
-    ns = 1159,
-    nc = 706,
-    np = 1913,
-    sids = dieterle_sids,
-    bases = dieterle_bases,
-    c0s = dieterle_c0s,
-    c1s = dieterle_c1s,
-    inps = dieterle_inps,
-    p0s = dieterle_p0s,
-    pns = dieterle_pns,
-    xs = dieterle_xs,
-    ys = dieterle_ys
-}
 
-implement dieterle_brush_name(i) = brush_name_at(dieterle_names, 19, i)
+implement dieterle_brush_name(i) = dieterle_names_at(table_sget(19, i))
 
-implement dieterle_apply(pf | b, i) = brush_apply_item(pf | b, i, dieterle_b0, dieterle_b1, 19, dieterle_data)
+// Yukleme basina tablolar kurulur (dogrusal), uygulanir ve serbest birakilir: surec omurlu tablo yok (G25).
+implement dieterle_apply(pf | b, i, ba) = let
+    var d: BrushData(1159, 706, 1913) = @{
+        ns = 1159,
+        nc = 706,
+        np = 1913,
+        sids = dieterle_sids(),
+        bases = dieterle_bases(),
+        c0s = dieterle_c0s(),
+        c1s = dieterle_c1s(),
+        inps = dieterle_inps(),
+        p0s = dieterle_p0s(),
+        pns = dieterle_pns(),
+        xs = dieterle_xs(),
+        ys = dieterle_ys()
+    }
+    val lo = dieterle_b0()
+    val hi = dieterle_b1()
+    val () = brush_apply_item(pf | b, i, lo, hi, 19, d, ba)
+    val () = arrayptr_free(lo)
+    val () = arrayptr_free(hi)
+in
+    brush_data_free(d)
+end

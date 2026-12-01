@@ -35,16 +35,31 @@ implement mouse_btn_code(b) =
     | BtnWheelUp() => 4
     | BtnWheelDown() => 5
 
-typedef InputState = @{
+typedef InputRec = @{
     tool = InputTool,
     pressure = float,
     last_time = double
 }
 
-val g_in =
-    ref<InputState>(@{tool = ToolMouse(), pressure = INPUT_DEFAULT_PRESSURE, last_time = 0.0})
+// Girdi durumu (G25: surec omurlu global yok): dogrusal kutu, kabuk (window/events.dats run_app) acar ve kapatir.
+// Temsili yalniz bu dosyada acik (InputState, window/input.sats).
+datavtype InputBox = INPUT_BOX of (InputRec)
 
-fn input_state_ref(): ref(InputState) = g_in
+assume InputState = InputBox
+
+implement input_state_new() = INPUT_BOX(@{tool = ToolMouse(), pressure = INPUT_DEFAULT_PRESSURE, last_time = 0.0})
+
+implement input_state_free(is) = let
+    val+ ~INPUT_BOX(_) = is
+in
+    ()
+end
+
+fn input_snapshot(is: !InputBox): InputRec = let
+    val+ INPUT_BOX(r) = is
+in
+    r
+end
 
 // --- Basınç Değeri Yardımcıları ---
 implement input_get_default_pressure() = INPUT_DEFAULT_PRESSURE
@@ -58,17 +73,17 @@ fn input_clamp_pressure(p: float): float =
         p
 
 // --- Kalem ve Silgi Durumu Güncelleme ---
-fn input_set_tool_pressure(tool: InputTool, p: float, now: double): void = let
-    val st = input_state_ref()
-    val () = st->tool := tool
-    val () = st->pressure := input_clamp_pressure(p)
+fn input_set_tool_pressure(tool: InputTool, p: float, now: double, is: !InputBox): void = let
+    val+ @INPUT_BOX(r) = is
+    val () = r := @{tool = tool, pressure = input_clamp_pressure(p), last_time = now}
+    prval () = fold@(is)
 in
-    st->last_time := now
+    ()
 end
 
-implement input_set_stylus_pressure(p, now) = input_set_tool_pressure(ToolStylus(), p, now)
+implement input_set_stylus_pressure(p, now, is) = input_set_tool_pressure(ToolStylus(), p, now, is)
 
-implement input_set_eraser_pressure(p, now) = input_set_tool_pressure(ToolEraser(), p, now)
+implement input_set_eraser_pressure(p, now, is) = input_set_tool_pressure(ToolEraser(), p, now, is)
 
 // --- Araç ve Basınç Sorgulama ---
 fn tool_is_mouse(t: InputTool): bool =
@@ -83,31 +98,31 @@ fn tool_is_eraser(t: InputTool): bool =
     | ToolStylus() => false
     | ToolEraser() => true
 
-implement input_is_stylus_active(now) = let
-    val st = input_state_ref()
-    val diff = now - st->last_time
+implement input_is_stylus_active(now, is) = let
+    val st = input_snapshot(is)
+    val diff = now - st.last_time
 in
-    (not(tool_is_mouse(st->tool))) && (diff < INPUT_TOOL_TIMEOUT)
+    (not(tool_is_mouse(st.tool))) && (diff < INPUT_TOOL_TIMEOUT)
 end
 
-implement input_is_eraser_active(now) = let
-    val st = input_state_ref()
-    val diff = now - st->last_time
+implement input_is_eraser_active(now, is) = let
+    val st = input_snapshot(is)
+    val diff = now - st.last_time
 in
-    tool_is_eraser(st->tool) && (diff < INPUT_TOOL_TIMEOUT)
+    tool_is_eraser(st.tool) && (diff < INPUT_TOOL_TIMEOUT)
 end
 
-implement input_stylus_tip(now) =
-    if input_is_eraser_active(now) then
+implement input_stylus_tip(now, is) =
+    if input_is_eraser_active(now, is) then
         TipEraser()
     else
         TipNib()
 
-implement input_get_pressure(now) = let
-    val st = input_state_ref()
+implement input_get_pressure(now, is) = let
+    val st = input_snapshot(is)
 in
-    if input_is_stylus_active(now) then
-        st->pressure
+    if input_is_stylus_active(now, is) then
+        st.pressure
     else
         INPUT_DEFAULT_PRESSURE
 end

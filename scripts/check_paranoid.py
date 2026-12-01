@@ -57,10 +57,15 @@ GATE_FILES = ("scripts/check_rules.py", "scripts/check_modules.py", "scripts/che
               "CMakeLists.txt")
 GATE_DIRS = ("cmake/", ".githooks/")
 SRC_SYS = "src/sys/"
-ACCEPTED_AXIOMS = {"src/sys/capability.sats": ("cap_mint", "cap_burn")}
+# Aksiyom yok: cap_mint/cap_burn sys/capability.dats icinde primplement ile ispatlidir; her praxi {acik}.
+ACCEPTED_AXIOMS = {}
+CAP_MODEL = "src/sys/capability.dats"
 CAP_SITES = ("src/draw_engine/mapping.dats", "src/draw_engine/brush.dats", "src/canvas/layer.dats",
              "src/canvas/canvas.dats", "src/window/window.dats", "src/sys/effect_root.dats")
-ASSUME_OWNER_FILES = ("src/window/window.dats", "src/sys/libc.dats", "src/x11/xi2.dats")
+# G03 sahip dosyalari (check_rules.ASSUME_OWNERS ile ayni kume): temsil assume'lari + CAP modeli + CAP_AUTH_* yetkileri.
+ASSUME_OWNER_FILES = ("src/window/window.dats", "src/sys/libc.dats", "src/x11/xi2.dats", "src/sys/capability.dats",
+                      "src/sys/effect_root.dats", "src/canvas/layer.dats", "src/canvas/canvas.dats",
+                      "src/draw_engine/mapping.dats", "src/draw_engine/brush.dats", "src/window/input.dats")
 
 # Kural anlamiyla kabul (dosya listesi degil): HEAD'e gore calisma agaci farki commit'e kadar bilgidir.
 SEMANTIC_ACCEPT = {
@@ -73,7 +78,7 @@ SEMANTIC_ACCEPT = {
 # Eslestirici "fn:REGEX" (bulgunun icinde oldugu sutun-0 tanimin adi, tam eslesme) ya da "re:REGEX" (bulgu
 # mesajinda arama). Yalniz {acik} bulguya uygulanir ve onu {listede} yapar. Yalniz kuculur: hicbir {acik} bulguyla
 # eslesmeyen satir HATA satiri olarak yazilir (G28 ile ayni ilke); `--kabul-ozet` satir basina eslesme sayisini verir.
-_ARENA = "int tutamacli tipli arena (onayli cap_mint tasarimi, SKILL G02/G25): "
+_ARENA = "int tutamacli tipli arena (onayli CAP(tur, kimlik) tasarimi, SKILL G02/G25): "
 ACCEPTED = [
     # --- PX05 float->int / daraltma ---
     ("PX05", "src/ui/widgets.dats", "fn:hit_brush_row",
@@ -121,23 +126,6 @@ ACCEPTED = [
      "den = x1 - x0; ayni fonksiyonun `x0 = x1` koruma kolu bu yolu ayirir (else kolunda sifirdan farkli)"),
     ("PX24", "src/ui/color.dats", "fn:hue_sextant", "delta tek cagiran rgb_to_hsv'nin `delta < 0.00001` koruma dalindan sonra gelir"),
     ("PX24", "src/ui/sidebar_state.dats", "fn:slider_get_pct", "kaydirici araliklari get_slider_info'da sabittir, her kolda lo < hi"),
-    # --- PX28 modul ici degisebilir durum ---
-    ("PX28", "src/canvas/canvas.dats", r"re:durum (g_alive|g_claim|g_canvas|g_fresh)$", _ARENA + "tuval arenasi dizileri"),
-    ("PX28", "src/canvas/layer.dats", r"re:durum (g_lcount|g_lclaim|g_lfree|g_lfresh|g_lnfree|g_tx|g_ty|g_tex|g_fbo|g_table)$",
-     _ARENA + "katman/tile arenasi ve tile hash tablosu"),
-    ("PX28", "src/canvas/stroke_queue.dats", r"re:durum (g_x|g_y|g_p|g_t|g_next|g_fresh|g_nfree|g_free)$",
-     _ARENA + "vurus kuyrugu dugum havuzu (SoA)"),
-    ("PX28", "src/draw_engine/brush.dats",
-     r"re:durum (g_alive|g_reset|g_claim|g_rng|g_state|g_base|g_val|g_map|g_fresh|g_nfree|g_free)$",
-     _ARENA + "firca arenasi (durum/ayar/egri tutamaci dizileri)"),
-    ("PX28", "src/draw_engine/mapping.dats", r"re:durum (g_alive|g_claim|g_base|g_inputs|g_used|g_n|g_x|g_y)$",
-     _ARENA + "egri arenasi"),
-    ("PX28", "src/draw_engine/rng.dats", r"re:durum (g_pos|g_u|g_buf)$", _ARENA + "uretec durum dizileri"),
-    ("PX28", "src/ui/state.dats", r"re:durum (g_pal|g_ui)$",
-     "ui modulunun tekil arayuz durumu ve paleti: tek is parcacikli olay dongusu, yalniz ui_get/palet yuzunden erisilir"),
-    ("PX28", "src/window/input.dats", r"re:durum g_in$", "tekil giris aygiti durumu (arac/basinc/zaman): tek is parcacikli olay dongusu"),
-    ("PX28", "src/x11/xi2.dats", r"re:durum (g_devs|g_xi)$|ref<XI2DevInfo>",
-     "XI2 aygit tablosu (128 aygit kimligi) ve arka uc durumu: sunucu aygit kimligiyle indekslenen tekil tablo, new_dev_info yuvalari"),
     # --- PX38 sessiz varsayilan ---
     ("PX38", "src/ui/sidebar_state.dats", "fn:scroll_max", "0 gercek degerdir (liste sigiyor), basarisizlik yedegi degil"),
     ("PX38", "src/x11/xi2_axis.dats", "fn:mask_bits",
@@ -148,8 +136,9 @@ EXPLAIN = {
     "PX00": ("YUKSEK/ORTA", "Kapi kurallari istisnasiz: check_rules/check_modules/check_c_bindings bos istisna tablolari "
              "ve sifir ratchet ile `--strict` kosulur. Normal kosuda gorulmeyen bulgu {izinli} (bir tablo izin veriyor), "
              "normal kosuda da gorulen {listede} (kapi zaten yaziyor)."),
-    "PX02": ("YUKSEK", "Aksiyom (`praxi`) ve govdesiz `prfun`: ispatlanmamis onerme. cap_mint/cap_burn kabul edilmis "
-             "aksiyomdur ({izinli}); cagri yerleri PX02c olarak listelenir (CAP_SITES disi {acik})."),
+    "PX02": ("YUKSEK", "Aksiyom (`praxi`) ve govdesiz `prfun`: ispatlanmamis onerme; hicbiri kabul edilmez. "
+             "cap_mint/cap_burn ispatlidir (sys/capability.dats) ve sahip yetkisi (CAP_AUTH_*) ister; cagri yerleri "
+             "PX02 ORTA olarak listelenir (CAP_SITES disi {acik}; tip zaten reddeder)."),
     "PX03": ("ORTA", "`assume`: soyut tipin ici acilir; degismezler yazarla korunur (G03 sahip tablosu {izinli})."),
     "PX05": ("ORTA", "Float->int donusumu ve tamsayi daraltma (g0float2int*, f2i, ulint2lint, g0uint2int*, "
              "int2char0...): G20 tasma denetimi bunlari kapsamaz; NaN/aralik disi float C'de tanimsizdir."),
@@ -639,10 +628,10 @@ def rule_lines(s):
             ok = r in ACCEPTED_AXIOMS and any(a in b for a in ACCEPTED_AXIOMS[r])
             add("PX02", "YUKSEK", "{izinli}" if ok else "{acik}", idx, "aksiyom: " + snippet(s, idx))
         for m in re.finditer(r"\bcap_(mint|burn)\b", b):
-            if is_decl_site(b, m.start()):
+            if is_decl_site(b, m.start()) or r == CAP_MODEL:
                 continue
             ok = r in CAP_SITES
-            add("PX02", "ORTA", "{izinli}" if ok else "{acik}", idx, "kabul edilmis aksiyom kullanimi cap_%s" % m.group(1))
+            add("PX02", "ORTA", "{izinli}" if ok else "{acik}", idx, "yetkili kanit uretimi/yakimi cap_%s (sahip CAP_AUTH_* ister)" % m.group(1))
         # PX03 assume
         if re.match(r"^\s*assume\s+\w+", b):
             add("PX03", "ORTA", "{izinli}" if r in ASSUME_OWNER_FILES else "{acik}", idx, snippet(s, idx))

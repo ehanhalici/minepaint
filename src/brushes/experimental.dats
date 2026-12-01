@@ -4,47 +4,54 @@
 #include "brushes/brush_helpers.hats"
 staload "brushes/brush_sets.sats"
 
-// experimental: veri dosya duzeyinde tablolardir (govde yok); erisim brush_helpers.hats `Ix` kapilariyla.
+// experimental: veri tablolari ureten fonksiyonlardir (dosya duzeyinde tahsis yok, G25); erisim brush_helpers.hats `Ix`
+// kapilariyla.
 
 implement experimental_brush_count() = 23
 
-val experimental_names = arrayref_make_arrpsz($arrpsz{string}(
-    "1pixel",
-    "pixel_hardink",
-    "pixelblocking",
-    "basic",
-    "subtle_pencil",
-    "hard_sting",
-    "glow",
-    "soft",
-    "track",
-    "speed_blot",
-    "fur",
-    "soft_irregular",
-    "irregular_ink",
-    "bubble",
-    "small_blot",
-    "particules_3",
-    "spaced-blot",
-    "hard_blot",
-    "sewing",
-    "particules_eraser",
-    "pick_and_drag",
-    "leaves",
-    "DNA_brush"
-))
+// Ad tablosu dosya duzeyinde degil yigin dizisidir: tahsis yok (G25), her cagrida kurulur.
+fn experimental_names_at(k: Ix(23)): string = let
+    var tab = @[@{v = string}][23](
+        @{v = "1pixel"},
+        @{v = "pixel_hardink"},
+        @{v = "pixelblocking"},
+        @{v = "basic"},
+        @{v = "subtle_pencil"},
+        @{v = "hard_sting"},
+        @{v = "glow"},
+        @{v = "soft"},
+        @{v = "track"},
+        @{v = "speed_blot"},
+        @{v = "fur"},
+        @{v = "soft_irregular"},
+        @{v = "irregular_ink"},
+        @{v = "bubble"},
+        @{v = "small_blot"},
+        @{v = "particules_3"},
+        @{v = "spaced-blot"},
+        @{v = "hard_blot"},
+        @{v = "sewing"},
+        @{v = "particules_eraser"},
+        @{v = "pick_and_drag"},
+        @{v = "leaves"},
+        @{v = "DNA_brush"}
+    )
+    val e = tab[k]
+in
+    e.v
+end
 
-val experimental_b0 = arrayref_make_arrpsz($arrpsz{int}(
+fn experimental_b0(): arrayptr(int, 23) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 41, 82, 123, 163, 205, 245, 287, 329, 369, 411, 453, 495, 537, 579, 621, 663, 703, 743, 783,
     823, 865, 907
 ))
 
-val experimental_b1 = arrayref_make_arrpsz($arrpsz{int}(
+fn experimental_b1(): arrayptr(int, 23) = arrayptr_make_arrpsz($arrpsz{int}(
     41, 82, 123, 163, 205, 245, 287, 329, 369, 411, 453, 495, 537, 579, 621, 663, 703, 743, 783,
     823, 865, 907, 949
 ))
 
-val experimental_sids = arrayref_make_arrpsz($arrpsz{int}(
+fn experimental_sids(): arrayptr(int, 949) = arrayptr_make_arrpsz($arrpsz{int}(
     6, 38, 40, 42, 39, 41, 60, 54, 55, 8, 7, 9, 58, 57, 56, 50, 4, 59, 18, 29, 30, 0, 2, 1, 13, 3,
     37, 31, 32, 43, 46, 49, 63, 16, 14, 17, 15, 52, 53, 51, 33, 6, 38, 40, 42, 39, 41, 60, 54, 55,
     8, 7, 9, 58, 57, 56, 50, 4, 59, 18, 29, 30, 0, 2, 1, 13, 3, 37, 31, 32, 43, 46, 49, 63, 16, 14,
@@ -85,7 +92,7 @@ val experimental_sids = arrayref_make_arrpsz($arrpsz{int}(
     31, 32, 43, 46, 49, 63, 16, 14, 17, 15, 52, 53, 51, 33
 ))
 
-val experimental_bases = arrayref_make_arrpsz($arrpsz{float}(
+fn experimental_bases(): arrayptr(float, 949) = arrayptr_make_arrpsz($arrpsz{float}(
     0.00000000f,
     0.00000000f,
     0.00000000f,
@@ -1037,7 +1044,7 @@ val experimental_bases = arrayref_make_arrpsz($arrpsz{float}(
     6.36000000f
 ))
 
-val experimental_c0s = arrayref_make_arrpsz($arrpsz{int}(
+fn experimental_c0s(): arrayptr(int, 949) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 4, 4, 4, 4, 4, 4,
     4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 6, 6, 6,
     6, 7, 7, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9,
@@ -1081,7 +1088,7 @@ val experimental_c0s = arrayref_make_arrpsz($arrpsz{int}(
     128, 128, 128, 128, 129, 129, 129
 ))
 
-val experimental_c1s = arrayref_make_arrpsz($arrpsz{int}(
+fn experimental_c1s(): arrayptr(int, 949) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 4, 4, 4, 4, 4, 4, 4,
     4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 6, 6, 6, 6,
     7, 7, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 10,
@@ -1125,7 +1132,7 @@ val experimental_c1s = arrayref_make_arrpsz($arrpsz{int}(
     128, 128, 128, 128, 129, 129, 129, 129
 ))
 
-val experimental_inps = arrayref_make_arrpsz($arrpsz{int}(
+fn experimental_inps(): arrayptr(int, 129) = arrayptr_make_arrpsz($arrpsz{int}(
     3, 3, 0, 6, 3, 3, 0, 0, 6, 3, 3, 0, 6, 0, 0, 8, 0, 6, 0, 8, 0, 6, 2, 0, 2, 2, 0, 6, 0, 0, 6, 0,
     0, 6, 0, 6, 0, 0, 0, 1, 7, 3, 1, 3, 1, 7, 2, 0, 0, 0, 0, 1, 6, 7, 2, 0, 0, 0, 0, 7, 1, 2, 0, 6,
     0, 0, 6, 0, 1, 6, 0, 0, 0, 0, 1, 6, 7, 0, 0, 0, 1, 6, 1, 0, 0, 0, 0, 0, 1, 6, 7, 2, 0, 2, 0, 0,
@@ -1133,7 +1140,7 @@ val experimental_inps = arrayref_make_arrpsz($arrpsz{int}(
     0
 ))
 
-val experimental_p0s = arrayref_make_arrpsz($arrpsz{int}(
+fn experimental_p0s(): arrayptr(int, 129) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 5, 10, 13, 15, 20, 25, 28, 32, 34, 39, 44, 47, 49, 51, 53, 57, 59, 61, 63, 65, 67, 69, 72,
     74, 81, 87, 89, 91, 95, 97, 99, 105, 107, 109, 111, 115, 117, 119, 124, 126, 128, 130, 132, 136,
     140, 142, 144, 148, 150, 152, 155, 157, 159, 161, 165, 167, 169, 171, 173, 175, 177, 179, 181,
@@ -1143,7 +1150,7 @@ val experimental_p0s = arrayref_make_arrpsz($arrpsz{int}(
     343, 347, 349, 351, 353, 355, 357, 359
 ))
 
-val experimental_pns = arrayref_make_arrpsz($arrpsz{int}(
+fn experimental_pns(): arrayptr(int, 129) = arrayptr_make_arrpsz($arrpsz{int}(
     5, 5, 3, 2, 5, 5, 3, 4, 2, 5, 5, 3, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 3, 2, 7, 6, 2, 2, 4, 2, 2, 6,
     2, 2, 2, 4, 2, 2, 5, 2, 2, 2, 2, 4, 4, 2, 2, 4, 2, 2, 3, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2,
     4, 2, 2, 5, 2, 2, 4, 2, 2, 3, 2, 2, 2, 2, 2, 5, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 3, 2, 2,
@@ -1151,7 +1158,7 @@ val experimental_pns = arrayref_make_arrpsz($arrpsz{int}(
     2
 ))
 
-val experimental_xs = arrayref_make_arrpsz($arrpsz{float}(
+fn experimental_xs(): arrayptr(float, 361) = arrayptr_make_arrpsz($arrpsz{float}(
     0.00000000f,
     46.84931500f,
     90.00000000f,
@@ -1515,7 +1522,7 @@ val experimental_xs = arrayref_make_arrpsz($arrpsz{float}(
     1.00000000f
 ))
 
-val experimental_ys = arrayref_make_arrpsz($arrpsz{float}(
+fn experimental_ys(): arrayptr(float, 361) = arrayptr_make_arrpsz($arrpsz{float}(
     (~180.00000000f),
     180.00000000f,
     (~180.00000000f),
@@ -1879,22 +1886,30 @@ val experimental_ys = arrayref_make_arrpsz($arrpsz{float}(
     2.63000000f
 ))
 
-val experimental_data: BrushData(949, 129, 361) = @{
-    ns = 949,
-    nc = 129,
-    np = 361,
-    sids = experimental_sids,
-    bases = experimental_bases,
-    c0s = experimental_c0s,
-    c1s = experimental_c1s,
-    inps = experimental_inps,
-    p0s = experimental_p0s,
-    pns = experimental_pns,
-    xs = experimental_xs,
-    ys = experimental_ys
-}
 
-implement experimental_brush_name(i) = brush_name_at(experimental_names, 23, i)
+implement experimental_brush_name(i) = experimental_names_at(table_sget(23, i))
 
-implement experimental_apply(pf | b, i) =
-    brush_apply_item(pf | b, i, experimental_b0, experimental_b1, 23, experimental_data)
+// Yukleme basina tablolar kurulur (dogrusal), uygulanir ve serbest birakilir: surec omurlu tablo yok (G25).
+implement experimental_apply(pf | b, i, ba) = let
+    var d: BrushData(949, 129, 361) = @{
+        ns = 949,
+        nc = 129,
+        np = 361,
+        sids = experimental_sids(),
+        bases = experimental_bases(),
+        c0s = experimental_c0s(),
+        c1s = experimental_c1s(),
+        inps = experimental_inps(),
+        p0s = experimental_p0s(),
+        pns = experimental_pns(),
+        xs = experimental_xs(),
+        ys = experimental_ys()
+    }
+    val lo = experimental_b0()
+    val hi = experimental_b1()
+    val () = brush_apply_item(pf | b, i, lo, hi, 23, d, ba)
+    val () = arrayptr_free(lo)
+    val () = arrayptr_free(hi)
+in
+    brush_data_free(d)
+end

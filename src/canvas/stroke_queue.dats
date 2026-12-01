@@ -1,6 +1,5 @@
 // src/canvas/stroke_queue.dats
-// The spline window is an integer handle into a node arena.
-// main.dats initialises this file at startup.
+// The spline window is an integer handle into a node arena (linear StrokeArena record owned by the canvas arena).
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 
@@ -34,92 +33,100 @@ typedef input_point = @{
 }
 
 // Dugum indeksi: arena araliginda kanitli (STROKE_CAP stroke_queue.sats'ta). Ic erisimciler yalniz NIx alir;
-// "gecersiz numarada okuma 0 / yazma etkisiz" dali yoktur. Ham kuyruk tutamaci (canvas kaydindaki int) yalniz
-// giriste queue_of ile BIR kez StrokeQ'ya (NIx ya da ~1 = bos kuyruk) ayristirilir.
+// "gecersiz numarada okuma 0 / yazma etkisiz" dali yoktur. Kuyruk tutamaci (canvas kaydindaki StrokeQ) yalniz
+// giriste queue_of ile BIR kez yasayan dugum olarak denetlenir.
 typedef NIx = Ix(STROKE_CAP)
 
-// E.3: arenalar `arrayref(a, STROKE_CAP)`.
-val g_alive = arrayref_make_elt<int>(i2sz(STROKE_CAP), 0)
-val g_x = arrayref_make_elt<float>(i2sz(STROKE_CAP), 0.0f)
-val g_y = arrayref_make_elt<float>(i2sz(STROKE_CAP), 0.0f)
-val g_p = arrayref_make_elt<float>(i2sz(STROKE_CAP), 0.0f)
-val g_t = arrayref_make_elt<double>(i2sz(STROKE_CAP), 0.0)
-val g_next = arrayref_make_elt<StrokeQ>(i2sz(STROKE_CAP), STROKE_NONE)
-// Bas dugumde: kendisinden kuyruk sonuna dugum sayisi (bagli liste gezintilerinin olcusu).
-val g_len = arrayref_make_elt<Nat>(i2sz(STROKE_CAP), 0)
-val g_fresh = ref<int>(0)
-val g_nfree = ref<int>(0)
-val g_free = arrayref_make_elt<NIx>(i2sz(STROKE_CAP), 0)
+// Dugum arenasi StrokeArena kaydidir (stroke_queue.sats); ilk degerler eski dosya duzeyindeki tablolarla aynidir.
+implement stroke_arena_new() = @{
+    g_alive = arrayptr_make_elt<int>(i2sz(STROKE_CAP), 0),
+    g_x = arrayptr_make_elt<float>(i2sz(STROKE_CAP), 0.0f),
+    g_y = arrayptr_make_elt<float>(i2sz(STROKE_CAP), 0.0f),
+    g_p = arrayptr_make_elt<float>(i2sz(STROKE_CAP), 0.0f),
+    g_t = arrayptr_make_elt<double>(i2sz(STROKE_CAP), 0.0),
+    g_next = arrayptr_make_elt<StrokeQ>(i2sz(STROKE_CAP), STROKE_NONE),
+    g_len = arrayptr_make_elt<Nat>(i2sz(STROKE_CAP), 0),
+    g_fresh = 0,
+    g_nfree = 0,
+    g_free = arrayptr_make_elt<NIx>(i2sz(STROKE_CAP), 0)
+}
 
-// Disaridan (canvas kaydi) gelen ham tutamac BIR kez StrokeQ'ya ayristirilir. Negatif deger "bos kuyruk"tur
-// (canvas ~1 saklar). Negatif olmayan deger bu modulun dondurdugu yasayan bir bas dugum olmalidir: aralik disi
-// ya da birakilmis dugum canvas sozlesmesinin ihlalidir (kullanim-sonrasi-birakma) ve belirleyici durur;
-// eskiden sessizce bos kuyruk (aralik disi) ya da birakilmis zincir (olu dugum) olarak isleniyordu.
-fn queue_of(h: int): StrokeQ = let
-    val k = airlock_int(h)
+implement stroke_arena_free(qs) = let
+    val () = arrayptr_free(qs.g_alive)
+    val () = arrayptr_free(qs.g_x)
+    val () = arrayptr_free(qs.g_y)
+    val () = arrayptr_free(qs.g_p)
+    val () = arrayptr_free(qs.g_t)
+    val () = arrayptr_free(qs.g_next)
+    val () = arrayptr_free(qs.g_len)
 in
-    if k < 0 then
-        STROKE_NONE
-    else let
-        val @(ok, i) = ix_try(k, STROKE_CAP)
-    in
-        if ok * (g_alive[i] != 0) then i else anth_die_flat<StrokeQ>(DieContractViolation())
-    end
+    arrayptr_free(qs.g_free)
 end
 
-fn point_of(e: NIx): input_point = @{x = g_x[e], y = g_y[e], pressure = g_p[e], time = g_t[e]}
+// Disaridan (canvas kaydi) gelen tutamac aralik tiplidir (StrokeQ); burada yalniz yasadigi denetlenir. ~1 "bos
+// kuyruk"tur. Negatif olmayan deger bu modulun dondurdugu yasayan bir bas dugum olmalidir: birakilmis dugum canvas
+// sozlesmesinin ihlalidir (kullanim-sonrasi-birakma) ve belirleyici durur.
+fn queue_of(h: StrokeQ, qs: &StrokeArena): StrokeQ =
+    if h < 0 then
+        STROKE_NONE
+    else if arrayptr_get_at(qs.g_alive, h) != 0 then
+        h
+    else
+        anth_die_flat<StrokeQ>(DieContractViolation())
 
-fn store_point(e: NIx, pt: input_point): void = let
-    val () = g_x[e] := pt.x
-    val () = g_y[e] := pt.y
-    val () = g_p[e] := pt.pressure
+fn point_of(e: NIx, qs: &StrokeArena): input_point = @{x = arrayptr_get_at(qs.g_x, e), y = arrayptr_get_at(qs.g_y, e), pressure = arrayptr_get_at(qs.g_p, e), time = arrayptr_get_at(qs.g_t, e)}
+
+fn store_point(e: NIx, pt: input_point, qs: &StrokeArena): void = let
+    val () = arrayptr_set_at(qs.g_x, e, pt.x)
+    val () = arrayptr_set_at(qs.g_y, e, pt.y)
+    val () = arrayptr_set_at(qs.g_p, e, pt.pressure)
 in
-    g_t[e] := pt.time
+    arrayptr_set_at(qs.g_t, e, pt.time)
 end
 
 // Bos kuyrugun ardili yine bos kuyruktur (~1 tipli "yok"tur, varsayilan deger degil).
-fn next_of(q: StrokeQ): StrokeQ = if q >= 0 then g_next[q] else STROKE_NONE
+fn next_of(q: StrokeQ, qs: &StrokeArena): StrokeQ = if q >= 0 then arrayptr_get_at(qs.g_next, q) else STROKE_NONE
 
 // Sonuc @(bulundu_mu, dugum): bos yuva yoksa @(false, 0); karari cagiran (make_node) verir.
-fn alloc_recycled_node(): @(bool, NIx) = let
-    val n = !g_nfree - 1
-    val () = !g_nfree := n
+fn alloc_recycled_node(qs: &StrokeArena): @(bool, NIx) = let
+    val n = qs.g_nfree - 1
+    val () = qs.g_nfree := n
     val @(ok, i) = ix_try(n, STROKE_CAP)
 in
-    if ok then @(true, g_free[i]) else @(false, 0)
+    if ok then @(true, arrayptr_get_at(qs.g_free, i)) else @(false, 0)
 end
 
-fn alloc_fresh_node(): @(bool, NIx) = let
-    val n = !g_fresh
+fn alloc_fresh_node(qs: &StrokeArena): @(bool, NIx) = let
+    val n = qs.g_fresh
     val @(ok, i) = ix_try(n, STROKE_CAP)
 in
-    if ok then (!g_fresh := n + 1; @(true, i)) else @(false, 0)
+    if ok then (qs.g_fresh := n + 1; @(true, i)) else @(false, 0)
 end
 
-fn alloc_node(): @(bool, NIx) =
-    if !g_nfree > 0 then alloc_recycled_node() else alloc_fresh_node()
+fn alloc_node(qs: &StrokeArena): @(bool, NIx) =
+    if qs.g_nfree > 0 then alloc_recycled_node(qs) else alloc_fresh_node(qs)
 
 // Yalniz yasayan dugum birakilir ve her dugum yiginda en cok bir kez bulunur: yigin (g_nfree) STROKE_CAP'i
 // asamaz. Asarsa (cift birakma) tasarim ihlalidir; eskiden dugum sessizce sizdiriliyordu.
-fn recycle_node(e: NIx): void = let
-    val n = !g_nfree
+fn recycle_node(e: NIx, qs: &StrokeArena): void = let
+    val n = qs.g_nfree
     val @(ok, top) = ix_try(n, STROKE_CAP)
-    val () = g_alive[e] := 0
-    val () = g_next[e] := STROKE_NONE
-    val () = g_len[e] := 0
+    val () = arrayptr_set_at(qs.g_alive, e, 0)
+    val () = arrayptr_set_at(qs.g_next, e, STROKE_NONE)
+    val () = arrayptr_set_at(qs.g_len, e, 0)
 in
-    if ok then (g_free[top] := e; !g_nfree := n + 1) else anth_die_void(DieContractViolation())
+    if ok then (arrayptr_set_at(qs.g_free, top, e); qs.g_nfree := n + 1) else anth_die_void(DieContractViolation())
 end
 
 // Dugum havuzu tukenmesi tasarim ihlalidir: her adimda kuyruk en fazla 3 dugume islenir ve cizgi sonunda
 // tamamen birakilir, yani STROKE_CAP'e ancak bir sizinti ile ulasilir.
-fn make_node(pt: input_point, nxt: StrokeQ): NIx = let
-    val @(ok, h0) = alloc_node()
+fn make_node(pt: input_point, nxt: StrokeQ, qs: &StrokeArena): NIx = let
+    val @(ok, h0) = alloc_node(qs)
     val h = (if ok then h0 else anth_die_flat<NIx>(DieAllocFailed())): NIx
-    val () = store_point(h, pt)
-    val () = g_next[h] := nxt
-    val () = g_len[h] := 1
-    val () = g_alive[h] := 1
+    val () = store_point(h, pt, qs)
+    val () = arrayptr_set_at(qs.g_next, h, nxt)
+    val () = arrayptr_set_at(qs.g_len, h, 1)
+    val () = arrayptr_set_at(qs.g_alive, h, 1)
 in
     h
 end
@@ -153,54 +160,57 @@ in
 end
 
 // Olcu n: bas dugumdeki uzunluk sayaci (g_len), her adim bir dugum birakilir; zincir sonunda (~1) durur.
-fun free_nodes{n:nat} .<n>. (n: int(n), h: StrokeQ): void =
+fun free_nodes{n:nat} .<n>. (n: int(n), h: StrokeQ, qs: &StrokeArena): void =
     if (n > 0) * (h >= 0) then let
-        val nxt = g_next[h]
-        val () = recycle_node(h)
+        val nxt = arrayptr_get_at(qs.g_next, h)
+        val () = recycle_node(h, qs)
     in
-        free_nodes(n - 1, nxt)
+        free_nodes(n - 1, nxt, qs)
     end else
         ()
 
 // Bos kuyrukta (h = ~1) birakilacak dugum yoktur.
-fn free_queue_from(h: StrokeQ): void = if h >= 0 then free_nodes(g_len[h], h)
+fn free_queue_from(h: StrokeQ, qs: &StrokeArena): void = if h >= 0 then free_nodes(arrayptr_get_at(qs.g_len, h), h, qs)
 
 // n - 1 adim ilerleyerek kuyrugun son dugumune varir (n = bas dugumun uzunluk sayaci; olcu n). Zincir daha
 // once biterse (~1) son gercek dugumde durur: sonuc her zaman yasayan bir dugumdur.
-fun walk_to_tail{n:nat} .<n>. (n: int(n), h: NIx): NIx =
+fun walk_to_tail{n:nat} .<n>. (n: int(n), h: NIx, qs: &StrokeArena): NIx =
     if n > 1 then let
-        val nx = g_next[h]
+        val nx = arrayptr_get_at(qs.g_next, h)
     in
-        if nx >= 0 then walk_to_tail(n - 1, nx) else h
+        if nx >= 0 then walk_to_tail(n - 1, nx, qs) else h
     end else
         h
 
-fn append_node(h: NIx, pt: input_point): StrokeQ = let
-    val len = g_len[h]
-    val tail = walk_to_tail(len, h)
-    val () = g_next[tail] := make_node(pt, STROKE_NONE)
-    val () = g_len[h] := len + 1
+fn append_node(h: NIx, pt: input_point, qs: &StrokeArena): StrokeQ = let
+    val len = arrayptr_get_at(qs.g_len, h)
+    val tail = walk_to_tail(len, h, qs)
+    val node = make_node(pt, STROKE_NONE, qs)
+    val () = arrayptr_set_at(qs.g_next, tail, node)
+    val () = arrayptr_set_at(qs.g_len, h, len + 1)
 in
     h
 end
 
 // Bos kuyruk (~1) yeni bas dugumle baslar; dolu kuyrukta nokta sona eklenir.
-fn push_queue(h: StrokeQ, pt: input_point): StrokeQ =
-    if h >= 0 then append_node(h, pt) else make_node(pt, STROKE_NONE)
+fn push_queue(h: StrokeQ, pt: input_point, qs: &StrokeArena): StrokeQ =
+    if h >= 0 then append_node(h, pt, qs) else make_node(pt, STROKE_NONE, qs)
 
 // --- Motora Çizim Gönderme ---
-// Katmani olmayan hedefte (layer = ~1) motor cagrilmaz.
+// Katmani olmayan hedefte (layer_none) motor cagrilmaz.
 fn send_stroke_to_engine(
     gio: !GL_IO | tgt: MpTarget,
-    brush: int,
+    brush: BrushRef,
     zoom: float,
     x: float,
     y: float,
     pressure: float,
-    dtime: double
+    dtime: double,
+    ba: !BrushArena,
+    la: !LayerArena
 ): void =
-    if tgt.layer >= 0 then
-        br_stroke_to(gio | brush, tgt, x, y, pressure, 0.0f, 0.0f, dtime, zoom, 0.0f, 0.0f, 0)
+    if layer_is_some(tgt.layer) then
+        br_stroke_to(gio | brush, tgt, x, y, pressure, 0.0f, 0.0f, dtime, zoom, 0.0f, 0.0f, 0, ba, la)
     else
         ()
 
@@ -236,7 +246,7 @@ end
 
 fun emit_spline_steps{st:pos}{i:nat | i <= st + 1} .<st+1-i>. (
     gio: !GL_IO | tgt: MpTarget,
-    brush: int,
+    brush: BrushRef,
     zoom: float,
     p0: input_point,
     p1: input_point,
@@ -244,14 +254,16 @@ fun emit_spline_steps{st:pos}{i:nat | i <= st + 1} .<st+1-i>. (
     p3: input_point,
     steps: int(st),
     sub_dtime: double,
-    i: int(i)
+    i: int(i),
+    ba: !BrushArena,
+    la: !LayerArena
 ): void =
     if i <= steps then let
         val t = f_div(i2f(i), i2f(steps))
         val p = interpolate_cubic(t, p0, p1, p2, p3)
-        val () = send_stroke_to_engine(gio | tgt, brush, zoom, p.x, p.y, p.pressure, sub_dtime)
+        val () = send_stroke_to_engine(gio | tgt, brush, zoom, p.x, p.y, p.pressure, sub_dtime, ba, la)
     in
-        emit_spline_steps(gio | tgt, brush, zoom, p0, p1, p2, p3, steps, sub_dtime, i + 1)
+        emit_spline_steps(gio | tgt, brush, zoom, p0, p1, p2, p3, steps, sub_dtime, i + 1, ba, la)
     end else
         ()
 
@@ -259,15 +271,18 @@ fun emit_spline_steps{st:pos}{i:nat | i <= st + 1} .<st+1-i>. (
 // Spline: h, p1, p2, p3 penceresinde p1 -> p2 segmentinin alt adimlarini motora gonderir (kuyruga dokunmaz).
 fn draw_segment(
     gio: !GL_IO | tgt: MpTarget,
-    brush: int,
+    brush: BrushRef,
     zoom: float,
     h: NIx,
     p1: NIx,
     p2: NIx,
-    p3: NIx
+    p3: NIx,
+    qs: &StrokeArena,
+    ba: !BrushArena,
+    la: !LayerArena
 ): void = let
-    val p1v = point_of(p1)
-    val p2v = point_of(p2)
+    val p1v = point_of(p1, qs)
+    val p2v = point_of(p2, qs)
     val total_dtime_raw = p2v.time - p1v.time
     val total_dtime =
         if total_dtime_raw <= 0.0001 then
@@ -276,22 +291,22 @@ fn draw_segment(
             total_dtime_raw
     val @(steps, sub_dtime) = calc_step_count(g0float2float_double_float(total_dtime), p1v, p2v)
 in
-    emit_spline_steps(gio | tgt, brush, zoom, point_of(h), p1v, p2v, point_of(p3), steps, sub_dtime, 1)
+    emit_spline_steps(gio | tgt, brush, zoom, point_of(h, qs), p1v, p2v, point_of(p3, qs), steps, sub_dtime, 1, ba, la)
 end
 
 // Kuyruk: bas dugumu birakir, p1 yeni bas olur (uzunluk n -> n - 1).
-fn advance_head{n:pos}(h: NIx, p1: NIx, n: int(n)): void = let
-    val () = g_len[p1] := n - 1
+fn advance_head{n:pos}(h: NIx, p1: NIx, n: int(n), qs: &StrokeArena): void = let
+    val () = arrayptr_set_at(qs.g_len, p1, n - 1)
 in
-    recycle_node(h)
+    recycle_node(h, qs)
 end
 
 // Dort dugumluk pencere: @(tam_mi, h, p1, p2, p3). Tam degilse (h ya da ardindan gelen uc dugumden biri yok)
 // @(false, 0, 0, 0, 0) doner ve dugumler kullanilmaz; cagiran `tam_mi`yi denetler.
-fn window_of(h: StrokeQ): @(bool, NIx, NIx, NIx, NIx) = let
-    val p1 = next_of(h)
-    val p2 = next_of(p1)
-    val p3 = next_of(p2)
+fn window_of(h: StrokeQ, qs: &StrokeArena): @(bool, NIx, NIx, NIx, NIx) = let
+    val p1 = next_of(h, qs)
+    val p2 = next_of(p1, qs)
+    val p3 = next_of(p2, qs)
 in
     if (h >= 0) * (p1 >= 0) * (p2 >= 0) * (p3 >= 0) then @(true, h, p1, p2, p3) else @(false, 0, 0, 0, 0)
 end
@@ -301,54 +316,57 @@ end
 fun process_queue{n:nat} .<n>. (
     gio: !GL_IO | n: int(n),
     tgt: MpTarget,
-    brush: int,
+    brush: BrushRef,
     zoom: float,
-    h: StrokeQ
+    h: StrokeQ,
+    qs: &StrokeArena,
+    ba: !BrushArena,
+    la: !LayerArena
 ): StrokeQ = let
-    val @(full, w0, w1, w2, w3) = window_of(h)
+    val @(full, w0, w1, w2, w3) = window_of(h, qs)
 in
     if n = 0 then
         h
     else if full then let
-        val () = draw_segment(gio | tgt, brush, zoom, w0, w1, w2, w3)
-        val () = advance_head(w0, w1, n)
+        val () = draw_segment(gio | tgt, brush, zoom, w0, w1, w2, w3, qs, ba, la)
+        val () = advance_head(w0, w1, n, qs)
     in
-        process_queue(gio | n - 1, tgt, brush, zoom, w1)
+        process_queue(gio | n - 1, tgt, brush, zoom, w1, qs, ba, la)
     end else
         h
 end
 
 // Bos kuyrukta (~1) islenecek segment yoktur.
-fn process_from(gio: !GL_IO | tgt: MpTarget, brush: int, zoom: float, h: StrokeQ): StrokeQ =
-    if h >= 0 then process_queue(gio | g_len[h], tgt, brush, zoom, h) else h
+fn process_from(gio: !GL_IO | tgt: MpTarget, brush: BrushRef, zoom: float, h: StrokeQ, qs: &StrokeArena, ba: !BrushArena, la: !LayerArena): StrokeQ =
+    if h >= 0 then process_queue(gio | arrayptr_get_at(qs.g_len, h), tgt, brush, zoom, h, qs, ba, la) else h
 
 // --- Dışa Aktarılan Stroke Queue API'si ---
-implement stroke_queue_teleport(gio | tgt, brush, x, y) = let
-    val saved_tracking = br_get_base_value(brush, SetSlowTracking())
-    val () = br_set_base_value(brush, SetSlowTracking(), 0.0f)
-    val () = br_reset(brush)
-    val () = br_stroke_to(gio | brush, tgt, x, y, 0.0f, 0.0f, 0.0f, 0.0, 1.0f, 0.0f, 0.0f, 0)
-    val () = br_new_stroke(brush)
-    val () = br_set_base_value(brush, SetSlowTracking(), saved_tracking)
+implement stroke_queue_teleport(gio | tgt, brush, x, y, ba, la) = let
+    val saved_tracking = br_get_base_value(brush, SetSlowTracking(), ba)
+    val () = br_set_base_value(brush, SetSlowTracking(), 0.0f, ba)
+    val () = br_reset(brush, ba)
+    val () = br_stroke_to(gio | brush, tgt, x, y, 0.0f, 0.0f, 0.0f, 0.0, 1.0f, 0.0f, 0.0f, 0, ba, la)
+    val () = br_new_stroke(brush, ba)
+    val () = br_set_base_value(brush, SetSlowTracking(), saved_tracking, ba)
 in
     ()
 end
 
-implement stroke_queue_start(wx, wy, pressure) =
-    make_node(@{x = wx, y = wy, pressure = pressure, time = 0.0}, STROKE_NONE)
+implement stroke_queue_start(wx, wy, pressure, qs) =
+    make_node(@{x = wx, y = wy, pressure = pressure, time = 0.0}, STROKE_NONE, qs)
 
-implement stroke_queue_step(gio | tgt, brush, zoom, qh, wx, wy, pressure, elapsed) = let
+implement stroke_queue_step(gio | tgt, brush, zoom, qh, wx, wy, pressure, elapsed, qs, ba, la) = let
     val pt = @{x = wx, y = wy, pressure = pressure, time = elapsed}
-    val q1 = push_queue(queue_of(qh), pt)
+    val q1 = push_queue(queue_of(qh, qs), pt, qs)
 in
-    process_from(gio | tgt, brush, zoom, q1)
+    process_from(gio | tgt, brush, zoom, q1, qs, ba, la)
 end
 
 // Cizgi sonu: islenebilen segmentler cizilir, kalan (pencereyi dolduramayan) dugumler birakilir.
-implement stroke_queue_finish(gio | tgt, brush, zoom, qh) = let
-    val q1 = process_from(gio | tgt, brush, zoom, queue_of(qh))
+implement stroke_queue_finish(gio | tgt, brush, zoom, qh, qs, ba, la) = let
+    val q1 = process_from(gio | tgt, brush, zoom, queue_of(qh, qs), qs, ba, la)
 in
-    free_queue_from(q1)
+    free_queue_from(q1, qs)
 end
 
-implement stroke_queue_free(qh) = free_queue_from(queue_of(qh))
+implement stroke_queue_free(qh, qs) = free_queue_from(queue_of(qh, qs), qs)

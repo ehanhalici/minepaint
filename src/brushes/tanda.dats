@@ -4,59 +4,66 @@
 #include "brushes/brush_helpers.hats"
 staload "brushes/brush_sets.sats"
 
-// tanda: veri dosya duzeyinde tablolardir (govde yok); erisim brush_helpers.hats `Ix` kapilariyla.
+// tanda: veri tablolari ureten fonksiyonlardir (dosya duzeyinde tahsis yok, G25); erisim brush_helpers.hats `Ix`
+// kapilariyla.
 
 implement tanda_brush_count() = 35
 
-val tanda_names = arrayref_make_arrpsz($arrpsz{string}(
-    "acrylic-03-only-water",
-    "acrylic-03-paint",
-    "acrylic-03-with-water",
-    "acrylic-04-only-water",
-    "acrylic-04-paint",
-    "acrylic-04-with-water",
-    "acrylic-05-only-water",
-    "acrylic-05-paint",
-    "acrylic-05-with-water",
-    "charcoal-01",
-    "charcoal-03",
-    "charcoal-04",
-    "charcoal-blur1",
-    "marker-01",
-    "marker-05",
-    "oil-01-clean",
-    "oil-01-paint",
-    "oil-03-clean",
-    "oil-03-paint",
-    "oil-06-clean",
-    "oil-06-paint",
-    "oil-mop",
-    "pencil-2b",
-    "pencil-8b",
-    "splatter-02",
-    "splatter-04",
-    "texture-03",
-    "texture-06",
-    "texture-12",
-    "water-01",
-    "water-02",
-    "water-05",
-    "water-06",
-    "watercolor-02-paint",
-    "watercolor-02-water"
-))
+// Ad tablosu dosya duzeyinde degil yigin dizisidir: tahsis yok (G25), her cagrida kurulur.
+fn tanda_names_at(k: Ix(35)): string = let
+    var tab = @[@{v = string}][35](
+        @{v = "acrylic-03-only-water"},
+        @{v = "acrylic-03-paint"},
+        @{v = "acrylic-03-with-water"},
+        @{v = "acrylic-04-only-water"},
+        @{v = "acrylic-04-paint"},
+        @{v = "acrylic-04-with-water"},
+        @{v = "acrylic-05-only-water"},
+        @{v = "acrylic-05-paint"},
+        @{v = "acrylic-05-with-water"},
+        @{v = "charcoal-01"},
+        @{v = "charcoal-03"},
+        @{v = "charcoal-04"},
+        @{v = "charcoal-blur1"},
+        @{v = "marker-01"},
+        @{v = "marker-05"},
+        @{v = "oil-01-clean"},
+        @{v = "oil-01-paint"},
+        @{v = "oil-03-clean"},
+        @{v = "oil-03-paint"},
+        @{v = "oil-06-clean"},
+        @{v = "oil-06-paint"},
+        @{v = "oil-mop"},
+        @{v = "pencil-2b"},
+        @{v = "pencil-8b"},
+        @{v = "splatter-02"},
+        @{v = "splatter-04"},
+        @{v = "texture-03"},
+        @{v = "texture-06"},
+        @{v = "texture-12"},
+        @{v = "water-01"},
+        @{v = "water-02"},
+        @{v = "water-05"},
+        @{v = "water-06"},
+        @{v = "watercolor-02-paint"},
+        @{v = "watercolor-02-water"}
+    )
+    val e = tab[k]
+in
+    e.v
+end
 
-val tanda_b0 = arrayref_make_arrpsz($arrpsz{int}(
+fn tanda_b0(): arrayptr(int, 35) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 40, 82, 124, 164, 206, 248, 290, 332, 374, 414, 456, 498, 538, 578, 618, 658, 698, 738, 778,
     820, 862, 904, 944, 984, 1024, 1066, 1106, 1146, 1186, 1226, 1266, 1306, 1348, 1390
 ))
 
-val tanda_b1 = arrayref_make_arrpsz($arrpsz{int}(
+fn tanda_b1(): arrayptr(int, 35) = arrayptr_make_arrpsz($arrpsz{int}(
     40, 82, 124, 164, 206, 248, 290, 332, 374, 414, 456, 498, 538, 578, 618, 658, 698, 738, 778,
     820, 862, 904, 944, 984, 1024, 1066, 1106, 1146, 1186, 1226, 1266, 1306, 1348, 1390, 1430
 ))
 
-val tanda_sids = arrayref_make_arrpsz($arrpsz{int}(
+fn tanda_sids(): arrayptr(int, 1430) = arrayptr_make_arrpsz($arrpsz{int}(
     6, 38, 40, 42, 39, 41, 60, 54, 55, 8, 7, 9, 58, 57, 56, 50, 4, 59, 18, 29, 30, 0, 2, 1, 13, 3,
     37, 31, 32, 43, 46, 49, 16, 14, 17, 15, 52, 53, 51, 33, 6, 38, 40, 42, 39, 41, 60, 54, 55, 8, 7,
     9, 58, 57, 56, 50, 4, 59, 18, 29, 30, 0, 2, 1, 64, 13, 3, 37, 31, 32, 43, 46, 49, 63, 16, 14,
@@ -116,7 +123,7 @@ val tanda_sids = arrayref_make_arrpsz($arrpsz{int}(
     13, 3, 37, 31, 32, 43, 46, 49, 16, 14, 17, 15, 52, 53, 51, 33
 ))
 
-val tanda_bases = arrayref_make_arrpsz($arrpsz{float}(
+fn tanda_bases(): arrayptr(float, 1430) = arrayptr_make_arrpsz($arrpsz{float}(
     1.00000000f,
     0.00000000f,
     0.00000000f,
@@ -1549,7 +1556,7 @@ val tanda_bases = arrayref_make_arrpsz($arrpsz{float}(
     0.00000000f
 ))
 
-val tanda_c0s = arrayref_make_arrpsz($arrpsz{int}(
+fn tanda_c0s(): arrayptr(int, 1430) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 4, 5, 5, 6, 6, 6, 7, 7, 8, 8, 9, 9, 9, 9, 9, 9,
     9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 11, 12, 12, 12, 12,
     12, 12, 12, 13, 13, 14, 14, 14, 16, 16, 16, 16, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17,
@@ -1620,7 +1627,7 @@ val tanda_c0s = arrayref_make_arrpsz($arrpsz{int}(
     204, 204, 204, 204, 204, 204
 ))
 
-val tanda_c1s = arrayref_make_arrpsz($arrpsz{int}(
+fn tanda_c1s(): arrayptr(int, 1430) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 4, 5, 5, 6, 6, 6, 7, 7, 8, 8, 9, 9, 9, 9, 9, 9, 9,
     9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 10, 10, 10, 10, 10, 10, 10, 10, 10, 11, 12, 12, 12, 12, 12,
     12, 12, 13, 13, 14, 14, 14, 16, 16, 16, 16, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17, 17,
@@ -1691,7 +1698,7 @@ val tanda_c1s = arrayref_make_arrpsz($arrpsz{int}(
     204, 204, 204, 204, 204, 204
 ))
 
-val tanda_inps = arrayref_make_arrpsz($arrpsz{int}(
+fn tanda_inps(): arrayptr(int, 204) = arrayptr_make_arrpsz($arrpsz{int}(
     1, 0, 6, 0, 0, 0, 0, 0, 0, 2, 1, 6, 0, 0, 0, 2, 0, 1, 6, 0, 0, 0, 1, 0, 6, 0, 0, 0, 1, 0, 0, 2,
     1, 6, 1, 0, 0, 1, 6, 1, 0, 0, 0, 6, 0, 0, 6, 6, 0, 0, 6, 6, 0, 0, 6, 0, 1, 1, 0, 1, 0, 0, 6, 1,
     1, 0, 0, 0, 6, 1, 1, 0, 0, 6, 1, 1, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 7, 3, 2, 0, 0, 0, 2, 2, 2, 3,
@@ -1701,7 +1708,7 @@ val tanda_inps = arrayref_make_arrpsz($arrpsz{int}(
     0, 0, 6, 2, 1, 0, 0, 0, 0, 1, 0, 0
 ))
 
-val tanda_p0s = arrayref_make_arrpsz($arrpsz{int}(
+fn tanda_p0s(): arrayptr(int, 204) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 2, 5, 7, 10, 13, 16, 18, 20, 23, 25, 27, 30, 32, 36, 38, 41, 43, 45, 48, 50, 53, 55, 57, 60,
     62, 65, 68, 71, 73, 77, 80, 82, 84, 87, 89, 93, 95, 97, 99, 101, 105, 107, 111, 113, 117, 119,
     121, 123, 127, 129, 131, 133, 135, 137, 139, 141, 143, 145, 147, 149, 152, 154, 156, 158, 160,
@@ -1715,7 +1722,7 @@ val tanda_p0s = arrayref_make_arrpsz($arrpsz{int}(
     490, 493, 496, 498, 502
 ))
 
-val tanda_pns = arrayref_make_arrpsz($arrpsz{int}(
+fn tanda_pns(): arrayptr(int, 204) = arrayptr_make_arrpsz($arrpsz{int}(
     2, 3, 2, 3, 3, 3, 2, 2, 3, 2, 2, 3, 2, 4, 2, 3, 2, 2, 3, 2, 3, 2, 2, 3, 2, 3, 3, 3, 2, 4, 3, 2,
     2, 3, 2, 4, 2, 2, 2, 2, 4, 2, 4, 2, 4, 2, 2, 2, 4, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 2, 2,
     2, 4, 3, 2, 2, 2, 2, 2, 4, 3, 2, 2, 2, 4, 2, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 4, 3, 3, 2, 3, 2,
@@ -1725,7 +1732,7 @@ val tanda_pns = arrayref_make_arrpsz($arrpsz{int}(
     4, 2, 2, 3, 2, 3, 3, 3, 3, 2, 4, 3
 ))
 
-val tanda_xs = arrayref_make_arrpsz($arrpsz{float}(
+fn tanda_xs(): arrayptr(float, 505) = arrayptr_make_arrpsz($arrpsz{float}(
     0.00000000f,
     1.00000000f,
     0.00000000f,
@@ -2233,7 +2240,7 @@ val tanda_xs = arrayref_make_arrpsz($arrpsz{float}(
     1.00000000f
 ))
 
-val tanda_ys = arrayref_make_arrpsz($arrpsz{float}(
+fn tanda_ys(): arrayptr(float, 505) = arrayptr_make_arrpsz($arrpsz{float}(
     (~180.00000000f),
     180.00000000f,
     0.00000000f,
@@ -2741,21 +2748,30 @@ val tanda_ys = arrayref_make_arrpsz($arrpsz{float}(
     1.00000000f
 ))
 
-val tanda_data: BrushData(1430, 204, 505) = @{
-    ns = 1430,
-    nc = 204,
-    np = 505,
-    sids = tanda_sids,
-    bases = tanda_bases,
-    c0s = tanda_c0s,
-    c1s = tanda_c1s,
-    inps = tanda_inps,
-    p0s = tanda_p0s,
-    pns = tanda_pns,
-    xs = tanda_xs,
-    ys = tanda_ys
-}
 
-implement tanda_brush_name(i) = brush_name_at(tanda_names, 35, i)
+implement tanda_brush_name(i) = tanda_names_at(table_sget(35, i))
 
-implement tanda_apply(pf | b, i) = brush_apply_item(pf | b, i, tanda_b0, tanda_b1, 35, tanda_data)
+// Yukleme basina tablolar kurulur (dogrusal), uygulanir ve serbest birakilir: surec omurlu tablo yok (G25).
+implement tanda_apply(pf | b, i, ba) = let
+    var d: BrushData(1430, 204, 505) = @{
+        ns = 1430,
+        nc = 204,
+        np = 505,
+        sids = tanda_sids(),
+        bases = tanda_bases(),
+        c0s = tanda_c0s(),
+        c1s = tanda_c1s(),
+        inps = tanda_inps(),
+        p0s = tanda_p0s(),
+        pns = tanda_pns(),
+        xs = tanda_xs(),
+        ys = tanda_ys()
+    }
+    val lo = tanda_b0()
+    val hi = tanda_b1()
+    val () = brush_apply_item(pf | b, i, lo, hi, 35, d, ba)
+    val () = arrayptr_free(lo)
+    val () = arrayptr_free(hi)
+in
+    brush_data_free(d)
+end

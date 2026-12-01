@@ -1,7 +1,8 @@
 // src/sys/arena.hats
 // Tipli arena yardimcilari (E.3): dis dunyadan gelen ham int'ler `ix_try` / `nat_try` ile BIR kez
-// `Ix(n)` = [k:nat | k < n] int(k) (ya da [n:nat] int(n)) tipine ayristirilir; ic erisimler `arrayref(a, n)`
-// uzerinde derleme zamaninda kanitli indeksle yapilir (calisma zamani sinir kontrolu ve sessiz varsayilan yok).
+// `Ix(n)` = [k:nat | k < n] int(k) (ya da [n:nat] int(n)) tipine ayristirilir; ic erisimler dogrusal arena
+// kayitlarindaki `arrayptr(a, n)` uzerinde derleme zamaninda kanitli indeksle yapilir (calisma zamani sinir kontrolu
+// ve sessiz varsayilan yok).
 // Ayristiricilar saf ATS'tir: airlock_int (olgu iddia etmeyen yukseltme) + `if`; C denetimi cagrilmaz.
 #ifndef MINEPAINT_ARENA_HATS
 #define MINEPAINT_ARENA_HATS

@@ -1,5 +1,6 @@
 // src/canvas/brush_borrow.hats
-// Firca tutamaci: ham int, her islem icin tek islemlik claim -> islem -> stash ile kanita cevrilir.
+// Firca tutamaci: BrushRef (soyut, draw_engine/brush_view.sats), her islem icin tek islemlik claim -> islem -> stash
+// ile kanita cevrilir.
 // Kanit uretimi burada degil brush.dats'taki minepaint_brush_claim / minepaint_brush_new'dedir. Yalniz canvas modulu
 // (canvas.dats, stroke_queue.dats) icin ozeldir; firca motoruna yalniz draw_engine/brush_view.sats yuzunden erisir.
 #ifndef BRUSH_BORROW_HATS
@@ -10,22 +11,23 @@ staload "sys/capability.sats"
 staload "draw_engine/setting_id.sats"
 staload "draw_engine/surface_target.sats"
 staload "draw_engine/brush_view.sats"
+staload "canvas/layer_view.sats"
 
 // Kaniti geri verir. minepaint_brush_stash ayni tutamaci dondurur (bilgi tasimaz), sonuc yalniz burada atilir.
-fn br_release{b:nat | b < BRUSH_CAP}(live: BRUSH_LIVE(b) | b: int(b)): void = let
+fn br_release{b:nat | b < BRUSH_CAP}(live: BRUSH_LIVE(b) | b: BrushId(b), ba: !BrushArena): void = let
     (* seen: stash odunc alinan tutamacin aynisini dondurur; cagiran b'yi zaten tutuyor *)
-    val _ = minepaint_brush_stash(live | b)
+    val _ = minepaint_brush_stash(live | b, ba)
 in
     ()
 end
 
-fn br_reset(raw: int): void = let
-    val (pf | ok, b) = minepaint_brush_claim(raw)
+fn br_reset(raw: BrushRef, ba: !BrushArena): void = let
+    val (pf | ok, b) = minepaint_brush_claim(raw, ba)
 in
     if ok then let
         prval Some_v(live) = pf
-        val () = minepaint_brush_reset(live | b)
-        val () = br_release(live | b)
+        val () = minepaint_brush_reset(live | b, ba)
+        val () = br_release(live | b, ba)
     in
         ()
     end else let
@@ -35,13 +37,13 @@ in
     end
 end
 
-fn br_new_stroke(raw: int): void = let
-    val (pf | ok, b) = minepaint_brush_claim(raw)
+fn br_new_stroke(raw: BrushRef, ba: !BrushArena): void = let
+    val (pf | ok, b) = minepaint_brush_claim(raw, ba)
 in
     if ok then let
         prval Some_v(live) = pf
-        val () = minepaint_brush_new_stroke(live | b)
-        val () = br_release(live | b)
+        val () = minepaint_brush_new_stroke(live | b, ba)
+        val () = br_release(live | b, ba)
     in
         ()
     end else let
@@ -51,13 +53,13 @@ in
     end
 end
 
-fn br_set_base_value(raw: int, id: SettingId, v: float): void = let
-    val (pf | ok, b) = minepaint_brush_claim(raw)
+fn br_set_base_value(raw: BrushRef, id: SettingId, v: float, ba: !BrushArena): void = let
+    val (pf | ok, b) = minepaint_brush_claim(raw, ba)
 in
     if ok then let
         prval Some_v(live) = pf
-        val () = minepaint_brush_set_base_value(live | b, id, v)
-        val () = br_release(live | b)
+        val () = minepaint_brush_set_base_value(live | b, id, v, ba)
+        val () = br_release(live | b, ba)
     in
         ()
     end else let
@@ -67,13 +69,13 @@ in
     end
 end
 
-fn br_get_base_value(raw: int, id: SettingId): float = let
-    val (pf | ok, b) = minepaint_brush_claim(raw)
+fn br_get_base_value(raw: BrushRef, id: SettingId, ba: !BrushArena): float = let
+    val (pf | ok, b) = minepaint_brush_claim(raw, ba)
 in
     if ok then let
         prval Some_v(live) = pf
-        val r = minepaint_brush_get_base_value(live | b, id)
-        val () = br_release(live | b)
+        val r = minepaint_brush_get_base_value(live | b, id, ba)
+        val () = br_release(live | b, ba)
     in
         r
     end else let
@@ -83,13 +85,13 @@ in
     end
 end
 
-fn br_apply_startup(raw: int): void = let
-    val (pf | ok, b) = minepaint_brush_claim(raw)
+fn br_apply_startup(raw: BrushRef, ba: !BrushArena): void = let
+    val (pf | ok, b) = minepaint_brush_claim(raw, ba)
 in
     if ok then let
         prval Some_v(live) = pf
-        val () = minepaint_brush_apply_startup(live | b)
-        val () = br_release(live | b)
+        val () = minepaint_brush_apply_startup(live | b, ba)
+        val () = br_release(live | b, ba)
     in
         ()
     end else let
@@ -100,7 +102,7 @@ in
 end
 
 fn br_stroke_to(
-    gio: !GL_IO | raw: int,
+    gio: !GL_IO | raw: BrushRef,
     tgt: MpTarget,
     x: float,
     y: float,
@@ -111,9 +113,11 @@ fn br_stroke_to(
     viewzoom: float,
     viewrotation: float,
     barrel_rotation: float,
-    linear: int
+    linear: int,
+    ba: !BrushArena,
+    la: !LayerArena
 ): void = let
-    val (pf | ok, b) = minepaint_brush_claim(raw)
+    val (pf | ok, b) = minepaint_brush_claim(raw, ba)
 in
     if ok then let
         prval Some_v(live) = pf
@@ -131,9 +135,11 @@ in
             viewzoom,
             viewrotation,
             barrel_rotation,
-            linear
+            linear,
+            ba,
+            la
         )
-        val () = br_release(live | b)
+        val () = br_release(live | b, ba)
     in
         ()
     end else let

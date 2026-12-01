@@ -18,7 +18,7 @@ Kurallar (konum yalniz depo icindeki dosyalar icin raporlanir; $PATSHOME prelude
   G01  `staload X = ".../unsafe.sats|dats"` (D2Cstaload) ve `$X.ad` kullanimi; X prelude'un kendi `UNSAFE`
        takma adi dahil, birimde unsafe.sats'a baglanan her takma ad (D2Ecst/D2Evar/D2Esym dugumunun kaynak
        araligi `$X.` ile baslar)
-  G02  `castfn` (D2Cdcstdecs DCKcastfn) her yerde; `praxi` (DCKpraxi) src/sys/capability.sats disinda;
+  G02  `castfn` (D2Cdcstdecs DCKcastfn) her yerde; `praxi` (DCKpraxi) her yerde;
        `prfun`/`prfn` bildirimi (DCKprfun/DCKprfn) agacin hicbir biriminde `primplement` (D2Cimpdec knd=-1) yoksa
   G03  `assume X` (seviye-2'de D2Cignored; ad dugumun kaynak araligindan okunur): X check_rules.ASSUME_OWNERS'ta
        ve sahibi o dosya olmali; ayni ad agacta tam bir kez (konum bazinda tekillestirilir)
@@ -338,8 +338,8 @@ def visit_node(u, k, v, loc, cur):
             name = u.cst.get(c.get("d2cst_stamp"), "?")
             if dk == "DCKcastfn":
                 finding(u, "G02", loc, "castfn %s" % name)
-            elif dk == "DCKpraxi" and not (loc and relp(loc[0]) == "src/sys/capability.sats"):
-                finding(u, "G02", loc, "praxi %s (yalniz src/sys/capability.sats)" % name)
+            elif dk == "DCKpraxi":
+                finding(u, "G02", loc, "praxi %s (aksiyom hicbir yerde yok)" % name)
             elif dk in ("DCKprfun", "DCKprfn") and rl:
                 u.prf_decls.append((name, loc))
     elif k == "D2Cignored" and rl:

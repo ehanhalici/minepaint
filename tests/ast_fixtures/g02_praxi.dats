@@ -1,4 +1,4 @@
-// AST fikstur (G02): praxi (capability.sats disinda) ve primplement'siz extern prfun.
+// AST fikstur (G02): praxi (hicbir yerde izinli degil) ve primplement'siz extern prfun.
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 

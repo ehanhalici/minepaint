@@ -85,6 +85,11 @@ run_gate "AST kapisi (scripts/check_ast.py)" python3 scripts/check_ast.py "${STR
 if command -v clang > /dev/null 2>&1; then
   run_gate "C baglama kapisi (scripts/check_c_bindings.py)" python3 scripts/check_c_bindings.py "${STRICT_FLAG[@]}"
 fi
+# G12 (C tarafi): uretilen C'nin cagri grafiginde cevrim kalmamali (patsopt kuyruk cagrilarini goto'ya cevirmeli).
+if command -v clang > /dev/null 2>&1; then
+  run_gate "kuyruk-cagri kapisi (scripts/check_tailcall.py)" python3 scripts/check_tailcall.py
+fi
+
 # G27 negatif tip testleri + G13/G20 calisma zamani durma testleri.
 run_gate "negatif testler (scripts/negative_tests.sh)" bash scripts/negative_tests.sh
 # G25 ayirici testleri: uygulama ile ayni ayirici ve bayraklarla (ATS_MEMALLOC_USER).
@@ -94,6 +99,7 @@ run_gate "XI2 kosum takimi (scripts/xi2_tests.sh)" bash scripts/xi2_tests.sh
 # Kapi oz-sinamalari: her dedektor kendi fiksturunde ates etmeli; paranoyak kabul tablosunda bayat satir olmamali.
 run_gate "kural kapisi oz-sinamasi" python3 scripts/check_rules.py --selftest
 run_gate "AST kapisi oz-sinamasi" python3 scripts/check_ast.py --selftest
+run_gate "kuyruk-cagri kapisi oz-sinamasi" python3 scripts/check_tailcall.py --selftest
 run_gate "paranoyak denetci oz-sinamasi" python3 scripts/check_paranoid.py --selftest
 run_gate "paranoyak kabul tablosu (bayat satir yok)" python3 scripts/check_paranoid.py --kabul-ozet
 

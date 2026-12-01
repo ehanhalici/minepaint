@@ -4,60 +4,67 @@
 #include "brushes/brush_helpers.hats"
 staload "brushes/brush_sets.sats"
 
-// deevad: veri dosya duzeyinde tablolardir (govde yok); erisim brush_helpers.hats `Ix` kapilariyla.
+// deevad: veri tablolari ureten fonksiyonlardir (dosya duzeyinde tahsis yok, G25); erisim brush_helpers.hats `Ix`
+// kapilariyla.
 
 implement deevad_brush_count() = 36
 
-val deevad_names = arrayref_make_arrpsz($arrpsz{string}(
-    "rough",
-    "4H_pencil",
-    "2B_pencil",
-    "pen",
-    "kneaded_eraser",
-    "kneaded_eraser_large",
-    "large_hard_eraser",
-    "thin_hard_eraser",
-    "basic_digital_brush",
-    "basic_digital_brush_smudging",
-    "basic_digital_knife",
-    "basic_digital_knife_smudging",
-    "detail_brush_large",
-    "detail_brush_large_glazing",
-    "detail_brush_thin",
-    "detail_brush_thin_glazing",
-    "rigger_brush",
-    "rigger_brush_thin",
-    "thin_watercolor",
-    "large_watercolor_fringe",
-    "watercolor_glazing",
-    "watercolor_expressive",
-    "only_water_fringe",
-    "sponge_smudging",
-    "ballpen",
-    "pen-note",
-    "soft-dip-pen",
-    "liner",
-    "brush",
-    "fill",
-    "spray",
-    "spray2",
-    "chalk",
-    "grainy_blending",
-    "blending",
-    "airbrush"
-))
+// Ad tablosu dosya duzeyinde degil yigin dizisidir: tahsis yok (G25), her cagrida kurulur.
+fn deevad_names_at(k: Ix(36)): string = let
+    var tab = @[@{v = string}][36](
+        @{v = "rough"},
+        @{v = "4H_pencil"},
+        @{v = "2B_pencil"},
+        @{v = "pen"},
+        @{v = "kneaded_eraser"},
+        @{v = "kneaded_eraser_large"},
+        @{v = "large_hard_eraser"},
+        @{v = "thin_hard_eraser"},
+        @{v = "basic_digital_brush"},
+        @{v = "basic_digital_brush_smudging"},
+        @{v = "basic_digital_knife"},
+        @{v = "basic_digital_knife_smudging"},
+        @{v = "detail_brush_large"},
+        @{v = "detail_brush_large_glazing"},
+        @{v = "detail_brush_thin"},
+        @{v = "detail_brush_thin_glazing"},
+        @{v = "rigger_brush"},
+        @{v = "rigger_brush_thin"},
+        @{v = "thin_watercolor"},
+        @{v = "large_watercolor_fringe"},
+        @{v = "watercolor_glazing"},
+        @{v = "watercolor_expressive"},
+        @{v = "only_water_fringe"},
+        @{v = "sponge_smudging"},
+        @{v = "ballpen"},
+        @{v = "pen-note"},
+        @{v = "soft-dip-pen"},
+        @{v = "liner"},
+        @{v = "brush"},
+        @{v = "fill"},
+        @{v = "spray"},
+        @{v = "spray2"},
+        @{v = "chalk"},
+        @{v = "grainy_blending"},
+        @{v = "blending"},
+        @{v = "airbrush"}
+    )
+    val e = tab[k]
+in
+    e.v
+end
 
-val deevad_b0 = arrayref_make_arrpsz($arrpsz{int}(
+fn deevad_b0(): arrayptr(int, 36) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480, 520, 560, 600, 640, 680, 720, 762,
     802, 844, 886, 926, 968, 1008, 1050, 1090, 1130, 1170, 1210, 1250, 1290, 1332, 1372, 1414
 ))
 
-val deevad_b1 = arrayref_make_arrpsz($arrpsz{int}(
+fn deevad_b1(): arrayptr(int, 36) = arrayptr_make_arrpsz($arrpsz{int}(
     40, 80, 120, 160, 200, 240, 280, 320, 360, 400, 440, 480, 520, 560, 600, 640, 680, 720, 762,
     802, 844, 886, 926, 968, 1008, 1050, 1090, 1130, 1170, 1210, 1250, 1290, 1332, 1372, 1414, 1454
 ))
 
-val deevad_sids = arrayref_make_arrpsz($arrpsz{int}(
+fn deevad_sids(): arrayptr(int, 1454) = arrayptr_make_arrpsz($arrpsz{int}(
     6, 38, 40, 42, 39, 41, 60, 54, 55, 8, 7, 9, 58, 57, 56, 50, 4, 59, 18, 29, 30, 0, 2, 1, 13, 3,
     37, 31, 32, 43, 46, 49, 16, 14, 17, 15, 52, 53, 51, 33, 6, 38, 40, 42, 39, 41, 60, 54, 55, 8, 7,
     9, 58, 57, 56, 50, 4, 59, 18, 29, 30, 0, 2, 1, 13, 3, 37, 31, 32, 43, 46, 49, 16, 14, 17, 15,
@@ -118,7 +125,7 @@ val deevad_sids = arrayref_make_arrpsz($arrpsz{int}(
     37, 31, 32, 43, 46, 49, 16, 14, 17, 15, 52, 53, 51, 33
 ))
 
-val deevad_bases = arrayref_make_arrpsz($arrpsz{float}(
+fn deevad_bases(): arrayptr(float, 1454) = arrayptr_make_arrpsz($arrpsz{float}(
     0.00000000f,
     0.00000000f,
     0.00000000f,
@@ -1575,7 +1582,7 @@ val deevad_bases = arrayref_make_arrpsz($arrpsz{float}(
     0.00000000f
 ))
 
-val deevad_c0s = arrayref_make_arrpsz($arrpsz{int}(
+fn deevad_c0s(): arrayptr(int, 1454) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 3,
     3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 5, 5, 5, 5, 5,
     6, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
@@ -1643,7 +1650,7 @@ val deevad_c0s = arrayref_make_arrpsz($arrpsz{int}(
     142, 142, 142, 142, 142, 142, 142, 142, 142, 142
 ))
 
-val deevad_c1s = arrayref_make_arrpsz($arrpsz{int}(
+fn deevad_c1s(): arrayptr(int, 1454) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 3, 3, 3, 3, 3, 3, 3,
     3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 5, 5, 5, 5, 5, 6,
     6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7,
@@ -1711,7 +1718,7 @@ val deevad_c1s = arrayref_make_arrpsz($arrpsz{int}(
     142, 142, 142, 142, 142, 142, 142, 142, 142, 142, 142
 ))
 
-val deevad_inps = arrayref_make_arrpsz($arrpsz{int}(
+fn deevad_inps(): arrayptr(int, 142) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 0, 0,
     0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 6, 0,
     0, 0, 1, 1, 0, 0, 1, 6, 0, 0, 0, 1, 0, 6, 0, 0, 1, 0, 0, 0, 6, 1, 1, 0, 0, 2, 0, 0, 0, 0, 6, 0,
@@ -1719,7 +1726,7 @@ val deevad_inps = arrayref_make_arrpsz($arrpsz{int}(
     0, 6, 7, 0, 0, 0, 0, 0, 6, 0, 0, 3, 0, 8
 ))
 
-val deevad_p0s = arrayref_make_arrpsz($arrpsz{int}(
+fn deevad_p0s(): arrayptr(int, 142) = arrayptr_make_arrpsz($arrpsz{int}(
     0, 2, 8, 12, 14, 16, 18, 21, 23, 25, 27, 30, 32, 38, 42, 44, 50, 54, 56, 62, 66, 70, 75, 79, 84,
     86, 91, 99, 101, 103, 105, 107, 112, 116, 118, 120, 125, 133, 135, 137, 139, 144, 148, 150, 152,
     158, 162, 164, 170, 174, 176, 182, 186, 188, 194, 198, 200, 206, 210, 212, 218, 222, 224, 227,
@@ -1730,7 +1737,7 @@ val deevad_p0s = arrayref_make_arrpsz($arrpsz{int}(
     419, 423
 ))
 
-val deevad_pns = arrayref_make_arrpsz($arrpsz{int}(
+fn deevad_pns(): arrayptr(int, 142) = arrayptr_make_arrpsz($arrpsz{int}(
     2, 6, 4, 2, 2, 2, 3, 2, 2, 2, 3, 2, 6, 4, 2, 6, 4, 2, 6, 4, 4, 5, 4, 5, 2, 5, 8, 2, 2, 2, 2, 5,
     4, 2, 2, 5, 8, 2, 2, 2, 5, 4, 2, 2, 6, 4, 2, 6, 4, 2, 6, 4, 2, 6, 4, 2, 6, 4, 2, 6, 4, 2, 3, 3,
     2, 3, 2, 2, 2, 3, 2, 3, 4, 3, 2, 2, 3, 2, 4, 3, 2, 4, 2, 4, 2, 2, 2, 2, 3, 2, 2, 3, 2, 2, 2, 2,
@@ -1738,7 +1745,7 @@ val deevad_pns = arrayref_make_arrpsz($arrpsz{int}(
     2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2
 ))
 
-val deevad_xs = arrayref_make_arrpsz($arrpsz{float}(
+fn deevad_xs(): arrayptr(float, 425) = arrayptr_make_arrpsz($arrpsz{float}(
     0.00000000f,
     1.00000000f,
     0.00000000f,
@@ -2166,7 +2173,7 @@ val deevad_xs = arrayref_make_arrpsz($arrpsz{float}(
     2.00000000f
 ))
 
-val deevad_ys = arrayref_make_arrpsz($arrpsz{float}(
+fn deevad_ys(): arrayptr(float, 425) = arrayptr_make_arrpsz($arrpsz{float}(
     0.12000000f,
     (~0.18000000f),
     0.00000000f,
@@ -2594,21 +2601,30 @@ val deevad_ys = arrayref_make_arrpsz($arrpsz{float}(
     (~0.45000000f)
 ))
 
-val deevad_data: BrushData(1454, 142, 425) = @{
-    ns = 1454,
-    nc = 142,
-    np = 425,
-    sids = deevad_sids,
-    bases = deevad_bases,
-    c0s = deevad_c0s,
-    c1s = deevad_c1s,
-    inps = deevad_inps,
-    p0s = deevad_p0s,
-    pns = deevad_pns,
-    xs = deevad_xs,
-    ys = deevad_ys
-}
 
-implement deevad_brush_name(i) = brush_name_at(deevad_names, 36, i)
+implement deevad_brush_name(i) = deevad_names_at(table_sget(36, i))
 
-implement deevad_apply(pf | b, i) = brush_apply_item(pf | b, i, deevad_b0, deevad_b1, 36, deevad_data)
+// Yukleme basina tablolar kurulur (dogrusal), uygulanir ve serbest birakilir: surec omurlu tablo yok (G25).
+implement deevad_apply(pf | b, i, ba) = let
+    var d: BrushData(1454, 142, 425) = @{
+        ns = 1454,
+        nc = 142,
+        np = 425,
+        sids = deevad_sids(),
+        bases = deevad_bases(),
+        c0s = deevad_c0s(),
+        c1s = deevad_c1s(),
+        inps = deevad_inps(),
+        p0s = deevad_p0s(),
+        pns = deevad_pns(),
+        xs = deevad_xs(),
+        ys = deevad_ys()
+    }
+    val lo = deevad_b0()
+    val hi = deevad_b1()
+    val () = brush_apply_item(pf | b, i, lo, hi, 36, d, ba)
+    val () = arrayptr_free(lo)
+    val () = arrayptr_free(hi)
+in
+    brush_data_free(d)
+end

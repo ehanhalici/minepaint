@@ -43,3 +43,8 @@
 - [X] Tablet (XI2 kalem) yolu sahte libX11/libXi ile sinandi (scripts/xi2_tests.sh, 61 senaryo, ASan+UBSan); oturum G/C hata yollari hata enjeksiyonuyla (scripts/fault_tests.sh, 25 denetim)
 - [X] Okuma hatasinda veri kaybi duzeltildi (SavePolicy); XI2 bilinmeyen cihaz yeniden taramasi sinirlandi
 - [ ] Tablet gercek donanimla bir kez elle denenecek (sahte kutuphane gercek surucu davranisini kanitlamaz)
+- [X] Guvenilen taban kucultuldu: praxi yok (cap_mint/cap_burn sys/capability.dats'ta ispatli, uretim tipce sahibe bagli: CAP_OWNER + CAP_AUTH_*); File/Buf/Text/TextRaw bos olmayan isaretci tipinde
+- [X] Tipli tutamaclar: CanvasId/BrushId/LayerId/MappingId soyut (acik yuzde ciplak int tutamac yok); negatif testler handle_*
+- [X] Surec omurlu global durum kalkti: arenalar, XI2/girdi ve arayuz durumu dogrusal sahipli; temiz cikista 0 blok / 0 bayt (duman testi tam bunu iddia eder)
+- [X] G12 uretilen C uzerinde de denetlenir (scripts/check_tailcall.py: cagri grafiginde cevrim yok)
+- [X] dab_loop yakiti yeniden arastirildi: kaldirilamaz (her adimda float yeniden hesap, float32 sabit noktasi); gerekce SKILL.md'de

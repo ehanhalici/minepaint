@@ -9,6 +9,7 @@ staload "sys/buf.sats"
 staload "x11/raw_box.sats"
 staload "x11/devlist.sats"
 staload "sys/log_io.sats"
+staload "window/input.sats"
 
 stadef X_IO = CAP(KIND_X, 0)
 
@@ -75,10 +76,19 @@ datatype Xi2Init =
 
 // Aygit taramasindaki dis veri retleri LOG_IO ile loglanir (event=xi2_* status=rejected); bir tarama yalniz ret
 // raporu bir oncekinden farkliysa yazar (degismeyen listenin yeniden taranmasi sessizdir).
-fun xi2_init(pf: !X_IO, logio: !LOG_IO | dpy: !Display): Xi2Init = "ext#xi2_init"
+// XI2 durumu (aygit tablosu, ret raporu, uzanti kodu): dogrusal sahip (G25: surec omurlu global yok). Uygulama
+// kutusu (window/window.dats) app_create'te xi2_state_new ile acar, app_destroy'da xi2_state_free ile birakir.
+// Temsili yalniz x11/xi2.dats'ta acik.
+absvtype Xi2State = ptr
+fun xi2_state_new(): Xi2State = "ext#xi2_state_new"
+fun xi2_state_free(xs: Xi2State): void = "ext#xi2_state_free"
+fun xi2_init(pf: !X_IO, logio: !LOG_IO | dpy: !Display, xs: !Xi2State): Xi2Init = "ext#xi2_init"
 // true: olay XI2 cerezi idi ve verisi islendi; false: baska uzanti ya da verisiz cerez (olay yok sayilir).
+// Kalem/silgi basinci girdi durumuna (window/input.sats InputState) yazilir.
 fun xi2_process_raw_event(
     pf: !X_IO, logio: !LOG_IO | dpy: !Display,
     p_xev: !XEvBuf,
-    now: double
+    now: double,
+    xs: !Xi2State,
+    inp: !InputState
 ): bool = "ext#xi2_process_raw_event"

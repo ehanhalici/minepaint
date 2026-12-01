@@ -26,23 +26,30 @@ assume GlCtx = ptr
 assume Vis = ptr
 
 // Sanctioned assume (App): sahipli tutamac dogrusal bir kutudur (datavtype). app_assemble kutuyu ayirir,
-// app_destroy kaynaklari (imlec, baglam, pencere, ekran) birakip kutuyu `~` ile serbest birakir; kayit alanlari
-// ham ptr tutar (dogrusal deger kutuda saklanamaz), odunc islemleri alanlari kopya olarak okur.
+// app_destroy kaynaklari (imlec, baglam, pencere, ekran, XI2 durumu) birakip kutuyu `~` ile serbest birakir; ekran
+// ve baglam alanlari ham ptr tutar, odunc islemleri onlari kopya olarak okur. XI2 durumu (Xi2State) dogrusal alandir:
+// kutuyla birlikte yasar ve app_destroy'da xi2_state_free ile birakilir (G25).
 datavtype AppBox =
     | APP_BOX of (
         ptr (* dpy *),
         ulint (* win *),
         ptr (* glc *),
         ulint (* cursor *),
-        ulint (* wm_delete *)
+        ulint (* wm_delete *),
+        Xi2State (* xi2 *)
     )
 
 assume MpApp = AppBox
 
+// Pencere yetkisi (sys/capability.sats): X_IO ve GL_IO kanitlarini yalniz bu dosya uretip yakabilir (G03 tek sahip).
+assume CAP_AUTH_WINDOW = unit_p
+
 fn app_win(app: !AppBox): ulint = let
-    val+ APP_BOX(_, w, _, _, _) = app
+    val+ @APP_BOX(_, w, _, _, _, _) = app
+    val r = w
+    prval () = fold@(app)
 in
-    w
+    r
 end
 
 macdef XC_CROSSHAIR = $extval(uint, "XC_crosshair")
@@ -118,9 +125,11 @@ end
 // Odunc verme: kutu ham ptr tutar (dogrusal deger kutuda saklanamaz). dpy_lend sahipli tutamaci cikarir,
 // dpy_unlend ayni ptr'yi kutuya geri birakir (kaynak kapanmaz); ikisi birlikte `!Display` odunc almasidir.
 fn dpy_lend(app: !AppBox): Display = let
-    val+ APP_BOX(d, _, _, _, _) = app
+    val+ @APP_BOX(d, _, _, _, _, _) = app
+    val r = d
+    prval () = fold@(app)
 in
-    d
+    r
 end
 
 fn dpy_unlend(d: Display): void = ()
@@ -130,14 +139,14 @@ fn display_open(): [ok:bool] (option_v(X_IO, ok) | option_vt(Display, ok)) = let
     val v = mp_x_open_display()
 in
     if ptr_isnot_null(v) then
-        (Some_v(cap_mint{KIND_X,0}()) | Some_vt(v))
+        (Some_v(cap_mint(OWN_X(), unit_p())) | Some_vt(v))
     else
         (None_v() | None_vt())
 end
 
 fn display_close(xio: X_IO | d: Display): void = let
     val () = mp_x_close_display(xio | d)
-    prval () = cap_burn(xio)
+    prval () = cap_burn(OWN_X(), unit_p(), xio)
 in
     ()
 end
@@ -164,14 +173,14 @@ fn glctx_create(d: !Display, v: !Vis): [ok:bool] (option_v(GL_IO, ok) | option_v
     val c = glXCreateContext(d, v, the_null_ptr, GL_TRUE)
 in
     if ptr_isnot_null(c) then
-        (Some_v(cap_mint{KIND_GL,0}()) | Some_vt(c))
+        (Some_v(cap_mint(OWN_GL(), unit_p())) | Some_vt(c))
     else
         (None_v() | None_vt())
 end
 
 fn glctx_destroy(gio: GL_IO | d: !Display, c: GlCtx): void = let
     val () = glXDestroyContext(d, c)
-    prval () = cap_burn(gio)
+    prval () = cap_burn(OWN_GL(), unit_p(), gio)
 in
     ()
 end
@@ -243,8 +252,9 @@ fn app_assemble(
     wm: ulint
 ): AppResult = let
     val cursor = init_cursor(xio | d, win)
-    val () = xi2_report(logio | xi2_init(xio, logio | d))
-    val app = APP_BOX(d, win, c, cursor, wm)
+    val xs = xi2_state_new()
+    val () = xi2_report(logio | xi2_init(xio, logio | d, xs))
+    val app = APP_BOX(d, win, c, cursor, wm, xs)
 in
     (Some_v(@(gio, xio)) | Some_vt(app))
 end
@@ -336,7 +346,8 @@ in
 end
 
 implement app_destroy(gio, xio | app) = let
-    val+ ~APP_BOX(d, win, c, cursor, _) = app
+    val+ ~APP_BOX(d, win, c, cursor, _, xs) = app
+    val () = xi2_state_free(xs)
     (* seen: XFreeCursor Xlib'de her zaman 1 doner; kapanis yolunda hata bildirmez *)
     val _ = XFreeCursor(xio | d, cursor)
     (* seen: kapanis yolu; birakma basarisiz olsa da baglam hemen ardindan yikilir *)
@@ -348,9 +359,11 @@ in
 end
 
 implement app_wm_delete(app) = let
-    val+ APP_BOX(_, _, _, _, wm) = app
+    val+ @APP_BOX(_, _, _, _, wm, _) = app
+    val r = wm
+    prval () = fold@(app)
 in
-    wm
+    r
 end
 
 implement app_pending(xio | app) = let
@@ -387,10 +400,12 @@ in
     n > 0
 end
 
-implement app_process_raw(xio, logio | app, ev, now) = let
-    val d = dpy_lend(app)
-    val r = xi2_process_raw_event(xio, logio | d, ev, now)
+implement app_process_raw(xio, logio | app, ev, now, inp) = let
+    val+ @APP_BOX(dp, _, _, _, _, xs) = app
+    val d = dp
+    val r = xi2_process_raw_event(xio, logio | d, ev, now, xs, inp)
     val () = dpy_unlend(d)
+    prval () = fold@(app)
 in
     r
 end

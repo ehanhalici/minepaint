@@ -21,6 +21,7 @@ staload "ui/slider_id.sats"
 staload "ui/sidebar_state.sats"
 staload "brushes/brush_group.sats"
 staload "ui/palette.dats"
+staload "ui/ui.sats"
 
 fn f2d(v: float): double = g0float2float_float_double(v)
 
@@ -80,8 +81,8 @@ end
 fn color_of(r: float, g: float, b: float): LineParse =
     if unit_rgb(r, g, b) then LineColor(r, g, b) else LineRejected(RejectColor())
 
-fn slider_of(id: SliderId, v: float): LineParse =
-    if slider_accepts(id, v) then LineSlider(id, v) else LineRejected(RejectSlider())
+fn slider_of(id: SliderId, v: float, u: &UiState): LineParse =
+    if slider_accepts(id, v, u) then LineSlider(id, v) else LineRejected(RejectSlider())
 
 // Tarayicilar: satir anahtarin bicimine uymuyorsa None_vt (sonraki anahtar denenir).
 fn scan_swatch(line: !SessionLine): Option_vt(LineParse) = let
@@ -154,7 +155,7 @@ fn slider_print_fmt(i: SliderId): string =
     | SliderPressure() => "pressure %.6f\n"
     | SliderTwist() => "twist %.6f\n"
 
-fun scan_slider_from{i:nat | i <= 8} .<8-i>. (line: !SessionLine, i: int(i)): Option_vt(LineParse) =
+fun scan_slider_from{i:nat | i <= 8} .<8-i>. (line: !SessionLine, i: int(i), u: &UiState): Option_vt(LineParse) =
     if i >= 8 then
         None_vt()
     else let
@@ -162,9 +163,9 @@ fun scan_slider_from{i:nat | i <= 8} .<8-i>. (line: !SessionLine, i: int(i)): Op
         var a: float = 0.0f
     in
         if sscanf_f(line, slider_scan_fmt(id), a) = 1 then
-            Some_vt(slider_of(id, a))
+            Some_vt(slider_of(id, a, u))
         else
-            scan_slider_from(line, i + 1)
+            scan_slider_from(line, i + 1, u)
     end
 
 // Satir anahtarlari, deneme sirasiyla.
@@ -187,7 +188,7 @@ fn line_key_at{i:nat | i < 7}(i: int(i)): LineKey =
     | 5 => KeyColor()
     | k => KeySliders()
 
-fn scan_key(line: !SessionLine, k: LineKey): Option_vt(LineParse) =
+fn scan_key(line: !SessionLine, k: LineKey, u: &UiState): Option_vt(LineParse) =
     case+ k of
     | KeySwatch() => scan_swatch(line)
     | KeyActiveSwatch() => scan_active_swatch(line)
@@ -195,56 +196,54 @@ fn scan_key(line: !SessionLine, k: LineKey): Option_vt(LineParse) =
     | KeyBrush() => scan_brush(line)
     | KeyScroll() => scan_scroll(line)
     | KeyColor() => scan_color(line)
-    | KeySliders() => scan_slider_from(line, 0)
+    | KeySliders() => scan_slider_from(line, 0, u)
 
-fun parse_from{i:nat | i <= 7} .<7-i>. (line: !SessionLine, i: int(i)): LineParse =
+fun parse_from{i:nat | i <= 7} .<7-i>. (line: !SessionLine, i: int(i), u: &UiState): LineParse =
     if i >= 7 then
         LineRejected(RejectUnknownLine())
     else
-        case+ scan_key(line, line_key_at(i)) of
+        case+ scan_key(line, line_key_at(i), u) of
         | ~Some_vt(p) => p
-        | ~None_vt() => parse_from(line, i + 1)
+        | ~None_vt() => parse_from(line, i + 1, u)
 
-fn parse_line(line: !SessionLine): LineParse = parse_from(line, 0)
+fn parse_line(line: !SessionLine, u: &UiState): LineParse = parse_from(line, 0, u)
 
 // --- Uygulama: dogrulanmis kayit -> arayuz durumu ---
-fn apply_swatch(i: Ix(12), r: float, g: float, b: float): void = let
-    val () = pal_set(i, 0, r)
-    val () = pal_set(i, 1, g)
+fn apply_swatch(i: Ix(12), r: float, g: float, b: float, u: &UiState): void = let
+    val () = pal_set(i, 0, r, u)
+    val () = pal_set(i, 1, g, u)
 in
-    pal_set(i, 2, b)
+    pal_set(i, 2, b, u)
 end
 
-fn apply_color(r: float, g: float, b: float): void = let
-    val u = ui_get()
-    val () = u->cur_r := r
-    val () = u->cur_g := g
+fn apply_color(r: float, g: float, b: float, u: &UiState): void = let
+    val () = u.cur_r := r
+    val () = u.cur_g := g
 in
-    u->cur_b := b
+    u.cur_b := b
 end
 
 // Gecerli kayit duruma yazilir; ret listeye eklenir (liste ters siradadir, cagiran cevirir).
-fn apply_line(rs: SessionRejects, p: LineParse): SessionRejects = let
-    val u = ui_get()
+fn apply_line(rs: SessionRejects, p: LineParse, u: &UiState): SessionRejects = let
 in
     case+ p of
-    | ~LineSwatch(i, r, g, b) => (apply_swatch(i, r, g, b); rs)
-    | ~LineActiveSwatch(sel) => (u->active_swatch := sel; rs)
-    | ~LineGroup(g) => (u->active_group := g; rs)
-    | ~LineBrush(sel) => (u->active_brush := sel; rs)
-    | ~LineScroll(k) => (u->brush_scroll := k; rs)
-    | ~LineColor(r, g, b) => (apply_color(r, g, b); rs)
-    | ~LineSlider(id, v) => (slider_set_val(id, v); rs)
+    | ~LineSwatch(i, r, g, b) => (apply_swatch(i, r, g, b, u); rs)
+    | ~LineActiveSwatch(sel) => (u.active_swatch := sel; rs)
+    | ~LineGroup(g) => (u.active_group := g; rs)
+    | ~LineBrush(sel) => (u.active_brush := sel; rs)
+    | ~LineScroll(k) => (u.brush_scroll := k; rs)
+    | ~LineColor(r, g, b) => (apply_color(r, g, b, u); rs)
+    | ~LineSlider(id, v) => (slider_set_val(id, v, u); rs)
     | ~LineRejected(why) => list_vt_cons(why, rs)
 end
 
-fun apply_lines{m:nat} .<m>. (rs: SessionRejects, ls: SessionLines(m)): SessionRejects =
+fun apply_lines{m:nat} .<m>. (rs: SessionRejects, ls: SessionLines(m), u: &UiState): SessionRejects =
     case+ ls of
     | ~list_vt_cons(line, rest) => let
-            val p = parse_line(line)
+            val p = parse_line(line, u)
             val () = text_free(line)
         in
-            apply_lines(apply_line(rs, p), rest)
+            apply_lines(apply_line(rs, p, u), rest, u)
         end
     | ~list_vt_nil() => rs
 
@@ -265,15 +264,15 @@ fn read_end_policy(e: ReadEnd): SavePolicy =
 // Donus: @(dosya uygulandi mi, kaydetme politikasi, retler TERS sirada). Dosya yoksa (ilk calisma) ret yoktur ve
 // varsayilanlar kalir. Okuma hatasinda hicbir satir gelmez (kabuk birakti): varsayilanlar kalir, ret satiri yoktur
 // (basarisizligi kabuk loglar).
-extern fun session_read_apply(r: SessionRead): @(bool, SavePolicy, SessionRejects) = "ext#session_read_apply"
+extern fun session_read_apply(r: SessionRead, u: &UiState): @(bool, SavePolicy, SessionRejects) = "ext#session_read_apply"
 
-implement session_read_apply(r) =
+implement session_read_apply(r, u) =
     case+ r of
     | ~SessionReadNoPath() => @(false, SaveAllowed(), list_vt_cons(RejectNoPath(), list_vt_nil()))
     | ~SessionReadAbsent() => @(false, SaveAllowed(), list_vt_nil())
     | ~SessionReadFailed() => @(false, SaveSuppressedLoadFailed(), list_vt_nil())
     | ~SessionReadLines(ls, e) =>
-        @(true, read_end_policy(e), read_end_rejects(apply_lines(list_vt_nil(), ls), e))
+        @(true, read_end_policy(e), read_end_rejects(apply_lines(list_vt_nil(), ls, u), e))
 
 // --- Bicimleme: arayuz durumu -> satirlar ---
 // Satirlar ters sirada biriktirilir; ilk tasmadan sonra biriktirme durur (tasma yapiskandir).
@@ -309,40 +308,38 @@ in
     ser_push(s, t, r)
 end
 
-fun ser_swatches{i:nat | i <= 12} .<12-i>. (s: Ser, i: int(i)): Ser =
+fun ser_swatches{i:nat | i <= 12} .<12-i>. (s: Ser, i: int(i), u: &UiState): Ser =
     if i >= 12 then
         s
     else let
         val t = text_new(256)
-        val r = mp_snprintf_ifff(t, 256, "swatch %d %.6f %.6f %.6f\n", i, f2d(pal_get(i, 0)), f2d(pal_get(i, 1)), f2d(pal_get(i, 2)))
+        val r = mp_snprintf_ifff(t, 256, "swatch %d %.6f %.6f %.6f\n", i, f2d(pal_get(i, 0, u)), f2d(pal_get(i, 1, u)), f2d(pal_get(i, 2, u)))
     in
-        ser_swatches(ser_push(s, t, r), i + 1)
+        ser_swatches(ser_push(s, t, r), i + 1, u)
     end
 
-fn ser_selection(s: Ser): Ser = let
-    val u = ui_get()
-    val s = ser_i(s, "active_swatch %d\n", selection_code(u->active_swatch))
-    val s = ser_i(s, "group %d\n", brush_group_to_int(u->active_group))
-    val s = ser_i(s, "brush %d\n", selection_code(u->active_brush))
+fn ser_selection(s: Ser, u: &UiState): Ser = let
+    val s = ser_i(s, "active_swatch %d\n", selection_code(u.active_swatch))
+    val s = ser_i(s, "group %d\n", brush_group_to_int(u.active_group))
+    val s = ser_i(s, "brush %d\n", selection_code(u.active_brush))
 in
-    ser_i(s, "scroll %d\n", u->brush_scroll)
+    ser_i(s, "scroll %d\n", u.brush_scroll)
 end
 
-fn ser_color(s: Ser): Ser = let
-    val u = ui_get()
+fn ser_color(s: Ser, u: &UiState): Ser = let
     val t = text_new(256)
-    val r = mp_snprintf_fff(t, 256, "color %.6f %.6f %.6f\n", f2d(u->cur_r), f2d(u->cur_g), f2d(u->cur_b))
+    val r = mp_snprintf_fff(t, 256, "color %.6f %.6f %.6f\n", f2d(u.cur_r), f2d(u.cur_g), f2d(u.cur_b))
 in
     ser_push(s, t, r)
 end
 
-fun ser_sliders{i:nat | i <= 8} .<8-i>. (s: Ser, i: int(i)): Ser =
+fun ser_sliders{i:nat | i <= 8} .<8-i>. (s: Ser, i: int(i), u: &UiState): Ser =
     if i >= 8 then
         s
     else let
         val id = slider_id_at(i)
     in
-        ser_sliders(ser_f(s, slider_print_fmt(id), slider_get_val(id)), i + 1)
+        ser_sliders(ser_f(s, slider_print_fmt(id), slider_get_val(id, u)), i + 1, u)
     end
 
 // Satir sayisi tavani (session_write_max) asilirsa tasma: kirpilmis oturum yazilmaz.
@@ -363,12 +360,12 @@ fn ser_finish(s: Ser): SessionText =
         end
 
 // Satir sirasi dosya bicimidir: 12 swatch, secimler, renk, 8 kaydirici.
-extern fun session_serialize(): SessionText = "ext#session_serialize"
+extern fun session_serialize(u: &UiState): SessionText = "ext#session_serialize"
 
-implement session_serialize() = let
-    val s = ser_swatches(SerLines(list_vt_nil()), 0)
-    val s = ser_selection(s)
-    val s = ser_color(s)
+implement session_serialize(u) = let
+    val s = ser_swatches(SerLines(list_vt_nil()), 0, u)
+    val s = ser_selection(s, u)
+    val s = ser_color(s, u)
 in
-    ser_finish(ser_sliders(s, 0))
+    ser_finish(ser_sliders(s, 0, u))
 end

@@ -7,6 +7,7 @@ staload "sys/buf.sats"
 staload "sys/capability.sats"
 staload "gl/gl_io.sats"
 staload "sys/log_io.sats"
+staload "window/input.sats"
 
 absvtype MpApp = ptr
 
@@ -27,8 +28,10 @@ fun app_peek_event(xio: !X_IO | app: !MpApp, ev: !XEvBuf): void = "ext#app_peek_
 // Kuyrukta (mode: XEventsQueued kipi) en az bir olay var mi.
 fun app_has_queued(xio: !X_IO | app: !MpApp, mode: int): bool = "ext#app_has_queued"
 // true: XI2 cerezi islendi (xi2_process_raw_event); aygit verisi retleri LOG_IO ile loglanir.
+// Kalem basinci girdi durumuna (window/input.sats InputState) yazilir; XI2 durumu uygulama kutusundadir.
 fun app_process_raw(
     xio: !X_IO, logio: !LOG_IO | app: !MpApp,
     ev: !XEvBuf,
-    now: double
+    now: double,
+    inp: !InputState
 ): bool = "ext#app_process_raw"

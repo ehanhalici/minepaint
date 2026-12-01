@@ -4,24 +4,30 @@ staload "ui/slider_id.sats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 
-val g_slider_tab = arrayref_make_arrpsz($arrpsz{SliderId}(
-    SliderSize(),
-    SliderOpaque(),
-    SliderSharp(),
-    SliderGrain(),
-    SliderPigment(),
-    SliderSmooth(),
-    SliderPressure(),
-    SliderTwist()
-))
+// Ters tablo (indeks -> varyant) dosya duzeyinde degil yigin dizisidir: tahsis yok (G25), her cagrida kurulur.
+fn slider_tab_at(k: Ix(8)): SliderId = let
+    var tab = @[@{v = SliderId}][8](
+        @{v = SliderSize()},
+        @{v = SliderOpaque()},
+        @{v = SliderSharp()},
+        @{v = SliderGrain()},
+        @{v = SliderPigment()},
+        @{v = SliderSmooth()},
+        @{v = SliderPressure()},
+        @{v = SliderTwist()}
+    )
+    val e = tab[k]
+in
+    e.v
+end
 
 implement slider_id_try(i) = let
     val @(ok, k) = ix_try(i, 8)
 in
-    @(ok, g_slider_tab[k])
+    @(ok, slider_tab_at(k))
 end
 
-implement slider_id_at{k}(k) = g_slider_tab[k]
+implement slider_id_at{k}(k) = slider_tab_at(k)
 
 implement slider_id_to_int(s) =
     case+ s of

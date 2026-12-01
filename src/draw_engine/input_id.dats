@@ -5,31 +5,37 @@ staload "draw_engine/input_id.sats"
 #include "sys/arena.hats"
 
 // Ters tablo (veri): indeks -> varyant. Sira input_ix ile ayni.
-val g_input_tab = arrayref_make_arrpsz($arrpsz{InputId}(
-    InPressure(),
-    InRandom(),
-    InStroke(),
-    InDirection(),
-    InTiltDeclination(),
-    InTiltAscension(),
-    InSpeed1(),
-    InSpeed2(),
-    InCustom(),
-    InDirectionAngle(),
-    InAttackAngle(),
-    InTiltDeclinationX(),
-    InTiltDeclinationY(),
-    InGridmapX(),
-    InGridmapY(),
-    InViewzoom(),
-    InBrushRadius(),
-    InBarrelRotation()
-))
+// Ters tablo (indeks -> varyant) dosya duzeyinde degil yigin dizisidir: tahsis yok (G25), her cagrida kurulur.
+fn input_tab_at(k: Ix(18)): InputId = let
+    var tab = @[@{v = InputId}][18](
+        @{v = InPressure()},
+        @{v = InRandom()},
+        @{v = InStroke()},
+        @{v = InDirection()},
+        @{v = InTiltDeclination()},
+        @{v = InTiltAscension()},
+        @{v = InSpeed1()},
+        @{v = InSpeed2()},
+        @{v = InCustom()},
+        @{v = InDirectionAngle()},
+        @{v = InAttackAngle()},
+        @{v = InTiltDeclinationX()},
+        @{v = InTiltDeclinationY()},
+        @{v = InGridmapX()},
+        @{v = InGridmapY()},
+        @{v = InViewzoom()},
+        @{v = InBrushRadius()},
+        @{v = InBarrelRotation()}
+    )
+    val e = tab[k]
+in
+    e.v
+end
 
 implement input_try(i) = let
     val @(ok, k) = ix_try(i, 18)
 in
-    @(ok, g_input_tab[k])
+    @(ok, input_tab_at(k))
 end
 
 implement input_of(i) = let
