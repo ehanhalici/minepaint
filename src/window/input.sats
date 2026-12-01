@@ -24,8 +24,22 @@ datatype MouseBtn =
 
 // Kalem/silgi araci ve son basinc (XI2 ham olaylarindan): dogrusal sahip (G25: surec omurlu global yok). Kabuk
 // (window/events.dats run_app) input_state_new ile acar, olay dongusune ve XI2'ye `!` ile odunc verir, kapanista
-// input_state_free ile birakir. Temsili yalniz window/input.dats'ta acik.
-absvtype InputState = ptr
+// input_state_free ile birakir. Saydam datavtype'tir (assume yok): icerigi duz veridir (arac, basinc, zaman), tutamac
+// ya da kaynak tasimaz; okuma/yazma bu yuzun islevleriyle yapilir (window/input.dats).
+datatype InputTool =
+    | ToolMouse
+    | ToolStylus
+    | ToolEraser
+
+typedef InputRec = @{
+    tool = InputTool,
+    pressure = float,
+    last_time = double
+}
+
+datavtype InputState =
+    INPUT_STATE of (InputRec)
+
 fun input_state_new(): InputState = "ext#input_state_new"
 fun input_state_free(is: InputState): void = "ext#input_state_free"
 
@@ -33,8 +47,16 @@ fun mouse_btn_of_code(code: int): MouseBtn = "ext#mouse_btn_of_code"
 // X11 buton numarasi (0 = tus yok, 1..5); canvas/ui sinirina int olarak verilir.
 fun mouse_btn_code(b: MouseBtn): [c:nat | c <= 5] int(c) = "ext#mouse_btn_code"
 fun input_get_default_pressure(): float = "ext#input_get_default_pressure"
-fun input_set_stylus_pressure(p: float, now: double, is: !InputState): void = "ext#input_set_stylus_pressure"
-fun input_set_eraser_pressure(p: float, now: double, is: !InputState): void = "ext#input_set_eraser_pressure"
+fun input_set_stylus_pressure(
+    p: float,
+    now: double,
+    is: !InputState
+): void = "ext#input_set_stylus_pressure"
+fun input_set_eraser_pressure(
+    p: float,
+    now: double,
+    is: !InputState
+): void = "ext#input_set_eraser_pressure"
 fun input_is_stylus_active(now: double, is: !InputState): bool = "ext#input_is_stylus_active"
 fun input_is_eraser_active(now: double, is: !InputState): bool = "ext#input_is_eraser_active"
 fun input_stylus_tip(now: double, is: !InputState): StylusTip = "ext#input_stylus_tip"

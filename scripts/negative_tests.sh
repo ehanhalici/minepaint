@@ -5,13 +5,18 @@
 #  2) tests/runtime/*.dats: UYGULAMA ile AYNI ayirici ve bayraklarla derlenir (G25: ATS_MEMALLOC_USER +
 #     src/sys/memalloc.c; -std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O0 -g; cprelude.h
 #     -include; checked_int.cats _ATS_CCOMP_PRELUDE_USER_) ve sys/libc.dats, sys/effect_root.dats,
-#     sys/airlock.dats, sys/text_io.dats ile baglanir. MINEPAINT_MEMALLOC_TEST_HOOKS YOKTUR (o yalniz tests/alloc).
+#     sys/text_io.dats, sys/nzfloat.dats ile baglanir. MINEPAINT_MEMALLOC_TEST_HOOKS YOKTUR (o yalniz tests/alloc).
 #     Dosya basi yonergeler:
 #       // beklenen: <egrep-regex>     stderr'de aranir (zorunlu)
 #       // beklenen-rc: N | !0         cikis kodu (varsayilan `!0`: sifirdan farkli)
 #       // ortam: K=V ...              teste verilen ek ortam
 #       // gecici-dizin: evet          MP_TEST_DIR=<bos, yazilabilir gecici dizin>; icinde `ro/` (0555) hazirdir
 #       // kok-ise-atla: evet          root olarak kosuluyorsa (izinler etkisiz) test ATLANIR (yazilir, hata degil)
+#       // baglama-reddi: evet         birim BAGLANAMAMALI (G20/T004 baglama kapisi, sys/checked_int.cats; G03 ikinci
+#                                      assume'un ATSassume cift tanimi); `beklenen` derleyici/baglayici ciktisinda
+#                                      aranir, ikili kosulmaz
+#  3) tests/link_fixtures/*.dats: ayni kurallarla (2. bolum); bilerek ihlallidir (G03 ikinci assume), check_ast.py
+#     bu dizini taramaz.
 #     clang yoksa bu bolum atlanir (yazilir).
 # RUNTIME_TEST_SANITIZE: ek derleme/baglama bayraklari (CMake `runtime_tests` hedefi MINEPAINT_SANITIZERS /
 # MINEPAINT_UBSAN'dan doldurur; ASan+UBSan). Sanitizer tanisi (`runtime error:`, `AddressSanitizer`) her testte
@@ -69,17 +74,22 @@ if command -v clang > /dev/null 2>&1; then
           '-D_ATS_CCOMP_PRELUDE_USER_="sys/checked_int.cats"' "${SAN[@]}")
   COMMON=()
   common_ok=1
-  for d in src/sys/libc.dats src/sys/effect_root.dats src/sys/airlock.dats src/sys/text_io.dats; do
+  for d in src/sys/libc.dats src/sys/effect_root.dats src/sys/text_io.dats src/sys/nzfloat.dats; do
     b="$(basename "$d" .dats)"
     if ! patsopt "${INCLUDES[@]}" -o "$WORK/common_${b}_dats.c" -d "$d" > "$WORK/out" 2>&1; then
       echo "FAIL $d: patsopt (ortak birim)"; head -n 15 "$WORK/out"; common_ok=0; break
     fi
     COMMON+=("$WORK/common_${b}_dats.c")
   done
-  COMMON+=(src/sys/memalloc.c)
+  # G30: elle yazilmis C (memalloc.c) -Werror ile ayri derlenir.
+  if [ "$common_ok" -eq 1 ] && ! clang "${CFLAGS[@]}" -Werror -Wconversion -Wsign-conversion -Wfloat-conversion \
+       -c -o "$WORK/memalloc.o" src/sys/memalloc.c > "$WORK/out" 2>&1; then
+    echo "FAIL src/sys/memalloc.c: clang -Werror"; head -n 15 "$WORK/out"; common_ok=0
+  fi
+  COMMON+=("$WORK/memalloc.o")
   is_root=0
   if [ "$(id -u)" = "0" ]; then is_root=1; fi
-  for f in tests/runtime/*.dats; do
+  for f in tests/runtime/*.dats tests/link_fixtures/*.dats; do
     [ -e "$f" ] || continue
     total=$((total + 1))
     if [ "$common_ok" -ne 1 ]; then fail=$((fail + 1)); echo "FAIL $f: ortak birimler derlenemedi"; continue; fi
@@ -101,6 +111,15 @@ if command -v clang > /dev/null 2>&1; then
     fi
     if ! patsopt "${INCLUDES[@]}" -o "$WORK/${base}_dats.c" -d "$f" > "$WORK/out" 2>&1; then
       fail=$((fail + 1)); echo "FAIL $f: patsopt"; head -n 15 "$WORK/out"; continue
+    fi
+    if [ "$(directive "$f" baglama-reddi)" = "evet" ]; then
+      if clang "${CFLAGS[@]}" -o "$WORK/$base" "$WORK/${base}_dats.c" "${COMMON[@]}" -lm > "$WORK/out" 2>&1; then
+        fail=$((fail + 1)); echo "FAIL $f: baglandi (baglama reddedilmeliydi)"; continue
+      fi
+      if ! grep -Eq -- "$want" "$WORK/out"; then
+        fail=$((fail + 1)); echo "FAIL $f: baglama reddedildi ama beklenen tani yok ($want)"; head -n 10 "$WORK/out"; continue
+      fi
+      echo "ok   $f (baglama reddedildi: $(grep -Eo -- "$want" "$WORK/out" | head -n 1))"; continue
     fi
     if ! clang "${CFLAGS[@]}" -o "$WORK/$base" "$WORK/${base}_dats.c" "${COMMON[@]}" -lm > "$WORK/out" 2>&1; then
       fail=$((fail + 1)); echo "FAIL $f: clang"; grep -E "error" "$WORK/out" | head -n 15; continue

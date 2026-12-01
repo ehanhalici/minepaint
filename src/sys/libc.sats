@@ -14,13 +14,7 @@ fun sqrtf(x: float): float = "mac#sqrtf"
 fun floorf(x: float): float = "mac#floorf"
 fun sscanf_i{n:int}(s: !Text(n), fmt: string, i: &int): int = "mac#sscanf"
 fun sscanf_f{n:int}(s: !Text(n), fmt: string, a: &float): int = "mac#sscanf"
-fun sscanf_fff{n:int}(
-    s: !Text(n),
-    fmt: string,
-    a: &float,
-    b: &float,
-    c: &float
-): int = "mac#sscanf"
+fun sscanf_fff{n:int}(s: !Text(n), fmt: string, a: &float, b: &float, c: &float): int = "mac#sscanf"
 fun sscanf_ifff{n:int}(
     s: !Text(n),
     fmt: string,

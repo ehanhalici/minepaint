@@ -1,28 +1,31 @@
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
+#include "sys/bounded_int.hats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 
 staload "effect/need.sats"
-staload "ui/state.dats"
+staload "ui/state.sats"
 staload "ui/slider_id.sats"
 staload "brushes/brush_group.sats"
 staload "brushes/catalog.sats"
-staload "ui/palette.dats"
-staload "ui/session.dats"
+staload "ui/palette.sats"
+staload "ui/session.sats"
 staload "draw_engine/color.sats"
+staload "draw_engine/setting_id.sats"
+staload "sys/screen_px.sats"
 staload "canvas/canvas.sats"
 staload "ui/sidebar_state.sats"
+staload "ui/layout.sats"
 staload "ui/ui.sats"
+staload "sys/nzfloat.sats"
 
 fn f_add(a: float, b: float): float = g0float_add_float(a, b)
 
 fn f_sub(a: float, b: float): float = g0float_sub_float(a, b)
 
 fn f_mul(a: float, b: float): float = g0float_mul_float(a, b)
-
-fn f_div(a: float, b: float): float = g0float_div_float(a, b)
 
 fn f_min(a: float, b: float): float = if g0float_lt(a, b) then a else b
 
@@ -42,46 +45,48 @@ implement tab_label(g) =
     | GroupTanda() => "TAND"
     | GroupKaerhon() => "KAER"
 
-// --- Kaydırma Listesi Boyutu ve Kısıtlama ---
-implement list_visible(sh) = let
-    (* panel yuksekligi tamsayidir: satir sayisi tamsayi bolmeyle (sifira dogru) bulunur, float donusumu yok *)
-    val n = airlock_int((sh - 578) / 18)
-in
-    (* clamp: yerlesim politikasi; panel kisa olsa da liste basligi altinda bir satir ayrilir *)
-    if n < 1 then 1 else n
-end
+// --- Kaydirma Listesi Yerlesimi ---
+// Sonuc min(s, m), m = en buyuk kaydirma (liste gorunen satirlardan uzunsa count - vis, sigiyorsa 0). Konum sigiyorsa
+// (s + vis <= count) aynen kalir; sigmiyorsa count < s + vis oldugundan count o dalda sinirlidir ve count - vis
+// tasmasizdir (katalog sayisi tipte sinirsiz dogal olsa da).
+implement scroll_fit{c}{v}{s}(s, count, vis) =
+    if s + vis <= count then
+        s
+    else if count <= vis then
+        0
+    else
+        count - vis
 
-// En buyuk kaydirma: liste gorunen satirlardan uzunsa count - vis, degilse 0.
-fn scroll_max(count: int, vis: int): [m:nat] int(m) = let
-    val c = airlock_int(count)
-    val v = airlock_int(vis)
-in
-    if c > v then c - v else 0
-end
-
-implement clamp_scroll(scroll, count, vis) = let
-    val m = scroll_max(count, vis)
-    val s = airlock_int(scroll)
-in
-    (* clamp: kaydirma kullanici girdisi degil, pencere/liste boyutuna bagli yerlesim durumudur *)
-    if s < 0 then 0 else if s > m then m else s
-end
+implement scroll_step{c}{v}{s}(s, dy, count, vis) =
+    if dy < 0 then (
+        if s > 0 then
+            scroll_fit(s - 1, count, vis)
+        else
+            scroll_fit(s, count, vis)
+    ) else if dy > 0 then
+        scroll_fit(s + 1, count, vis)
+    else
+        scroll_fit(s, count, vis)
 
 // --- Fırça Ayar Kaydırıcıları Bilgisi ---
-fn get_slider_info(i: SliderId, u: &UiState): @(string, int, float, float, float) = let
-in
+// Ayar kimligi tiplidir (SettingId); canvas'a tipli indeksle (setting_ix: derleme zamaninda < 65) gider.
+// Aralik [lo, hi] literal tablosundandir (sys/nzfloat.sats FLit): lo < hi her kolda STATIK kisittir (tam degerler
+// n1/d1 < n2/d2; bozuk aralik derlenmez), bu yuzden yuzde bolmesinin paydasi (hi - lo) tipte pozitiftir.
+typedef SliderRange = [n1,n2:int][d1,d2:pos | n1 * d2 < n2 * d1] @(FLit(n1, d1), FLit(n2, d2))
+
+fn get_slider_info(i: SliderId, u: &UiState): @(string, SettingId, SliderRange, float) =
     case+ i of
-    | SliderSize() => @("SIZE", 3, ~2.0f, 6.0f, u.val0)
-    | SliderOpaque() => @("OPAQUE", 0, 0.0f, 2.0f, u.val1)
-    | SliderSharp() => @("SHARP", 4, 0.0f, 1.0f, u.val2)
-    | SliderGrain() => @("GRAIN", 18, 0.0f, 25.0f, u.val3)
-    | SliderPigment() => @("PIGMENT", 44, 0.0f, 1.0f, u.val4)
-    | SliderSmooth() => @("SMOOTH", 31, 0.0f, 10.0f, u.val5)
-    | SliderPressure() => @("PRESSURE", 64, ~1.8f, 1.8f, u.val6)
-    | SliderTwist() => @("TWIST", 56, 1.0f, 10.0f, u.val7)
-end
+    | SliderSize() => @("SIZE", SetRadiusLogarithmic(), @(FL_m2(), FL_6()), u.val0)
+    | SliderOpaque() => @("OPAQUE", SetOpaque(), @(FL_0(), FL_2()), u.val1)
+    | SliderSharp() => @("SHARP", SetHardness(), @(FL_0(), FL_1()), u.val2)
+    | SliderGrain() => @("GRAIN", SetOffsetByRandom(), @(FL_0(), FL_25()), u.val3)
+    | SliderPigment() => @("PIGMENT", SetPaintMode(), @(FL_0(), FL_1()), u.val4)
+    | SliderSmooth() => @("SMOOTH", SetSlowTracking(), @(FL_0(), FL_10()), u.val5)
+    | SliderPressure() => @("PRESSURE", SetPressureGainLog(), @(FL_m1_8(), FL_1_8()), u.val6)
+    | SliderTwist() => @("TWIST", SetEllipticalDabRatio(), @(FL_1(), FL_10()), u.val7)
 
 implement slider_set_val(i, v, u) = let
+
 in
     case+ i of
     | SliderSize() => u.val0 := v
@@ -95,65 +100,72 @@ in
 end
 
 implement slider_get_label(i, u) = let
-    val @(lbl, _, _, _, _) = get_slider_info(i, u)
+    val @(lbl, _, _, _) = get_slider_info(i, u)
 in
     lbl
 end
 
 implement slider_get_val(i, u) = let
-    val @(_, _, _, _, v) = get_slider_info(i, u)
+    val @(_, _, _, v) = get_slider_info(i, u)
 in
     v
 end
 
 implement slider_accepts(i, v, u) = let
-    val @(_, _, lo, hi, _) = get_slider_info(i, u)
+    val @(_, _, rng, _) = get_slider_info(i, u)
+    val @(lo, hi) = rng
 in
-    g0float_gte(v, lo) && g0float_lte(v, hi)
+    g0float_gte(v, flit_val(lo)) && g0float_lte(v, flit_val(hi))
 end
 
 implement slider_get_pct(i, u) = let
-    val @(_, _, min_v, max_v, v) = get_slider_info(i, u)
-    val raw_pct = f_div(f_sub(v, min_v), f_sub(max_v, min_v))
+    val @(_, _, rng, v) = get_slider_info(i, u)
+    val @(lo, hi) = rng
+    val raw_pct = nzf_div(f_sub(v, flit_val(lo)), posf_span(lo, hi))
 in
     f_clamp(raw_pct, 0.0f, 1.0f)
 end
 
 implement slider_update_from_pct(canvas_ptr, i, pct, ca, u) = let
-    val @(_, set_id, min_v, max_v, _) = get_slider_info(i, u)
+    val @(_, set_id, rng, _) = get_slider_info(i, u)
+    val @(lo, hi) = rng
     val clamped_pct = f_clamp(pct, 0.0f, 1.0f)
-    val new_v = f_add(min_v, f_mul(clamped_pct, f_sub(max_v, min_v)))
+    val new_v = f_add(flit_val(lo), f_mul(clamped_pct, f_sub(flit_val(hi), flit_val(lo))))
     val () = slider_set_val(i, new_v, u)
-    val () = cv_set_brush_setting(canvas_ptr, set_id, new_v, ca)
+    val () = cv_set_brush_setting(canvas_ptr, setting_ix(set_id), new_v, ca)
 in
     ()
 end
 
 // Fırçadan UI kaydırıcılarına ayar kopyalama
 implement sync_sliders(canvas_ptr, ca, u) = let
-    val () = u.val0 := cv_get_brush_setting(canvas_ptr, 3, ca)
-    val () = u.val1 := cv_get_brush_setting(canvas_ptr, 0, ca)
-    val () = u.val2 := cv_get_brush_setting(canvas_ptr, 4, ca)
-    val () = u.val3 := cv_get_brush_setting(canvas_ptr, 18, ca)
-    val () = u.val4 := cv_get_brush_setting(canvas_ptr, 44, ca)
-    val () = u.val5 := cv_get_brush_setting(canvas_ptr, 31, ca)
-    val () = u.val6 := cv_get_brush_setting(canvas_ptr, 64, ca)
-    val () = u.val7 := cv_get_brush_setting(canvas_ptr, 56, ca)
+    val () = u.val0 := cv_get_brush_setting(canvas_ptr, setting_ix(SetRadiusLogarithmic()), ca)
+    val () = u.val1 := cv_get_brush_setting(canvas_ptr, setting_ix(SetOpaque()), ca)
+    val () = u.val2 := cv_get_brush_setting(canvas_ptr, setting_ix(SetHardness()), ca)
+    val () = u.val3 := cv_get_brush_setting(canvas_ptr, setting_ix(SetOffsetByRandom()), ca)
+    val () = u.val4 := cv_get_brush_setting(canvas_ptr, setting_ix(SetPaintMode()), ca)
+    val () = u.val5 := cv_get_brush_setting(canvas_ptr, setting_ix(SetSlowTracking()), ca)
+    val () = u.val6 := cv_get_brush_setting(canvas_ptr, setting_ix(SetPressureGainLog()), ca)
+    val () = u.val7 := cv_get_brush_setting(canvas_ptr, setting_ix(SetEllipticalDabRatio()), ca)
 in
     ()
 end
 
 // UI kaydiricilarindan firçaya ayar gonderme. Degerler aralik icindedir: varsayilanlar araliktadir, oturumdan
 // okunan aralik disi deger session.dats'ta slider_accepts ile reddedilir (burada sessiz kirpma yok).
-fn push_sliders(canvas_ptr: CanvasRef, ca: !CanvasArena, u: &UiState): void = let
-    fn push_one(i: SliderId, ca: !CanvasArena, u: &UiState): void = let
-        val @(_, set_id, _, _, v) = get_slider_info(i, u)
+fn push_sliders{n,nb:int}(canvas_ptr: CanvasIn(n), ca: !CanvasArena(n, nb), u: &UiState): void = let
+    fn push_one(i: SliderId, ca: !CanvasArena(n, nb), u: &UiState): void = let
+        val @(_, set_id, _, v) = get_slider_info(i, u)
     in
-        cv_set_brush_setting(canvas_ptr, set_id, v, ca)
+        cv_set_brush_setting(canvas_ptr, setting_ix(set_id), v, ca)
     end
 
-    fun loop{i:nat | i <= 8} .<8-i>. (i: int(i), ca: !CanvasArena, u: &UiState): void =
-        if i < 8 then (push_one(slider_id_at(i), ca, u); loop(i + 1, ca, u)) else ()
+    fun loop{i:nat | i <= 8} .<8-i>. (i: int(i), ca: !CanvasArena(n, nb), u: &UiState): void =
+        if i < 8 then (
+            push_one(slider_id_at(i), ca, u);
+            loop(i + 1, ca, u)
+        ) else
+            ()
 in
     loop(0, ca, u)
 end
@@ -190,26 +202,36 @@ in
 end
 
 // Oturumdan gelen firca secimi katalogda yoksa gorunur ret: baslangic fircasi kullanilir ve secim kaldirilir.
-// Ret veri olarak listeye eklenir (liste ters siradadir); kaydi kabuk yazar.
-fn apply_saved_brush(rs: SessionRejects, canvas_ptr: CanvasRef, ca: !CanvasArena, u: &UiState): SessionRejects = let
+// Donus: ret oldu mu (RejectBrushNotInGroup; kaydi kabuk yazar).
+fn apply_saved_brush{n,nb:int}(
+    canvas_ptr: CanvasIn(n),
+    ca: !CanvasArena(n, nb),
+    u: &UiState
+): bool = let
     val g = u.active_group
     val sel = u.active_brush
+    val at = sel.at
 in
     if not(sel.found) then
-        (cv_apply_startup(canvas_ptr, ca); rs)
-    else if sel.at < brush_count(g) then
-        (cv_apply_catalog_brush(canvas_ptr, g, sel.at, ca); rs)
-    else let
+        (cv_apply_startup(canvas_ptr, ca); false)
+    else if at < brush_count(g) then (
+        cv_apply_catalog_brush(canvas_ptr, g, at, ca);
+        false
+    ) else let
         val () = u.active_brush := sel_none()
         val () = cv_apply_startup(canvas_ptr, ca)
     in
-        list_vt_cons(RejectBrushNotInGroup(), rs)
+        true
     end
 end
 
 // Yuklenen durumu firçaya ve turetilmis HSV alanlarina uygular.
-fn apply_restored_state(rs: SessionRejects, canvas_ptr: CanvasRef, ca: !CanvasArena, u: &UiState): SessionRejects = let
-    val rs = apply_saved_brush(rs, canvas_ptr, ca, u)
+fn apply_restored_state{n,nb:int}(
+    canvas_ptr: CanvasIn(n),
+    ca: !CanvasArena(n, nb),
+    u: &UiState
+): bool = let
+    val brush_rejected = apply_saved_brush(canvas_ptr, ca, u)
     val () = push_sliders(canvas_ptr, ca, u)
     val @(h, s, v) = rgb_to_hsv(u.cur_r, u.cur_g, u.cur_b)
     val () = u.cur_h := h
@@ -217,31 +239,68 @@ fn apply_restored_state(rs: SessionRejects, canvas_ptr: CanvasRef, ca: !CanvasAr
     val () = u.cur_v := v
     val () = cv_set_brush_color(canvas_ptr, u.cur_r, u.cur_g, u.cur_b, ca)
 in
-    rs
+    brush_rejected
 end
 
-// --- Oturum: istek/yanit (G22) ---
-// Cekirdek dosyaya ve gunluge dokunmaz: ihtiyacini Need olarak bildirir, kabugun Answer'ini isler.
-implement session_load_need() = NeedSessionRead()
+// --- Oturum: duz yanitlar (G22) ---
+// Cekirdek dosyaya ve gunluge dokunmaz: kabuk satirlari session_load_line'a (ui/session.dats) verir, bitisi burada
+// bildirir. Kaydetme politikasi yukleme sonucunun TEK karar yeridir:
+//   yol yok / dosya yok / tam okunan dosya (satir retleri dahil) -> SaveAllowed (diskte okunmamis veri yok)
+//   okuma hatasi -> SaveSuppressedLoadFailed; 4096 satir tavaninda kesilme -> SaveSuppressedLoadTruncated
+//   (cikista yazmak dosyanin okunamayan/okunmayan kismini yok ederdi).
+// Loglanacak retlerin sirasi: yol yok | satir retleri (dosya sirasi), tavan (too_many_lines), geri yukleme
+// (brush_not_in_group). Okuma hatasinda satir retleri loglanmaz ve okuma sirasinda uygulanmis satirlar
+// ui_session_defaults ile geri alinir: varsayilanlar kalir (yukleme taze ui_state_new durumunda yapilir).
+fn load_outcome(
+    p: SavePolicy,
+    no_path: bool,
+    lines: bool,
+    too_many: bool,
+    brush: bool
+): LoadOutcome =
+    @{
+        policy = p,
+        no_path = no_path,
+        line_rejects = lines,
+        too_many = too_many,
+        brush_not_in_group = brush
+    }
 
-// Dosya okunduysa gecerli satirlar uygulanir ve durum firçaya aktarilir; okunamadiysa varsayilanlar kalir.
-// Donen retler dosya sirasindadir (geri yukleme reti en sonda); kaydetme politikasi kabuga aynen gecer.
-implement session_load_answer(a, canvas_ptr, ca, u) = let
-    val @(loaded, policy, rs) = session_read_apply(answer_session_read(a), u)
-    val restored: SessionRejects =
-        (case+ loaded of
-        | true => apply_restored_state(rs, canvas_ptr, ca, u)
-        | false => rs): SessionRejects
+// Okuma akisinin kapanisi sonucu degistirmez (effect/need.sats CloseFate): kapsamli eslesme, her kol ayni.
+fn close_settled(c: CloseFate): void =
+    case+ c of
+    | CloseNone() => ()
+    | CloseOk() => ()
+    | CloseFailed() => ()
+
+implement session_load_finish(r, canvas_ptr, ca, u) = let
+    val rep = r.body
+    val () = close_settled(rep.close)
 in
-    @(policy, list_vt_reverse(restored))
+    case+ rep.fin of
+    | LoadNoPath() => load_outcome(SaveAllowed(), true, false, false, false)
+    | LoadAbsent() => load_outcome(SaveAllowed(), false, false, false, false)
+    | LoadFailed() =>
+        (
+            ui_session_defaults(u);
+            load_outcome(SaveSuppressedLoadFailed(), false, false, false, false)
+        )
+    | LoadComplete() =>
+        load_outcome(SaveAllowed(), false, true, false, apply_restored_state(canvas_ptr, ca, u))
+    | LoadTruncated() => load_outcome(
+            SaveSuppressedLoadTruncated(),
+            false,
+            true,
+            true,
+            apply_restored_state(canvas_ptr, ca, u)
+        )
 end
 
-implement session_save_need(u) = NeedSessionWrite(session_serialize(u))
-
-// Sonuc kabukta (perform) kaydedildi; cekirdek kaydetmeden sonra durum tutmaz. Kapsamli eslesme: yeni bir
-// sonuc turu eklenirse burada karar verilmesi zorunlu olur.
-implement session_save_answer(a) =
-    case+ answer_session_write(a) of
+// Sonuc kabukta kaydedildi; cekirdek kaydetmeden sonra durum tutmaz. Kapsamli eslesme: yeni bir sonuc turu
+// eklenirse burada karar verilmesi zorunlu olur. Dizin ve gecici dosya sonuclari effect/need.sats DirFate/TmpFate
+// aciklamasindaki nedenle eylem gerektirmez (karar fopen/rename'dir; artik .tmp iyi dosyayi etkilemez).
+fn save_fate_settled(f: SaveFate): void =
+    case+ f of
     | SaveOk() => ()
     | SaveNoPath() => ()
     | SaveFormatOverflow() => ()
@@ -249,3 +308,22 @@ implement session_save_answer(a) =
     | SaveWriteFailed() => ()
     | SaveSyncFailed() => ()
     | SaveRenameFailed() => ()
+
+fn dir_fate_settled(d: DirFate): void =
+    case+ d of
+    | DirsReady() => ()
+    | DirsNotCreated() => ()
+
+fn tmp_fate_settled(t: TmpFate): void =
+    case+ t of
+    | TmpUntouched() => ()
+    | TmpRemoved() => ()
+    | TmpKept() => ()
+
+implement session_save_done(r) = let
+    val rep = r.body
+    val () = save_fate_settled(rep.fate)
+    val () = dir_fate_settled(rep.dirs)
+in
+    tmp_fate_settled(rep.tmp)
+end

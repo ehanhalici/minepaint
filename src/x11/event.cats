@@ -12,7 +12,10 @@
 static inline int mp_xevent_type(void *e) { return ((XEvent *)e)->type; }
 static inline int mp_xevent_config_w(void *e) { return ((XEvent *)e)->xconfigure.width; }
 static inline int mp_xevent_config_h(void *e) { return ((XEvent *)e)->xconfigure.height; }
-static inline long mp_xevent_client_data0(void *e) { return (long)((XEvent *)e)->xclient.data.l[0]; }
+/* X protokolu atomu (32 bit CARD32) ClientMessage data.l[0] (long) alaninda tasir: unsigned long olarak okunur. */
+static inline unsigned long mp_xevent_client_atom(void *e) {
+  return (unsigned long)((XEvent *)e)->xclient.data.l[0];
+}
 static inline unsigned long mp_xevent_key_time(void *e) { return (unsigned long)((XEvent *)e)->xkey.time; }
 static inline unsigned long mp_xevent_keysym(void *e) {
   return (unsigned long)XLookupKeysym(&((XEvent *)e)->xkey, 0);
@@ -35,6 +38,16 @@ static inline unsigned long mp_x_create_window(void *d, unsigned long root, unsi
                        (XSetWindowAttributes *)swa);
 }
 static inline int mp_glx_release(void *d) { return glXMakeCurrent((Display *)d, 0, 0); }
+
+/* G26: donus degeri bilgi tasimayan Xlib cagrilari. Xlib kaynaginda (libX11 StName.c, XFree.c, FreeCurs.c, NextEvent.c,
+   PeekEvent.c) XStoreName, XFree, XFreeCursor ve XPeekEvent kosulsuz 1, XNextEvent kosulsuz 0 dondurur; istek hatalari
+   donus degeriyle degil, eszamansiz X hata isleyicisiyle bildirilir. Donus yalniz bu satirlarda atilir (denetlenen tek
+   yer); ATS tipi void'dir (x11/x_io.sats). */
+static inline void mp_x_store_name(void *d, unsigned long w, char *name) { XStoreName((Display *)d, w, name); }
+static inline void mp_x_free_cursor(void *d, unsigned long c) { XFreeCursor((Display *)d, c); }
+static inline void mp_x_next_event(void *d, void *ev) { XNextEvent((Display *)d, (XEvent *)ev); }
+static inline void mp_x_peek_event(void *d, void *ev) { XPeekEvent((Display *)d, (XEvent *)ev); }
+static inline void mp_x_free(void *p) { XFree(p); }
 
 static inline void mp_swa_set(XSetWindowAttributes *swa, Colormap cmap, long mask) {
   swa->colormap = cmap;

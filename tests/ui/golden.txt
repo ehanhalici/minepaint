@@ -1,0 +1,7 @@
+# tests/ui/run.sh altin degeri: ui_trace.c GL izinin satir sayisi ve SHA-256'si (iz git'te tutulmaz, ~43 MB).
+# Uretim: cizimin saf yerlesim + yorumlayici olarak ayrilmasindan ONCEKI agac (HEAD b79c565; widgets/font/draw2d
+# hesap ile GL cagrisini ayni islevde yaparken), ayni senaryo ve ortak kaydedici GL (tests/canvas/gl_record.c, %a).
+# Ayrimdan sonraki agacin izi bayt bayt aynidir. Degistirmek kenar cubugunun cizimini (piksel/renk/cagri sirasi)
+# degistirmek demektir: gerekce ister.
+lines 1457974
+sha256 bbd34809a0ac34d9edbc4bf90d2201bdcc13f32354efb61f74ef7958d456eed4

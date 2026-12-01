@@ -667,197 +667,356 @@ durumu olmaması.
 
 ## MinePaint: uyarlama, onaylı istisnalar ve kapılar
 
-Bu bölüm yukarıdaki genel katalogla çeliştiği her noktada MinePaint için önceliklidir.
+Bu bölüm yukarıdaki genel katalogla çeliştiği her noktada MinePaint için önceliklidir. Özellikle:
+ATS tarafında belirleyici durma (`anth_die_*`, `airlock_nat`, `$raise`) ve sonlanmayan fonksiyon
+**yoktur** (Bölüm 0 madde 5 ve G13'ün "ihlalde durur" kipi burada uygulanmaz: her eski durma yolu
+tipli ret ya da statik kanıttır); sabit veri tabloları dosya düzeyinde değil yığın dizisidir (madde 7).
 
 ### Kapılar
 
-`scripts/verify.sh` (nix-shell içinde) sırayla çalıştırır ve hepsi engelleyicidir:
+`scripts/verify.sh` (nix-shell içinde) sırayla çalıştırır ve hepsi engelleyicidir (paranoyak denetçi
+hariç):
 
 | Kapı | Ne denetler | Garanti |
 |---|---|---|
-| `patsopt -tc` | her `.sats`/`.dats`, her `.hats` tek başına; `cprelude.h` için `clang -fsyntax-only` | G07, G09, G23, G30 |
-| `scripts/check_rules.py` | R1–R19 (R17 yok) ve G01–G28 adlı kaynak-metni kuralları; "burada izinli" listeleri dosyanın içinde (`ASSUME_OWNERS`, `EXT_BOUNDARY`, `BIND_BOUNDARY`, `C_SOURCES`, `CAP_SITES`, `TEXT_C_ALLOWED`, `R16_LOOP_ALLOWED`, `BOUNDED_RECURSION`), donmuş sayılar `scripts/rules.toml`'da | aşağıdaki tablo |
-| `scripts/check_modules.py` | M001–M007 modül sınırları, ham yüz içe alanlar, tek açılış, saf çekirdek (M007: `draw_engine`/`brushes`/`effect` → `gl`/`x11`/`window`/`canvas`/`ui`/`app` yüzü, etki yüzü ve `*_IO` adı yok); `--selftest` | G21, G22, G24 |
-| `scripts/check_ast.py` | `patsopt --jsonize-2` AST'sinde aynı yasaklar; regex kapısının kaçırdığı (`gate=MISSED`) hatadır; tüm ağaç çağrı grafında metriksiz çevrim | G19, G11 |
-| `scripts/check_c_bindings.py` | B001–B006: her `mac#`/`ext#` bağlamasının clang AST'siyle imza karşılaştırması | G18 |
-| `scripts/negative_tests.sh` | `tests/negative/*.dats` derlenmemeli ve beklenen tanıyı vermeli; `tests/runtime/*.dats` beklenen çıkış kodu ve yapılandırılmış satırla bitmeli | G27 |
-| `tests/alloc/run.sh` | ayırıcı testleri: dengeli tahsis 0 canlı blok, sızıntı raporu, tahsis hatası, çift serbest bırakma | G25 |
-| `tests/engine/run.sh` | fırça motoru altın testi: yalnız `draw_engine` + `brushes` + `sys` birimleri, X11/GL kütüphanesiz kaydedici sürücü (`engine_trace.c`); dab izinin satır sayısı ve SHA-256'sı `golden.txt` ile aynı, fırça arenası bırakılınca 0 canlı blok | davranış testi, Bölüm 0 madde 4 |
-| `scripts/check_tailcall.py` | T001: üretilen C ve elle yazılmış C'nin çağrı grafiğinde öz/karşılıklı özyineleme yok; T002: C'si üretilemeyen birim ihlaldir; `--selftest` | G12 |
-| `scripts/check_paranoid.py` | engelleyici **değildir**: kanıtın kapsamadığı her satırı listeler (tek özet satırı). Kabul edilen tasarım kararları dar, gerekçeli `ACCEPTED` tablosundadır (`{listede}`); bayat satır hatadır (`--kabul-ozet`, engelleyici). Açık (`{acik}`) satır sayısı 0'dır | G29 |
-| `scripts/xi2_tests.sh` | gerçek `xi2.dats`/`xi2_axis.dats`/`input.dats` + sahte libX11/libXi (`tests/x11/xi2_harness.c`): cihaz taraması, basınç normalizasyonu, maske sayımı, retler, `RAW_LIVE` tam bir kez serbest | davranış testi |
-| kapı öz-sınamaları | `check_rules.py`, `check_ast.py`, `check_tailcall.py`, `check_paranoid.py` `--selftest`: her dedektör kendi fikstüründe ateş etmeli | G27 |
+| `patsopt -tc` | her `.sats`/`.dats`, her `.hats` tek başına | G07, G09, G23, G30 |
+| elle yazılmış C `-Werror` | `cmake/hand_c_probe.c` (`cprelude.h` ve içe aldığı `x11/event.cats`, `x11/xi2_raw.cats`, `window/driver.cats`; `sys/checked_int.cats`) ve `sys/memalloc.c`: uygulama bayrakları + `-Werror -Wconversion -Wsign-conversion -Wfloat-conversion` | G30 |
+| `scripts/check_rules.py` | R1–R19 (R12 ve R17 yok) ve G01–G28 adlı kaynak-metni kuralları, G03f (kayan literal tablosu; `flit_val` ↔ `flit_dval` metni), G03d (kayan bölme adları ve literal işlenenli `/` yalnız `sys/nzfloat.dats`), G26 (`val _ =` / `val _ad =` yasak, gerekçe yorumu kabul edilmez), G18f (`snprintf` biçim dizesi ↔ adaptör argüman türleri); "burada izinli" listeleri dosyanın içinde (`ASSUME_ALLOWED`, `ASSUME_OWNERS`, `EXT_BOUNDARY`, `BIND_BOUNDARY`, `C_SOURCES`, `CAP_SITES`, `TEXT_C_ALLOWED`, `R16_LOOP_ALLOWED`; `BOUNDED_RECURSION` boş), donmuş sayılar `scripts/rules.toml`'da | aşağıdaki tablo |
+| `scripts/check_modules.py` | M001–M008: modül sınırları, ham yüz içe alanlar (M005, tablo boş), etki kökü ve tek açılış (M006), saf çekirdek modülleri (M007), kabuk modülü içinde saf/kabuk ayrımı (M008); `--selftest` | G21, G22, G24 |
+| `scripts/check_ast.py` | `patsopt --jsonize-2` AST'sinde aynı yasaklar; regex kapısının kaçırdığı (`gate=MISSED`) hatadır; tüm ağaç çağrı grafında metriksiz çevrim (G11x) | G19, G11 |
+| `scripts/check_c_bindings.py` | B001–B007: her `mac#`/`ext#` bağlamasının parametre sayısı, tip sınıfı ve genişliği clang AST'siyle; `$extval` tamsayı sabitlerinin değeri ATS tipine sığar (B007) | G18 |
+| `scripts/check_tailcall.py` | T001: üretilen ve elle yazılmış C'nin çağrı grafiğinde öz/karşılıklı özyineleme yok; T002: C'si üretilemeyen birim ihlaldir; T003: `src/` altındaki hiçbir birimin C'sinde prelude işaretli tamsayı işlemi yok; T004: `sys/nzfloat.dats` dışındaki hiçbir birimin C'sinde kayan bölme (`atspre_g0float_div_*`, `mp_nzf_div_*`) yok; T005: her `ATSassume` simgesi tam bir birimde, o da `ASSUME_OWNERS` sahibi, sayı 17, `_ATS_CCOMP_ASSUME_CHECK_NONE_` tanımsız; `--selftest` | G12, G20, G03 |
+| `scripts/negative_tests.sh` | `tests/negative/*.dats` (68) derlenmemeli ve beklenen tanıyı vermeli; `tests/runtime/*.dats` (13): 8'i bağlanmamalı (`int_*_unproved`, G20; `float_div_unproved`, T004), 5'i beklenen çıkış kodu ve satırla bitmeli; `tests/link_fixtures/*.dats` (2): ikinci `assume` derlenmemeli/bağlanmamalı (G03, `ATSassume` çift tanımı) | G27 |
+| `tests/alloc/run.sh` | 6 ayırıcı testi: dengeli tahsis 0 canlı blok, sızıntı raporu, tahsis hatası, `calloc` taşması, çift / NULL serbest bırakma | G25 |
+| `tests/engine/run.sh` | fırça motoru altın izi: yalnız `draw_engine` + `brushes` + `sys`, X11/GL'siz kaydedici sürücü (`engine_trace.c`); iz 409 513 satır, SHA-256 `golden.txt` ile aynı (ayrım öncesi izle bayt bayt); `aa_unbounded.c` (`DabUnbounded` spesifikasyonu); 0 canlı blok | davranış testi |
+| `tests/canvas/run.sh` | gerçek canvas (saf dosyalar + GL kabuğu) + motor, kaydedici GL (`gl_record.c`, libGL yok); GL izi 2 796 277 satır, altın SHA-256 (ayrım öncesi ağaçla bayt bayt); `dab_limit.c` (`MAX_DABS_PER_MOTION` kesme spesifikasyonu); `dab_limit_report.c` + `limit_report.dats` (uçtan uca: tek dev hareket tavana ulaşır, kare raporu kabuğun saf yolundan — `frame_reject_kind_at`/`frame_reject_due`/`frame_reject_line` — `dab_limit` satırını tam bir kez yazar, sonraki kare boş); 0 canlı blok | davranış testi |
+| `tests/ui/run.sh` | kenar çubuğu GL izi (tüm `ui` birimleri + kaydedici GL; 1 457 974 satır, ayrım öncesi ağaçla bayt bayt) ve GL'siz yerleşim testi (`layout_test.dats`: isabet ↔ çizim dikdörtgeni) | davranış testi |
+| `tests/app/run.sh` | olay döngüsünün saf adımı: çözülmüş olay ve yanıt dizisi → plan izi `tests/app/golden.txt` ile aynı (aralık dışı X olayı dahil: `XevOutOfRange` → `canvas=idle`, `FollowRejectInput` ve `x_event` ret satırı); X/GL/canvas/yorumlayıcı bağlanmaz; 0 canlı blok | davranış testi |
+| `scripts/xi2_tests.sh` | gerçek `xi2.dats`/`xi2_pure.dats`/`xi2_axis.dats`/`input.dats` + sahte libX11/libXi (`tests/x11/xi2_harness.c`): cihaz taraması, basınç normalizasyonu, maske sayımı, retler, `RAW_LIVE` tam bir kez serbest; `--san` ASan+UBSan | davranış testi |
+| kapı öz-sınamaları | `check_rules.py`, `check_modules.py`, `check_ast.py`, `check_tailcall.py`, `check_paranoid.py` `--selftest`; `check_paranoid.py --kabul-ozet` (bayat kabul satırı hatadır) | G27, G28 |
+| `scripts/check_paranoid.py` | engelleyici **değildir**: kanıtın kapsamadığı her satırı listeler (tek özet satırı). `ACCEPTED` tablosu boştur; açık (`{acik}`) satır sayısı 0'dır | G29 |
 | CMake derlemesi | `cmake/ATSCompile.cmake`: her birim önce `patsopt -tc`, sonra C üretimi; clang `-Wall -Wextra -Wshadow -pedantic`; `sys/checked_int.cats` her birime eklenir; `ATS_MEMALLOC_USER` | G20, G25, G30 |
-| `scripts/app_smoke.sh` | gerçek ikili başsız X altında (Xvfb + xdotool varsa; yoksa atlanır): oturum yazma/yükleme, bozuk oturum retleri, yazılamayan dizin, canlı blok sayısının girdiyle büyümemesi, ekransız açılış | davranış testi |
+| `scripts/app_smoke.sh` | gerçek ikili başsız X altında (Xvfb + xdotool varsa; yoksa atlanır), senaryolar (a)–(g): oturum yazma/yükleme, bozuk oturum retleri ve 4096 satır tavanı, yazılamayan dizin, temiz çıkışta 0 canlı blok, ekransız açılış, (g) `MINEPAINT_MEMCHECK=3` ile oturum yükleme öncesi / döngü başı / döngü sonu / oturum kaydı sonrası tahsis çağrısı sayısı eşit (başlangıç kurulumundan sonra tahsis yok) | davranış testi |
 | `scripts/fault_tests.sh` | gerçek ikili + `LD_PRELOAD` hata enjeksiyonu (`tests/fault/fault_shim.c`): `fputs`/`fflush`/`fsync`/`fclose`/`rename`/`mkdir`/`unlink`/`fgets` hatalarında eski oturum dosyası bayt bayt korunur | davranış testi |
 
 Yeni bir kural ihlalliyken eklenecekse `RULE_MODE`'da `"report"` ile başlar (`[rapor]` önekiyle
 yazılır, çıkış kodunu etkilemez) ve ihlal 0'a inince `"block"` yapılır; `--strict` hepsini
-engelleyici koşar.
+engelleyici koşar. Biçimlendirme: `tests/ast_fixtures` ve `tests/rule_fixtures/r18_cap_auth.dats`
+bilerek biçimlendirilmez (kapıların girdisidir).
 
 ### Onaylı istisnalar (kullanıcı kararı; genişletmek tasarım kararı ister)
 
-- **Aksiyom yok (G02):** `praxi` hiçbir yerde yoktur. `CAP(kind,id)` soyuttur; tek modeli
-  `src/sys/capability.dats`'tadır (`assume CAP = unit_v`; `cap_mint`/`cap_burn` `primplement` ile
-  ispatlıdır, yani eski aksiyomların bir modeli vardır). Üretim ve yakma tipçe sahibe bağlıdır:
-  `cap_mint(own: CAP_OWNER(a,k), auth: a)`. `CAP_AUTH_{LAYER,CANVAS,MAPPING,BRUSH,WINDOW,ENV}`
-  yalnız sahip `.dats`'ta `= unit_p` olarak `assume` edilir. Sahip dışında kanıt üretmek ya da
-  düşürmek `patsopt -tc` hatasıdır (`cap_mint_unauthorized`, `cap_burn_unauthorized`,
-  `cap_forge_effect`, `cap_mint_wrong_kind`). R18 ikinci savunma hattıdır ve `CAP_AUTH_X` adının
-  sahip dışına sızmasını da yasaklar. Güvenilen kısım: tek-sahip `assume` kuralı (G03, kapıyla
-  zorlanır; ATS ikinci bir `assume`'u kendisi reddetmez) ve sahibin `*_claim` içindeki "yaşıyor +
-  alınmamış" çalışma zamanı denetimi (tutamaçlar arenada `int` saklandığı için).
-- **Yirmi beş `assume` (G03):** dokuz temsil: `MpApp`, `Display`, `GlCtx`, `Vis`
-  (`window/window.dats`); `File`, `Buf`, `Text`, `TextRaw` (`sys/libc.dats`); `DevList`
-  (`x11/xi2.dats`). `File`/`Buf`/`Text`/`TextRaw` `[l:agz] ptr l`'dir (boş olmama tipte);
-  kalan değişmezler `libc.dats`'ta `assume` satırında yazılıdır: B1 (en az n bayt, serbest
-  bırakılmamış), B2 (tam bir kez serbest bırakılır), T1 (`Text`: n-1. bayt 0). Bir model:
-  `CAP` (`sys/capability.dats`). Altı yetki: `CAP_AUTH_*` (çalışma zamanı temsili yok). Dört
-  tutamaç: `LayerId`, `CanvasId`, `MappingId`, `BrushId` (`= int(i)`, yalnız sahip `.dats`'ta).
-  Beş durum sahibi: `LayerArena`, `CanvasArena`, `BrushArena`, `Xi2State`, `InputState`
-  (`datavtype` kutusu, ham işaretçi değil). Ad bazında denetlenir, her ad tam bir kez.
-- **Tek yakıt (G11):** `canvas/dab_driver.dats` `dab_loop` (`FUEL_DABS_PER_MOTION`); döngü
-  kabuktadır, motor yalnız adımı verir (`minepaint_brush_motion_pending/step`). İndirgenemez:
-  kalan dab miktarı her adımda RNG ve eşleme çıktılarından float olarak yeniden hesaplanır;
-  her adımda azalan bir tamsayı nicelik yoktur ve float32'de döngü sabit noktaya oturabilir
-  (ör. X=1e6'da adım yarım ulp'un altında kalır). Veriden türetilen her sınır ya meşru bir
-  çizimi keser ya da yakıtın adını değiştirir; çıktının bit düzeyinde aynı kalması için sabit
-  tavan kalır. Aşılırsa `{"event":"recursion_fuel","site":"dab_loop"}` ile durur. Bilinen sonuç:
-  tek örnekte çok büyük sıçrama (ör. 4 ms'de ~3000 px, yoğun fırça) tavana ulaşıp uygulamayı
-  durdurabilir.
-- **Saf çekirdek / emirli kabuk (fırça):** fırça motoru (`src/draw_engine`) etki kanıtı tutmaz
-  ve çizmez. Bir girdi örneği `minepaint_brush_stroke_kind` ile sınıflanır; yeniden başlatma
-  `minepaint_brush_restart`, hareket `motion_begin` → `motion_pending` iken `motion_step`
-  (`@(Dab, Motion)`) → `motion_finish` ile işlenir. `Dab` ve `Motion` düz kayıttır (dab başına
-  tahsis yok). Dab'ı hedefe yalnız kabuk sürücüsü (`canvas/dab_driver.dats`, `!GL_IO` +
-  `LayerArena`) basar; motor durumu çizim sonucundan bağımsızdır, bu yüzden ayrım bit düzeyinde
-  davranışı korur (`tests/engine` altın izi ayrım öncesi izle aynıdır). Çizim hedefi (`MpTarget`,
-  `canvas/surface_target.sats`) ve renk dönüşümü (`draw_engine/color.sats`) buna göre taşındı;
-  M007 geri sızmayı engeller. "Saf" burada etkisiz demektir: motor kendi doğrusal arenasını
-  yerinde günceller ve float sonuçların doğruluğu kanıtlı değil, altın izle sabitlenmiştir.
-- **Tek sonsuz döngü (G11):** olay döngüsü, "tek izinli sonsuz dongu" işaretiyle (R5).
-- **Derleme bayrakları (G30):** `-Wall -Wextra -Wshadow -pedantic`; `-Werror` kullanılmaz.
-  Sanitizer'lar isteğe bağlıdır ve varsayılan kapalıdır: `MINEPAINT_UBSAN=ON` gerçek uygulamayla
-  kullanılabilir; `MINEPAINT_SANITIZERS=ON` (ASan + UBSan) yalnız `tests/runtime` ve `tests/alloc`
-  içindir (ASan GLX'te sıfır `fbconfig` döndürür). ATS2'nin ürettiği kapanış çağrıları yüzünden
-  sanitizer derlemelerinde `-fno-sanitize=function` vardır.
-- **Süreç ömürlü global tablo yoktur (G25):** arenalar (tuval, katman, vuruş kuyruğu, fırça, eğri,
-  rng), XI2/girdi durumu ve arayüz durumu doğrusal sahiplidir ve normal kapanışta serbest
-  bırakılır (`app/ui.dats`: `env_open`'dan sonra kurulur, `env_close`'un `mem_live` raporundan
-  önce bırakılır). Sabit veri tabloları (id ters tabloları, ayar metaverisi, font, fırça adları)
-  yığın dizisidir; fırça set tabloları yükleme başına kurulup aynı çağrıda bırakılır. Dosya
-  düzeyinde `arrayref_*`/`ref<...>` `val`'i yazılmaz. Duman testi temiz çıkışta ve ekransız erken
-  çıkışta tam 0 blok / 0 bayt iddia eder. Ölümcül çıkış (`exit 70`) rapor yazmaz.
+- **Aksiyom yok (G02):** `praxi`, genel kanıt üreticisi (`cap_mint`/`cap_burn`) ve yetki önermesi
+  (`CAP_AUTH_*`, `CAP_OWNER`) yoktur; `sys/capability.dats` silindi. Etki kanıtları iki soyut
+  view'dur (`sys/capability.sats`): `WIN_IO(k)` (sahibi `window/window.dats`; `X_IO = WIN_IO(0)`,
+  `GL_IO = WIN_IO(1)`) ve `ENV_IO(k)` (sahibi `sys/effect_root.dats`; `LOG_IO = ENV_IO(0)`,
+  `CLOCK_IO = ENV_IO(1)`, `FS_IO = ENV_IO(2)`). Temsil yalnız sahipte yerel bir dataview'dur
+  (`EFF_X`/`EFF_GL`, `EFF_LOG`/`EFF_CLOCK`/`EFF_FS`); kanıtı yalnız açılış işlevleri
+  (`display_open`, `glctx_create`, `env_open`) üretir, kapanışlar tüketir. Sahip dışında uydurmak,
+  düşürmek ya da türleri karıştırmak `patsopt -tc` hatasıdır (`effect_forge_fs`, `effect_forge_gl`,
+  `effect_drop_outside_owner`, `effect_kind_mix`, `effect_owner_wrong_view`, `x_io_with_fs_io`,
+  `gl_without_cap`). R18 ikinci savunma hattıdır (`EFF_*` yalnız `CAP_SITES`'ta; eski adlar hiçbir
+  yerde). "Her ad tek sahip" (G03) araç zincirince de zorlanır: patsopt her `assume X`'i C'de
+  `ATSassume(<sats yolu>__X)` yazar, çalışma zamanı başlığı bunu ilklendirilmiş global tanıma açar; aynı tipin
+  ikinci `assume`'u aynı birimde derleme (`redefinition`), aynı ikiliye bağlanan başka birimde bağlama
+  (`multiple definition`) hatasıdır (`tests/link_fixtures/assume_*.dats`, T005).
+- **On yedi `assume` (G03, ad → tek sahip dosya, her ad tam bir kez):**
+  - temsil (8): `Display`, `GlCtx`, `Vis` (`window/window.dats`, `= ptr`); `DevList`
+    (`x11/xi2.dats`, `= ptr`); `FileP(l)` (`= ptr(l)`; açık dosya `File = [l:agz] FileP(l)`, başarısız
+    `fopen` `l <= null`: kutusuz, `file_is_open` ile ayrılır), `Buf`, `Text`, `TextRaw` (`sys/libc.dats`,
+    `[l:agz] ptr l`; B1/B2/T1 değişmezleri `assume` satırında yazılı);
+  - etki kanıtı (2): `WIN_IO`, `ENV_IO`;
+  - tutamaç (2): `CanvasId` (`canvas/canvas.dats`), `BrushId` (`draw_engine/brush.dats`),
+    `abst@ype X(i) = int`, temsil `int(i)`;
+  - durum sahibi (4): `CanvasArena(n, nb)` (`canvas/canvas.dats`), `BrushArena(n)`
+    (`draw_engine/brush.dats`), `LayerArena` (`canvas/layer.dats`), `Xi2State` (`x11/xi2.dats`);
+    kurucusu gizli `datavtype` kutusu;
+  - kayan ön koşul (1): `NzF(s) = float` (`sys/nzfloat.dats`).
+
+  Her `assume`'un üstünde DEĞİŞMEZ ve İNDİRGENEMEZ gerekçesi yazılıdır. Tek sahiplik: Python kapıları (G03, R2,
+  `check_ast.py` G03) + araç zinciri (`ATSassume` çift tanımı derleme/bağlama hatası; T005 simge ↔ sahip eşlemesi). `MpApp`, `InputState`,
+  `UiState` ve modül içi arenalar (`MapArena`, `RngArena`) saydamdır (`assume` yok).
+- **Sonsuz döngü ve yakıt yok (G11):** ATS'te sonlanmayan fonksiyon yoktur; R5'in ve G11'in
+  istisnası yoktur. Fırça kabuğu `canvas/dab_driver.dats` `dab_loop` toplamdır: ölçü kalan dab
+  bütçesidir, `MAX_DABS_PER_MOTION` = 65536 (`canvas/dab_driver.sats`) bir **spesifikasyondur**:
+  bütçe biterken hâlâ dab bekleniyorsa hareket kesilir (`motion_finish` + fırça yeniden
+  başlatmaya işaretlenir), `LimitHit` veri olarak döner, canvas arenada biriktirir, kabuk kare
+  sonunda `cv_take_rejects` ile okuyup (bayrak sıfırlanır) kare başına en çok bir satır loglar:
+  `{"level":"warn","event":"dab_limit","status":"rejected","reason":"max_dabs_per_motion","fallback":"truncate_motion"}`
+  (metin `window/step_pure.dats`'ta). Olay döngüsünün bir karesi `app_step` (C adı
+  `minepaint_app_step`, `window/events.dats`) toplamdır; olay boşaltma kare başındaki `XPending`
+  ile sınırlıdır ve en çok `MAX_EVENTS_PER_FRAME` = 4096 olay işlenir (kalan X kuyruğunda kalır).
+  Kareleri tekrarlayan **tek** sınırsız döngü güvenilen C sürücüsüdür: `window/driver.cats`
+  `mp_app_drive` = `while (minepaint_app_step(w)) {}` (R16_LOOP_ALLOWED). Sürücü dünya kutusunu
+  (`World(n, nb)`) yalnız ödünç alır.
+- **Saf çekirdek / ince kabuk (Bölüm 0 madde 4):**
+  - saf modüller (M007): `src/draw_engine`, `src/brushes`, `src/effect`: kabuk/etki yüzü içe
+    almaz, `*_IO` adı geçmez;
+  - kabuk modüllerinde saf dosyalar (M008): `canvas/*_pure.{sats,dats}` (`view_pure`,
+    `tile_pure`, `dab_pure`, `stroke_pure`), `ui`'nin `render_gl.dats` ve `ui.sats` dışındaki
+    tüm dosyaları (`layout`, `scene`, `font`, `widgets`, `sidebar_state`, `state`, `palette`,
+    `session`, `slider_id`), `window/step_pure.*`, `x11/xi2_pure.*`: etki yüzü, başka kabuk
+    dosyası ve `*_IO` adı yok;
+  - kabuk dosyaları: canvas GL kabuğu (`canvas.dats`, `layer.dats`, `gl_surface.dats`,
+    `stroke_queue.dats`, `dab_driver.dats`), `ui/render_gl.dats` (tek GL yorumlayıcısı; sahne düz
+    `DrawCmd` akışını `scene$emit<v>` şablonuyla verir, yorumlayıcı `scene$emit<GL_IO>`),
+    `window/events.dats` (olay döngüsü yorumlayıcısı), `window/effects.dats`, `window/window.dats`,
+    `x11/xi2.dats`, `x11/xi2_axis.dats`. Bunlarda bir etki kanıtı (`*_IO`; canvas/ui'de `GL_IO`)
+    tutan fonksiyonun gövdesinde aritmetik işleç ve matematik yardımcısı yoktur; tek izin kendi
+    özyinelemeli çağrısında `ad ± 1` metrik adımıdır (M008b). Hesap ve karar saf dosyadadır;
+    saf adım düz planlar döndürür (`DrainPlan`, `EventPlan`, `FramePlan`, `CanvasCmd`, `QuitSave` …).
+  - Fırça motoru adım API'si (`draw_engine/brush_view.sats`): `minepaint_brush_stroke_kind` →
+    `restart` ya da `motion_begin` → `motion_pending` iken `motion_step` (`@(Dab, Motion)`) →
+    `motion_finish`. `Dab` ve `Motion` düz kayıttır (dab başına tahsis yok). `Dab.extent`:
+    `DabFinite` ya da `DabUnbounded` (eski +inf yarıçaplı anti-alias durumu; motor bölme yapmaz,
+    canvas reddeder, hiçbir şey çizilmez, ret verisi üretilmez).
+  - "Saf" burada etkisiz demektir: motor kendi doğrusal arenasını, saf adım `UiState`'i ve canvas
+    arenasının kanıtsız alanlarını yerinde günceller. Float sonuçların doğruluğu kanıtlı değil, altın
+    izlerle sabitlenmiştir.
+- **Derleme bayrakları (G30):** üretilen C `-Wall -Wextra -Wshadow -pedantic` ile derlenir,
+  `-Werror` **almaz** (patsopt çıktısı `-Wunused-label`, `-Wunused-parameter` … uyarıları verir).
+  Elle yazılmış C `-Werror -Wconversion -Wsign-conversion -Wfloat-conversion` ile derlenir
+  (yukarıdaki tablo). Sanitizer'lar isteğe bağlıdır ve varsayılan kapalıdır: `MINEPAINT_UBSAN=ON`
+  gerçek uygulamayla, `MINEPAINT_SANITIZERS=ON` (ASan + UBSan) yalnız GL'siz testlerle (ASan GLX'te
+  sıfır `fbconfig` döndürür); `-fno-sanitize=function` (ATS2 kapanış çağrıları).
+- **Süreç ömürlü global tablo yok, başlangıçtan sonra tahsis yok (G25):** her durum `World(n, nb)`
+  kutusuna ya da kabuktaki doğrusal sahiplere bağlıdır ve normal kapanışta serbest bırakılır; duman testi
+  temiz çıkışta ve ekransız erken çıkışta tam 0 blok / 0 bayt iddia eder. Katalog yüklemesi ve sabit veri
+  tabloları (id ters tabloları, ayar metaverisi, font, fırça adları) yığın dizisidir. Oturum G/Ç'si satır
+  satırdır ve çağıranın sabit tamponlarını kullanır (`window/effects.sats` `SessionBufs`: tek 256 baytlık
+  satır tamponu, iki 512 baytlık yol tamponu, 4096 girişlik satır retleri tamponu `RejectBuf`; başlangıçta
+  bir kez ayrılır): satır, istek ya da yanıt başına kutu yoktur. `run_app` önce bütün başlangıç
+  tahsislerini (olay/oturum tamponları, girdi durumu, dünya kutusu) yapar; `MINEPAINT_MEMCHECK=3` oturum
+  yüklemesinden önce (`load_start`), döngü başında/sonunda (`loop_start`/`loop_end`) ve oturum kaydından sonra
+  (`save_end`) tahsis çağrısı sayacını yazar, duman (g) dördünün eşitliğini iddia eder (ölçümdür, ispat
+  değildir). Ölümcül çıkış (`exit 70`, yalnız ayırıcıda) rapor yazmaz.
 
 ### Sınır tipleri ve hava kilidi
 
-- **Sahipli doğrusal tipler:** yukarıdaki dokuz tip `absvtype`'tır; `*_create`/`*_open`/`*_new`
-  üretir, `*_destroy`/`*_close`/`*_free` tüketir, diğerleri `!` ile ödünç alır. `app_create` hata
-  yollarında kaynak sızdırmak derleme hatasıdır. `Layer`/`Canvas`/`Brush`/`Mapping` C işaretçisi
-  değil arena indeksidir; açık yüzde soyut tutamaç tipleridir (`LayerId(i)`, `CanvasId(i)`,
-  `BrushId(i)`, `MappingId(i)`; `abst@ype X(i) = int`, C ABI'si `int`): başka türde tutamaç
-  vermek, tamsayıdan tutamaç uydurmak ve tutamaç aritmetiği tip hatasıdır (`handle_*` negatif
-  testleri). `CAP(kind, id)` kanıtıyla korunur (`LAYER_LIVE`, `MAP_LIVE`,
-  `CANVAS_LIVE`, `BRUSH_LIVE`); farklı türdeki kanıtlar tipçe değiştirilemez.
+- **Sahipli doğrusal tipler:** `FileP(l)` (`File`), `Buf`, `Text`, `TextRaw`, `Display`, `GlCtx`, `Vis`, `DevList`
+  `absvtype`'tır; `*_create`/`*_open`/`*_new` üretir, `*_destroy`/`*_close`/`*_free` tüketir,
+  diğerleri `!` ile ödünç alır. Hata yollarında kaynak sızdırmak derleme hatasıdır
+  (`*_leak` negatif testleri).
+- **Tutamaçlar ve arenalar statik sayılıdır:** `BrushArena(n)` = şimdiye dek oluşturulmuş n fırça
+  (`n <= BRUSH_CAP` = 8), `CanvasArena(n, nb)` = n canvas ve nb fırçalı arena (`n <= CANVAS_CAP` =
+  4). `minepaint_brush_new{n | n < BRUSH_CAP}` ve `canvas_create{n | n < CANVAS_CAP}` toplamdır:
+  dolu arenada çağrı derlenmez, ret yolu ve "yaşıyor" çalışma zamanı denetimi yoktur. Geçerli
+  tutamaç `BrushId(b)`, `b < n`; `CanvasId(c)`, `c < n`. Katman yuvası canvas indeksinin kendisidir
+  (`LayerSlot = CanvasId(l)`, `LAYER_CAP >= CANVAS_CAP`); eğri yuvası `bv_slot(b, i)` tipte
+  `[0, MAPPING_CAPACITY)` aralığındadır. Ayrı katman/eğri tutamacı, claim/stash ve `*_LIVE`
+  kanıtı yoktur. Başka türde tutamaç vermek, tamsayıdan uydurmak, tutamaç aritmetiği ve sayının
+  ötesinde tutamaç tip hatasıdır (`handle_*`, `arena_count_forge`, `brush_new_full_arena`,
+  `canvas_create_pool_full`).
 - **Tamponlar:** `Buf(k, n)` tür ve kapasite indekslidir (`XEvBuf`, `SwaBuf`, `HintsBuf` = 256
-  bayt, C99 derleme zamanı denetimiyle `sizeof` doğrulanır; `src/sys/buf.sats`). Kapasite alan her işlem
-  kapasiteyi tampondan alır; `c <= n` kısıtını derleyici çözer. Ödünç "görünüm" tipleri
-  (`MpText`, `MpXEvent`, `MpDisplay` …) ve `buf_ptr`/`text_of` yoktur (R13).
+  bayt; `sizeof` `cprelude.h`'de negatif dizi boyu hilesiyle derleme zamanında doğrulanır;
+  `src/sys/buf.sats`). Kapasite alan her işlem kapasiteyi tampondan alır; `c <= n` kısıtını
+  derleyici çözer. Ödünç "görünüm" tipleri (`MpText`, `MpXEvent`, `MpDisplay` …) yoktur (R13).
 - **Metin tip-durumu:** `Text(n)` son baytın 0 olduğunu taşır; her C yazıcısı
   `!Text(n) >> TextRaw(n)` tipindedir ve geri dönüş yalnız `text_seal` iledir; `TextRaw`
-  tüketiciye verilemez (R19, `src/sys/text_io.dats`). Tampon `string`'e dönüştürülmez.
-  Biçimleyiciler `FmtLen = [r:int | r >= ~1] int(r)` döner (`>= kapasite` = kırpıldı, `~1` = hata).
+  tüketiciye verilemez (R19, `src/sys/text_io.dats`). Biçimleyiciler `FmtLen = [r:int | r >= ~1]
+  int(r)` döner (`>= kapasite` = kırpıldı, `~1` = hata); biçim dizesi ↔ argüman türü G18f'tedir.
 - **XI2 ham olay verisi:** `MpRaw`, `RAW_LIVE` kanıtıyla korunur: `c_xi2_cookie_get_data`
   doğurur, `c_xi2_cookie_free_data` tüketir, okuyucular `!RAW_LIVE` ister.
-- **Hava kilidi (`src/sys/airlock.sats`, `airlock.hats`, `arena.hats`):**
+- **Hava kilidi (`src/sys/airlock.sats`, `arena.hats`, `bounded_int.hats`):**
   - `airlock_int(x): [i:int] int(i)` hiçbir olgu iddia etmez; sınır ardından `if` ile kurulur.
-  - `nat_try(i): @(bool, [n:nat] int(n))` ve `ix_try(i, n): @(bool, Ix(n))` saf ATS'tir,
-    tahsis yapmaz; ret görünür `@(false, 0)`'dır ve çağıran `bool`'u denetler.
-  - `airlock_nat` çalışma zamanı denetimidir: negatifte
-    `{"level":"fatal","event":"airlock_nat","status":"failed","value":N}` yazıp `exit(70)`.
-    `src/sys` dışında çağrısı yoktur (G13). Çalışma zamanı indeks kapıları
-    (`airlock_below/span/word/cstr_at`) ATS tarafında kaldırıldı.
-  - Ölümcül çıkış tiplidir: `anth_die_void/int/dbl`, `anth_die_box{a:vtype}`,
-    `anth_die_flat<a>` (her `vt@ype`), `anth_die_drop<a>` (elde tutulan doğrusal değeri
-    tüketir). C tarafı `MP_NORETURN`'dür; `$raise` kullanılmaz. Olaylar `DieEvent` ile adlanır.
-- **Ret biçimi (G14):** kurtarılabilir ret `anth_die_*` ile durmaz; `LOG_IO` tutan en yakın
-  kabukta tek satırlık JSON olarak loglanır:
+  - `nat_try`, `ix_try` (`arena.hats`), `screen_extent_try`, `screen_pos_try`, `wheel_step_try`
+    (`bounded_int.hats`; tipler `sys/screen_px.sats`: `ScreenExtent`, `ScreenPos`, `WheelStep`),
+    `xi2_card16_try`, `xi2_mask_len_try` (`x11/xi2_pure`) saf ATS'tir, tahsis yapmaz; ret görünür
+    `@(false, 0)`'dır ve çağıran `bool`'u denetleyip reti veri olarak kabuğa döndürür.
+  - Çalışma zamanı daraltması (`airlock_nat`) ve ölümcül çıkış (`anth_die_*`, `DieEvent`) ATS
+    tarafında yoktur; `airlock_below`/`airlock_word` yalnız C okuyucularının iç korumasıdır, ATS
+    bildirimi yoktur (G13: `src/sys` dışında çağrı 0).
+- **Tamsayılar (G20, statik):** `src/` altındaki her birimin işaretli `int` aritmetiği
+  `sys/bounded_int.{sats,hats}` üzerinden yapılır: `+ - * ~` sonucunun `[INT_MIN, INT_MAX]`
+  içinde olduğunu, `/` ve `mod` bölünenin doğal, bölenin pozitif olduğunu çözücü her çağrı yerinde
+  kanıtlar; gövdeler kanıtlı C ilkellerini (`sys/checked_int.cats` `mp_proved_*_int`) çağırır.
+  `checked_int.cats` prelude'un `int`/`lint`/`llint` işlemlerini tanımsız `mp_unproved_int_op_*`
+  simgelerine yönlendirir: kanıtsız işlem bağlama hatasıdır (`tests/runtime/int_*_unproved.dats`);
+  T003 aynı şeyi kaynak yeriyle bildirir. Çalışma zamanı taşma denetimi ve `exit 70` yolu yoktur.
+  Dış tamsayılar bir kez aralık tipine ayrıştırılır (yukarıda) ve aralık dışı değer tipli, görünür
+  rettir.
+- **Kayan sayılar (`src/sys/nzfloat.{sats,dats}`):** `NzF(s)` sınıfları: `s >= 0` sıfır değil,
+  `PosF` (`s >= 1`, `> 0`), `s >= 2` (`>= 1`), `UnitF = NzF(~1)` (`[0, 1]`), `NnF = NzF(~2)`
+  (`>= 0`); her sınıfta NaN olabilir. Kurucular kod tabanında zaten var olan koruma
+  karşılaştırmasının aynısıdır (çıktı bit bit aynı kalır). Kayan bölme YALNIZ `sys/nzfloat.dats`'tadır:
+  float `nzf_div(a, b: NzF(s))` (`s >= 0`; bölen `posf_lit(FLit)`, `posf_of_pos{n:pos | n <= 2^24}`
+  — tipte pozitif tamsayının aynı `g0int2float` dönüşümü, kesin, `>= 1` — ya da diğer kurucular), double
+  `dlit_div(a, FLit)` (pozitif literal; `flit_dval` metni `flit_val`'in `f` soneksizidir, G03f) ve
+  `dbl_range_div` (XI2 basıncı: `range <= 0` → bölen 1.0, `range > 0` → `range`, ikisi de yanlış →
+  `RangeNaN` kolu, bölen NaN, sonuç eskisiyle aynı bitler). Başka birimde kayan bölme bağlanmaz
+  (`sys/checked_int.cats` `atspre_g0float_div_*` → tanımsız `mp_unproved_float_op_div_*`;
+  `tests/runtime/float_div_unproved.dats`), T004 aynısını kaynak yeriyle bildirir, G03d metin ikizidir.
+  `rng.dats`'taki sabit `(1.0 / 2^30) / 2^22` bölmesi kesin ondalık literale (2^-52) çevrildi. Literal tablosu
+  `FLit(n, d)` statik indeksi literalin tam değeridir; metin ↔ değer ve binary32 sırası G03f'tedir.
+  Float → int yalnız `float_trunc_try` (aralık reti) ve `float_trunc_sat` (doyurmalı) içindedir.
+- **Ret biçimi (G14):** kurtarılabilir ret durmaz; ret veri olarak `LOG_IO` tutan kabuğa döner ve
+  tek satırlık JSON olarak loglanır:
   `{"level":…,"event":…,"status":"rejected","reason":…,"fallback":…}` (ör. oturum yükleme, XI2
-  cihaz taraması, `XPending < 0`); `reason` ve `fallback` alanları zorunludur (G14c). Sessiz
-  kırpma `(* clamp: neden *)` gerekçesi taşır (G14b). Olay başına tekrarlanan ya
-  da log yetkisi olmayan sıcak yoldaki retler (GL dab yolu) tipli işlemsiz dönüştür.
-- **Etki kanıtları (G21):** `GL_IO` (`gl/gl_io.sats`), `X_IO` (`x11/x_io.sats`), `FS_IO`
-  (`sys/fs_io.sats`), `CLOCK_IO` (`sys/clock_io.sats`), `LOG_IO` (`sys/log_io.sats`); hepsi
-  `CAP(kind, 0)`. `X_IO`'yu başarılı `display_open`, `GL_IO`'yu başarılı `glctx_create` doğurur;
-  `FS/CLOCK/LOG` süreç boyunca vardır (`sys/effect_root.dats`). Zaman kenarda okunur ve `now`
-  olarak aşağı verilir. Saf okuyucular kanıtsızdır.
-- **C sınırı:** satır içi C (`%{`) `src/` içinde tümden yasaktır (R1); C yalnız `C_SOURCES`
-  dosyalarındadır (`sys/cprelude.h`, `sys/checked_int.cats`, `x11/event.cats`,
-  `x11/xi2_raw.cats`) ve algoritma taşımaz (R16). `gl*` yalnız `gl/gl_io.sats`, `glX*` yalnız
-  `gl/glx.sats`, X11/dosya/zaman bildirimleri tek yerde (R9, R11); ham bellek yalnız
-  `sys/libc.dats` (R10); ekran/bağlam yaşam döngüsü yalnız `window/window.dats` (R14).
-- **Modüller (G24):** modül = `src/` altındaki dizin; açık yüz = o dizindeki `.sats`. Herkese
-  açık `.hats`: `sys/airlock.hats`, `sys/arena.hats`, `draw_engine/minepaint_types.hats`.
-  Ham dış dünya yüzlerini (`sys/fs_io`, `sys/clock_io`, `x11/x_io`, `x11/event`, `x11/raw_box`,
-  `gl/glx`) yalnız sahibi ve kabuk (`main.dats`, `app`, `window`) içe alır (M005, tablo boş);
-  `sys/effect_root.sats` yalnız kabuktan içe alınır ve `env_open` tam bir kez çağrılır (M006);
-  testler sınadıkları modülü `// modul: <ad>` ile bildirir (M004).
-- **Etki istekleri (G22):** arayüz çekirdeği dosya ve log etkisi yapmaz; ihtiyacını
-  `src/effect/need.sats`'taki doğrusal `Need(k)` ile bildirir ve aynı türden `Answer(k)` alır
-  (`nk_session_read`, `nk_session_write`, `nk_log`). Yorumlayıcı kabuktadır:
-  `window/effects.dats` `perform{k}(fsio, logio | Need(k)): Answer(k)`. `src/ui` altında
-  `FS_IO`/`LOG_IO` yoktur; ayrıştırma retleri veri (`SessionRejects`) olarak kabuğa döner.
-  Yükleme sonucu tipli bir `SavePolicy` üretir: okuma hatasında (`read_failed`) hiçbir satır
-  uygulanmaz ve çıkışta kayıt bastırılır; 4096 satır tavanında kesilen dosyada da kayıt
-  bastırılır (okunmayan kısım silinmesin); satır bazlı retlerde kayıt serbesttir.
+  cihaz taraması, `XPending < 0`, X olayı aralık dışı, `dab_limit`); `reason` ve `fallback`
+  zorunludur (G14c). Sessiz kırpma `(* clamp: neden *)` gerekçesi taşır (G14b). Olay başına
+  tekrarlanan retler kare başına bir kez raporlanır (`FrameRejects`).
+- **Etki yanıtları (G22):** çekirdek dış dünyadan yalnız düz `Reply(k, a)` yanıtları alır
+  (`effect/need.sats`; tahsissiz). Oturum: kabuk (`window/effects.dats`) satırı çağıranın tamponuna okur ve
+  `ui/session.sats` `session_load_line(Reply(nk_session_line, int(i)), …)`'e verir (ret, ret tamponunun `n`.
+  yerine; `n <= i < 4096` tipte), okumanın bitişini `session_load_finish(Reply(nk_session_read, LoadReply), …)`,
+  kaydın sonucunu `session_save_done(Reply(nk_session_write, SaveReply))` ile bildirir. Olay döngüsü
+  (`nk_pending`, `nk_xevent`, `nk_peek`, `nk_clock`): kabuk (`window/events.dats` `perform_*`) X olayını ve
+  saati kendi kanıtıyla okur, sınırda bir kez `XInput`'a çözer ve saf adıma verir; yanlış türde yanıt tip
+  hatasıdır (`wrong_answer_kind`, `wrong_line_reply_kind`, `wrong_reply_kind_*`). Yükleme sonucu tipli
+  `SavePolicy` üretir: okuma hatasında ya da 4096 satır tavanında kayıt bastırılır. Okuma hatasında o ana dek
+  uygulanmış satırlar `ui_session_defaults` ile geri alınır (tek kaynak: `ui_state_new` de onu çağırır) ve satır
+  retleri loglanmaz; yazılan dosya baytları, stderr satırları ve sırası, atomik yazım ve 25 hata enjeksiyonu
+  değişmedi.
+- **C sınırı:** satır içi C (`%{`) `src/` içinde yasaktır (R1); C yalnız `C_SOURCES` dosyalarındadır
+  (`sys/cprelude.h`, `sys/checked_int.cats`, `sys/memalloc.c`, `x11/event.cats`, `x11/xi2_raw.cats`,
+  `window/driver.cats`); C'de döngü yalnız `airlock_cstr_len` ve `mp_app_drive`'dadır (R16). `gl*`
+  yalnız `gl/gl_io.sats`, `glX*` yalnız `gl/glx.sats`, X11/dosya/zaman bildirimleri tek yerde (R9,
+  R11); ham bellek yalnız `sys/libc.dats` (R10); ekran/bağlam yaşam döngüsü yalnız
+  `window/window.dats` (R14).
+- **Modüller (G24):** modül = `src/` altındaki dizin; açık yüz = o dizindeki `.sats`. Herkese açık
+  `.hats`: `sys/airlock.hats`, `sys/arena.hats`, `sys/bounded_int.hats`,
+  `draw_engine/minepaint_types.hats`. Ham dış dünya yüzlerini (`sys/fs_io`, `sys/clock_io`,
+  `x11/x_io`, `x11/event`, `x11/raw_box`, `gl/glx`) yalnız sahibi ve kabuk (`main.dats`, `app`,
+  `window`) içe alır (M005, tablo boş); `sys/effect_root.sats` yalnız kabuktan içe alınır ve
+  `env_open` tam bir kez çağrılır (M006); testler sınadıkları modülü `// modul: <ad>` ile bildirir
+  (M004).
 - **Ayırıcı (G25):** `ATS_MEMALLOC_USER`; tüm ATS tahsisleri ve `heap_new`/`heap_free`
-  `src/sys/memalloc.c`'deki sayan ayırıcıdan geçer (canlı blok/bayt sayacı; tahsis hatası,
-  çift serbest bırakma ve NULL serbest bırakma yapılandırılmış satırla durur). Sayaçlar
-  `sys/mem_io.sats` ile okunur; `MINEPAINT_MEMCHECK=1` çıkışta `mem_live` satırını yazar
-  (`=2` blok başına çağrı yerini de). X11/GL ve libc'nin kendi tahsisleri kapsam dışıdır.
-- **Kapasite değişmezi:** `BRUSH_CAP * ayar_sayısı <= MAPPING_CAPACITY` ve `BRUSH_CAP <= RNG_CAP`
-  derleme zamanı kısıtıdır (`draw_engine/brush.dats` `brush_arenas_fit`).
-- **Bellek:** kutulu `Option`/`Some`/`None` (R7) ve yüklü `datatype` (G08) yasaktır (GC yok);
-  düz demet `@(bool, x)`, düz kayıt, `Option_vt` ya da `datavtype` kullanılır.
-- **Veri ve kod tabloları:** büyük sabit veri yığın dizisi ya da yükleme başına kurulan doğrusal `arrayptr` tablosudur,
-  erişim `Ix(n)` iledir; sabit tabloya aralık dışı indeks tasarım ihlalidir (`anth_die_*`).
-  Dışarıdan gelen tamsayılar `*_try(i): @(bool, T)` ile ayrıştırılır; `*_ix(T): Ix(n)` varyant
-  başına bir kol olan kapsamlı `case+`'tir. Joker kol hiçbir yerde yoktur (R15, G05b).
+  `src/sys/memalloc.c`'deki sayan ayırıcıdan geçer (canlı blok/bayt ve tahsis çağrısı sayacı; tahsis
+  hatası ve geçersiz serbest bırakma yapılandırılmış satır + `exit(70)`). `MINEPAINT_MEMCHECK=1`
+  çıkışta `mem_live`, `=2` blok başına çağrı yeri, `=3` ayrıca `mem_allocs` işaretleri. X11/GL ve
+  libc'nin kendi tahsisleri kapsam dışıdır.
+- **Bellek ve tablolar:** kutulu `Option`/`Some`/`None` (R7) ve yüklü `datatype` (G08) yasaktır
+  (GC yok); düz demet `@(bool, x)`, düz kayıt, `Option_vt` ya da `datavtype` kullanılır. Tablo
+  erişimi `Ix(n)` iledir; `*_ix(T): Ix(n)` varyant başına bir kol olan kapsamlı `case+`'tir. Joker
+  kol hiçbir yerde yoktur (R15, G05b).
 
 ### Garanti eşlemesi
 
 | # | Garanti | MinePaint'te |
 |---|---|---|
 | G01 | `$UN`/`$UNSAFE` yok | Var: R1 + G01. |
-| G02 | Aksiyom yok | Var: R1 `castfn`, R3 `praxi` her yerde yasak (`check_ast.py` `DCKpraxi`), G02 `castvwtp`/`$solver_assert`/`primplement`siz `prfun`. Aksiyom yok: `cap_mint`/`cap_burn` ispatlıdır ve sahip yetkisi ister. |
-| G03 | `assume` sınırı | Var: G03 ad → sahip dosya (25 ad: 9 temsil, 1 model, 6 yetki, 4 tutamaç, 5 durum sahibi), R2 dosya başına sayı. |
+| G02 | Aksiyom yok | Var: R1 `castfn`, R3 `praxi` ve `extern prfun` her yerde yasak (`check_ast.py` `DCKpraxi`), G02 `castvwtp`/`$solver_assert`/`primplement`siz `prfun`. Etki kanıtları sahipte yerel dataview'dur; aksiyom ve genel üretici yoktur. |
+| G03 | `assume` sınırı | Var: G03 ad → sahip dosya (17 ad: 8 temsil, 2 etki kanıtı, 2 tutamaç, 4 durum sahibi, 1 kayan ön koşul), R2 dosya başına sayı; araç zinciri: ikinci `assume` derlenmez/bağlanmaz (`ATSassume` çift tanımı; `tests/link_fixtures`, T005). G03f `FLit` literal tablosu, G03d/T004 kayan bölme yalnız `sys/nzfloat.dats`. |
 | G04 | `g1ofg0`/`g0ofg1` yok | Var: G04 her yerde yasak; yükseltme `airlock_int` + `if`. |
 | G05 | Kapsamlı eşleşme | Var: G05 (düz `case`, `val-`, `$showtype`), R6 `case-`, R15 + G05b joker kollar. |
 | G06 | Kaçış yapıları yok | Var: G06; `$extval`/`$extype` yalnız `EXT_BOUNDARY` (G06b). |
-| G07 | Doğrusal sahiplik | Var (tip sistemi) + negatif testler (`app_leak`, `buf_leak`, `file_leak`). |
+| G07 | Doğrusal sahiplik | Var (tip sistemi) + negatif testler (`app_leak`, `buf_leak`, `file_leak`, `arena_leak`, `display_leak`, `glctx_leak`, `devlist_leak`, `buf_double_free`, `arena_use_after_free`). |
 | G08 | Kutulu nonlinear datatype yok | Var: G08 yüklü `datatype`, R7 kutulu `Option`. |
-| G09 | Sınır kanıtlı indeksleme | Var: `Ix(n)` + `arrayref`, `Buf(k, n)`; negatif testler (`ix_out_of_range`, `buf_capacity`, `text_capacity`). `ix_try` saf ATS ayrıştırıcıdır. |
+| G09 | Sınır kanıtlı indeksleme | Var: `Ix(n)` + `arrayptr`, `Buf(k, n)`, statik sayılı arenalar; negatif testler (`ix_out_of_range`, `buf_capacity`, `text_capacity`, `*_out_of_range`, `handle_*_beyond_count`). |
 | G10 | Ham C bellek yalnız sahipte | Var: R10. |
-| G11 | Sonlanma metriği | Var: R5 (öz çağrı), G11 (`and` grubu), `check_ast.py` G11x (ayrı bildirilmiş fonksiyonlar arası çevrim, tüm ağaç çağrı grafı). İstisnalar: `dab_loop` yakıtı, olay döngüsü. |
-| G12 | Kuyruk özyineleme | Var: G12 kuyruk konumu kuralı (kaynak) + `check_tailcall.py` T001: üretilen C'nin (patsopt çıktısı, `src/**/*.c`, `*.cats`, `cprelude.h`) çağrı grafiğinde çevrim yok (clang JSON AST, SCC); T002: C'si üretilemeyen birim sessizce atlanmaz. `BOUNDED_RECURSION` tabloları boş. Sınır: işlev işaretçisi/kapanış üzerinden dolaylı çağrı grafikte kenar değildir. |
-| G13 | Airlock durma semantiği | Var: `airlock_nat` ihlalde durur; `src/sys` dışında çağrı 0 (G13); çalışma zamanı testi `airlock_nat_abort`. |
-| G14 | Bir kez ayrıştır + görünür ret | Var: `nat_try`/`ix_try`/`*_try`; G14a (`airlock_nat(imax(0,…))`), G14b (gerekçesiz kırpma), G14c (`rejected` logunda `reason`/`fallback`). Log satırının yazılması zorlanmaz; gerekçenin doğruluğu denetlenmez. |
-| G15 | Aralık tipli dönüş | Var: G15 açık `.sats` yüzünde çıplak `: int` dönüş 0. Kaynak tutamaçları soyut düz tiplerdir (`CanvasId`, `BrushId`, `LayerId`, `MappingId`; temsil yalnız sahip dosyada). Modül içi aralık tipli tutamaçlar (`StrokeQ`, `RngH`, `TileIx`) soyut değildir; diğer parametrelerdeki çıplak `int` zorlanmaz. |
+| G11 | Sonlanma metriği | Var: R5 (öz çağrı), G11 (`and` grubu), `check_ast.py` G11/G11x (tüm ağaç çağrı grafı); negatif test `metric_not_decreasing`, `count_loop_unbounded`. İstisna yok: `dab_loop` bütçe ölçülü, kare tekrarı C sürücüsünde (güvenilen). |
+| G12 | Kuyruk özyineleme | Var: G12 kuyruk konumu kuralı (kaynak) + `check_tailcall.py` T001 (üretilen ve elle yazılmış C'nin çağrı grafiğinde çevrim yok; clang JSON AST, SCC), T002. `BOUNDED_RECURSION` tabloları boş. Sınır: işlev işaretçisi/kapanış üzerinden dolaylı çağrı grafikte kenar değildir; yığın derinliği ölçülmez. |
+| G13 | Airlock durma semantiği | Uyarlandı: ATS'te durma yok; `airlock_int` + `*_try` tipli ret; `airlock_below/span/word/cstr_at` çağrısı `src/sys` dışında 0 (G13); çalışma zamanı testi `airlock_try_reject`. |
+| G14 | Bir kez ayrıştır + görünür ret | Var: `nat_try`/`ix_try`/`screen_*_try`/`xi2_*_try`/`float_trunc_try`; G14b (gerekçesiz kırpma), G14c (`rejected` logunda `reason`/`fallback`). Log satırının yazılması zorlanmaz; gerekçenin doğruluğu denetlenmez. |
+| G15 | Aralık tipli dönüş | Var: G15 açık `.sats` yüzünde çıplak `: int` dönüş 0. Tutamaçlar soyut (`CanvasId`, `BrushId`); ekran tamsayıları aralık tipli (`ScreenExtent`, `ScreenPos`, `WheelStep`). Diğer parametrelerdeki çıplak `int` zorlanmaz (PX21 listeler). |
 | G16 | C bağlamaları yalnız sınırda | Var: R1 (`%{` yok), G16 `BIND_BOUNDARY`, R9/R11/R14/R4. |
-| G17 | C dosya listesi, döngüsüz sınır C | Var: G17 `C_SOURCES`, R16 (`for/while` yalnız `airlock_cstr_len`). |
-| G18 | C bağlama imzaları | Var: `check_c_bindings.py` (B001–B006). Aynı genişlikte işaret farkı (GL `GLenum` ↔ `int`) yalnız nottur. |
-| G19 | AST ikinci görüşü | Var: `check_ast.py` (G01–G06, G06b, ATS dışı `#include`, taranmayan dosya). Statik yapılar (`castvwtp`, `$solver_assert`, `$extype`) ve joker kollar AST'ye ulaşmaz; regex kapısında kalır. |
-| G20 | İşaretli taşma denetimi | Var: `sys/checked_int.cats` (`_ATS_CCOMP_PRELUDE_USER_`); çalışma zamanı testleri `int_overflow_abort`, `int_div_zero_abort`. Float→int dönüşümü ve daraltma kapsam dışı. |
-| G21 | Etki yetkisi | Var (farklı biçim): beş `*_IO` kanıtı, R9/R11/R14/R18; M005 ham yüz içe alanlar, M006 etki kökü ve tek açılış, M007 saf çekirdek (`draw_engine`/`brushes`/`effect` kabuk ya da etki yüzü içe almaz, `*_IO` adı geçmez). Kanıt yalnız sahip yetkisiyle (`CAP_AUTH_WINDOW`/`CAP_AUTH_ENV`) üretilir. |
-| G22 | `Need(k)`/`Answer(k)` | Var (oturum için): `effect/need.sats` + `window/effects.dats`; negatif test `wrong_answer_kind`. Fırça motoru aynı kalıbı düz veriyle izler: `brush_view.sats` adım arayüzü (`StrokeKind`, `Motion`, `Dab`) kabuğa dab isteği döndürür, kabuk (`canvas/dab_driver.dats`) çizer; tahsis yok. Saat ve X olayları hâlâ kanıtla doğrudan okunur; `canvas` ve `ui` çizim kodunda hesap ile GL çağrısı hâlâ iç içedir. |
-| G23 | Tip-durum makinesi | Var: `Text`↔`TextRaw` (R19), `RAW_LIVE`, `CAP(kind, id)`; negatif testler (`textraw_consumer`, `raw_after_free`, `cap_kind_mix`, `gl_no_proof`, `gl_without_cap`). |
-| G24 | Modül sınırları | Var: `check_modules.py` M001–M006 (doğrudan `staload`; geçişli içe alma aranmaz). Modül durumu sahip modülün soyut doğrusal tipidir (`CanvasArena`, `BrushArena`, `LayerArena`, `Xi2State`, `InputState`). İstisna: çok dosyalı `ui` modülünün `UiState`'i `ui/ui.sats`'ta saydam doğrusal kayıttır; tek tüketicili modül içi arenalar (`MapArena`, `RngArena`, `StrokeArena`) yüzlerinde saydam kayıttır. |
-| G25 | `ATS_MEMALLOC_USER` ayırıcı | Var: sayan ayırıcı `sys/memalloc.c`, `tests/alloc`. Süreç ömürlü tahsis yoktur: tüm durum doğrusal sahiplidir; duman testi temiz çıkışta ve ekransız erken çıkışta tam 0 blok / 0 bayt iddia eder, XI2 koşum takımı 0 blokla biter. Sayaç libc üstündedir; ölümcül çıkış (`exit 70`) rapor yazmaz. |
-| G26 | Atılan sonuç gerekçesi | Var: G26 `val _ =` aynı ya da önceki satırda gerekçe ister (yorumun doğruluğu denetlenmez). |
-| G27 | Negatif tip testleri | Var: 32 derleme-reddi + 15 çalışma zamanı testi (`tests/negative`, `tests/runtime`), 6 ayırıcı testi, AST ve kural fikstürleri (`--selftest`). |
+| G17 | C dosya listesi, döngüsüz sınır C | Var: G17 `C_SOURCES` (6 dosya), R16 (`for/while` yalnız `airlock_cstr_len` ve `mp_app_drive`). |
+| G18 | C bağlama imzaları | Var: `check_c_bindings.py` (B001–B007), G18f `snprintf` biçim ↔ argüman. Aynı genişlikte işaret farkı yalnız nottur; anlam (sahiplik, dizi uzunluğu, NULL) denetlenmez; `sscanf` biçimleri G18f dışındadır. |
+| G19 | AST ikinci görüşü | Var: `check_ast.py` (G01–G06, G06b, G11, G11x, G19). Statik yapılar (`castvwtp`, `$solver_assert`, `$extype`) ve joker kollar AST'ye ulaşmaz; regex kapısında kalır. |
+| G20 | İşaretli taşma | Var (statik): `sys/bounded_int` kanıtlı işlemler; kanıtsız prelude işlemi bağlanmaz (`sys/checked_int.cats`, 7 `int_*_unproved` bağlama-reddi testi); T003; negatif testler `bounded_add_unbounded`, `bounded_div_nonpositive`. Kayan bölme de yönlendirilir (yalnız `sys/nzfloat.dats` bağlanır; `float_div_unproved`, T004); işaretsiz aritmetik ve kayan toplama/çıkarma/çarpma yönlendirilmez; float→int yalnız `float_trunc_*`. |
+| G21 | Etki yetkisi | Var: iki soyut view (`WIN_IO`, `ENV_IO`) ve beş adı; R9/R11/R14/R18; M005 ham yüz içe alanlar, M006 etki kökü ve tek açılış, M007 saf modüller, M008 saf dosyalar ve ince kabuk. |
+| G22 | `Need(k)`/`Answer(k)` | Uyarlandı (düz, tahsissiz): oturum satır satır `Reply(nk_session_line/read/write, …)` (`effect/need.sats`, `ui/session.sats`, `ui/ui.sats` ↔ `window/effects.dats`), olay döngüsü `Reply(k, a)` (`window/step_pure.sats` ↔ `window/events.dats`); kutulu `Need`/`Answer` yok. Fırça motoru adım API'si dab'ı veri olarak döndürür, kabuk (`canvas/dab_driver.dats`) çizer; ui sahnesi `DrawCmd` akışı, tek yorumlayıcı `ui/render_gl.dats`. Negatif testler `wrong_answer_kind`, `wrong_line_reply_kind`, `wrong_reply_kind_*`, `reject_buf_overrun`. |
+| G23 | Tip-durum makinesi | Var: `Text`↔`TextRaw` (R19), `RAW_LIVE`, `WIN_IO(k)`/`ENV_IO(k)` tür indeksi, `BrushArena(n) >> BrushArena(n+1)`; negatif testler (`textraw_consumer`, `raw_after_free`, `text_after_free`, `effect_kind_mix`, `gl_no_proof`, `log_no_proof`, `gl_without_cap`). |
+| G24 | Modül sınırları | Var: `check_modules.py` M001–M008 (doğrudan `staload`; geçişli içe alma aranmaz). Modül durumu sahip modülün soyut doğrusal tipidir (`CanvasArena`, `BrushArena`, `LayerArena`, `Xi2State`). İstisna: `UiState` (`ui/ui.sats`), `InputState` (`window/input.sats`), `MpApp` (`window/app_box.sats`) saydam doğrusal tiplerdir; tek tüketicili modül içi arenalar (`MapArena`, `RngArena`) yüzlerinde saydam kayıttır. |
+| G25 | `ATS_MEMALLOC_USER` ayırıcı | Var: sayan ayırıcı `sys/memalloc.c`, `tests/alloc`. Süreç ömürlü tahsis yok; temiz ve ekransız erken çıkışta tam 0 blok / 0 bayt; başlangıç kurulumundan sonra (oturum yükleme, döngü, oturum kaydı) tahsis çağrısı 0 (duman (g), ölçüm). Sayaç libc üstündedir; ölümcül çıkış (`exit 70`) rapor yazmaz. |
+| G26 | Atılan sonuç gerekçesi | Sıkılaştırıldı: `src/`'de `val _ =` / `val _ad =` hiç yoktur ve G26 onu gerekçeyle de reddeder. ATS sonuçları kapsamlı eşleşmeyle tüketilir (`Xi2RawOutcome`, `CloseFate`, `DirFate`, `TmpFate`, `SleepFate`) ya da yalnız test gözlemiyse ayrı test yüzüne ayrılır (`widgets_on_mouse_*_consumed`, `xi2_process_raw_event`); bilgi taşımayan C dönüşleri (`XStoreName`, `XFree`, `XFreeCursor`, `XNextEvent`, `XPeekEvent`, `gettimeofday`) sözleşme yorumlu `void` adaptörlerde tek C satırında atılır (`x11/event.cats`, `sys/cprelude.h`). |
+| G27 | Negatif tip testleri | Var: 68 derleme-reddi (`tests/negative`), 13 çalışma zamanı testi (`tests/runtime`; 8 bağlama-reddi), 2 `assume` derleme/bağlama-reddi (`tests/link_fixtures`), 6 ayırıcı testi, AST/kural/kuyruk-çağrı fikstürleri (`--selftest`). |
 | G28 | Muafiyetler yalnız küçülür | Var: bayat liste satırı hatadır (G28s), donmuş sayı aşımı hatadır (G28r, `rules.toml`, `--freeze`). Tablonun HEAD'e göre büyümesi (G28) yalnız `--strict` / `MINEPAINT_FREEZE_STRICT=1` ile engeller. |
-| G29 | Paranoyak denetçi | Var: `check_paranoid.py` (PX00–PX49), engelleyici değil (`MINEPAINT_PARANOID_STRICT=1` ile engelleyici); `{acik}` = 0, kabuller `ACCEPTED` tablosunda. |
-| G30 | Çift aşamalı derleme ve bayraklar | Var: CMake her birimi C üretiminden önce `-tc` ile denetler; isteğe bağlı `MINEPAINT_UBSAN` / `MINEPAINT_SANITIZERS`. `-Werror` yok; `.hats` yalnız `verify.sh`'te tek başına denetlenir. |
+| G29 | Paranoyak denetçi | Var: `check_paranoid.py` (PX00–PX49), engelleyici değil (`MINEPAINT_PARANOID_STRICT=1` ile engelleyici); `{acik}` = 0, `ACCEPTED` tablosu boş. |
+| G30 | Çift aşamalı derleme ve bayraklar | Var: CMake her birimi C üretiminden önce `-tc` ile denetler; elle yazılmış C `-Werror` (+ dönüşüm uyarıları); üretilen C `-Werror` almaz; isteğe bağlı `MINEPAINT_UBSAN` / `MINEPAINT_SANITIZERS`. `.hats` yalnız `verify.sh`'te tek başına denetlenir. |
 
 MinePaint'te olup Anthracite'te olmayan: R13 ödünç görünüm tipi yasağı, R19 `Text` NUL
-tip-durumu, R14 yaşam döngüsü çağrı yeri kuralı, R18 kanıt üretim yeri kuralı.
+tip-durumu, R14 yaşam döngüsü çağrı yeri kuralı, R18 kanıt kurucusu yeri kuralı, G03f kayan literal
+tablosu, G03d/T004 kayan bölme sahibi, G18f biçim dizesi kuralı, M008 ince kabuk kuralı, T003 kanıtsız tamsayı
+işlemi kuralı, T005 `assume` ↔ `ATSassume` eşlemesi.
+
+### Paranoyak denetçinin gerekçeli satırları
+
+`check_paranoid.py --ozet`: `{gerekceli}` = 19 (önce 46: 28 PX17 satırı — 14 `val _ =` ve 14 `seen` gerekçesi —
+kalktı, `mp_nzf_div_*` bağlaması eklendi), `{ipucu}` = 11 (değişmedi, uzun fırça tablosu/kod tablosu işlevleri), `{acik}` = 0:
+
+- PX30 `sys/bounded_int.hats` `mp_proved_add_int` (ve aile): kanıtlı int ilkelleri, koşul imzada.
+- PX30 `sys/libc.dats` `c_mem_calloc`, `heap_new`, `c_mem_live_blocks`, `c_text_store_last`: ham bellek ve sayaç
+  sınırının tek sahibi (R10).
+- PX30 `sys/nzfloat.dats` `mp_nzf_div_float` (`_double` aynı blok): kayan bölmenin tek bağlaması (T004).
+- PX30 `window/events.dats` `app_step`, `app_drive`: C sürücüsüyle karşılıklı dış kenar (`driver.cats`).
+- PX30 `x11/xi2.dats` `c_xi2_free_devices`, `strcasestr`; `x11/xi2_axis.dats` `c_xi2_raw_mask_byte`,
+  `xi2_axis_sample`: XI2 okuyucularının sahip dosyadaki bağlamaları.
+- PX33 `sys/memalloc.c` iki sihirli sayı `size_t` dönüşümü ve `mp_mem_live_blocks` doyurmalı `int` dönüşümü.
+- PX33 `x11/event.cats` `mp_xevent_type`, `mp_xevent_btn_button`: `void *` → `XEvent *` okuyucu dönüşümü.
+- PX37 `sys/libc.dats` `mem_dump_blocks` (ayırıcının canlı listesi ham `ptr`), `x11/xi2.dats` `strcasestr` dönüşü
+  (yalnız NULL karşılaştırması).
+
+### Hâlâ güvenilen / tipçe kanıtlanmayan
+
+Yukarıdaki garantiler aşağıdakilerin doğru olduğu varsayımıyla geçerlidir. Bunlar tipçe kanıtlanmaz; bir kısmı
+yalnız kapı ya da testle sınanır. Liste indirgenemez olanlardır (ilkesel neden parantez içinde); indirgenebilir
+olup yapılmamış madde yoktur.
+
+- **Araç zinciri (ilkesel: denetleyicinin kendisi):** ATS2 tip denetleyicisi ve kısıt çözücüsü, `patsopt`'un C
+  üretimi (kuyruk çağrısı → `goto`, `assume` → `ATSassume` global tanımı dahil), ATS prelude'u ve çalışma zamanı
+  başlıkları (`pats_ccomp_basics.h` `ATSassume`), clang ve bağlayıcı.
+- **IEEE-754 anlamı (ilkesel: ATS statikleri float değeri bilmez):** binary32/binary64, en yakına yuvarlama, alt
+  normal sayılar açık; `-ffast-math`, FTZ, DAZ yok. `NzF` olguları (a)–(e), `posf_of_pos` (`n <= 2^24` kesin
+  dönüşüm), `dlit_div` (pozitif ondalık literal pozitif double'a yuvarlanır) ve `dbl_range_div` (NaN bölen sıfır
+  değildir) buna dayanır; derleme bayrakları bunu korur ama çalışma zamanı FPU kipi denetlenmez.
+- **Dış dünya (ilkesel: tipin dışında):** işletim sistemi, X sunucusu, Xlib/XInput2, GL sürücüsü, libc, libm.
+- **17 `assume` (ilkesel: soyut tipin ATS'teki tek gerçeklemesi `assume`'dur; değişmez yazarın sorumluluğunda):**
+  - `Display`: `XOpenDisplay`'in NULL olmayan, henüz kapatılmamış `Display *`'ı;
+  - `GlCtx`: aynı ekranda `glXCreateContext`'in NULL olmayan, yok edilmemiş bağlamı;
+  - `Vis`: `glXChooseVisual`'ın döndürdüğü, henüz `XFree` edilmemiş `XVisualInfo *`;
+  - `DevList`: `XIQueryDevice`'ın döndürdüğü, tam bir kez `XIFreeDeviceInfo` edilecek dizi;
+  - `FileP(l)`: `fopen`'ın döndürdüğü adres; `l > null` ise henüz `fclose` edilmemiş `FILE *` (adres ve NULL
+    ayrımı tipte);
+  - `Buf(k, n)`: sayan ayırıcıdan en az n bayt, serbest bırakılmamış, tam bir kez serbest (B1, B2);
+  - `Text(n)`: B1 + B2 + n-1. bayt 0 (T1);
+  - `TextRaw(n)`: B1 + B2, T1 yok;
+  - `WIN_IO(k)`: kanıt var ⇔ ekran açık (`k = 0`) / GL bağlamı geçerli (`k = 1`);
+  - `ENV_IO(k)`: süreç başına tam bir kez `env_open`'da üretilir, `env_close`'da tüketilir;
+  - `CanvasId(c)` / `BrushId(b)`: değer c / b'dir ve yalnız `canvas_create` / `minepaint_brush_new`
+    (`brush_first` = 0) üretir;
+  - `CanvasArena(n, nb)`: yuva `c < n` `canvas_create` ile kurulmuştur, katman yuvası c bu
+    canvas'ındır, fırça arenası nb fırçalıdır;
+  - `BrushArena(n)`: yuva `b < n`'nin durum/ayar/eğri/rng kayıtları kurulmuştur;
+  - `LayerArena`: tile karma tablosu `g_tx`/`g_ty` ile tutarlıdır, `g_tex`/`g_fbo` o anki GL
+    bağlamında geçerli adlardır;
+  - `Xi2State`: opcode/aygıt yuvaları X sunucusunun tarama sonucuyla tutarlıdır;
+  - `NzF(s)`: sınıf değişmezi (`!= ±0`, `> 0`, `>= 1`, `[0, 1]`, `>= 0`, her birinde NaN olabilir).
+
+  Tek sahiplik artık araç zincirince de zorlanır (ikinci `assume` derleme/bağlama hatası; T005), ama bu yalnız aynı
+  ikiliye bağlanan birimler içindir: bağlanmayan bir birimdeki (ör. yalnız `patsopt -tc` ile denetlenen) ikinci
+  `assume` yalnız Python kapılarına (G03, R2, `check_ast.py`) takılır.
+- **Elle yazılmış C (ilkesel: C sınırı ATS tipinde değildir):** `sys/memalloc.c` (sayaçlar, canlı liste, tahsis
+  hatası ve geçersiz/çift serbest bırakmada yapılandırılmış satır + `exit(70)`), `sys/cprelude.h` (`airlock_*`,
+  `mp_snprintf_*` adaptörleri, `mp_text_*`, uyku, `getenv`, `mp_gettimeofday`), `sys/checked_int.cats`
+  (`mp_proved_*_int` ve `mp_nzf_div_*` gövdeleri koşul altında tanımlıdır; koşul ATS imzasında/sahibinde, C'de
+  denetim yoktur), `x11/event.cats` (XEvent alan okuyucuları, `void` Xlib adaptörleri), `x11/xi2_raw.cats` (XI2
+  okuyucuları), `window/driver.cats` (kare döngüsü).
+- **C bağlama anlamı (ilkesel: C imzası sahiplik/uzunluk taşımaz):** G18 yalnız parametre sayısını, tip sınıfını ve
+  genişliği denetler; sahiplik, NULL, dizi uzunluğu ve yan etki sözleşmesi denetlenmez. XI2 okuyucularındaki dizi
+  uzunlukları X sunucusunun bildirdiği değerlere güvenir (`*_try` ile aralık tipine alınır ama doğruluğu sunucuya
+  aittir). `sscanf` biçim dizeleri G18f dışındadır. `void` adaptörlerin dayandığı dönüş sözleşmeleri (Xlib
+  `XStoreName`/`XFree`/`XFreeCursor`/`XPeekEvent` → 1, `XNextEvent` → 0; POSIX `gettimeofday` hata değeri ayırmaz)
+  kaynak/standart okumasıdır, denetlenmez.
+- **Dış veri ayrıştırma yerleri (ilkesel: dış veri çalışma zamanında gelir):** karşılaştırmalar ayrıştırıcı
+  gövdesindedir: `nat_try`/`ix_try`, `screen_*_try`, `wheel_step_try`, `xi2_card16_try`, `xi2_mask_len_try`,
+  `float_trunc_try`/`float_trunc_sat`, `XPending` sayısı, oturum satırları (`sscanf` + aralık denetimleri), X olayı
+  çözümü (`XevOutOfRange`).
+- **Float sonuçları (ilkesel: float değerleri ATS statiğinde yok):** motor, canvas ve ui float hesaplarının doğruluğu
+  ve libmypaint'e denkliği kanıtlı değildir; yalnız altın izlerle (`tests/engine`, `tests/canvas`, `tests/ui` SHA-256)
+  sabitlenir. Fırça tablolarındaki (`src/brushes`) float değerler veridir, doğrulanmaz.
+- **Çalışma zamanı özellikleri (ilkesel: canlılık/derinlik/eşzamanlılık ATS2 tipinde ifade edilemez):** C sürücüsünün
+  sonlanması ve canlılığı (kullanıcı çıkana kadar döner; yalnız duman testleriyle sınanır), yığın derinliği (T001
+  doğrudan özyinelemeyi yasaklar, derinliği ölçmez), tahsis başarısızlığı (`exit 70`), tek iş parçacıklılık.
+  "Başlangıçtan sonra tahsis yok" ölçümdür (duman (g): `load_start` = `loop_start` = `loop_end` = `save_end`),
+  kanıt değildir. Okuma hatasında satırların geri alınması (`ui_session_defaults`) yüklemenin taze `ui_state_new`
+  durumunda yapıldığı varsayımına dayanır (`run_app` sırası; tipte değil).
+- **Test kapsamının sınırı (ilkesel):** `XevOutOfRange` gerçek bir X sunucusundan gelemez (X protokolünde konum
+  INT16, boyut CARD16: `ScreenPos`/`ScreenExtent` aralığına sığar); yol saf adım altın testiyle (`tests/app`) sınanır,
+  sahte X koşum takımı (`tests/x11`) olay çözümünü (`window/events.dats`) bağlamaz. `dab_limit` arayüzden
+  tetiklenemez; en üst sınanan katman gerçek canvas + kabuğun saf kare raporu yoludur (`tests/canvas`
+  `dab_limit_report`); `window/events.dats` `report_frame_rejects`'in `log_error` çağrısı ve kare retlerinin `World`
+  kutusundan okunması (X/GL kabuğu) yalnız duman testlerinde çalışır, satırı orada tetikleyen girdi yoktur.
+- **Kapılar sezgiseldir:** `check_rules.py` regex + sözcük çözümleyici (G03d dahil), `check_ast.py` patsopt AST'si,
+  `check_c_bindings.py`/`check_tailcall.py` clang JSON AST'si ve üretilen C metni; kaçırdıkları olabilir. Testler
+  sınanan girdiler için sonuç verir, ispat değildir. Üretilen C `-Werror` ile derlenmez.

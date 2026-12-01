@@ -6,5 +6,4 @@
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 
-fun count{n:nat} .<n>. (k: int(n)): int =
-    if k = 0 then 0 else count(k)
+fun count{n:nat} .<n>. (k: int(n)): int = if k = 0 then 0 else count(k)

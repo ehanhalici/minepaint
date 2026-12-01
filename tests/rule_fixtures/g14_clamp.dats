@@ -1,12 +1,10 @@
-// check_rules.py --selftest fiksturu (G14a/G14b/G14c). `beklenen: KURAL` isaretli satirlar raporlanmali.
+// check_rules.py --selftest fiksturu (G14b/G14c). `beklenen: KURAL` isaretli satirlar raporlanmali.
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
-#include "sys/airlock.hats"
 
-fn fx_silent(x: int): int = airlock_nat(imax(0, x)) // beklenen: G14a G14b
+fn fx_silent(x: int): int = imax(0, x) // beklenen: G14b
 
-fn fx_silent2(x: int): int = airlock_nat( // beklenen: G14a
-    max(0, x)) // beklenen: G14b
+fn fx_silent2(x: int): int = g0int_add(max(0, x), 1) // beklenen: G14b
 
 fn fx_max(x: int): int = max(0, x) // beklenen: G14b
 
@@ -35,4 +33,6 @@ fn fx_logs(): void = let
     val () = prerr("{\"event\":\"x\",\"status\":\"rejected\",\"reason\":\"r\",\"fallback\":\"f\"}")
     val () = prerr("{\"event\":\"x\",\"status\":\"rejected\",\"reason\":\"r\"}") // beklenen: G14c
     // status=rejected yorumda: sayilmaz
-in () end
+in
+    ()
+end

@@ -1,15 +1,19 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
+#include "sys/bounded_int.hats"
 
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 staload "brushes/brush_group.sats"
 staload "ui/slider_id.sats"
 staload "ui/widget_drag.sats"
+staload "sys/buf.sats"
 staload "ui/ui.sats"
+staload "ui/state.sats"
 
 // UI durumu (Selection, SidebarMode, UiState) ui/ui.sats'tadir: kayit dogrusaldir (palet arrayptr) ve kabuk yiginda
-// (`var`) yasar; dosya duzeyinde ref/arrayref yoktur (G25). ui_state_new kurar, ui_state_free paleti birakir.
+// (`var`) yasar; dosya duzeyinde ref/arrayref yoktur (G25). ui_state_new kurar (palet ve iki sahne metin tamponu bir
+// kez ayrilir: kare basina tahsis yok), ui_state_free hepsini birakir.
 
 // Palet satiri i (0..11) icin RGB; 3*i + c < 36 derleme zamaninda kanitlanir.
 fn pal_init_put{i:nat | i < 12}(
@@ -40,71 +44,97 @@ fn init_palette_colors(p: !arrayptr(float, 36)): void = {
 }
 
 // --- Secim kuruculari ---
-extern fun sel_none(): Selection = "ext#sel_none"
-
 implement sel_none() = @{found = false, at = 0}
-
-extern fun sel_at{k:nat}(k: int(k)): Selection = "ext#sel_at"
 
 implement sel_at{k}(k) = @{found = true, at = k}
 
+// Renk ornegi secimi (ui.sats SwatchSel): indeks tipte [0, 12).
+implement swatch_sel_none() = @{found = false, at = 0}
+
+// Renk ornegi secimi kurucusu: indeks tipte [0, 12).
+implement swatch_sel_at{k}(k) = @{found = true, at = k}
+
 // --- Surukleme kuruculari ve okuyucusu (widget_drag.sats duz temsili) ---
 // Kaydirici disi turlerde `slider` alanina SliderSize yazilir; alan yalniz `kind = DragSlider` dalinda okunur.
-extern fun drag_none(): WidgetDrag = "ext#drag_none"
-
 implement drag_none() = @{kind = DragNone(), slider = SliderSize()}
-
-extern fun drag_hue(): WidgetDrag = "ext#drag_hue"
 
 implement drag_hue() = @{kind = DragHue(), slider = SliderSize()}
 
-extern fun drag_sv(): WidgetDrag = "ext#drag_sv"
-
 implement drag_sv() = @{kind = DragSv(), slider = SliderSize()}
-
-extern fun drag_slider(s: SliderId): WidgetDrag = "ext#drag_slider"
 
 implement drag_slider(s) = @{kind = DragSlider(), slider = s}
 
+// Retsiz baslangic (ui.sats UiRejects).
+implement ui_rejects_none() = @{panel_size = false, wheel_input = false, text_clip = false}
+
 // Baslangic degerleri eski ui_state_new (ui_defaults_color/sliders/selection + init_palette_colors) ile aynidir.
-implement ui_state_new() = let
-    val pal = arrayptr_make_elt<float>(i2sz(36), 0.0f)
-    val () = init_palette_colors(pal)
+// Oturumun yazdigi alanlarin baslangic degerleri (ui.sats ui_session_defaults): tek kaynak.
+implement ui_session_defaults(u) = let
+    val () = init_palette_colors(u.pal)
+    val () = u.cur_r := 0.73f
+    val () = u.cur_g := 0.73f
+    val () = u.cur_b := 0.73f
+    val () = u.val0 := 1.2f
+    val () = u.val1 := 1.0f
+    val () = u.val2 := 0.1f
+    val () = u.val3 := 0.0f
+    val () = u.val4 := 0.0f
+    val () = u.val5 := 3.0f
+    val () = u.val6 := 0.0f
+    val () = u.val7 := 1.0f
+    val () = u.active_group := GroupClassic()
+    val () = u.active_brush := sel_none()
+    val () = u.brush_scroll := 0
 in
-    @{
+    u.active_swatch := swatch_sel_none()
+end
+
+// Oturum alanlari once sifir/bos kurulur, sonra ui_session_defaults ile baslangic degerlerine getirilir (eski
+// ui_state_new ile ayni sonuc; okuma hatasinin geri alinmasiyla ayni kaynak).
+implement ui_state_new() = let
+    var u: UiState = @{
         edge_hover_time = 0.0,
-        cur_r = 0.73f,
-        cur_g = 0.73f,
-        cur_b = 0.73f,
+        cur_r = 0.0f,
+        cur_g = 0.0f,
+        cur_b = 0.0f,
         cur_h = 0.0f,
         cur_s = 0.0f,
         cur_v = 0.73f,
-        val0 = 1.2f,
-        val1 = 1.0f,
-        val2 = 0.1f,
+        val0 = 0.0f,
+        val1 = 0.0f,
+        val2 = 0.0f,
         val3 = 0.0f,
         val4 = 0.0f,
-        val5 = 3.0f,
+        val5 = 0.0f,
         val6 = 0.0f,
-        val7 = 1.0f,
+        val7 = 0.0f,
         active_drag = drag_none(),
         active_group = GroupClassic(),
         sidebar = SidebarShown(),
         active_brush = sel_none(),
         brush_scroll = 0,
         panel_h = 0,
-        active_swatch = sel_none(),
-        pal = pal
+        active_swatch = swatch_sel_none(),
+        pal = arrayptr_make_elt<float>(i2sz(36), 0.0f),
+        txt = text_new(UI_TEXT_CAP),
+        vtxt = text_new(UI_VALUE_CAP),
+        rejects = ui_rejects_none()
     }
+    val () = ui_session_defaults(u)
+in
+    u
 end
 
-implement ui_state_free(u) = arrayptr_free(u.pal)
+implement ui_state_free(u) = let
+    val () = text_free(u.txt)
+    val () = text_free(u.vtxt)
+in
+    arrayptr_free(u.pal)
+end
 
 // --- Secim sinir donusumleri ---
 // Dis dunya tamsayisi: ~1 = kayitli "secim yok" (selection_code'un yazdigi), [0, limit) = secim. Baska her deger
 // reddedilir: @(false, _) doner, cagiran gorunur ret yazar (sessiz "secim yok"a dusurme yok).
-extern fun selection_of_code(code: int, limit: int): @(bool, Selection) = "ext#selection_of_code"
-
 implement selection_of_code(code, limit) = let
     val k = airlock_int(code)
 in
@@ -118,10 +148,20 @@ in
         @(false, sel_none())
 end
 
-extern fun selection_code(s: Selection): [r:int | r >= ~1] int(r) = "ext#selection_code"
+// Kayitli renk ornegi secimi: ~1 = secim yok, [0, 12) = secim, baska her deger ret (@(false, _)).
+implement swatch_selection_of_code(code) = let
+    val k = airlock_int(code)
+in
+    if k = ~1 then
+        @(true, swatch_sel_none())
+    else if k < 0 then
+        @(false, swatch_sel_none())
+    else if k < 12 then
+        @(true, swatch_sel_at(k))
+    else
+        @(false, swatch_sel_none())
+end
 
 implement selection_code(s) = if s.found then s.at else ~1
-
-extern fun selection_is_at(s: Selection, i: int): bool = "ext#selection_is_at"
 
 implement selection_is_at(s, i) = s.found && (s.at = i)

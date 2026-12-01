@@ -1,0 +1,454 @@
+// tests/app/app_trace.dats
+// modul: window
+// Olay dongusunun saf adiminin basliksiz (X/GL'siz) testi: ATS tarafi (tests/app/run.sh derler; senaryo
+// tests/app/app_main.c'dedir). Gercek saf adim (src/window/step_pure.dats), girdi durumu (src/window/input.dats),
+// XI2 saf kararlari (src/x11/xi2_pure.dats) ve arayuzun saf birimleri baglanir; yorumlayici (window/events.dats),
+// pencere, XI2 kabugu, canvas ve GL BAGLANMAZ. Senaryo cozulmus olaylari (XInput) ve yanitlari tamsayi kodlariyla
+// verir; buradaki sarmalayicilar saf adimi cagirir ve donen plani C yazicilarina (apptrace_*) duz sayilar olarak
+// iletir. Kodlar app_main.c'deki tablolarla aynidir.
+#define ATS_DYNLOADFLAG 0
+#include "share/atspre_define.hats"
+#include "share/atspre_staload.hats"
+#include "sys/airlock.hats"
+#include "sys/arena.hats"
+#include "sys/bounded_int.hats"
+staload "effect/need.sats"
+staload "window/input.sats"
+staload "canvas/canvas_id.sats"
+staload "canvas/canvas.sats"
+staload "ui/ui.sats"
+staload "window/step_pure.sats"
+staload "x11/xi2_pure.sats"
+
+vtypedef AppT = @{
+    model = AppModel,
+    ui = UiState,
+    inp = InputState
+}
+
+datavtype AppBox =
+    APPBOX of (AppT)
+
+// --- C yazicilari (tests/app/app_main.c) ---
+extern fun apptrace_plan(
+    act: int,
+    x: float,
+    y: float,
+    btn: int,
+    pan: int,
+    pressure: float,
+    now: double,
+    follow: int
+): void = "ext#apptrace_plan"
+extern fun apptrace_model(
+    win_w: int,
+    win_h: int,
+    quit: int,
+    space: int,
+    cur_btn: int
+): void = "ext#apptrace_model"
+extern fun apptrace_peek(consume: int): void = "ext#apptrace_peek"
+extern fun apptrace_drain(count: int, rejected: int): void = "ext#apptrace_drain"
+extern fun apptrace_frame(
+    sidebar: int,
+    canvas_w: int,
+    canvas_h: int,
+    win_w: int,
+    win_h: int,
+    ortho_w: double,
+    ortho_h: double,
+    sidebar_x: float,
+    sidebar_w: float,
+    win_wf: float,
+    now: double,
+    sleep_usec: uint,
+    continues: int
+): void = "ext#apptrace_frame"
+extern fun apptrace_quit(write: int): void = "ext#apptrace_quit"
+extern fun apptrace_log(line: string): void = "ext#apptrace_log"
+
+// --- Kodlar ---
+fn kind_of(k: int): XevKind =
+    if k = 0 then
+        XevConfigure()
+    else if k = 1 then
+        XevClient()
+    else if k = 2 then
+        XevKeyPress()
+    else if k = 3 then
+        XevKeyRelease()
+    else if k = 4 then
+        XevGeneric()
+    else if k = 5 then
+        XevButtonPress()
+    else if k = 6 then
+        XevButtonRelease()
+    else if k = 7 then
+        XevMotion()
+    else
+        XevOther()
+
+fn kind_is_configure(k: XevKind): bool =
+    case+ k of
+    | XevConfigure() => true
+    | XevClient() => false
+    | XevKeyPress() => false
+    | XevKeyRelease() => false
+    | XevGeneric() => false
+    | XevButtonPress() => false
+    | XevButtonRelease() => false
+    | XevMotion() => false
+    | XevOther() => false
+    | XevOutOfRange() => false
+
+fn held_of(h: int): HeldButton =
+    if h = 1 then
+        HeldLeft()
+    else if h = 2 then
+        HeldMiddle()
+    else if h = 3 then
+        HeldRight()
+    else
+        HeldNone()
+
+fn key_of(k: int): KeyName =
+    if k = 0 then
+        KeyEscape()
+    else if k = 1 then
+        KeySpace()
+    else
+        KeyOtherName()
+
+fn client_of(c: int): ClientMsg =
+    if c = 0 then
+        ClientWmDelete()
+    else
+        ClientOtherMsg()
+
+fn act_code(a: CanvasAct): int =
+    case+ a of
+    | CanvasIdle() => 0
+    | CanvasDown() => 1
+    | CanvasMove() => 2
+    | CanvasUp() => 3
+
+fn follow_code(f: Follow): int =
+    case+ f of
+    | FollowNone() => 0
+    | FollowXi2() => 1
+    | FollowPeekSpace() => 2
+    | FollowRejectInput() => 3
+
+fn bool_code(b: bool): int = if b then 1 else 0
+
+// Kabugun perform_follow'u gibi: aralik disi olay (FollowRejectInput) tek log satiri yazar (window/events.dats).
+fn trace_follow_log(f: Follow): void =
+    case+ f of
+    | FollowNone() => ()
+    | FollowXi2() => ()
+    | FollowPeekSpace() => ()
+    | FollowRejectInput() => apptrace_log(event_reject_line())
+
+fn quit_code(p: AppPhase): int =
+    case+ p of
+    | PhaseRunning() => 0
+    | PhaseQuit() => 1
+
+fn space_code(k: KeyState): int =
+    case+ k of
+    | KeyUp() => 0
+    | KeyDown() => 1
+
+fn trace_model(m: &AppModel): void =
+    apptrace_model(
+        m.win_w,
+        m.win_h,
+        quit_code(m.phase),
+        space_code(m.space_key),
+        mouse_btn_code(m.current_mouse_btn)
+    )
+
+// --- Kutu ---
+extern fun apptest_new(): AppBox = "ext#apptest_new"
+
+implement apptest_new() =
+    APPBOX(@{model = app_model_init(), ui = ui_state_new(), inp = input_state_new()})
+
+extern fun apptest_free(b: AppBox): void = "ext#apptest_free"
+
+implement apptest_free(b) = let
+    val+ ~APPBOX(t) = b
+    val () = input_state_free(t.inp)
+in
+    ui_state_free(t.ui)
+end
+
+extern fun apptest_model(b: !AppBox): void = "ext#apptest_model"
+
+implement apptest_model(b) = let
+    val+ @APPBOX(t) = b
+    val () = trace_model(t.model)
+    prval () = fold@(b)
+in
+    ()
+end
+
+// --- Olay ---
+extern fun apptest_event{n,nb:int}(
+    b: !AppBox,
+    kind: int,
+    x: int,
+    y: int,
+    button: int,
+    held: int,
+    key: int,
+    key_time: ulint,
+    client: int,
+    now: double,
+    cr: CanvasIn(n),
+    ca: !CanvasArena(n, nb)
+): void = "ext#apptest_event"
+
+// Senaryonun x/y'si kabugun decode_xevent'i gibi aralik tiplerine ayristirilir: ConfigureNotify'da boyut (w/h),
+// digerlerinde konum. Aralik disi deger olayi XevOutOfRange yapar (kabuktaki ile ayni yol).
+implement apptest_event(b, kind, x, y, button, held, key, key_time, client, now, cr, ca) = let
+    val+ @APPBOX(t) = b
+    val k0 = kind_of(kind)
+    val @(okx, px) = screen_pos_try(x)
+    val @(oky, py) = screen_pos_try(y)
+    val @(okw, sw) = screen_extent_try(x)
+    val @(okh, sh) = screen_extent_try(y)
+    val is_cfg = kind_is_configure(k0)
+    val ok = if is_cfg then okw && okh else okx && oky
+    val ev = @{
+        kind = (if ok then k0 else XevOutOfRange()): XevKind,
+        x = (if is_cfg then 0 else px): ScreenPos,
+        y = (if is_cfg then 0 else py): ScreenPos,
+        w = (if is_cfg then sw else 0): ScreenExtent,
+        h = (if is_cfg then sh else 0): ScreenExtent,
+        button = button,
+        held = held_of(held),
+        key = key_of(key),
+        key_time = key_time,
+        client = client_of(client),
+        now = now
+    }: XInput
+    val p = app_on_event(t.model, @{kind = 4, body = ev}, cr, ca, t.inp, t.ui)
+    val c = p.canvas
+    val () = apptrace_plan(
+        act_code(c.act),
+        c.x,
+        c.y,
+        c.btn,
+        c.pan,
+        c.pressure,
+        c.now,
+        follow_code(p.follow)
+    )
+    val () = trace_follow_log(p.follow)
+    val () = trace_model(t.model)
+    prval () = fold@(b)
+in
+    ()
+end
+
+extern fun apptest_peek(
+    b: !AppBox,
+    release_time: ulint,
+    present: int,
+    is_press: int,
+    key: int,
+    key_time: ulint
+): void = "ext#apptest_peek"
+
+implement apptest_peek(b, release_time, present, is_press, key, key_time) = let
+    val+ @APPBOX(t) = b
+    val info = @{
+        present = present > 0,
+        is_press = is_press > 0,
+        key = key_of(key),
+        key_time = key_time
+    }: PeekInfo
+    val o = app_on_peek(t.model, release_time, @{kind = 5, body = info})
+    val () =
+        case+ o of
+        | PeekConsume() => apptrace_peek(1)
+        | PeekKeep() => apptrace_peek(0)
+    val () = trace_model(t.model)
+    prval () = fold@(b)
+in
+    ()
+end
+
+// Girdi durumuna XI2 kabugunun yazacagi basinci yazar (kalem ya da silgi ucu).
+extern fun apptest_tool(b: !AppBox, eraser: int, p: float, now: double): void = "ext#apptest_tool"
+
+implement apptest_tool(b, eraser, p, now) = let
+    val+ @APPBOX(t) = b
+    val () =
+        if eraser > 0 then
+            input_set_eraser_pressure(p, now, t.inp)
+        else
+            input_set_stylus_pressure(p, now, t.inp)
+    prval () = fold@(b)
+in
+    ()
+end
+
+// --- Kare ---
+extern fun apptest_pending(raw: int): void = "ext#apptest_pending"
+
+implement apptest_pending(raw) = let
+    val d = app_drain_plan(@{kind = 3, body = nat_try(raw)})
+    val rejected = (
+        case+ d.verdict of
+        | PendingAccepted() => 0
+        | PendingRejected() => 1
+    ): int
+in
+    apptrace_drain(d.count, rejected)
+end
+
+extern fun apptest_frame(b: !AppBox, now: double): void = "ext#apptest_frame"
+
+implement apptest_frame(b, now) = let
+    val+ @APPBOX(t) = b
+    val f = app_frame_plan(t.model, @{kind = 6, body = now}, t.ui)
+    val sidebar = (
+        case+ f.mode of
+        | RenderWithSidebar() => 1
+        | RenderFloatingToggle() => 0
+    ): int
+    val () = apptrace_frame(
+        sidebar,
+        f.canvas_w,
+        f.canvas_h,
+        f.win_w,
+        f.win_h,
+        f.ortho_w,
+        f.ortho_h,
+        f.sidebar_x,
+        f.sidebar_w,
+        f.win_wf,
+        f.now,
+        f.sleep_usec,
+        bool_code(app_continues(t.model))
+    )
+    prval () = fold@(b)
+in
+    ()
+end
+
+// --- Cikis kaydi ve canvas retleri ---
+fn policy_of(p: int): SavePolicy =
+    if p = 0 then
+        SaveAllowed()
+    else if p = 1 then
+        SaveSuppressedLoadFailed()
+    else
+        SaveSuppressedLoadTruncated()
+
+extern fun apptest_quit_save(policy: int): void = "ext#apptest_quit_save"
+
+implement apptest_quit_save(policy) =
+    case+ app_quit_save(policy_of(policy)) of
+    | QuitWriteSession() => apptrace_quit(1)
+    | QuitReportSuppressed() => apptrace_quit(0)
+
+fn log_if_due(r: FrameRejects, k: RejectKind): void =
+    if frame_reject_due(r, k) then
+        apptrace_log(frame_reject_line(k))
+    else
+        ()
+
+// Bit maskesi: 1 dab_limit, 4 canvas_input, 8 sidebar_panel, 16 sidebar_wheel, 32 sidebar_text (bit 2 kullanilmaz:
+// eski katman havuzu reti kaldirildi).
+// Bit b (b = 2^i) kurulu <=> m mod 2b >= b.
+fn bit{b:pos | b <= 1024}(m: int, b: int(b)): bool = let
+    val @(ok, k) = nat_try(m)
+in
+    ok && ((k mod (2 * b)) >= b)
+end
+
+extern fun apptest_rejects(mask: int): void = "ext#apptest_rejects"
+
+implement apptest_rejects(mask) = let
+    val r = @{
+        canvas = @{dab_limit = bit(mask, 1)},
+        canvas_input = bit(mask, 4),
+        ui = @{panel_size = bit(mask, 8), wheel_input = bit(mask, 16), text_clip = bit(mask, 32)}
+    }: FrameRejects
+    val () = log_if_due(r, RejectDabLimit())
+    val () = log_if_due(r, RejectCanvasInput())
+    val () = log_if_due(r, RejectSidebarPanel())
+    val () = log_if_due(r, RejectSidebarWheel())
+in
+    log_if_due(r, RejectSidebarText())
+end
+
+// --- XI2 saf kararlari: yuva durum makinesi ve basinc ---
+fn slot_of(s: int): DevSlot =
+    if s = 0 then
+        DevUnknown()
+    else if s = 1 then
+        DevIgnored()
+    else if s = 2 then
+        DevMouse()
+    else if s = 3 then
+        DevStylus()
+    else
+        DevEraser()
+
+fn slot_code(s: DevSlot): int =
+    case+ s of
+    | DevUnknown() => 0
+    | DevIgnored() => 1
+    | DevMouse() => 2
+    | DevStylus() => 3
+    | DevEraser() => 4
+
+extern fun apptest_slot_route(s: int): int = "ext#apptest_slot_route"
+
+implement apptest_slot_route(s) =
+    case+ slot_route(slot_of(s)) of
+    | RouteRescan() => 0
+    | RouteStylus() => 1
+    | RouteEraser() => 2
+    | RouteDrop() => 3
+
+extern fun apptest_rescan_unknown(s: int): int = "ext#apptest_rescan_unknown"
+
+implement apptest_rescan_unknown(s) =
+    case+ rescan_verdict(slot_of(s)) of
+    | RescanStillUnknown() => 1
+    | RescanFound() => 0
+
+extern fun apptest_slot_after_clear(s: int, fresh: int): int = "ext#apptest_slot_after_clear"
+
+implement apptest_slot_after_clear(s, fresh) =
+    slot_code(slot_after_clear(
+        slot_of(s),
+        (
+            if fresh > 0 then
+                ScanFresh()
+            else
+                ScanKeepIgnored()
+        ): ScanCause
+    ))
+
+extern fun apptest_slot_with_pressure(s: int): int = "ext#apptest_slot_with_pressure"
+
+implement apptest_slot_with_pressure(s) = slot_code(slot_with_pressure(slot_of(s)))
+
+extern fun apptest_pressure(
+    evtype: int,
+    raw_val: double,
+    min_v: double,
+    max_v: double
+): float = "ext#apptest_pressure"
+
+implement apptest_pressure(evtype, raw_val, min_v, max_v) =
+    pressure_for_event(
+        xi2_ev_kind_of(evtype),
+        pressure_normalize(raw_val, min_v, axis_max_of(min_v, max_v))
+    )

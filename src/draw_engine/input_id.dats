@@ -1,13 +1,14 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
+#include "sys/bounded_int.hats"
 staload "draw_engine/input_id.sats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 
 // Ters tablo (veri): indeks -> varyant. Sira input_ix ile ayni.
 // Ters tablo (indeks -> varyant) dosya duzeyinde degil yigin dizisidir: tahsis yok (G25), her cagrida kurulur.
-fn input_tab_at(k: Ix(18)): InputId = let
-    var tab = @[@{v = InputId}][18](
+implement input_at(k) = let
+    var tab = @[@{v = InputId}][18] (
         @{v = InPressure()},
         @{v = InRandom()},
         @{v = InStroke()},
@@ -30,21 +31,6 @@ fn input_tab_at(k: Ix(18)): InputId = let
     val e = tab[k]
 in
     e.v
-end
-
-implement input_try(i) = let
-    val @(ok, k) = ix_try(i, 18)
-in
-    @(ok, input_tab_at(k))
-end
-
-implement input_of(i) = let
-    val @(ok, v) = input_try(i)
-in
-    if ok then
-        v
-    else
-        anth_die_box{InputId}(DieContractViolation())
 end
 
 // Tam kapsamli tablo: varyant basina bir kol (veri tablosu; R17 istisnasi).

@@ -1,7 +1,11 @@
 // src/canvas/canvas.dats
-// Canvas records live in a linear arena (CanvasArena) created by the shell at startup and freed at shutdown.
+// Canvas kayitlari dogrusal bir arenadadir (CanvasArena; kabuk acilista kurar, kapanista birakir). Bu dosya arenanin
+// sahibidir (assume, kanit uretimi) ve GL KABUGUDUR (M008): `!GL_IO` tutan fonksiyonlar yalniz GL'i ve vurus
+// kuyrugunu sirayla cagirir. Kamera/girdi hesabi (ekran -> dunya, gorunen dikdortgen, yakinlastirma, pan, etkin
+// basinc, sure, olay yonu) saftir: canvas/view_pure.dats; vurus penceresi: canvas/stroke_pure.dats.
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
+#include "sys/bounded_int.hats"
 staload "gl/gl_io.sats"
 
 #include "sys/airlock.hats"
@@ -9,298 +13,267 @@ staload "gl/gl_io.sats"
 staload "draw_engine/color.sats"
 staload "canvas/stroke_queue.sats"
 staload "canvas/layer_view.sats"
-staload "sys/capability.sats"
+staload "canvas/tile_pure.sats"
+staload "canvas/view_pure.sats"
+staload "canvas/stroke_pure.sats"
+staload "canvas/dab_pure.sats"
+staload "canvas/canvas_id.sats"
 staload "canvas/canvas.sats"
 staload "canvas/canvas_view.sats"
-#include "canvas/brush_borrow.hats"
 staload "canvas/layer_box.sats"
+staload "draw_engine/brush_view.sats"
 staload "brushes/brush_group.sats"
 staload "brushes/catalog.sats"
 staload "draw_engine/setting_id.sats"
 staload "canvas/surface_target.sats"
+staload "sys/screen_px.sats"
+staload "sys/nzfloat.sats"
 
-// Canvas tutamacinin temsili (canvas/canvas.sats): statik indeksi tasiyan int. Yalniz bu dosyada acik.
+// Canvas tutamacinin temsili (canvas/canvas_id.sats): statik indeksi tasiyan int. Yalniz bu dosyada acik.
+// DEGISMEZ: CanvasId(c) degeri c'dir ve yalniz canvas_create uretir (c = o anki canvas sayisi).
+// INDIRGENEMEZ: gecerlilik (c < n, CanvasArena(n, nb)) statik indekstedir ve tutamac duz bir int(c) olsa da gecerli olurdu; assume'un
+// korudugu sey KOKENDIR: tutamac tamsayidan ya da kayittan uydurulamaz, baska turdeki tutamac yerine verilemez,
+// uzerinde tamsayi islemi yapilamaz (tests/negative/handle_*). Saydam bir tip (int, kayit sarmalayici, fantom indeks)
+// her ice alana kurucuyu acardi; ATS'te kurucusu gizli tip yalniz abstype + assume ile kurulur.
 assume CanvasId(c:int) = int(c)
 
-typedef canvas_state_record = @{
-    brush = BrushRef,
+// Canvas kaydi: firca tutamaci tipte yasayan fircadir (b < nb, nb = arenanin firca sayisi; canvas_create'in tipi).
+// Katman yuvasi canvas indeksinin kendisidir (layer_of); layer_ready katmanin ilk cizimde
+// etkinlestigini tasir (eski tembel katman olusturma ani: ondan once dab cizilmez).
+typedef canvas_state_record(nb:int) = @{
+    brush = BrushIx(nb),
     mode = DrawMode,
-    layer = MpLayer,
+    layer_ready = bool,
     cam_x = float,
     cam_y = float,
-    zoom = float,
+    zoom = PosF,
     last_mouse_x = float,
     last_mouse_y = float,
     last_time = double,
-    q = StrokeQ
+    win = StrokeWindow
 }
 
-fn tgt_of(s: canvas_state_record): MpTarget = @{layer = s.layer, mode = s.mode}
+// Katman yuvalari canvas yuvalarini kapsar: yuva c canvas c'nindir (layer_of), havuz dolulugu temsil edilemez.
+prfn canvas_layers_fit(): [CANVAS_CAP <= LAYER_CAP] void = ()
 
-val g_blank = @{
-    brush = brush_none(),
-    mode = DrawPaint(),
-    layer = layer_none(),
-    cam_x = 0.0f,
-    cam_y = 0.0f,
-    zoom = 1.0f,
-    last_mouse_x = 0.0f,
-    last_mouse_y = 0.0f,
-    last_time = 0.0,
-    q = ~1
-}: canvas_state_record
-// Canvas arenasi (G25: surec omurlu global yok): canvas kayitlari ve alt arenalarin (katman, cizgi kuyrugu, firca)
-// dogrusal sahibi. CanvasBox CanvasArena'nin (canvas.sats) temsilidir; disarida soyuttur. Ilk degerler eski dosya
-// duzeyindeki tablolarla aynidir.
-vtypedef CanvasRec = @{
-    g_alive = arrayptr(int, CANVAS_CAP),
-    g_claim = arrayptr(int, CANVAS_CAP),
-    g_canvas = arrayptr(canvas_state_record, CANVAS_CAP),
-    g_fresh = int,
+typedef CIx = Ix(CANVAS_CAP)
+
+// Katman yuvasi = canvas tutamaci (canvas_layers_fit: CANVAS_CAP <= LAYER_CAP).
+fn layer_of(h: CIx): LayerSlot = h
+
+fn tgt_of{nb:int}(h: CIx, s: canvas_state_record(nb)): MpTarget =
+    @{layer = layer_of(h), ready = s.layer_ready, mode = s.mode}
+
+// Yeni (ya da henuz olusturulmamis yuvadaki) canvas kaydi.
+fn fresh_record{nb:int}(brush: BrushIx(nb)): canvas_state_record(nb) =
+    @{
+        brush = brush,
+        mode = DrawPaint(),
+        layer_ready = false,
+        cam_x = 0.0f,
+        cam_y = 0.0f,
+        zoom = posf_lit(FL_1()),
+        last_mouse_x = 0.0f,
+        last_mouse_y = 0.0f,
+        last_time = 0.0,
+        win = stroke_window_empty()
+    }
+
+// Canvas arenasi (G25: surec omurlu global yok): canvas kayitlari ve alt arenalarin (katman, firca) dogrusal sahibi;
+// vurus penceresi her canvas kaydinda duz bir kayittir. g_dab_limit / g_input_range raporlanmamis retlerdir
+// (cv_take_rejects / cv_take_input_reject). g_count = n olusturulan canvas sayisidir ve kutunun statik indeksidir
+// (0 <= n <= CANVAS_CAP): canvas'lar yok edilmez, yuvalar sirayla verilir, yani tutamac c yasiyor <=> c < n ve bu
+// olgu tutamacin tipindedir (CanvasIn(n)). CanvasBox(n, nb) CanvasArena(n, nb)'nin (canvas.sats) temsilidir;
+// disarida soyuttur. nb (firca sayisi) arena omru boyunca sabittir (canvas arenasi firca olusturmaz) ve kayitlardaki
+// firca tutamaclari ona gore tiplidir.
+vtypedef CanvasRec(n:int,nb:int) = @{
+    g_canvas = arrayptr(canvas_state_record(nb), CANVAS_CAP),
+    g_count = int(n),
     g_layers = LayerArena,
-    g_strokes = StrokeArena,
-    g_brushes = BrushArena
+    g_brushes = BrushArena(nb),
+    g_dab_limit = DabLimit,
+    g_input_range = bool
 }
 
-datavtype CanvasBox = CANVAS_BOX of (CanvasRec)
+datavtype CanvasBox(int,int) =
+    | {n,nb:nat | n <= CANVAS_CAP; nb >= 1} CANVAS_BOX(n, nb) of (CanvasRec(n, nb))
 
-assume CanvasArena = CanvasBox
+// DEGISMEZ: g_canvas[c] (c < n) canvas_create ile kurulmus kayittir; katman arenasinin yuvasi c bu canvas'indir;
+// g_brushes kayitlardaki firca tutamaclarinin arenasidir (nb sabit). Alanlarin tipi bu iliskileri tasimaz.
+// INDIRGENEMEZ: saydam bir datavtype kurucusunu (CANVAS_BOX) her ice alana acardi; alanlari disarida uretilebilir
+// (arrayptr, int, BrushArena) oldugundan baska bir modul n'yi kurulmamis kayitlarla (ya da baska bir katman
+// arenasiyla) eslestirip CanvasArena(n, nb) uydurabilirdi ve statik "c < n => kurulmus" olgusu anlamini yitirirdi.
+assume CanvasArena(n:int,nb:int) = CanvasBox(n, nb)
 
-implement canvas_arena_new(ba) =
-    CANVAS_BOX(
-        @{
-            g_alive = arrayptr_make_elt<int>(i2sz(CANVAS_CAP), 0),
-            g_claim = arrayptr_make_elt<int>(i2sz(CANVAS_CAP), 0),
-            g_canvas = arrayptr_make_elt<canvas_state_record>(i2sz(CANVAS_CAP), g_blank),
-            g_fresh = 0,
-            g_layers = layer_arena_new(),
-            g_strokes = stroke_arena_new(),
-            g_brushes = ba
-        }
-    )
+// Henuz olusturulmamis yuvalar arenanin ilk fircasiyla doldurulur (okunmazlar: c < n disindaki tutamac derlenmez).
+implement canvas_arena_new{n}(ba) = let
+    val b0 = brush_first(ba)
+in
+    CANVAS_BOX(@{
+        g_canvas = arrayptr_make_elt<canvas_state_record(n)>(i2sz(CANVAS_CAP), fresh_record{n}(b0)),
+        g_count = 0,
+        g_layers = layer_arena_new(),
+        g_brushes = ba,
+        g_dab_limit = WithinLimit(),
+        g_input_range = false
+    })
+end
 
 // Kapanis: canvas'lar ve fircalar hala "yasiyor" olabilir (cikista tek tek yok edilmez); arena tuketildigi icin
 // tutamaclar bir daha kullanilamaz. GL kaynaklari baglamla birlikte gitmistir (layer_arena_free GL cagirmaz).
 implement canvas_arena_free(ca) = let
     val+ ~CANVAS_BOX(cs) = ca
-    val () = arrayptr_free(cs.g_alive)
-    val () = arrayptr_free(cs.g_claim)
     val () = arrayptr_free(cs.g_canvas)
     val () = layer_arena_free(cs.g_layers)
-    val () = stroke_arena_free(cs.g_strokes)
 in
     brush_arena_free(cs.g_brushes)
 end
 
-// Canvas kaydina erisim yalniz CANVAS_LIVE kanitli giris noktalarindan gelir: kanit tutamacin araliginda
-// (c < CANVAS_CAP) ve yasadigini tasir, bu yuzden indeks tipli (CIx) ve "olu tutamacta bos kayit / etkisiz
-// yazma" dali yoktur.
-typedef CIx = Ix(CANVAS_CAP)
+// Canvas kaydina erisim tipli indeksle (CIx) yapilir: cv_* tutamaci c < n <= CANVAS_CAP tasir (CanvasIn(n), kutunun
+// indeksi); calisma zamani "yasiyor" denetimi ve "olu tutamacta bos kayit / etkisiz yazma" dali yoktur.
+fn cget{n,nb:int}(c: CIx, cs: &CanvasRec(n, nb)): canvas_state_record(nb) =
+    arrayptr_get_at(cs.g_canvas, c)
 
-fn cget(c: CIx, cs: &CanvasRec): canvas_state_record = arrayptr_get_at(cs.g_canvas, c)
-
-fn cput(c: CIx, v: canvas_state_record, cs: &CanvasRec): void = arrayptr_set_at(cs.g_canvas, c, v)
-
-// Canvas'lar program basinda sabit sayida (<= CANVAS_CAP) olusturulur; havuzun tukenmesi tasarim ihlalidir.
-fn canvas_alloc(v: canvas_state_record, cs: &CanvasRec): Ix(CANVAS_CAP) = let
-    val n = cs.g_fresh
-    val @(ok, c) = ix_try(n, CANVAS_CAP)
-in
-    if ok then let
-        val () = cs.g_fresh := n + 1
-        val () = arrayptr_set_at(cs.g_alive, c, 1)
-        val () = arrayptr_set_at(cs.g_canvas, c, v)
-    in
-        c
-    end else
-        anth_die_flat<Ix(CANVAS_CAP)>(DieAllocFailed())
-end
-
-// Fırça Sabitleri
-#define MINEPAINT_BRUSH_SETTING_COLOR_H 34
-#define MINEPAINT_BRUSH_SETTING_COLOR_S 35
-#define MINEPAINT_BRUSH_SETTING_COLOR_V 36
-
-fn i2f(i: int): float = g0int2float_int_float(i)
-
-fn f_lt(a: float, b: float): bool = a < b
-
-fn f_gt(a: float, b: float): bool = a > b
-
-fn f_add(a: float, b: float): float = g0float_add_float(a, b)
-
-fn f_sub(a: float, b: float): float = g0float_sub_float(a, b)
-
-fn f_mul(a: float, b: float): float = g0float_mul_float(a, b)
-
-fn f_div(a: float, b: float): float = g0float_div_float(a, b)
+fn cput{n,nb:int}(c: CIx, v: canvas_state_record(nb), cs: &CanvasRec(n, nb)): void =
+    arrayptr_set_at(cs.g_canvas, c, v)
 
 // --- Render Yardımcıları (SLAP, SRP) ---
-fn setup_canvas_viewport(gio: !GL_IO | w: int, h: int): void = {
+fn setup_canvas_viewport(gio: !GL_IO | w: ScreenExtent, h: ScreenExtent): void = {
+    val @(ortho_w, ortho_h) = canvas_ortho_extent(w, h)
     val () = glViewport(gio | 0, 0, w, h)
     val () = glMatrixMode(gio | GL_PROJECTION)
     val () = glLoadIdentity(gio | )
-    val () = glOrtho(gio | 0.0, g0int2float(w), g0int2float(h), 0.0, ~1.0, 1.0)
+    val () = glOrtho(gio | 0.0, ortho_w, ortho_h, 0.0, ~1.0, 1.0)
     val () = glMatrixMode(gio | GL_MODELVIEW)
     val () = glLoadIdentity(gio | )
     val () = glClearColor(gio | 0.07f, 0.07f, 0.07f, 1.0f)
     val () = glClear(gio | GL_COLOR_BUFFER_BIT)
 }
 
-fn put_layer(h: CIx, layer: MpLayer, cs: &CanvasRec): void = let
+// Katman ilk cizimde etkinlesir (eski tembel olusturma ani). Yuva sabittir: olusturma adimi ve havuz reddi yoktur.
+fn ensure_layer{n,nb:int}(h: CIx, cs: &CanvasRec(n, nb)): void = let
     val s = cget(h, cs)
+in
+    if not(s.layer_ready) then
+        cput(
+            h,
+            @{
+                brush = s.brush,
+                mode = s.mode,
+                layer_ready = true,
+                cam_x = s.cam_x,
+                cam_y = s.cam_y,
+                zoom = s.zoom,
+                last_mouse_x = s.last_mouse_x,
+                last_mouse_y = s.last_mouse_y,
+                last_time = s.last_time,
+                win = s.win
+            },
+            cs
+        )
+end
+
+fn draw_layer_content{n,nb:int}(
+    gio: !GL_IO | h: CIx,
+    canvas_w: ScreenExtent,
+    canvas_h: ScreenExtent,
+    cs: &CanvasRec(n, nb)
+): void = let
+    val () = ensure_layer(h, cs)
+    val s = cget(h, cs)
+in
+    layer_draw_tiles(
+        gio | layer_of(h),
+        view_rect(s.cam_x, s.cam_y, s.zoom, canvas_w, canvas_h),
+        s.zoom,
+        cs.g_layers
+    )
+end
+
+// Aralik disi girdi (pencere boyutu, imlec konumu, fare dugmesi) olayi islemez; ret arenada biriktirilir ve
+// cv_take_rejects ile bir kez raporlanir (canvas.sats CanvasRejects.input_range).
+fn note_input_reject{n,nb:int}(cs: &CanvasRec(n, nb)): void = cs.g_input_range := true
+
+// --- Çizim Render Fonksiyonu ---
+fn render_canvas{n,nb:int}(
+    gio: !GL_IO | h: CIx,
+    canvas_w: ScreenExtent,
+    canvas_h: ScreenExtent,
+    cs: &CanvasRec(n, nb)
+): void = let
+    val s = cget(h, cs)
+    val () = setup_canvas_viewport(gio | canvas_w, canvas_h)
+    val () = glPushMatrix(gio | )
+    val () = glTranslatef(gio | s.cam_x, s.cam_y, 0.0f)
+    val () = glScalef(gio | nzf_val(s.zoom), nzf_val(s.zoom), 1.0f)
+    val () = draw_layer_content(gio | h, canvas_w, canvas_h, cs)
+in
+    glPopMatrix(gio | )
+end
+
+// Pencere boyutu cv_* sinirinda BIR kez ScreenExtent'e ayristirilir; aralik disi boyutta canvas cizilmez (tipli ret).
+implement cv_render(gio | h, canvas_w, canvas_h, ca) = let
+    val+ @CANVAS_BOX(cs) = ca
+    val @(ok_w, w) = screen_extent_try(canvas_w)
+    val @(ok_h, hh) = screen_extent_try(canvas_h)
+    val r =
+        if ok_w && ok_h then
+            render_canvas(gio | h, w, hh, cs)
+        else
+            note_input_reject(cs)
+    prval () = fold@(ca)
+in
+    r
+end
+
+// --- Fare Tekerlegi Zoom (hesap saf: view_pure.dats wheel_camera) ---
+fn wheel_zoom_at{n,nb:int}(
+    h: CIx,
+    mx: ScreenPos,
+    my: ScreenPos,
+    dy: WheelStep,
+    cs: &CanvasRec(n, nb)
+): void = let
+    val s = cget(h, cs)
+    val cam = wheel_camera(s.cam_x, s.cam_y, s.zoom, mx, my, dy)
 in
     cput(
         h,
         @{
             brush = s.brush,
             mode = s.mode,
-            layer = layer,
-            cam_x = s.cam_x,
-            cam_y = s.cam_y,
-            zoom = s.zoom,
+            layer_ready = s.layer_ready,
+            cam_x = cam.cam_x,
+            cam_y = cam.cam_y,
+            zoom = cam.zoom,
             last_mouse_x = s.last_mouse_x,
             last_mouse_y = s.last_mouse_y,
             last_time = s.last_time,
-            q = s.q
+            win = s.win
         },
         cs
     )
 end
 
-// Katman kanitinin ucu: olusturulan katmanin sahipligi canvas durum kaydina birakilir.
-fn new_layer_handle(cs: &CanvasRec): MpLayer = let
-    val (pf | l) = layer_new(cs.g_layers)
-in
-    layer_stash(pf | l, cs.g_layers)
-end
-
-// Katman bir cizim boyunca odunc alinir (claim) ve geri verilir (stash).
-fn draw_layer_tiles(
-    gio: !GL_IO | layer: MpLayer,
-    vl: float,
-    vt: float,
-    vr: float,
-    vb: float,
-    zoom: float,
-    cs: &CanvasRec
-): void = let
-    val (pf | ok, l) = layer_claim(layer, cs.g_layers)
-in
-    if ok then let
-        prval Some_v(live) = pf
-        val () = layer_draw_tiles(live, gio | l, vl, vt, vr, vb, zoom, cs.g_layers)
-        (* seen: layer_stash odunc alinan tutamacin aynisini dondurur; katman canvas kaydinda zaten kayitli *)
-        val _ = layer_stash(live | l, cs.g_layers)
-    in
-        ()
-    end else let
-        prval None_v() = pf
-    in
-        ()
-    end
-end
-
-// Katman ilk cizimde tembel olusturulur.
-fn ensure_layer(h: CIx, cs: &CanvasRec): void =
-    if not(layer_is_some((cget(h, cs)).layer)) then put_layer(h, new_layer_handle(cs), cs)
-
-fn draw_layer_content(gio: !GL_IO | h: CIx, canvas_w: int, canvas_h: int, cs: &CanvasRec): void = let
-    val () = ensure_layer(h, cs)
-    val s = cget(h, cs)
-in
-    if layer_is_some(s.layer) then let
-        val cur_zoom = s.zoom
-        val vl = f_div(f_sub(0.0f, s.cam_x), cur_zoom)
-        val vt = f_div(f_sub(0.0f, s.cam_y), cur_zoom)
-        val vr = f_div(f_sub(i2f(canvas_w), s.cam_x), cur_zoom)
-        val vb = f_div(f_sub(i2f(canvas_h), s.cam_y), cur_zoom)
-    in
-        draw_layer_tiles(gio | s.layer, vl, vt, vr, vb, cur_zoom, cs)
-    end else
-        ()
-end
-
-// --- Çizim Render Fonksiyonu ---
-implement canvas_render(pf, gio | h, canvas_w, canvas_h, ca) = let
+// Imlec konumu ve tekerlek adimi cv_* sinirinda BIR kez ScreenPos / WheelStep'e ayristirilir; aralik disinda
+// yakinlastirma yapilmaz (tipli ret).
+implement cv_on_wheel(h, mx, my, dy, ca) = let
     val+ @CANVAS_BOX(cs) = ca
-    val r = (
-        let
-            val s = cget(h, cs)
-            val () = setup_canvas_viewport(gio | canvas_w, canvas_h)
-            val () = glPushMatrix(gio | )
-            val () = glTranslatef(gio | s.cam_x, s.cam_y, 0.0f)
-            val () = glScalef(gio | s.zoom, s.zoom, 1.0f)
-            val () = draw_layer_content(gio | h, canvas_w, canvas_h, cs)
-            val () = glPopMatrix(gio | )
-        in
-            ()
-        end
-    )
-    prval () = fold@(ca)
-in
-    r
-end
-
-// --- Fare Tekerleği Zoom ---
-fn wheel_zoom(cur_zoom: float, dy: int): float = let
-    val step_zoom =
-        if dy < 0 then
-            f_mul(cur_zoom, 1.15f)
+    val @(ok_x, x) = screen_pos_try(mx)
+    val @(ok_y, y) = screen_pos_try(my)
+    val @(ok_d, d) = wheel_step_try(dy)
+    val r =
+        if ok_x && ok_y && ok_d then
+            wheel_zoom_at(h, x, y, d, cs)
         else
-            f_mul(cur_zoom, 0.85f)
-    val min_clamped =
-        if f_lt(step_zoom, 0.02f) then
-            0.02f
-        else
-            step_zoom
-in
-    if f_gt(min_clamped, 50.0f) then
-        50.0f
-    else
-        min_clamped
-end
-
-// Imlecin altindaki tuval noktasi ayni kalacak sekilde kamera kaymasi (bir eksen).
-fn cam_shift(start: float, cam: float, cur_zoom: float, new_zoom: float): float = let
-    val before = f_div(f_sub(start, cam), cur_zoom)
-    val after = f_div(f_sub(start, cam), new_zoom)
-in
-    f_add(cam, f_mul(f_sub(after, before), new_zoom))
-end
-
-implement canvas_on_wheel(pf | h, mx, my, dy, ca) = let
-    val+ @CANVAS_BOX(cs) = ca
-    val r = (
-        let
-            val s = cget(h, cs)
-            val new_zoom = wheel_zoom(s.zoom, dy)
-        in
-            cput(
-                h,
-                @{
-                    brush = s.brush,
-                    mode = s.mode,
-                    layer = s.layer,
-                    cam_x = cam_shift(i2f(mx), s.cam_x, s.zoom, new_zoom),
-                    cam_y = cam_shift(i2f(my), s.cam_y, s.zoom, new_zoom),
-                    zoom = new_zoom,
-                    last_mouse_x = s.last_mouse_x,
-                    last_mouse_y = s.last_mouse_y,
-                    last_time = s.last_time,
-                    q = s.q
-                },
-                cs
-            )
-        end
-    )
+            note_input_reject(cs)
     prval () = fold@(ca)
 in
     r
 end
 
 // --- Pan ve Çizim Ayrımı (Flag Arguments Yasağı Çözümü) ---
-fn canvas_start_pan(h: CIx, mx: float, my: float, cs: &CanvasRec): void = let
+fn canvas_start_pan{n,nb:int}(h: CIx, mx: float, my: float, cs: &CanvasRec(n, nb)): void = let
     val s = cget(h, cs)
 in
     cput(
@@ -308,323 +281,327 @@ in
         @{
             brush = s.brush,
             mode = s.mode,
-            layer = s.layer,
+            layer_ready = s.layer_ready,
             cam_x = s.cam_x,
             cam_y = s.cam_y,
             zoom = s.zoom,
             last_mouse_x = mx,
             last_mouse_y = my,
             last_time = s.last_time,
-            q = s.q
+            win = s.win
         },
         cs
     )
 end
 
-// Sag dugme (3) silgi, digerleri boya.
-fn mode_of_button(btn: int): DrawMode = if btn = 3 then DrawErase() else DrawPaint()
+// Vurus tavani retlerini arenada biriktirir (cv_take_rejects bir kez raporlar).
+fn note_limit{n,nb:int}(lim: DabLimit, cs: &CanvasRec(n, nb)): void =
+    cs.g_dab_limit := limit_join(cs.g_dab_limit, lim)
 
-fn canvas_start_stroke(
+fn canvas_start_stroke{n,nb:int}(
     gio: !GL_IO | h: CIx,
     mx: float,
     my: float,
-    btn: int,
+    btn: ButtonCode,
     pressure: float,
     now: double,
-    cs: &CanvasRec
+    cs: &CanvasRec(n, nb)
 ): void = let
     val s = cget(h, cs)
-    val cur_zoom = s.zoom
-    val wx = f_div(f_sub(mx, s.cam_x), cur_zoom)
-    val wy = f_div(f_sub(my, s.cam_y), cur_zoom)
-    val () = stroke_queue_teleport(gio | tgt_of(s), s.brush, wx, wy, cs.g_brushes, cs.g_layers)
-    val () = stroke_queue_free(s.q, cs.g_strokes)
-    val eff_pressure = if pressure > 0.0f then pressure else 0.8f
+    val inp = stroke_input(mx, my, pressure, s.cam_x, s.cam_y, s.zoom)
+    val () = note_limit(
+        stroke_queue_teleport{nb}(
+            gio | tgt_of{nb}(h, s),
+            s.brush,
+            inp.wx,
+            inp.wy,
+            cs.g_brushes,
+            cs.g_layers
+        ),
+        cs
+    )
 in
     cput(
         h,
         @{
             brush = s.brush,
             mode = mode_of_button(btn),
-            layer = s.layer,
+            layer_ready = s.layer_ready,
             cam_x = s.cam_x,
             cam_y = s.cam_y,
             zoom = s.zoom,
             last_mouse_x = s.last_mouse_x,
             last_mouse_y = s.last_mouse_y,
             last_time = now,
-            q = stroke_queue_start(wx, wy, eff_pressure, cs.g_strokes)
+            win = stroke_window_start(inp)
         },
         cs
     )
 end
 
-implement canvas_on_mouse_down(pf, gio | h, mx, my, btn, is_pan, pressure, now, ca) = let
+// Fare dugmesi cv_* sinirinda BIR kez ButtonCode'a ayristirilir (aralik disi: olay islenmez, tipli ret); pan bayragi
+// `is_pan > 0` ile bool olur.
+fn mouse_down_at{n,nb:int}(
+    gio: !GL_IO | h: CIx,
+    mx: float,
+    my: float,
+    btn: ButtonCode,
+    pan: bool,
+    pressure: float,
+    now: double,
+    cs: &CanvasRec(n, nb)
+): void =
+    case+ route_down(btn, pan) of
+    | RoutePan() => canvas_start_pan(h, mx, my, cs)
+    | RouteStroke() => canvas_start_stroke(gio | h, mx, my, btn, pressure, now, cs)
+    | RouteIgnore() => ()
+
+implement cv_on_mouse_down(gio | h, mx, my, btn, is_pan, pressure, now, ca) = let
     val+ @CANVAS_BOX(cs) = ca
-    val r = (
-        if is_pan > 0 || btn = 2 then
-                canvas_start_pan(h, mx, my, cs)
-            else
-                canvas_start_stroke(gio | h, mx, my, btn, pressure, now, cs)
-    )
+    val @(ok, b) = button_code_try(btn)
+    val r =
+        if ok then
+            mouse_down_at(gio | h, mx, my, b, is_pan > 0, pressure, now, cs)
+        else
+            note_input_reject(cs)
     prval () = fold@(ca)
 in
     r
 end
 
-fn canvas_drag_pan(h: CIx, mx: float, my: float, cs: &CanvasRec): void = let
+fn canvas_drag_pan{n,nb:int}(h: CIx, mx: float, my: float, cs: &CanvasRec(n, nb)): void = let
     val s = cget(h, cs)
-    val dx = f_sub(mx, s.last_mouse_x)
-    val dy = f_sub(my, s.last_mouse_y)
 in
     cput(
         h,
         @{
             brush = s.brush,
             mode = s.mode,
-            layer = s.layer,
-            cam_x = f_add(s.cam_x, dx),
-            cam_y = f_add(s.cam_y, dy),
+            layer_ready = s.layer_ready,
+            cam_x = pan_cam(s.cam_x, mx, s.last_mouse_x),
+            cam_y = pan_cam(s.cam_y, my, s.last_mouse_y),
             zoom = s.zoom,
             last_mouse_x = mx,
             last_mouse_y = my,
             last_time = s.last_time,
-            q = s.q
+            win = s.win
         },
         cs
     )
 end
 
-fn canvas_drag_stroke(
+fn canvas_drag_stroke{n,nb:int}(
     gio: !GL_IO | h: CIx,
     mx: float,
     my: float,
     pressure: float,
     now: double,
-    cs: &CanvasRec
+    cs: &CanvasRec(n, nb)
 ): void = let
     val s = cget(h, cs)
-    val cur_zoom = s.zoom
-    val wx = f_div(f_sub(mx, s.cam_x), cur_zoom)
-    val wy = f_div(f_sub(my, s.cam_y), cur_zoom)
-    val cur_time = now
-    val elapsed = cur_time - s.last_time
-    val eff_pressure = if pressure > 0.0f then pressure else 0.8f
-    val nq = stroke_queue_step(gio | tgt_of(s), s.brush, s.zoom, s.q, wx, wy, eff_pressure, elapsed, cs.g_strokes, cs.g_brushes, cs.g_layers)
+    val pt = stroke_point(
+        stroke_input(mx, my, pressure, s.cam_x, s.cam_y, s.zoom),
+        stroke_elapsed(now, s.last_time)
+    )
+    val @(w2, lim) = stroke_queue_step{nb}(
+        gio | tgt_of{nb}(h, s),
+        s.brush,
+        nzf_val(s.zoom),
+        s.win,
+        pt,
+        cs.g_brushes,
+        cs.g_layers
+    )
+    val () = note_limit(lim, cs)
 in
     cput(
         h,
         @{
             brush = s.brush,
             mode = s.mode,
-            layer = s.layer,
+            layer_ready = s.layer_ready,
             cam_x = s.cam_x,
             cam_y = s.cam_y,
             zoom = s.zoom,
             last_mouse_x = s.last_mouse_x,
             last_mouse_y = s.last_mouse_y,
             last_time = s.last_time,
-            q = nq
+            win = w2
         },
         cs
     )
 end
 
-implement canvas_on_mouse_move(pf, gio | h, mx, my, btn, is_pan, pressure, now, ca) = let
+fn mouse_move_at{n,nb:int}(
+    gio: !GL_IO | h: CIx,
+    mx: float,
+    my: float,
+    btn: ButtonCode,
+    pan: bool,
+    pressure: float,
+    now: double,
+    cs: &CanvasRec(n, nb)
+): void =
+    case+ route_move(btn, pan) of
+    | RoutePan() => canvas_drag_pan(h, mx, my, cs)
+    | RouteStroke() => canvas_drag_stroke(gio | h, mx, my, pressure, now, cs)
+    | RouteIgnore() => ()
+
+implement cv_on_mouse_move(gio | h, mx, my, btn, is_pan, pressure, now, ca) = let
     val+ @CANVAS_BOX(cs) = ca
-    val r = (
-        if is_pan > 0 || btn = 2 then
-                canvas_drag_pan(h, mx, my, cs)
-            else if btn = 1 || btn = 3 then
-                canvas_drag_stroke(gio | h, mx, my, pressure, now, cs)
-            else
-                ()
-    )
+    val @(ok, b) = button_code_try(btn)
+    val r =
+        if ok then
+            mouse_move_at(gio | h, mx, my, b, is_pan > 0, pressure, now, cs)
+        else
+            note_input_reject(cs)
     prval () = fold@(ca)
 in
     r
 end
 
-fn canvas_finish_stroke(gio: !GL_IO | h: CIx, cs: &CanvasRec): void = let
+// Vurus sonu: pencerede kalan (en cok 3) nokta segment olusturamaz, cizilmeden birakilir (stroke_pure.sats).
+fn canvas_finish_stroke{n,nb:int}(h: CIx, cs: &CanvasRec(n, nb)): void = let
     val s = cget(h, cs)
-    val () = stroke_queue_finish(gio | tgt_of(s), s.brush, s.zoom, s.q, cs.g_strokes, cs.g_brushes, cs.g_layers)
-    val () = br_reset(s.brush, cs.g_brushes)
+    val () = minepaint_brush_reset(s.brush, cs.g_brushes)
 in
     cput(
         h,
         @{
             brush = s.brush,
             mode = s.mode,
-            layer = s.layer,
+            layer_ready = s.layer_ready,
             cam_x = s.cam_x,
             cam_y = s.cam_y,
             zoom = s.zoom,
             last_mouse_x = s.last_mouse_x,
             last_mouse_y = s.last_mouse_y,
             last_time = s.last_time,
-            q = ~1
+            win = stroke_window_empty()
         },
         cs
     )
 end
 
-implement canvas_on_mouse_up(pf, gio | h, mx, my, btn, is_pan, ca) = let
+fn mouse_up_at{n,nb:int}(h: CIx, btn: ButtonCode, pan: bool, cs: &CanvasRec(n, nb)): void =
+    case+ route_up(btn, pan) of
+    | RoutePan() => ()
+    | RouteStroke() => canvas_finish_stroke(h, cs)
+    | RouteIgnore() => ()
+
+implement cv_on_mouse_up(gio | h, mx, my, btn, is_pan, ca) = let
     val+ @CANVAS_BOX(cs) = ca
-    val r = (
-        if is_pan > 0 || btn = 2 then
-                ()
-            else
-                canvas_finish_stroke(gio | h, cs)
-    )
+    val @(ok, b) = button_code_try(btn)
+    val r =
+        if ok then
+            mouse_up_at(h, b, is_pan > 0, cs)
+        else
+            note_input_reject(cs)
     prval () = fold@(ca)
 in
     r
 end
 
 // --- Renk ve Fırça Ayarları ---
-implement canvas_set_brush_color(pf | ch, r, g, b, ca) = let
+implement cv_set_brush_color(h, rr, g, b, ca) = let
     val+ @CANVAS_BOX(cs) = ca
-    val r = (
-        let
-            val @(hue, sat, vv) = rgb_to_hsv(r, g, b)
-            val st = cget(ch, cs)
-            // Gecersiz firca tutamacinda (brush_none) claim basarisiz olur ve yazma yapilmaz.
-            val () = br_set_base_value(st.brush, SetColorH(), hue, cs.g_brushes)
-            val () = br_set_base_value(st.brush, SetColorS(), sat, cs.g_brushes)
+    val r =
+        (let
+            val @(hue, sat, vv) = rgb_to_hsv(rr, g, b)
+            val st = cget(h, cs)
+            val () = minepaint_brush_set_base_value(st.brush, SetColorH(), hue, cs.g_brushes)
+            val () = minepaint_brush_set_base_value(st.brush, SetColorS(), sat, cs.g_brushes)
         in
-            br_set_base_value(st.brush, SetColorV(), vv, cs.g_brushes)
-        end
-    )
+            minepaint_brush_set_base_value(st.brush, SetColorV(), vv, cs.g_brushes)
+        end)
     prval () = fold@(ca)
 in
     r
 end
 
-implement canvas_set_brush_setting(pf | h, id, v, ca) = let
+implement cv_set_brush_setting(h, id, v, ca) = let
     val+ @CANVAS_BOX(cs) = ca
-    val r = (
-        let
+    val r =
+        (let
             val st = cget(h, cs)
         in
-            br_set_base_value(st.brush, setting_of(id), v, cs.g_brushes)
-        end
-    )
+            minepaint_brush_set_base_value(st.brush, setting_at(id), v, cs.g_brushes)
+        end)
     prval () = fold@(ca)
 in
     r
 end
 
-implement canvas_apply_startup(pf | h, ca) = let
+implement cv_apply_startup(h, ca) = let
     val+ @CANVAS_BOX(cs) = ca
-    val r = (
-        let
+    val r =
+        (let
             val st = cget(h, cs)
         in
-            br_apply_startup(st.brush, cs.g_brushes)
-        end
-    )
+            minepaint_brush_apply_startup(st.brush, cs.g_brushes)
+        end)
     prval () = fold@(ca)
 in
     r
 end
 
-implement canvas_apply_catalog_brush(pf | h, g, i, ca) = let
+implement cv_apply_catalog_brush(h, g, i, ca) = let
     val+ @CANVAS_BOX(cs) = ca
-    val r = (
-        let
-            val st = cget(h, cs)
-            (* seen: false yalniz firca tutamaci olu / yok ya da su an odunc ise doner (hicbir sey yazilmaz); canvas'in
-               fircasi canvas_state_create'ten beri yasar ve bu tek is parcacikli akista odunc degildir. ui yuzu
-               (canvas_view.sats: void) sonucu tasimaz. *)
-            val _ = catalog_apply_brush(st.brush, g, i, cs.g_brushes)
-        in
-            ()
-        end
-    )
-    prval () = fold@(ca)
-in
-    r
-end
-
-implement canvas_get_brush_setting(pf | h, id, ca) = let
-    val+ @CANVAS_BOX(cs) = ca
-    val r = (
-        let
+    val r =
+        (let
             val st = cget(h, cs)
         in
-            // Gecersiz firca tutamacinda claim basarisiz olur ve br_get_base_value 0.0f dondurur (eski `else 0.0f`).
-            br_get_base_value(st.brush, setting_of(id), cs.g_brushes)
-        end
-    )
+            catalog_apply_brush(st.brush, g, i, cs.g_brushes)
+        end)
     prval () = fold@(ca)
 in
     r
 end
 
-// Kanit uretimi sys/capability.sats cap_mint/cap_burn ile; CAP_AUTH_CANVAS yalniz burada acik oldugu icin
-// CANVAS_LIVE baska modulde uretilemez (tip hatasi). Yalniz canvas_state_create ve canvas_claim uretir.
-assume CAP_AUTH_CANVAS = unit_p
-
-implement canvas_state_create(brush, ca) = let
+implement cv_get_brush_setting(h, id, ca) = let
     val+ @CANVAS_BOX(cs) = ca
-    val r = (
-        let
-            val n = canvas_alloc(@{
-                brush = brush,
-                mode = DrawPaint(),
-                layer = layer_none(),
-                cam_x = 0.0f,
-                cam_y = 0.0f,
-                zoom = 1.0f,
-                last_mouse_x = 0.0f,
-                last_mouse_y = 0.0f,
-                last_time = 0.0,
-                q = ~1
-            }, cs)
+    val r =
+        (let
+            val st = cget(h, cs)
         in
-            (cap_mint(OWN_CANVAS(), unit_p()) | n)
-        end
-    )
+            minepaint_brush_get_base_value(st.brush, setting_at(id), cs.g_brushes)
+        end)
     prval () = fold@(ca)
 in
     r
 end
 
-implement canvas_stash(pf | h, ca) = let
+// Yeni canvas: yuva n (n < CANVAS_CAP tipte) kurulur ve arena n+1 canvas'li olur. Havuz dolulugu ve firca
+// tutamacinin gecerliligi (b < nb) STATIK on kosuldur: ret yolu ve calisma zamani denetimi yoktur (kabuk app/ui.dats
+// ui_init tek canvas'i bos arenada olusturur: 0 < CANVAS_CAP).
+implement canvas_create{n,nb}{b}(brush, ca) = let
     val+ @CANVAS_BOX(cs) = ca
-    val r = (
-        let
-            prval () = cap_burn(OWN_CANVAS(), unit_p(), pf)
-            val () = arrayptr_set_at(cs.g_claim, h, 0)
-        in
-            h
-        end
-    )
+    val c = cs.g_count
+    val () = arrayptr_set_at(cs.g_canvas, c, fresh_record{nb}(brush))
+    val () = cs.g_count := c + 1
+    prval () = fold@(ca)
+in
+    c
+end
+
+implement canvas_index(c) = c
+
+// Raporlanmamis retler (canvas.sats CanvasRejects): okunur ve temizlenir.
+implement cv_take_rejects(ca) = let
+    val+ @CANVAS_BOX(cs) = ca
+    val r = @{dab_limit = limit_hit(cs.g_dab_limit)}
+    val () = cs.g_dab_limit := WithinLimit()
     prval () = fold@(ca)
 in
     r
 end
 
-// Gecersiz ham tutamac (aralik disi / olu / zaten odunc) kanit uretmez: (false, _) doner, cagiran islemi atlar.
-fn claim_canvas(
-    raw: CanvasRef,
-    cs: &CanvasRec
-): [ok:bool][c:nat | c < CANVAS_CAP] (option_v(CANVAS_LIVE(c), ok) | bool(ok), CanvasId(c)) = let
-    val @(ok_r, r) = ix_try(raw, CANVAS_CAP)
-in
-    // Cift claim engeli: canvas zaten odunc alinmissa kanit bir daha uretilmez.
-    if ok_r * (arrayptr_get_at(cs.g_alive, r) != 0) * (arrayptr_get_at(cs.g_claim, r) = 0) then let
-        val () = arrayptr_set_at(cs.g_claim, r, 1)
-    in
-        (Some_v(cap_mint(OWN_CANVAS(), unit_p())) | true, r)
-    end else
-        (None_v() | false, r)
-end
-
-implement canvas_claim(raw, ca) = let
+// Raporlanmamis girdi aralik reti (canvas.sats cv_take_input_reject): okunur ve temizlenir.
+implement cv_take_input_reject(ca) = let
     val+ @CANVAS_BOX(cs) = ca
-    val (pf | ok, c) = claim_canvas(raw, cs)
+    val r = cs.g_input_range
+    val () = cs.g_input_range := false
     prval () = fold@(ca)
 in
-    (pf | ok, c)
+    r
 end

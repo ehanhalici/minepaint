@@ -11,4 +11,7 @@ datatype DragKind =
     | DragSv
     | DragSlider
 
-typedef WidgetDrag = @{kind = DragKind, slider = SliderId}
+typedef WidgetDrag = @{
+    kind = DragKind,
+    slider = SliderId
+}

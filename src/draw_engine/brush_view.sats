@@ -1,9 +1,14 @@
 // src/draw_engine/brush_view.sats
-// Firca motoru icin dogrusal yetenek: BRUSH_LIVE(b) olmadan firca islemi yapilamaz.
-// Kanit minepaint_brush_new ile uretilir; kullanan modul minepaint_brush_claim ile odunc alir,
-// minepaint_brush_stash ile geri verir.
+// Firca arenasi SAYI INDEKSLIDIR: BrushArena(n) = su ana kadar olusturulmus n firca (0 <= n <= BRUSH_CAP). Fircalar yok
+// edilmez ve yuvalar sirayla verilir (yuva b = b. olusturulan firca), bu yuzden "yasiyor" olgusu tam olarak b < n'dir
+// ve STATIKTIR: her firca islemi {b,n | b < n} ister; olu/aralik disi tutamac derlenmez (calisma zamani "yasiyor +
+// alinmamis" denetimi, claim/stash bayraklari ve BRUSH_LIVE kaniti yoktur). Yeni firca arenayi n'den n+1'e tasir.
+// Ozel erisim dogrusal oduncten gelir: her islem arenayi `!BrushArena(n)` ile alir, ayni anda ikinci bir yazar
+// tipce yoktur.
 // Firca tutamaci SOYUT duz tiptir (BrushId(b), C ABI'si int): temsili (int(b)) yalniz sahibi
-// draw_engine/brush.dats'ta acik; CanvasId/LayerId/MappingId yerine verilmesi ve tamsayi islemi tip hatasidir.
+// draw_engine/brush.dats'ta acik; tamsayidan uydurulamaz, CanvasId yerine verilmesi ve tamsayi islemi tip
+// hatasidir. Tutamaci yalniz minepaint_brush_new (yeni firca; arena kapasitesi statik on kosul) ve brush_first (bos
+// olmayan arenanin ilk fircasi) uretir; ham int'ten tutamaca ayristirma (ve calisma zamani denetimi) yoktur.
 //
 // Saf cekirdek / emirli kabuk: motor hicbir etki kaniti (GL_IO, X_IO, ...) tutmaz ve hicbir sey cizmez. Bir girdi
 // ornegi (x, y, basinc, dtime) su adimlarla islenir; her karar veri olarak doner, cizimi kabuk yapar
@@ -16,56 +21,68 @@
 // Motor durumu cizim sonucuna bagli degildir (libmypaint'te oldugu gibi): adim dizisi ve float islem sirasi eski
 // "hesapla + ciz" dongusuyle bit duzeyinde aynidir.
 
-staload "sys/capability.sats"
 staload "draw_engine/setting_id.sats"
 
 #define BRUSH_CAP 8
 
-stadef BRUSH_LIVE(b:int) = CAP(KIND_BRUSH, b)
-
 abst@ype BrushId(b:int) = int
-// Kanitsiz saklanan tutamac (canvas kaydi, katalog yukleme girisi); ~1 = yok (brush_none).
-typedef BrushRef = [b:int | b >= ~1] BrushId(b)
-
-fun brush_none(): BrushId(~1) = "ext#brush_none"
+// n fircali arenada gecerli tutamac.
+typedef BrushIx(n:int) = [b:nat | b < n] BrushId(b)
 
 // Firca arenasi (fircalar + egri ve rng arenalari): dogrusal sahip (G25: surec omurlu global yok). Kabuk acilista
 // brush_arena_new ile kurar, canvas arenasina devreder; kapanista brush_arena_free serbest birakir. Temsili yalniz
 // draw_engine/brush.dats'ta acik (assume); her firca islemi arenayi `!` ile odunc alir.
-absvtype BrushArena = ptr
-fun brush_arena_new(): BrushArena = "ext#brush_arena_new"
-fun brush_arena_free(ba: BrushArena): void = "ext#brush_arena_free"
+absvtype BrushArena(n:int) = ptr
 
-fun minepaint_brush_new(ba: !BrushArena): [b:nat | b < BRUSH_CAP] (BRUSH_LIVE(b) | BrushId(b)) = "ext#minepaint_brush_new"
+fun brush_arena_new(): BrushArena(0) = "ext#brush_arena_new"
+fun brush_arena_free{n:int}(ba: BrushArena(n)): void = "ext#brush_arena_free"
 
-fun minepaint_brush_reset{b:nat | b < BRUSH_CAP}(
-    pf: !BRUSH_LIVE(b) | b: BrushId(b),
-    ba: !BrushArena
+// Yeni firca: yuva n kurulur ve arena n+1 fircali olur. Arena kapasitesi (n < BRUSH_CAP) STATIK on kosuldur: dolu
+// arenada cagri derlenmez (tests/negative/brush_new_full_arena.dats); ret yolu ve calisma zamani denetimi yoktur
+// (kabuk app/ui.dats ui_init tek fircayi bos arenada olusturur: 0 < BRUSH_CAP). C ABI'si int.
+fun minepaint_brush_new{n:nat | n < BRUSH_CAP}(
+    ba: !BrushArena(n) >> BrushArena(n + 1)
+): BrushId(n) = "ext#minepaint_brush_new"
+// Bos olmayan arenanin ilk fircasi (yuva 0 her zaman ilk olusturulan fircadir).
+fun brush_first{n:pos}(ba: !BrushArena(n)): BrushId(0)
+
+fun minepaint_brush_reset{b,n:nat | b < n}(
+    b: BrushId(b),
+    ba: !BrushArena(n)
 ): void = "ext#minepaint_brush_reset"
-fun minepaint_brush_new_stroke{b:nat | b < BRUSH_CAP}(
-    pf: !BRUSH_LIVE(b) | b: BrushId(b),
-    ba: !BrushArena
+fun minepaint_brush_new_stroke{b,n:nat | b < n}(
+    b: BrushId(b),
+    ba: !BrushArena(n)
 ): void = "ext#minepaint_brush_new_stroke"
-fun minepaint_brush_set_base_value{b:nat | b < BRUSH_CAP}(
-    pf: !BRUSH_LIVE(b) | b: BrushId(b),
+fun minepaint_brush_set_base_value{b,n:nat | b < n}(
+    b: BrushId(b),
     id: SettingId,
     v: float,
-    ba: !BrushArena
+    ba: !BrushArena(n)
 ): void = "ext#minepaint_brush_set_base_value"
-fun minepaint_brush_get_base_value{b:nat | b < BRUSH_CAP}(
-    pf: !BRUSH_LIVE(b) | b: BrushId(b),
+fun minepaint_brush_get_base_value{b,n:nat | b < n}(
+    b: BrushId(b),
     id: SettingId,
-    ba: !BrushArena
+    ba: !BrushArena(n)
 ): float = "ext#minepaint_brush_get_base_value"
-fun minepaint_brush_apply_startup{b:nat | b < BRUSH_CAP}(
-    pf: !BRUSH_LIVE(b) | b: BrushId(b),
-    ba: !BrushArena
+fun minepaint_brush_apply_startup{b,n:nat | b < n}(
+    b: BrushId(b),
+    ba: !BrushArena(n)
 ): void = "ext#minepaint_brush_apply_startup"
 
 // --- Saf adim arayuzu (G22 kalibi: cekirdek istegini veri olarak dondurur, kabuk yorumlar) ---
 
+// Dab'in yaricap sinifi. DabFinite: radius dab'in yaricapidir. DabUnbounded: anti-alias paydasi (1 - sertlik)
+// binary32'de tam 0 oldu (or. yaricap 1000, sertlik 1, anti_aliasing 1e-5: (opt - min/2) / (opt + min/2) 1.0'a
+// yuvarlanir); libmypaint'in ifadesi burada min_fadeout / 0 = +inf yaricap verirdi. Bolme yapilmaz: radius
+// paydir (min_fadeout > 0), sertlik 1'dir ve dab tanimca sinirsizdir; canvas onu cizmeden reddeder
+// (canvas/dab_pure.dats dab_plan: DabRejected, eski +inf yaricapla ayni karar). Motor durumu bundan etkilenmez.
+datatype DabExtent =
+    | DabFinite
+    | DabUnbounded
+
 // Motorun cizim istegi: tek dab (duz kayit; kutu/tahsis yok). Konum dunya koordinatidir; renk [0, 1] RGB,
-// opaklik/sertlik dab basinadir; aspect >= 1 elips eksen orani, angle radyan.
+// opaklik/sertlik dab basinadir; aspect >= 1 elips eksen orani, angle radyan; extent yaricap sinifi (yukarida).
 typedef Dab = @{
     x = float,
     y = float,
@@ -76,7 +93,8 @@ typedef Dab = @{
     opaque = float,
     hardness = float,
     aspect = float,
-    angle = float
+    angle = float,
+    extent = DabExtent
 }
 
 // Suren hareketin durumu (duz kayit): yumusatilmis hedef, temiz basinc, gorunum yakinlastirmasi, kalan sure,
@@ -96,51 +114,42 @@ datatype StrokeKind =
     | StrokeRestart
     | StrokeMotion
 
-fun minepaint_brush_stroke_kind{b:nat | b < BRUSH_CAP}(
-    pf: !BRUSH_LIVE(b) | b: BrushId(b),
+fun minepaint_brush_stroke_kind{b,n:nat | b < n}(
+    b: BrushId(b),
     dtime: double,
-    ba: !BrushArena
+    ba: !BrushArena(n)
 ): StrokeKind = "ext#minepaint_brush_stroke_kind"
 // Vurusu ornege oturtur (konum/basinc/yaricap/dab oranlari); dab uretmez.
-fun minepaint_brush_restart{b:nat | b < BRUSH_CAP}(
-    pf: !BRUSH_LIVE(b) | b: BrushId(b),
+fun minepaint_brush_restart{b,n:nat | b < n}(
+    b: BrushId(b),
     x: float,
     y: float,
     pressure: float,
-    ba: !BrushArena
+    ba: !BrushArena(n)
 ): void = "ext#minepaint_brush_restart"
 // Hareketi baslatir: hedef yumusatilir, ilk dab sayisi hesaplanir. Egim, gorunum/kalem donusu ve `linear` motor
 // tarafindan kullanilmaz (eski davranis), bu yuzden arayuzde yoktur.
-fun minepaint_brush_motion_begin{b:nat | b < BRUSH_CAP}(
-    pf: !BRUSH_LIVE(b) | b: BrushId(b),
+fun minepaint_brush_motion_begin{b,n:nat | b < n}(
+    b: BrushId(b),
     x: float,
     y: float,
     pressure: float,
     dtime: double,
     viewzoom: float,
-    ba: !BrushArena
+    ba: !BrushArena(n)
 ): Motion = "ext#minepaint_brush_motion_begin"
 // true = siradaki dab var (dabs_moved + dabs_todo >= 1). Saf: firca durumuna bakmaz.
 fun minepaint_brush_motion_pending(m: Motion): bool = "ext#minepaint_brush_motion_pending"
 // Bir adim: durumlar ilerler, dab hesaplanir (RNG dahil) ve kalan dab sayisi yeniden olculur. Dab'i cizmek
 // cagiranin isidir; motor durumu cizim sonucuna bagli degildir. Yalniz pending iken cagrilir.
-fun minepaint_brush_motion_step{b:nat | b < BRUSH_CAP}(
-    pf: !BRUSH_LIVE(b) | b: BrushId(b),
+fun minepaint_brush_motion_step{b,n:nat | b < n}(
+    b: BrushId(b),
     m: Motion,
-    ba: !BrushArena
+    ba: !BrushArena(n)
 ): @(Dab, Motion) = "ext#minepaint_brush_motion_step"
 // Hareketin kalanini isler (kalan sure ve kismi dab durumlara yazilir).
-fun minepaint_brush_motion_finish{b:nat | b < BRUSH_CAP}(
-    pf: !BRUSH_LIVE(b) | b: BrushId(b),
+fun minepaint_brush_motion_finish{b,n:nat | b < n}(
+    b: BrushId(b),
     m: Motion,
-    ba: !BrushArena
+    ba: !BrushArena(n)
 ): void = "ext#minepaint_brush_motion_finish"
-
-fun minepaint_brush_stash{b:nat | b < BRUSH_CAP}(
-    pf: BRUSH_LIVE(b) | b: BrushId(b),
-    ba: !BrushArena
-): BrushId(b) = "ext#minepaint_brush_stash"
-fun minepaint_brush_claim(
-    raw: BrushRef,
-    ba: !BrushArena
-): [ok:bool][b:nat | b < BRUSH_CAP] (option_v(BRUSH_LIVE(b), ok) | bool(ok), BrushId(b)) = "ext#minepaint_brush_claim"

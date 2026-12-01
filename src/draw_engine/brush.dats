@@ -2,18 +2,18 @@
 // Brush records live in a linear arena (BrushArena, owned by the canvas arena; freed at shutdown).
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
+#include "sys/bounded_int.hats"
 #include "./minepaint_types.hats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
-staload "sys/capability.sats"
 staload "draw_engine/brush_view.sats"
 
-staload "./settings.dats"
 staload "draw_engine/setting_id.sats"
 staload "draw_engine/state_id.sats"
 staload "draw_engine/input_id.sats"
 staload "draw_engine/helpers.sats"
 staload "sys/libc.sats"
+staload "sys/nzfloat.sats"
 staload "draw_engine/rng.sats"
 staload "draw_engine/brush_settings.sats"
 staload "draw_engine/brush_load.sats"
@@ -21,71 +21,73 @@ staload "draw_engine/mapping_view.sats"
 staload "draw_engine/brush_internal.sats"
 #include "./brushsettings_gen.hats"
 
-#define RNG_NONE (~1)
 #define ST_N 44
 #define BV_N MINEPAINT_BRUSH_SETTINGS_COUNT
 #define ST_SLOTS (BRUSH_CAP * ST_N)
 #define BV_SLOTS (BRUSH_CAP * BV_N)
 
-// Arena kapasitelerinin iliskisi DERLEME ZAMANI olgusudur: her firca BV_N (= ayar sayisi) egri ayirir
-// (alloc_mappings) ve BRUSH_CAP firca ayni anda yasayabilir; egri arenasi (mapping_view.sats MAPPING_CAPACITY)
-// hepsine yetmezse find_free_slot olumcul durur. Firca basina en cok bir rng uretecidir (jitter_rng), rng
-// arenasi (rng.sats RNG_CAP) da BRUSH_CAP'e yetmelidir. Esitsizliklerden biri bozulursa bu tanim
-// `unsolved constraint` ile derlenmez (kapasiteler yeniden ayrisamaz).
+// Arena kapasitelerinin iliskisi DERLEME ZAMANI olgusudur: firca yuvasi b'nin ayari i'nin egrisi egri arenasinin
+// bv_slot(b, i) yuvasidir (map_slot), ureteci rng arenasinin b yuvasidir (rng_of). Yuva aramasi ve "arena dolu" dali
+// yoktur; map_slot/rng_of'un tipi her cagri yerinde BRUSH_CAP * BV_N <= MAPPING_CAPACITY ve BRUSH_CAP <= RNG_CAP'i
+// cozucuye kanitlatir. Esitsizliklerden biri bozulursa bu tanim (ve map_slot/rng_of) `unsolved constraint` ile
+// derlenmez.
 prfn brush_arenas_fit(): [BRUSH_CAP * BV_N <= MAPPING_CAPACITY; BRUSH_CAP <= RNG_CAP] void = ()
 
-// Arenalar dogrusal BrushRec kaydindadir (`bs: &BrushRec` son parametre). Icerideki tum islevler BIx + tipli
-// ayar/durum indeksi (SettingIx / state_ix) alir
-// ve yeniden denetlemez. Katalog yukleme ve motor yolu BRUSH_LIVE kaniti tasir (yasayan firca; ayristirma yok).
-// Kanitsiz tutamac (BrushRef) yalniz C'ye acik draw_engine_brush_free/get_state/set_state'te kalir: orada BIR
-// kez `live_brush` ile ayristirilir ve ret tipli sonuc olarak doner (sessiz varsayilan/etkisiz yazma yok).
+// Arenalar dogrusal BrushRec kaydindadir (`bs: &BrushRec(n)` son parametre). Icerideki tum islevler BIx + tipli
+// ayar/durum indeksi (SettingIx / state_ix) alir ve yeniden denetlemez. Disa acik her islem {b,n | b < n} tutamac ve
+// BrushArena(n) alir; kutu n <= BRUSH_CAP'i tasidigi icin b < BRUSH_CAP (BIx) cozucuye kanitlidir. Yasama denetimi
+// ve claim/stash bayragi yoktur: firca yok edilmez, yuvalar sirayla verilir (yuva b yasiyor <=> b < n).
 typedef BIx = Ix(BRUSH_CAP)
 
 // Firca tutamacinin temsili (draw_engine/brush_view.sats): statik indeksi tasiyan int. Yalniz bu dosyada acik.
+// DEGISMEZ: BrushId(b) degeri b'dir ve yalniz minepaint_brush_new (b = o anki firca sayisi) ve brush_first (0) uretir.
+// INDIRGENEMEZ: gecerlilik (b < n, BrushArena(n)) statik indekstedir ve tutamac duz bir int(b) olsa da gecerli olurdu; assume'un
+// korudugu sey KOKENDIR: tutamac tamsayidan ya da kayittan uydurulamaz, baska turdeki tutamac yerine verilemez,
+// uzerinde tamsayi islemi yapilamaz (tests/negative/handle_*). Saydam bir tip (int, kayit sarmalayici, fantom indeks)
+// her ice alana kurucuyu acardi; ATS'te kurucusu gizli tip yalniz abstype + assume ile kurulur.
 assume BrushId(b:int) = int(b)
 
-implement brush_none() = ~1
-
-// Firca yuvasinin rng'si: RNG_NONE (~1, henuz yok) ya da yasayan rng tutamaci.
-typedef RngSlot = [r:int | r >= ~1; r < RNG_CAP] int(r)
-
 // Firca arenasi (G25: surec omurlu global yok): dogrusal kayit, egri (MapArena) ve rng (RngArena) arenalarinin da
-// sahibidir. Kutu (BrushBox) BrushArena'nin (brush_view.sats) temsilidir; disarida soyuttur. Ilk degerler eski dosya
-// duzeyindeki tablolarla aynidir.
+// sahibidir. Kutu (BrushBox(n)) BrushArena(n)'nin (brush_view.sats) temsilidir; disarida soyuttur. Kutunun ilk
+// alani n = olusturulmus firca sayisi = sonraki yuva (tipte, kutu n <= BRUSH_CAP tasir).
+// Gercek yaricap durumu (libmypaint STATE_ACTUAL_RADIUS) ham float durum dizisinde DEGIL, tipli yuvadadir:
+// @(kuruldu_mu, yaricap). Tek yazari radius_store'dur ve yalniz clamp_radius ciktisini (NzF(1)) alir; kurulmamis
+// yuva (yeni firca) eski 0.0 degerinin karsiligidir (eski `<= 0.001` sinamasi yalniz onu yakaliyordu, cunku
+// clamp_radius >= 0.2 ya da NaN yazar). StN4 (eski StActualRadius) ham durum dizisinde kullanilmaz.
+typedef RadiusSlot = @(bool, PosF)
+
+// Kurulmamis yaricap yuvasi (yeni firca; eski 0.0). Yaricap bileseni okunmaz (radius_store ilk okumadan once yazar).
+fn radius_unset(): RadiusSlot = @(false, posf_lit(FL_1()))
+
 vtypedef BrushRec = @{
-    g_alive = arrayptr(int, BRUSH_CAP),
     g_reset = arrayptr(int, BRUSH_CAP),
-    g_claim = arrayptr(int, BRUSH_CAP),
-    g_rng = arrayptr(RngSlot, BRUSH_CAP),
+    g_radius = arrayptr(RadiusSlot, BRUSH_CAP),
     g_state = arrayptr(float, ST_SLOTS),
     g_base = arrayptr(float, BV_SLOTS),
     g_val = arrayptr(float, BV_SLOTS),
-    g_map = arrayptr(MappingRef, BV_SLOTS),
-    g_fresh = int,
-    g_nfree = int,
-    g_free = arrayptr(BIx, BRUSH_CAP),
     g_maps = MapArena,
     g_rngs = RngArena
 }
 
-datavtype BrushBox = BRUSH_BOX of (BrushRec)
+datavtype BrushBox(int) =
+    | {n:nat | n <= BRUSH_CAP} BRUSH_BOX(n) of (int(n), BrushRec)
 
-assume BrushArena = BrushBox
+// BrushArena(n) = BrushBox(n): n olusturulmus firca, 0 <= n <= BRUSH_CAP; yuva b (b < n) brush_create ile kurulmustur.
+// DEGISMEZ: yuva b < n'nin durum/ayar/egri/rng kayitlari brush_create ile kurulmustur; egri arenasi ve rng arenasi bu
+// fircalarindir. INDIRGENEMEZ: saydam bir datavtype kurucusunu (BRUSH_BOX) acardi; sayac ve diziler disarida
+// uretilebilir oldugundan BrushArena(n) kurulmamis yuvalarla uydurulabilirdi (tests/negative/arena_count_forge.dats
+// yalniz brush_arena_new yolunu sinar). Kurucusu gizli tip ATS'te yalniz abstype + assume ile kurulur.
+assume BrushArena(n:int) = BrushBox(n)
 
 implement brush_arena_new() =
     BRUSH_BOX(
+        0,
         @{
-            g_alive = arrayptr_make_elt<int>(i2sz(BRUSH_CAP), 0),
             g_reset = arrayptr_make_elt<int>(i2sz(BRUSH_CAP), 0),
-            g_claim = arrayptr_make_elt<int>(i2sz(BRUSH_CAP), 0),
-            g_rng = arrayptr_make_elt<RngSlot>(i2sz(BRUSH_CAP), RNG_NONE),
+            g_radius = arrayptr_make_elt<RadiusSlot>(i2sz(BRUSH_CAP), radius_unset()),
             g_state = arrayptr_make_elt<float>(i2sz(ST_SLOTS), 0.0f),
             g_base = arrayptr_make_elt<float>(i2sz(BV_SLOTS), 0.0f),
             g_val = arrayptr_make_elt<float>(i2sz(BV_SLOTS), 0.0f),
-            g_map = arrayptr_make_elt<MappingRef>(i2sz(BV_SLOTS), mapping_none()),
-            g_fresh = 0,
-            g_nfree = 0,
-            g_free = arrayptr_make_elt<BIx>(i2sz(BRUSH_CAP), 0),
             g_maps = mapping_arena_new(),
             g_rngs = rng_arena_new()
         }
@@ -94,16 +96,12 @@ implement brush_arena_new() =
 // Kapanis: fircalar yasiyor olsa da (uygulama cikarken) arenalar oldugu gibi birakilir; tutamaclar artik
 // kullanilamaz cunku arena dogrusal olarak tuketildi.
 implement brush_arena_free(ba) = let
-    val+ ~BRUSH_BOX(bs) = ba
-    val () = arrayptr_free(bs.g_alive)
+    val+ ~BRUSH_BOX(_, bs) = ba
     val () = arrayptr_free(bs.g_reset)
-    val () = arrayptr_free(bs.g_claim)
-    val () = arrayptr_free(bs.g_rng)
+    val () = arrayptr_free(bs.g_radius)
     val () = arrayptr_free(bs.g_state)
     val () = arrayptr_free(bs.g_base)
     val () = arrayptr_free(bs.g_val)
-    val () = arrayptr_free(bs.g_map)
-    val () = arrayptr_free(bs.g_free)
     val () = mapping_arena_free(bs.g_maps)
 in
     rng_arena_free(bs.g_rngs)
@@ -119,58 +117,29 @@ fn bv_slot{h:nat | h < BRUSH_CAP}{i:nat | i < BV_N}(
     i: int(i)
 ): [s:nat | s < BV_SLOTS] int(s) = h * BV_N + i
 
-// --- Sinir: ham tutamac ayristirma ---
+// Fircanin ayar egrisi: egri arenasinda sabit yuva (MapIx tipi BV_SLOTS <= MAPPING_CAPACITY'yi kanitlatir).
+fn map_slot(b: BIx, i: SettingIx): MapIx = bv_slot(b, i)
 
-// Yasayan fircanin tipli indeksi: @(yasiyor_mu, indeks). Indeks her zaman aralik icindedir.
-fn live_brush(h: BrushRef, bs: &BrushRec): @(bool, BIx) = let
-    val @(ok, b) = ix_try(h, BRUSH_CAP)
-in
-    @(ok * (arrayptr_get_at(bs.g_alive, b) != 0), b)
-end
-
-fn brush_claimed(b: BIx, bs: &BrushRec): bool = arrayptr_get_at(bs.g_claim, b) != 0
-
-// --- Yuva yonetimi (serbest liste) ---
-
-// Bos yuva: once geri donusum yigini, sonra hic kullanilmamis yuvalar. Hepsi doluysa olumcul
-// (eski anth_require(h >= 0) ile ayni cikis).
-fn alloc_brush(bs: &BrushRec): BIx = let
-    val @(has_free, top) = ix_try(bs.g_nfree - 1, BRUSH_CAP)
-in
-    if has_free then (bs.g_nfree := top; arrayptr_get_at(bs.g_free, top))
-    else let
-        val @(has_fresh, n) = ix_try(bs.g_fresh, BRUSH_CAP)
-    in
-        if has_fresh then (bs.g_fresh := n + 1; n) else anth_die_flat<BIx>(DieContractViolation())
-    end
-end
-
-// Yalniz yasayan firca geri donusturulur (sinir live_brush ile denetler): yasayan + yigindaki + hic
-// kullanilmamis yuvalarin toplami BRUSH_CAP oldugundan yiginda her zaman yer vardir; yoksa tasarim ihlali.
-fn recycle_brush(b: BIx, bs: &BrushRec): void = let
-    val @(ok, top) = ix_try(bs.g_nfree, BRUSH_CAP)
-in
-    if ok then (arrayptr_set_at(bs.g_free, top, b); arrayptr_set_at(bs.g_alive, b, 0); bs.g_nfree := top + 1)
-    else anth_die_void(DieContractViolation())
-end
+// Fircanin ureteci: rng arenasinda ayni indeksli yuva (RngH tipi BRUSH_CAP <= RNG_CAP'i kanitlatir).
+fn rng_of(b: BIx): RngH = b
 
 // --- Tipli erisimciler (indeksler derleme zamaninda sinirli; calisma zamani denetimi yok) ---
 
-fn st_get(b: BIx, id: BrushState, bs: &BrushRec): float = arrayptr_get_at(bs.g_state, st_slot(b, state_ix(id)))
+fn st_get(b: BIx, id: BrushState, bs: &BrushRec): float =
+    arrayptr_get_at(bs.g_state, st_slot(b, state_ix(id)))
 
-fn st_set(b: BIx, id: BrushState, v: float, bs: &BrushRec): void = arrayptr_set_at(bs.g_state, st_slot(b, state_ix(id)), v)
+fn st_set(b: BIx, id: BrushState, v: float, bs: &BrushRec): void =
+    arrayptr_set_at(bs.g_state, st_slot(b, state_ix(id)), v)
 
 fn base_get(b: BIx, i: SettingIx, bs: &BrushRec): float = arrayptr_get_at(bs.g_base, bv_slot(b, i))
 
-fn base_set(b: BIx, i: SettingIx, v: float, bs: &BrushRec): void = arrayptr_set_at(bs.g_base, bv_slot(b, i), v)
+fn base_set(b: BIx, i: SettingIx, v: float, bs: &BrushRec): void =
+    arrayptr_set_at(bs.g_base, bv_slot(b, i), v)
 
 fn val_get(b: BIx, i: SettingIx, bs: &BrushRec): float = arrayptr_get_at(bs.g_val, bv_slot(b, i))
 
-fn val_set(b: BIx, i: SettingIx, v: float, bs: &BrushRec): void = arrayptr_set_at(bs.g_val, bv_slot(b, i), v)
-
-fn map_get(b: BIx, i: SettingIx, bs: &BrushRec): MappingRef = arrayptr_get_at(bs.g_map, bv_slot(b, i))
-
-fn map_set(b: BIx, i: SettingIx, m: MappingRef, bs: &BrushRec): void = arrayptr_set_at(bs.g_map, bv_slot(b, i), m)
+fn val_set(b: BIx, i: SettingIx, v: float, bs: &BrushRec): void =
+    arrayptr_set_at(bs.g_val, bv_slot(b, i), v)
 
 fn base_of(b: BIx, id: SettingId, bs: &BrushRec): float = base_get(b, setting_ix(id), bs)
 
@@ -182,9 +151,10 @@ fn reset_mark(b: BIx, bs: &BrushRec): void = arrayptr_set_at(bs.g_reset, b, 1)
 
 fn reset_clear(b: BIx, bs: &BrushRec): void = arrayptr_set_at(bs.g_reset, b, 0)
 
-fn rng_get(b: BIx, bs: &BrushRec): RngSlot = arrayptr_get_at(bs.g_rng, b)
+// Gercek yaricapin tek yazari: deger tipte pozitiftir (clamp_radius / temel yaricap, NzF(1)).
+fn radius_store(b: BIx, r: PosF, bs: &BrushRec): void = arrayptr_set_at(bs.g_radius, b, @(true, r))
 
-fn rng_set(b: BIx, r: RngSlot, bs: &BrushRec): void = arrayptr_set_at(bs.g_rng, b, r)
+fn radius_slot(b: BIx, bs: &BrushRec): RadiusSlot = arrayptr_get_at(bs.g_radius, b)
 
 fun zero_state{i:nat | i <= ST_N} .<ST_N-i>. (b: BIx, i: int(i), bs: &BrushRec): void =
     if i < ST_N then let
@@ -198,7 +168,6 @@ fun zero_base{i:nat | i <= BV_N} .<BV_N-i>. (b: BIx, i: int(i), bs: &BrushRec): 
     if i < BV_N then let
         val () = base_set(b, i, 0.0f, bs)
         val () = val_set(b, i, 0.0f, bs)
-        val () = map_set(b, i, mapping_none(), bs)
     in
         zero_base(b, i + 1, bs)
     end else
@@ -210,11 +179,11 @@ in
     st_set(b, StFlip(), ~1.0f, bs)
 end
 
-// Yeni yuvanin kaydi: yasiyor, reset yok, rng yok, durum/ayar sifir, flip -1.
+// Yeni yuvanin kaydi: reset yok, rng olu (ilk okumada tohumlanir), durum/ayar sifir, flip -1.
 fn init_slot(b: BIx, bs: &BrushRec): void = let
-    val () = arrayptr_set_at(bs.g_alive, b, 1)
     val () = reset_clear(b, bs)
-    val () = rng_set(b, RNG_NONE, bs)
+    val () = arrayptr_set_at(bs.g_radius, b, radius_unset())
+    val () = rng_double_free(rng_of(b), bs.g_rngs)
     val () = zero_state(b, 0, bs)
     val () = zero_base(b, 0, bs)
 in
@@ -227,82 +196,15 @@ fn f_sub(a: float, b: float): float = g0float_sub(a, b)
 
 fn f_mul(a: float, b: float): float = g0float_mul(a, b)
 
-fn f_div(a: float, b: float): float = g0float_div(a, b)
+// --- Dinamik egriler: fircanin her ayarinin egrisi egri arenasinda sabit yuvadadir (map_slot) ---
 
-// --- Dinamik egriler: ham tutamac claim/stash ile tek islemlik kanita cevrilir ---
-// Fircanin egrilerini yalniz o firca tutar: g_map'teki tutamac m_new'den gelir, free_mappings'te mapping_none()
-// olur ve her claim ayni islemde stash edilir. Bu yuzden mapping_none() olmayan tutamacin claim'i basarisiz
-// olamaz; olursa (olu ya da zaten odunc egri) sahiplik degismezi bozulmustur: eski sessiz "etkisiz yazma /
-// varsayilan deger" yerine tek bir yerde belirleyici durma.
-vtypedef MapLive = [h:nat | h < MAPPING_CAPACITY] (MAP_LIVE(h) | MappingId(h))
+fn m_set_base(b: BIx, i: SettingIx, v: float, bs: &BrushRec): void =
+    minepaint_mapping_set_base_value(map_slot(b, i), v, bs.g_maps)
 
-fn m_claim(raw: MappingRef, bs: &BrushRec): MapLive = let
-    val (pf | ok, h) = minepaint_mapping_claim(raw, bs.g_maps)
-in
-    if ok then let
-        prval Some_v(live) = pf
-    in
-        (live | h)
-    end else let
-        prval None_v() = pf
-    in
-        anth_die_flat<MapLive>(DieContractViolation())
-    end
-end
-
-// stash ham tutamaci (h) geri verir; tutamac zaten elde oldugundan sonuc kullanilmaz.
-fn m_new{i:nat | i <= MAPPING_INPUTS}(inputs: int(i), bs: &BrushRec): MappingRef = let
-    val (pf | h) = minepaint_mapping_new(inputs, bs.g_maps)
-in
-    minepaint_mapping_stash(pf | h, bs.g_maps)
-end
-
-fn m_free(raw: MappingRef, bs: &BrushRec): void = let
-    val (live | h) = m_claim(raw, bs)
-in
-    minepaint_mapping_free(live | h, bs.g_maps)
-end
-
-fn m_set_base(raw: MappingRef, v: float, bs: &BrushRec): void = let
-    val (live | h) = m_claim(raw, bs)
-    val () = minepaint_mapping_set_base_value(live | h, v, bs.g_maps)
-    (* seen: stash yalniz h'yi geri verir, h zaten elde *)
-    val _ = minepaint_mapping_stash(live | h, bs.g_maps)
-in
-    ()
-end
-
-fn m_set_n(raw: MappingRef, input: int, n: int, bs: &BrushRec): void = let
-    val (live | h) = m_claim(raw, bs)
-    val () = minepaint_mapping_set_n(live | h, input, n, bs.g_maps)
-    (* seen: stash yalniz h'yi geri verir, h zaten elde *)
-    val _ = minepaint_mapping_stash(live | h, bs.g_maps)
-in
-    ()
-end
-
-fn m_set_point(raw: MappingRef, input: int, index: int, x: float, y: float, bs: &BrushRec): void = let
-    val (live | h) = m_claim(raw, bs)
-    val () = minepaint_mapping_set_point(live | h, input, index, x, y, bs.g_maps)
-    (* seen: stash yalniz h'yi geri verir, h zaten elde *)
-    val _ = minepaint_mapping_stash(live | h, bs.g_maps)
-in
-    ()
-end
-
-fn m_calc(raw: MappingRef, data: &(@[float][MAPPING_INPUTS]), bs: &BrushRec): float = let
-    val (live | h) = m_claim(raw, bs)
-    val r = minepaint_mapping_calculate(live | h, data, bs.g_maps)
-    (* seen: stash yalniz h'yi geri verir, h zaten elde *)
-    val _ = minepaint_mapping_stash(live | h, bs.g_maps)
-in
-    r
-end
-
-fn clear_mapping_curves(m: MappingRef, bs: &BrushRec): void = let
+fn clear_mapping_curves(b: BIx, i: SettingIx, bs: &BrushRec): void = let
     fun loop{j:nat | j <= MAPPING_INPUTS} .<MAPPING_INPUTS-j>. (j: int(j), bs: &BrushRec): void =
         if j < MAPPING_INPUTS then let
-            val () = m_set_n(m, j, 0, bs)
+            val () = minepaint_mapping_set_n(map_slot(b, i), j, 0, bs.g_maps)
         in
             loop(j + 1, bs)
         end else
@@ -327,11 +229,11 @@ fn setting_resets(p: ColorPolicy, i: SettingIx): bool =
 
 fn reset_setting_default(b: BIx, i: SettingIx, bs: &BrushRec): void = let
     val d = minepaint_brush_setting_def(i)
-    val m = map_get(b, i, bs)
     val () = base_set(b, i, d, bs)
     val () = val_set(b, i, d, bs)
+    val () = m_set_base(b, i, d, bs)
 in
-    if mapping_is_some(m) then (m_set_base(m, d, bs); clear_mapping_curves(m, bs))
+    clear_mapping_curves(b, i, bs)
 end
 
 fn reset_settings(b: BIx, p: ColorPolicy, bs: &BrushRec): void = let
@@ -349,30 +251,14 @@ in
     loop(0, bs)
 end
 
-fn alloc_mappings(b: BIx, bs: &BrushRec): void = let
+// Fircanin egri yuvalarini yeni egri durumuna getirir (eski m_new: bos yuva + malloc+memset esdegeri).
+fn init_mappings(b: BIx, bs: &BrushRec): void = let
     fun loop{i:nat | i <= MINEPAINT_BRUSH_SETTINGS_COUNT} .<MINEPAINT_BRUSH_SETTINGS_COUNT-i>. (
         i: int(i),
         bs: &BrushRec
     ): void =
         if i < MINEPAINT_BRUSH_SETTINGS_COUNT then let
-            val () = map_set(b, i, m_new(MAPPING_INPUTS, bs), bs)
-        in
-            loop(i + 1, bs)
-        end else
-            ()
-in
-    loop(0, bs)
-end
-
-fn free_mappings(b: BIx, bs: &BrushRec): void = let
-    fun loop{i:nat | i <= MINEPAINT_BRUSH_SETTINGS_COUNT} .<MINEPAINT_BRUSH_SETTINGS_COUNT-i>. (
-        i: int(i),
-        bs: &BrushRec
-    ): void =
-        if i < MINEPAINT_BRUSH_SETTINGS_COUNT then let
-            val m = map_get(b, i, bs)
-            val () = if mapping_is_some(m) then m_free(m, bs)
-            val () = map_set(b, i, mapping_none(), bs)
+            val () = minepaint_mapping_init(map_slot(b, i), bs.g_maps)
         in
             loop(i + 1, bs)
         end else
@@ -383,47 +269,43 @@ end
 
 // --- Firca yasam dongusu (tipli cekirdek) ---
 
-fn brush_create(bs: &BrushRec): BIx = let
-    val b = alloc_brush(bs)
+fn brush_create(b: BIx, bs: &BrushRec): void = let
     val () = init_slot(b, bs)
     val () = reset_mark(b, bs)
-    val () = alloc_mappings(b, bs)
-    val () = reset_settings(b, ResetColor(), bs)
+    val () = init_mappings(b, bs)
 in
-    b
-end
-
-fn brush_destroy(b: BIx, bs: &BrushRec): void = let
-    val rng = rng_get(b, bs)
-    val () = if rng >= 0 then (rng_double_free(rng, bs.g_rngs); rng_set(b, RNG_NONE, bs))
-    val () = free_mappings(b, bs)
-in
-    recycle_brush(b, bs)
+    reset_settings(b, ResetColor(), bs)
 end
 
 fn brush_set_base_value(b: BIx, id: SettingId, v: float, bs: &BrushRec): void = let
     val ix = setting_ix(id)
-    val m = map_get(b, ix, bs)
     val () = base_set(b, ix, v, bs)
     val () = val_set(b, ix, v, bs)
 in
-    if mapping_is_some(m) then m_set_base(m, v, bs)
+    m_set_base(b, ix, v, bs)
 end
 
-// n sozlesmesi (0 <= n <= 64, n != 1) minepaint_mapping_set_n'dedir (anth_require): eski sessiz filtre
-// kaldirildi, bozuk katalog tablosu artik gorunur sekilde durur.
-fn brush_set_mapping_n(b: BIx, setting: SettingId, input: InputId, n: int, bs: &BrushRec): void =
-    m_set_n(map_get(b, setting_ix(setting), bs), input_ix(input), n, bs)
+// n sozlesmesi (0 ya da [2, 64]) tiptedir (CurveN): katalog tablolari ayni tipi saklar, denetim yok.
+fn brush_set_mapping_n(b: BIx, setting: SettingId, input: InputId, n: CurveN, bs: &BrushRec): void =
+    minepaint_mapping_set_n(map_slot(b, setting_ix(setting)), input_ix(input), n, bs.g_maps)
 
 fn brush_set_mapping_point(
     b: BIx,
     setting: SettingId,
     input: InputId,
-    index: int,
+    index: PointIx,
     x: float,
     y: float,
     bs: &BrushRec
-): void = m_set_point(map_get(b, setting_ix(setting), bs), input_ix(input), index, x, y, bs)
+): void =
+    minepaint_mapping_set_point(
+        map_slot(b, setting_ix(setting)),
+        input_ix(input),
+        index,
+        x,
+        y,
+        bs.g_maps
+    )
 
 fn apply_startup_base_values(b: BIx, bs: &BrushRec): void = let
     val () = reset_settings(b, ResetColor(), bs)
@@ -468,24 +350,17 @@ end
 
 // --- Dab hesabi: saf yardimcilar ---
 
-// Alan kirpmalari. Buradaki girdiler disaridan ayristirilan degerler degil, motorun kendi ara sonuclaridir
-// (interpolasyon, egri ciktisi, katalog taban degeri); libmypaint motor tanimi da ayni yerlerde ret yerine
-// sinira oturtur, bu yuzden ret yolu yoktur. `x < k` NaN icin yanlistir: NaN degismeden gecer (eski davranis).
-(* clamp: tanimca negatif olamayan nicelikler (dab sayisi, hiz buyuklugu, opaklik, sertlik, basinc); negatif deger yalniz yuvarlama ya da egri/katalog ciktisidir, libmypaint ayni yerde 0'a ceker *)
-fn nonneg_f(x: float): float = if x < 0.0f then 0.0f else x
-
-(* clamp: lo pozitif alan siniridir; sonuc logf/bolme/fmodf/pow ussune (log(0), x/0 tanimsiz) ya da tanimca >= 1 olan orana (elips eksen orani, piksel basina dab) girer; libmypaint ayni alt sinirlari kullanir *)
-fn floor_f(x: float, lo: float): float = if x < lo then lo else x
+// Alan kirpmalari motor TANIMIDIR (libmypaint ayni yerlerde ret yerine sinira oturtur; girdiler disaridan ayristirilan
+// degerler degil, motorun kendi ara sonuclaridir: interpolasyon, egri ciktisi, katalog taban degeri) ve hepsi
+// sys/nzfloat.sats'in adli tipli kuruculardir: negatif olmayan nicelik nnf_floor0 (NnF), birim aralik unitf_clamp
+// (UnitF), pozitif alt sinir posf_floor (NzF(1); logf/bolme argumani), >= 1 orani geone_floor (NzF(2); elips eksen
+// orani), yaricap posf_clamp. `x < k` NaN icin yanlistir: NaN degismeden gecer (eski davranis, tiplerin "ya da NaN"i).
+fn nonneg_f(x: float): float = nzf_val(nnf_floor0(x))
 
 // Gercek yaricap libmypaint ACTUAL_RADIUS_MIN/MAX (0.2, 1000) araligindadir: alt sinir dab sayisi bolmesini,
-// ust sinir dab basina tile/cizim maliyetini sinirlar.
-fn clamp_radius(r_exp: float): float =
-    if r_exp < 0.2f then
-        0.2f
-    else if r_exp > 1000.0f then
-        1000.0f
-    else
-        r_exp
+// ust sinir dab basina tile/cizim maliyetini sinirlar. Kirpma motor tanimidir (libmypaint ayni yerde ret yerine
+// sinira oturtur); sonucun pozitifligi TIPTEDIR (NzF(1): sys/nzfloat.sats posf_clamp, ayni iki karsilastirma).
+fn clamp_radius(r_exp: float): NzF(1) = posf_clamp(r_exp, FL_0_2(), FL_1000())
 
 // old -> target ustel izleme adimi: old + (target - old) * fac.
 fn follow(old: float, target: float, fac: float): float = f_add(old, f_mul(f_sub(target, old), fac))
@@ -493,14 +368,14 @@ fn follow(old: float, target: float, fac: float): float = f_add(old, f_mul(f_sub
 // Hareket icin gereken dab sayisi (negatifse 0): mesafe/gercek yaricap, mesafe/temel yaricap ve sure terimleri.
 fn dabs_needed(
     dist: float,
-    actual_rad: float,
-    base_radius: float,
+    actual_rad: PosF,
+    base_radius: NzF(1),
     dt: float,
     rates: @(float, float, float)
 ): float = let
     val @(dabs_actual, dabs_basic, dabs_sec) = rates
-    val res1 = f_mul(f_div(dist, actual_rad), dabs_actual)
-    val res2 = f_mul(f_div(dist, base_radius), dabs_basic)
+    val res1 = f_mul(nzf_div(dist, actual_rad), dabs_actual)
+    val res2 = f_mul(nzf_div(dist, base_radius), dabs_basic)
     val res3 = f_mul(dt, dabs_sec)
     val total = f_add(res1, f_add(res2, res3))
 in
@@ -513,23 +388,23 @@ fn speed_input(gamma_log: float, speed: float): float = let
     val m = f_mul(0.015f, f_add(45.0f, gamma))
     val q = f_sub(0.5f, f_mul(m, c1))
     val x = nonneg_f(speed)
-    val arg = floor_f(f_add(gamma, x), 0.000001f)
+    val arg = posf_floor(f_add(gamma, x), FL_1e_6())
 in
-    f_add(f_mul(logf(arg), m), q)
+    f_add(f_mul(logf(nzf_val(arg)), m), q)
 end
 
 fn viewzoom_input(base_log: float, zoom: float): float = let
-    val z = floor_f(zoom, 0.01f)
-    val base_r = floor_f(expf(base_log), 0.000001f)
+    val z = posf_floor(zoom, FL_0_01())
+    val base_r = posf_floor(expf(base_log), FL_1e_6())
 in
-    f_sub(base_log, logf(f_div(base_r, z)))
+    f_sub(base_log, logf(nzf_div(nzf_val(base_r), z)))
 end
 
 fn grid_coord(pos: float, scale: float, axis_scale: float): float = let
-    val scaled = floor_f(f_mul(scale, 256.0f), 0.0001f)
+    val scaled = posf_floor(f_mul(scale, 256.0f), FL_1e_4())
     val mag = fabsf(f_mul(pos, axis_scale))
-    val wrapped = fmodf(mag, scaled)
-    val v = f_mul(f_div(wrapped, scaled), 256.0f)
+    val wrapped = fmodf(mag, nzf_val(scaled))
+    val v = f_mul(nzf_div(wrapped, scaled), 256.0f)
 in
     if pos < 0.0f then f_sub(256.0f, v) else v
 end
@@ -539,73 +414,84 @@ fn opaque_clamped(opaque_raw: float, opaque_fac: float): float = let
     val opaque_pos = nonneg_f(opaque_raw)
     val opaque_mult = f_mul(opaque_pos, if opaque_fac > 0.0f then opaque_fac else 1.0f)
 in
-    if opaque_mult > 1.0f then
-        1.0f
-    else if opaque_mult < 0.0f then
-        0.0f
-    else
-        opaque_mult
+    // [0, 1]'e oturtma (eski sira `> 1` sonra `< 0`; bir deger ikisini birden saglamaz, NaN ikisinde de yanlis: ayni sonuc)
+    nzf_val(unitf_clamp(opaque_mult))
 end
 
 // Ust uste binen dablarin toplam opakligi `alpha` olacak sekilde dab basina opaklik (linearize > 0.001).
-fn opaque_linearized(alpha: float, linearize: float, sum_dabs: float): float =
-    if linearize > 0.001f then let
-        val dabs_per_pixel = floor_f(f_mul(sum_dabs, 2.0f), 1.0f)
-        val dpp = f_add(1.0f, f_mul(linearize, f_sub(dabs_per_pixel, 1.0f)))
+// dpp = 1 + linearize * (dabs_per_pixel - 1) >= 1: tipte (geone_affine; linearize > 0.001 korumasi, dabs_per_pixel
+// >= 1 kirpmasi).
+fn opaque_linearized(alpha: float, linearize: float, sum_dabs: float): float = let
+    val @(lin_on, lin) = posf_gt_test(linearize, FL_0_001())
+in
+    if lin_on then let
+        val dabs_per_pixel = geone_floor(f_mul(sum_dabs, 2.0f))
+        val dpp = geone_affine(lin, dabs_per_pixel)
         val beta = f_sub(1.0f, alpha)
-        val beta_dab = powf(beta, f_div(1.0f, dpp))
+        val beta_dab = powf(beta, nzf_div(1.0f, dpp))
     in
         f_sub(1.0f, beta_dab)
     end else
         alpha
-
-fn compute_anti_aliased_dab(
-    radius_raw: float,
-    hardness: float,
-    min_fadeout: float
-): @(float, float) = let
-    val current_fadeout = f_mul(radius_raw, f_sub(1.0f, hardness))
-in
-    if (min_fadeout > 0.0f) * (current_fadeout < min_fadeout) then let
-        val opt_rad = f_sub(radius_raw, f_div(f_mul(f_sub(1.0f, hardness), radius_raw), 2.0f))
-        val half_min = f_div(min_fadeout, 2.0f)
-        val h_calc = f_div(f_sub(opt_rad, half_min), f_add(opt_rad, half_min))
-        val final_h = nonneg_f(h_calc)
-        val final_r = f_div(min_fadeout, f_sub(1.0f, final_h))
-    in
-        @(final_r, final_h)
-    end else
-        @(radius_raw, hardness)
 end
 
-fn unit_clamp(x: float): float =
-    if x < 0.0f then
-        0.0f
-    else if x > 1.0f then
-        1.0f
-    else
-        x
+// Anti-alias: dab'in yumusak kenari en az min_fadeout piksel olacak sekilde yaricap/sertlik (libmypaint ifadesi,
+// ayni islem sirasi). Paydalar tiptedir: opt_rad + min/2 > 0 (posf_aa_opt / posf_plus_half: yaricap > 0, sertlik
+// [0, 1]); 1 - final_h binary32'de tam 0 olabilir (opt >> min/2 iken h_calc 1.0'a yuvarlanir) ve bu durum tipli
+// daldir (nzf_eq0_test): dab sinirsizdir (DabUnbounded; libmypaint'te min_fadeout / 0 = +inf yaricap).
+typedef DabShape = @{
+    extent = DabExtent,
+    radius = float,
+    hardness = float
+}
+
+fn compute_anti_aliased_dab(radius: PosF, hardness: UnitF, min_fadeout: float): DabShape = let
+    val r = nzf_val(radius)
+    val h = nzf_val(hardness)
+    val current_fadeout = f_mul(r, f_sub(1.0f, h))
+    val @(aa_on, m) = posf_gt_test(min_fadeout, FL_0())
+in
+    if aa_on * (current_fadeout < min_fadeout) then let
+        val opt_rad = posf_aa_opt(radius, hardness)
+        val @(half_min, den) = posf_plus_half(opt_rad, m)
+        val h_calc = nzf_div(f_sub(nzf_val(opt_rad), half_min), den)
+        val final_h = nonneg_f(h_calc)
+        val @(degenerate, soft) = nzf_eq0_test(f_sub(1.0f, final_h))
+    in
+        if degenerate then
+            @{extent = DabUnbounded(), radius = min_fadeout, hardness = final_h}
+        else
+            @{extent = DabFinite(), radius = nzf_div(min_fadeout, soft), hardness = final_h}
+    end else
+        @{extent = DabFinite(), radius = r, hardness = h}
+end
 
 // Bir dab adiminin payi: @(step_ddab, frac). Kismi dab varsa adim onu tamamlar.
 fn step_fraction(dabs_moved: float, dabs_todo: float): @(float, float) = let
-    val step_ddab = if dabs_moved > 0.0f then f_sub(1.0f, dabs_moved) else 1.0f
-    val frac = if dabs_todo > 0.00001f then f_div(step_ddab, dabs_todo) else 1.0f
+    val step_ddab =
+        if dabs_moved > 0.0f then
+            f_sub(1.0f, dabs_moved)
+        else
+            1.0f
+    val @(todo_on, todo) = posf_gt_test(dabs_todo, FL_1e_5())
+    val frac = if todo_on then nzf_div(step_ddab, todo) else 1.0f
 in
     @(step_ddab, frac)
 end
 
 // --- Firca durumunu okuyan/yazan adimlar ---
 
-// Gercek yaricap henuz kurulmamissa (<= 0.001) temel yaricapla baslatir ve dondurur.
-fn ensure_actual_radius(b: BIx, base_radius: float, bs: &BrushRec): float = let
-    val cur_rad = st_get(b, StActualRadius(), bs)
+// Gercek yaricap henuz kurulmamissa (yeni firca) temel yaricapla baslatir ve dondurur.
+fn ensure_actual_radius(b: BIx, base_radius: PosF, bs: &BrushRec): PosF = let
+    val @(set, cur_rad) = radius_slot(b, bs)
 in
-    if cur_rad <= 0.001f then let
-        val () = st_set(b, StActualRadius(), base_radius, bs)
+    if set then
+        cur_rad
+    else let
+        val () = radius_store(b, base_radius, bs)
     in
         base_radius
-    end else
-        cur_rad
+    end
 end
 
 fn calc_dab_rates(b: BIx, bs: &BrushRec): @(float, float, float) = let
@@ -615,7 +501,11 @@ fn calc_dab_rates(b: BIx, bs: &BrushRec): @(float, float, float) = let
     val is_zero = (dabs_act_st = 0.0f) * (dabs_bas_st = 0.0f) * (dabs_sec_st = 0.0f)
 in
     if is_zero then
-        @(val_of(b, SetDabsPerActualRadius(), bs), val_of(b, SetDabsPerBasicRadius(), bs), val_of(b, SetDabsPerSecond(), bs))
+        @(
+            val_of(b, SetDabsPerActualRadius(), bs),
+            val_of(b, SetDabsPerBasicRadius(), bs),
+            val_of(b, SetDabsPerSecond(), bs)
+        )
     else
         @(dabs_act_st, dabs_bas_st, dabs_sec_st)
 end
@@ -627,21 +517,6 @@ fn count_dabs_to(b: BIx, x: float, y: float, dt: float, bs: &BrushRec): float = 
     val dy = f_sub(y, st_get(b, StY(), bs))
 in
     dabs_needed(hypotf(dx, dy), actual_rad, base_radius, dt, calc_dab_rates(b, bs))
-end
-
-// Fircanin rastgele ureteci: ilk kullanimda olusturulur (tohum 1). Yuva degeri RngSlot oldugundan
-// `p >= 0` dali tipli rng tutamacidir; yeniden ayristirma yok.
-fn jitter_rng(b: BIx, bs: &BrushRec): RngH = let
-    val p = rng_get(b, bs)
-in
-    if p >= 0 then
-        p
-    else let
-        val n = rng_double_new(1L, bs.g_rngs)
-        val () = rng_set(b, n, bs)
-    in
-        n
-    end
 end
 
 fn in_set(arr: &(@[float][MAPPING_INPUTS]), id: InputId, v: float): void = let
@@ -661,7 +536,8 @@ fn populate_input_buffer(
     val gain = expf(base_of(b, SetPressureGainLog(), bs))
     val gscale = expf(val_of(b, SetGridmapScale(), bs))
     val () = in_set(in_p, InPressure(), f_mul(cur_p, gain))
-    val () = in_set(in_p, InRandom(), g0float2float_double_float(rng_double_next(jitter_rng(b, bs), bs.g_rngs)))
+    val () =
+        in_set(in_p, InRandom(), g0float2float_double_float(rng_double_next(rng_of(b), bs.g_rngs)))
     val () = in_set(in_p, InStroke(), st_get(b, StStroke(), bs))
     val () = in_set(
         in_p,
@@ -694,22 +570,24 @@ fun eval_mapping_slot
     .<MINEPAINT_BRUSH_SETTINGS_COUNT-i>.
 (b: BIx, in_p: &(@[float][MAPPING_INPUTS]), i: int(i), bs: &BrushRec): void =
     if i < MINEPAINT_BRUSH_SETTINGS_COUNT then let
-        val m = map_get(b, i, bs)
-        val v =
-            if mapping_is_some(m) then
-                m_calc(m, in_p, bs)
-            else
-                base_get(b, i, bs)
+        val v = minepaint_mapping_calculate(map_slot(b, i), in_p, bs.g_maps)
         val () = val_set(b, i, v, bs)
     in
         eval_mapping_slot(b, in_p, i + 1, bs)
     end else
         ()
 
-fn eval_mappings(b: BIx, in_p: &(@[float][MAPPING_INPUTS]), bs: &BrushRec): void = eval_mapping_slot(b, in_p, 0, bs)
+fn eval_mappings(b: BIx, in_p: &(@[float][MAPPING_INPUTS]), bs: &BrushRec): void =
+    eval_mapping_slot(b, in_p, 0, bs)
 
 // Gercek konum hedef konumu dab basina yavaslatilmis olarak izler.
-fn track_actual_position(b: BIx, cur_x: float, cur_y: float, step_ddab: float, bs: &BrushRec): void = let
+fn track_actual_position(
+    b: BIx,
+    cur_x: float,
+    cur_y: float,
+    step_ddab: float,
+    bs: &BrushRec
+): void = let
     val fac = f_sub(1.0f, engine_exp_decay(val_of(b, SetSlowTrackingPerDab(), bs), step_ddab))
     val old_act_x = st_get(b, StActualX(), bs)
     val old_act_y = st_get(b, StActualY(), bs)
@@ -719,14 +597,27 @@ in
 end
 
 // Yavaslatilmis hiz durumu (StNormSpeed1Slow/2Slow) anlik hizi zaman sabitine gore izler.
-fn track_speed(b: BIx, st: BrushState, slowness: SettingId, norm_speed: float, dt: float, bs: &BrushRec): void = let
+fn track_speed(
+    b: BIx,
+    st: BrushState,
+    slowness: SettingId,
+    norm_speed: float,
+    dt: float,
+    bs: &BrushRec
+): void = let
     val fac = f_sub(1.0f, engine_exp_decay(val_of(b, slowness, bs), dt))
 in
     st_set(b, st, follow(st_get(b, st, bs), norm_speed, fac), bs)
 end
 
-fn update_actual_geometry(b: BIx, bs: &BrushRec): void = let
-    val () = st_set(b, StActualRadius(), clamp_radius(expf(val_of(b, SetRadiusLogarithmic(), bs))), bs)
+// Adimin gercek yaricapi (hesaplanmis ayardan, kirpilmis: NzF(1)).
+fn step_radius(b: BIx, bs: &BrushRec): PosF =
+    clamp_radius(expf(val_of(b, SetRadiusLogarithmic(), bs)))
+
+// Adimin geometrisini durumlara yazar; yaricap cagirandan gelir (motion_step ayni degeri dab'a tipli verir, durum
+// yuvasindan geri okumaz).
+fn update_actual_geometry(b: BIx, radius: PosF, bs: &BrushRec): void = let
+    val () = radius_store(b, radius, bs)
     val () = st_set(b, StActualEllipticalDabRatio(), val_of(b, SetEllipticalDabRatio(), bs), bs)
 in
     st_set(b, StActualEllipticalDabAngle(), val_of(b, SetEllipticalDabAngle(), bs), bs)
@@ -784,22 +675,23 @@ fn update_states(
     viewzoom: float,
     bs: &BrushRec
 ): void = let
-    val dt = if step_dtime <= 0.0f then 0.001f else step_dtime
+    val @(dt_unset, dt_in) = posf_le_test(step_dtime, FL_0())
+    val dt = if dt_unset then posf_lit(FL_0_001()) else dt_in
     val @(cur_x, cur_y, cur_p) = advance_pose(b, step_dx, step_dy, step_dpress, viewzoom, bs)
     val norm_speed =
-        hypotf(f_mul(f_div(step_dx, dt), viewzoom), f_mul(f_div(step_dy, dt), viewzoom))
+        hypotf(f_mul(nzf_div(step_dx, dt), viewzoom), f_mul(nzf_div(step_dy, dt), viewzoom))
     val () = eval_step_inputs(b, cur_p, viewzoom, bs)
     val () = mirror_dab_rates(b, bs)
     val () = track_actual_position(b, cur_x, cur_y, step_ddab, bs)
-    val () = track_speed(b, StNormSpeed1Slow(), SetSpeed1Slowness(), norm_speed, dt, bs)
-    val () = track_speed(b, StNormSpeed2Slow(), SetSpeed2Slowness(), norm_speed, dt, bs)
+    val () = track_speed(b, StNormSpeed1Slow(), SetSpeed1Slowness(), norm_speed, nzf_val(dt), bs)
 in
-    update_actual_geometry(b, bs)
+    track_speed(b, StNormSpeed2Slow(), SetSpeed2Slowness(), norm_speed, nzf_val(dt), bs)
 end
 
 fn compute_opaque_final(b: BIx, bs: &BrushRec): float = let
     val alpha = opaque_clamped(val_of(b, SetOpaque(), bs), val_of(b, SetOpaqueMultiply(), bs))
-    val sum_dabs = f_add(st_get(b, StDabsPerActualRadius(), bs), st_get(b, StDabsPerBasicRadius(), bs))
+    val sum_dabs =
+        f_add(st_get(b, StDabsPerActualRadius(), bs), st_get(b, StDabsPerBasicRadius(), bs))
 in
     opaque_linearized(alpha, base_of(b, SetOpaqueLinearize(), bs), sum_dabs)
 end
@@ -810,8 +702,8 @@ fn dab_jitter(b: BIx, bs: &BrushRec): @(float, float) = let
     val spread = f_mul(amp, expf(base_of(b, SetRadiusLogarithmic(), bs)))
 in
     if g0float_gt(amp, 0.0f) then let
-        val jx = f_mul(rand_gauss(jitter_rng(b, bs), bs.g_rngs), spread)
-        val jy = f_mul(rand_gauss(jitter_rng(b, bs), bs.g_rngs), spread)
+        val jx = f_mul(rand_gauss(rng_of(b), bs.g_rngs), spread)
+        val jy = f_mul(rand_gauss(rng_of(b), bs.g_rngs), spread)
     in
         @(jx, jy)
     end else
@@ -819,38 +711,43 @@ in
 end
 
 fn dab_color(b: BIx, bs: &BrushRec): @(float, float, float) =
-    engine_hsv_to_rgb(base_of(b, SetColorH(), bs), base_of(b, SetColorS(), bs), base_of(b, SetColorV(), bs))
+    engine_hsv_to_rgb(
+        base_of(b, SetColorH(), bs),
+        base_of(b, SetColorS(), bs),
+        base_of(b, SetColorV(), bs)
+    )
 
-fn dab_shape(b: BIx, bs: &BrushRec): @(float, float) =
+fn dab_shape(b: BIx, radius: PosF, bs: &BrushRec): DabShape =
     compute_anti_aliased_dab(
-        st_get(b, StActualRadius(), bs),
-        unit_clamp(val_of(b, SetHardness(), bs)),
+        radius,
+        unitf_clamp(val_of(b, SetHardness(), bs)),
         val_of(b, SetAntiAliasing(), bs)
     )
 
-// Adimin dab'i: opaklik, jitter (RNG), konum, renk, sekil. Firca durumuna yalniz jitter_rng (ilk kullanimda rng
+// Adimin dab'i: opaklik, jitter (RNG), konum, renk, sekil. Firca durumuna yalniz rng (ilk kullanimda rng
 // kurulumu) ve RNG ilerlemesi yazar; dab cizimi kabugun isidir (canvas/dab_driver.dats).
-fn dab_of(b: BIx, bs: &BrushRec): Dab = let
+fn dab_of(b: BIx, radius: PosF, bs: &BrushRec): Dab = let
     val opaque_final = compute_opaque_final(b, bs)
     val @(jx, jy) = dab_jitter(b, bs)
     val x = f_add(st_get(b, StActualX(), bs), jx)
     val y = f_add(st_get(b, StActualY(), bs), jy)
     val @(color_r, color_g, color_b) = dab_color(b, bs)
-    val @(final_radius, final_hardness) = dab_shape(b, bs)
-    val aspect = floor_f(st_get(b, StActualEllipticalDabRatio(), bs), 1.0f)
+    val shape = dab_shape(b, radius, bs)
+    val aspect = nzf_val(geone_floor(st_get(b, StActualEllipticalDabRatio(), bs)))
     val angle = st_get(b, StActualEllipticalDabAngle(), bs)
 in
     @{
         x = x,
         y = y,
-        radius = final_radius,
+        radius = shape.radius,
         r = color_r,
         g = color_g,
         b = color_b,
         opaque = opaque_final,
-        hardness = final_hardness,
+        hardness = shape.hardness,
         aspect = aspect,
-        angle = angle
+        angle = angle,
+        extent = shape.extent
     }
 end
 
@@ -864,7 +761,7 @@ fn restart_stroke(b: BIx, x: float, y: float, p_clean: float, bs: &BrushRec): vo
     val () = st_set(b, StActualY(), y, bs)
     val () = st_set(b, StPressure(), p_clean, bs)
     val () = st_set(b, StStroke(), 1.0f, bs)
-    val () = st_set(b, StActualRadius(), clamp_radius(expf(base_of(b, SetRadiusLogarithmic(), bs))), bs)
+    val () = radius_store(b, clamp_radius(expf(base_of(b, SetRadiusLogarithmic(), bs))), bs)
 in
     seed_dab_rates(b, bs)
 end
@@ -887,11 +784,15 @@ fn step_deltas(
 // dondurur. Islem sirasi eski "hesapla + ciz" adimiyla aynidir (dab hesabi count_dabs_to'dan once).
 fn motion_step(b: BIx, m: Motion, bs: &BrushRec): @(Dab, Motion) = let
     val @(step_ddab, frac) = step_fraction(m.dabs_moved, m.dabs_todo)
-    val @(step_dx, step_dy, step_dpress) = step_deltas(b, frac, m.target_x, m.target_y, m.pressure, bs)
+    val @(step_dx, step_dy, step_dpress) =
+        step_deltas(b, frac, m.target_x, m.target_y, m.pressure, bs)
     val step_dt_float = f_mul(frac, g0float2float_double_float(m.dtime_left))
-    val () = update_states(b, step_ddab, step_dx, step_dy, step_dpress, step_dt_float, m.viewzoom, bs)
+    val () =
+        update_states(b, step_ddab, step_dx, step_dy, step_dpress, step_dt_float, m.viewzoom, bs)
+    val radius = step_radius(b, bs)
+    val () = update_actual_geometry(b, radius, bs)
     val () = st_set(b, StFlip(), f_mul(st_get(b, StFlip(), bs), ~1.0f), bs)
-    val dab = dab_of(b, bs)
+    val dab = dab_of(b, radius, bs)
     val rem_dt = m.dtime_left - g0float2float_float_double(step_dt_float)
     val next_todo = count_dabs_to(b, m.target_x, m.target_y, g0float2float_double_float(rem_dt), bs)
 in
@@ -909,8 +810,15 @@ in
     )
 end
 
-fn smoothed_target(b: BIx, x: float, y: float, dt_float: float, bs: &BrushRec): @(float, float) = let
-    val fac = f_sub(1.0f, engine_exp_decay(val_of(b, SetSlowTracking(), bs), f_mul(100.0f, dt_float)))
+fn smoothed_target(
+    b: BIx,
+    x: float,
+    y: float,
+    dt_float: float,
+    bs: &BrushRec
+): @(float, float) = let
+    val fac =
+        f_sub(1.0f, engine_exp_decay(val_of(b, SetSlowTracking(), bs), f_mul(100.0f, dt_float)))
 in
     @(follow(st_get(b, StX(), bs), x, fac), follow(st_get(b, StY(), bs), y, fac))
 end
@@ -930,13 +838,22 @@ fn motion_finish(b: BIx, m: Motion, bs: &BrushRec): void = let
         m.viewzoom,
         bs
     )
+    val () = update_actual_geometry(b, step_radius(b, bs), bs)
 in
     st_set(b, StPartialDabs(), f_add(m.dabs_moved, m.dabs_todo), bs)
 end
 
 // Hareketin baslangici: yumusatilmis hedef, ilk dab sayisi, onceki hareketten kalan kismi dab. Dab dongusu
-// (yakit FUEL_DABS_PER_MOTION dahil) kabuktadir: canvas/dab_driver.dats.
-fn motion_begin(b: BIx, x: float, y: float, p_clean: float, dt_clean: double, viewzoom: float, bs: &BrushRec): Motion = let
+// (hareket basina tavan MAX_DABS_PER_MOTION dahil) kabuktadir: canvas/dab_driver.dats.
+fn motion_begin(
+    b: BIx,
+    x: float,
+    y: float,
+    p_clean: float,
+    dt_clean: double,
+    viewzoom: float,
+    bs: &BrushRec
+): Motion = let
     val @(target_x, target_y) = smoothed_target(b, x, y, g0float2float_double_float(dt_clean), bs)
     val init_todo = count_dabs_to(b, target_x, target_y, g0float2float_double_float(dt_clean), bs)
     val init_moved = st_get(b, StPartialDabs(), bs)
@@ -955,13 +872,16 @@ end
 // Vurus olayinin turu (StrokeKind, brush_view.sats): yeniden baslatma (uzun ara > 5 sn ya da bekleyen reset) ya da
 // hareket.
 fn stroke_kind(b: BIx, dtime: double, bs: &BrushRec): StrokeKind =
-    if (dtime > 5.0) || reset_pending(b, bs) then StrokeRestart() else StrokeMotion()
+    if (dtime > 5.0) || reset_pending(b, bs) then
+        StrokeRestart()
+    else
+        StrokeMotion()
 
-// --- Tipli (BRUSH_LIVE kanitli) cekirdek giris noktalari: bildirimleri brush_internal.sats'ta, draw_engine.dats
+// --- Tipli (b < n) cekirdek giris noktalari: bildirimleri brush_internal.sats'ta, draw_engine.dats
 // sarmalar ---
 
 implement brush_live_reset(b, ba) = let
-    val+ @BRUSH_BOX(bs) = ba
+    val+ @BRUSH_BOX(_, bs) = ba
     val () = reset_mark(b, bs)
     prval () = fold@(ba)
 in
@@ -969,7 +889,7 @@ in
 end
 
 implement brush_live_set_base_value(b, id, v, ba) = let
-    val+ @BRUSH_BOX(bs) = ba
+    val+ @BRUSH_BOX(_, bs) = ba
     val () = brush_set_base_value(b, id, v, bs)
     prval () = fold@(ba)
 in
@@ -977,7 +897,7 @@ in
 end
 
 implement brush_live_get_base_value(b, id, ba) = let
-    val+ @BRUSH_BOX(bs) = ba
+    val+ @BRUSH_BOX(_, bs) = ba
     val r = base_of(b, id, bs)
     prval () = fold@(ba)
 in
@@ -985,7 +905,7 @@ in
 end
 
 implement brush_live_apply_startup(b, ba) = let
-    val+ @BRUSH_BOX(bs) = ba
+    val+ @BRUSH_BOX(_, bs) = ba
     val () = brush_apply_startup(b, bs)
     prval () = fold@(ba)
 in
@@ -993,7 +913,7 @@ in
 end
 
 implement brush_live_stroke_kind(b, dtime, ba) = let
-    val+ @BRUSH_BOX(bs) = ba
+    val+ @BRUSH_BOX(_, bs) = ba
     val k = stroke_kind(b, dtime, bs)
     prval () = fold@(ba)
 in
@@ -1001,7 +921,7 @@ in
 end
 
 implement brush_live_restart(b, x, y, pressure, ba) = let
-    val+ @BRUSH_BOX(bs) = ba
+    val+ @BRUSH_BOX(_, bs) = ba
     val () = restart_stroke(b, x, y, nonneg_f(pressure), bs)
     prval () = fold@(ba)
 in
@@ -1009,7 +929,7 @@ in
 end
 
 implement brush_live_motion_begin(b, x, y, pressure, dtime, viewzoom, ba) = let
-    val+ @BRUSH_BOX(bs) = ba
+    val+ @BRUSH_BOX(_, bs) = ba
     val dt_clean = if dtime <= 0.0 then 0.0001 else dtime
     val m = motion_begin(b, x, y, nonneg_f(pressure), dt_clean, viewzoom, bs)
     prval () = fold@(ba)
@@ -1018,7 +938,7 @@ in
 end
 
 implement brush_live_motion_step(b, m, ba) = let
-    val+ @BRUSH_BOX(bs) = ba
+    val+ @BRUSH_BOX(_, bs) = ba
     val r = motion_step(b, m, bs)
     prval () = fold@(ba)
 in
@@ -1026,7 +946,7 @@ in
 end
 
 implement brush_live_motion_finish(b, m, ba) = let
-    val+ @BRUSH_BOX(bs) = ba
+    val+ @BRUSH_BOX(_, bs) = ba
     val () = motion_finish(b, m, bs)
     prval () = fold@(ba)
 in
@@ -1036,34 +956,34 @@ end
 // Saf: firca durumuna bakmaz (eski dab_loop kosulu).
 implement minepaint_brush_motion_pending(m) = f_add(m.dabs_moved, m.dabs_todo) >= 1.0f
 
-// --- Katalog yukleme yuzu (brush_load.sats): BRUSH_LIVE kaniti yasayan fircayi tasir, ayristirma yok ---
+// --- Katalog yukleme yuzu (brush_load.sats): tutamac tipte b < n (yasayan firca), ayristirma yok ---
 
-implement draw_engine_brush_set_base_value(pf | b, id, v, ba) = let
-    val+ @BRUSH_BOX(bs) = ba
+implement draw_engine_brush_set_base_value(b, id, v, ba) = let
+    val+ @BRUSH_BOX(_, bs) = ba
     val () = brush_set_base_value(b, id, v, bs)
     prval () = fold@(ba)
 in
     ()
 end
 
-implement draw_engine_brush_set_mapping_n(pf | b, setting, input, n, ba) = let
-    val+ @BRUSH_BOX(bs) = ba
+implement draw_engine_brush_set_mapping_n(b, setting, input, n, ba) = let
+    val+ @BRUSH_BOX(_, bs) = ba
     val () = brush_set_mapping_n(b, setting, input, n, bs)
     prval () = fold@(ba)
 in
     ()
 end
 
-implement draw_engine_brush_set_mapping_point(pf | b, setting, input, index, x, y, ba) = let
-    val+ @BRUSH_BOX(bs) = ba
+implement draw_engine_brush_set_mapping_point(b, setting, input, index, x, y, ba) = let
+    val+ @BRUSH_BOX(_, bs) = ba
     val () = brush_set_mapping_point(b, setting, input, index, x, y, bs)
     prval () = fold@(ba)
 in
     ()
 end
 
-implement draw_engine_brush_prepare_load(pf | b, ba) = let
-    val+ @BRUSH_BOX(bs) = ba
+implement draw_engine_brush_prepare_load(b, ba) = let
+    val+ @BRUSH_BOX(_, bs) = ba
     val () = reset_settings(b, KeepColor(), bs)
     val () = reset_mark(b, bs)
     prval () = fold@(ba)
@@ -1071,104 +991,18 @@ in
     ()
 end
 
-// --- Kanitsiz BrushRef yuzu (brush_internal.sats): tutamac burada BIR kez ayristirilir, ret tipli doner ---
+// --- Arena yuzu: yeni firca, ilk firca (brush_view.sats) ---
 
-// Odunc alinmis (claim edilmis) firca serbest birakilmaz: BRUSH_LIVE kaniti yasayan fircayi iddia eder.
-fn brush_free_raw(raw: BrushRef, bs: &BrushRec): bool = let
-    val @(ok, b) = live_brush(raw, bs)
-    val freeable = ok * not(brush_claimed(b, bs))
-    val () = if freeable then brush_destroy(b, bs)
-in
-    freeable
-end
-
-implement draw_engine_brush_free(raw, ba) = let
-    val+ @BRUSH_BOX(bs) = ba
-    val r = brush_free_raw(raw, bs)
+// Sonraki yuva n (tipte n < BRUSH_CAP) kurulur ve arena n+1 fircali olur. Eski bos yuva taramasiyla ayni yuvayi
+// verir: firca yok edilmedigi icin ilk bos yuva her zaman n'dir.
+implement minepaint_brush_new{n}(ba) = let
+    val+ @BRUSH_BOX(cnt, bs) = ba
+    val n = cnt
+    val () = brush_create(n, bs)
+    val () = cnt := n + 1
     prval () = fold@(ba)
 in
-    r
+    n
 end
 
-fn brush_get_state_raw(raw: BrushRef, id: BrushState, bs: &BrushRec): @(bool, float) = let
-    val @(ok, b) = live_brush(raw, bs)
-in
-    if ok then @(true, st_get(b, id, bs)) else @(false, 0.0f)
-end
-
-implement draw_engine_brush_get_state(raw, id, ba) = let
-    val+ @BRUSH_BOX(bs) = ba
-    val r = brush_get_state_raw(raw, id, bs)
-    prval () = fold@(ba)
-in
-    r
-end
-
-fn brush_set_state_raw(raw: BrushRef, id: BrushState, v: float, bs: &BrushRec): bool = let
-    val @(ok, b) = live_brush(raw, bs)
-    val () = if ok then st_set(b, id, v, bs)
-in
-    ok
-end
-
-implement draw_engine_brush_set_state(raw, id, v, ba) = let
-    val+ @BRUSH_BOX(bs) = ba
-    val r = brush_set_state_raw(raw, id, v, bs)
-    prval () = fold@(ba)
-in
-    r
-end
-
-// --- Yetenek kaniti: sahip ham tutamaci stash/claim ile birakir/geri alir (sys/capability.sats cap_mint/cap_burn;
-// yalniz minepaint_brush_new ve minepaint_brush_claim uretir). CAP_AUTH_BRUSH yalniz burada acik: BRUSH_LIVE baska
-// modulde uretilemez (tip hatasi). ---
-assume CAP_AUTH_BRUSH = unit_p
-
-implement minepaint_brush_stash(pf | b, ba) = let
-    prval () = cap_burn(OWN_BRUSH(), unit_p(), pf)
-    val+ @BRUSH_BOX(bs) = ba
-    val () = arrayptr_set_at(bs.g_claim, b, 0)
-    prval () = fold@(ba)
-in
-    b
-end
-
-fn claim_live_brush(
-    b: BIx,
-    bs: &BrushRec
-): [ok:bool][b2:nat | b2 < BRUSH_CAP] (option_v(BRUSH_LIVE(b2), ok) | bool(ok), BrushId(b2)) =
-    // Cift claim engeli: firca zaten odunc alinmissa kanit bir daha uretilmez.
-    if (arrayptr_get_at(bs.g_alive, b) != 0) * not(brush_claimed(b, bs)) then let
-        val () = arrayptr_set_at(bs.g_claim, b, 1)
-    in
-        (Some_v(cap_mint(OWN_BRUSH(), unit_p())) | true, b)
-    end else
-        (None_v() | false, b)
-
-fn claim_raw(
-    raw: BrushRef,
-    bs: &BrushRec
-): [ok:bool][b2:nat | b2 < BRUSH_CAP] (option_v(BRUSH_LIVE(b2), ok) | bool(ok), BrushId(b2)) = let
-    val @(ok, b) = ix_try(raw, BRUSH_CAP)
-in
-    if ok then
-        claim_live_brush(b, bs)
-    else
-        (None_v() | false, b)
-end
-
-implement minepaint_brush_claim(raw, ba) = let
-    val+ @BRUSH_BOX(bs) = ba
-    val (pf | ok, b) = claim_raw(raw, bs)
-    prval () = fold@(ba)
-in
-    (pf | ok, b)
-end
-
-implement minepaint_brush_new(ba) = let
-    val+ @BRUSH_BOX(bs) = ba
-    val b = brush_create(bs)
-    prval () = fold@(ba)
-in
-    (cap_mint(OWN_BRUSH(), unit_p()) | b)
-end
+implement brush_first(ba) = 0

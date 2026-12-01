@@ -57,15 +57,13 @@ GATE_FILES = ("scripts/check_rules.py", "scripts/check_modules.py", "scripts/che
               "CMakeLists.txt")
 GATE_DIRS = ("cmake/", ".githooks/")
 SRC_SYS = "src/sys/"
-# Aksiyom yok: cap_mint/cap_burn sys/capability.dats icinde primplement ile ispatlidir; her praxi {acik}.
+# Aksiyom yok: etki kanitlari (sys/capability.sats WIN_IO/ENV_IO) sahip dosyada yerel dataview'dur; her praxi {acik}.
 ACCEPTED_AXIOMS = {}
-CAP_MODEL = "src/sys/capability.dats"
-CAP_SITES = ("src/draw_engine/mapping.dats", "src/draw_engine/brush.dats", "src/canvas/layer.dats",
-             "src/canvas/canvas.dats", "src/window/window.dats", "src/sys/effect_root.dats")
-# G03 sahip dosyalari (check_rules.ASSUME_OWNERS ile ayni kume): temsil assume'lari + CAP modeli + CAP_AUTH_* yetkileri.
-ASSUME_OWNER_FILES = ("src/window/window.dats", "src/sys/libc.dats", "src/x11/xi2.dats", "src/sys/capability.dats",
+CAP_SITES = ("src/window/window.dats", "src/sys/effect_root.dats")
+# G03 sahip dosyalari (check_rules.ASSUME_OWNERS ile ayni kume): temsil assume'lari + etki kaniti view'lari.
+ASSUME_OWNER_FILES = ("src/window/window.dats", "src/sys/libc.dats", "src/x11/xi2.dats",
                       "src/sys/effect_root.dats", "src/canvas/layer.dats", "src/canvas/canvas.dats",
-                      "src/draw_engine/mapping.dats", "src/draw_engine/brush.dats", "src/window/input.dats")
+                      "src/draw_engine/brush.dats", "src/sys/nzfloat.dats")
 
 # Kural anlamiyla kabul (dosya listesi degil): HEAD'e gore calisma agaci farki commit'e kadar bilgidir.
 SEMANTIC_ACCEPT = {
@@ -78,58 +76,10 @@ SEMANTIC_ACCEPT = {
 # Eslestirici "fn:REGEX" (bulgunun icinde oldugu sutun-0 tanimin adi, tam eslesme) ya da "re:REGEX" (bulgu
 # mesajinda arama). Yalniz {acik} bulguya uygulanir ve onu {listede} yapar. Yalniz kuculur: hicbir {acik} bulguyla
 # eslesmeyen satir HATA satiri olarak yazilir (G28 ile ayni ilke); `--kabul-ozet` satir basina eslesme sayisini verir.
-_ARENA = "int tutamacli tipli arena (onayli CAP(tur, kimlik) tasarimi, SKILL G02/G25): "
 ACCEPTED = [
-    # --- PX05 float->int / daraltma ---
-    ("PX05", "src/ui/widgets.dats", "fn:hit_brush_row",
-     "float->int yalniz liste bolgesi korumasinin else kolunda: my in [568, ph-8) (NaN korumayi gecemez), sonuc sonlu ve kucuk"),
-    ("PX05", "src/window/events.dats", "fn:dispatch_xev",
-     "WM_DELETE Atom'u (unsigned long) ClientMessage data.l[0] (long) ile karsilastirilir: X protokolunun temsili, atomlar 29 bit"),
-    # --- PX13 tasarim ihlalinde belirleyici durma ---
-    ("PX13", ("src/brushes/brush_helpers.hats", "src/brushes/favorites.dats", "src/draw_engine/input_id.dats",
-              "src/draw_engine/setting_id.dats"),
-     "fn:table_iget|table_fget|table_sget|table_span|favorites_brush_name|favorites_apply|input_of|setting_of",
-     "sabit firca/ayar tablosuna aralik disi indeks, ters aralik ya da gecersiz kod: tablo uretim hatasi (SKILL: sabit tabloya "
-     "aralik disi indeks tasarim ihlalidir, anth_die_*)"),
-    ("PX13", "src/draw_engine/mapping.dats", "fn:input_parse|point_parse|minepaint_mapping_set_n|curve_count|used_count",
-     "egri girdi/nokta indeksi ve n sabit firca tablolarindan gelir; aralik disi tablo hatasi, n_get/used_get saklanan "
-     "sayac degismezi"),
-    ("PX13", "src/canvas/canvas.dats", "fn:canvas_alloc", _ARENA + "CANVAS_CAP yuvasi tukendi"),
-    ("PX13", "src/canvas/layer.dats", "fn:recycle_layer|layer_new|probe_insert",
-     _ARENA + "katman yuvasi tukenmesi, bos-liste tasmasi, tile hash tablosu dolu (MAX_TILES)"),
-    ("PX13", "src/canvas/stroke_queue.dats", "fn:queue_of|recycle_node|make_node",
-     _ARENA + "olu kuyruk tutamaci, dugum havuzu (STROKE_CAP) tukenmesi / bos-liste tasmasi"),
-    ("PX13", "src/draw_engine/brush.dats", "fn:alloc_brush|recycle_brush|m_claim",
-     _ARENA + "firca yuvasi tukenmesi, bos-liste tasmasi, fircanin kendi egrisinin claim'i basarisiz (sahiplik degismezi)"),
-    ("PX13", "src/draw_engine/mapping.dats", "fn:find_free_slot", _ARENA + "egri arenasi dolu (brush_arenas_fit kapasiteyi kanitlar)"),
-    ("PX13", "src/draw_engine/rng.dats", "fn:find_slot|rng_double_next",
-     _ARENA + "uretec yuvasi dolu (BRUSH_CAP <= RNG_CAP kanitli) ya da olu yuvadan okuma"),
-    ("PX13", "src/draw_engine/rng.dats", "fn:seed_outer_loop|next_live",
-     "Knuth ran_array (libmypaint): tohum dongusu en cok 36 adim, 64 tavan; saklanan arr_pos [0, QUALITY) disi durum bozulmasi"),
-    ("PX13", "src/canvas/dab_driver.dats", "fn:dab_loop", "onayli tek yakit (SKILL G11): FUEL_DABS_PER_MOTION asilirsa DieFuelDab"),
-    ("PX13", "src/draw_engine/color.dats", "fn:sector_of",
-     "HSV sozlesmesi h in [0,1] (her cagiran kirpar ya da sabit verir): ton disi/NaN tasarim ihlali"),
-    # --- PX14 kirpma ---
-    ("PX14", "src/draw_engine/brush.dats", "fn:count_dabs_to|update_actual_geometry|restart_stroke",
-     "libmypaint ACTUAL_RADIUS_MIN/MAX (0.2, 1000) kirpmasi motor anlamidir (gerekce clamp_radius taniminda); referansla bit-bit"),
-    ("PX14", "src/ui/widgets.dats", "fn:widgets_on_wheel|sync_panel_layout",
-     "kaydirma konumu liste araligina oturtulur: UI yerlesim politikasi, ret anlami yok (gerekce sidebar_state.sats clamp_scroll)"),
-    # --- PX24 kayan bolen (IEEE: sifira bolme tanimli inf/NaN; risk float->int'te, PX05 orada denetler) ---
-    ("PX24", ("src/canvas/canvas.dats", "src/canvas/layer.dats"),
-     "fn:draw_layer_content|cam_shift|canvas_start_stroke|canvas_drag_stroke|tile_bleed_rect",
-     "tuval zoom'u 1.0 ile kurulur ve tek yazicisi wheel_zoom [0.02, 50] araligina oturtur: bolen pozitif"),
-    ("PX24", "src/draw_engine/brush.dats", "fn:dabs_needed|opaque_linearized|compute_anti_aliased_dab",
-     "libmypaint dab matematigi: yaricaplar clamp_radius ile >= 0.2, dpp >= 1 (linearize > 0.001), anti-alias paydalari "
-     "min_fadeout > 0 kolunda pozitif; bit-bit esitlik icin ifade degistirilmez"),
-    ("PX24", "src/draw_engine/helpers.dats", "fn:unit_of_row", "spec_offset() = 1 - 1e-7 sabittir (pozitif)"),
-    ("PX24", "src/draw_engine/mapping.dats", "fn:eval_segment",
-     "den = x1 - x0; ayni fonksiyonun `x0 = x1` koruma kolu bu yolu ayirir (else kolunda sifirdan farkli)"),
-    ("PX24", "src/draw_engine/color.dats", "fn:hue_sextant", "delta tek cagiran rgb_to_hsv'nin `delta < 0.00001` koruma dalindan sonra gelir"),
-    ("PX24", "src/ui/sidebar_state.dats", "fn:slider_get_pct", "kaydirici araliklari get_slider_info'da sabittir, her kolda lo < hi"),
-    # --- PX38 sessiz varsayilan ---
-    ("PX38", "src/ui/sidebar_state.dats", "fn:scroll_max", "0 gercek degerdir (liste sigiyor), basarisizlik yedegi degil"),
-    ("PX38", "src/x11/xi2_axis.dats", "fn:mask_bits",
-     "negatif mask_len reddi bos maske sayilir (fallback=empty_mask, tanim ustu yorum); olay basina sicak yol, log yetkisi yok"),
+    # Bos: son satir (PX24 compute_anti_aliased_dab: opt_rad + half_min ve 1 - final_h) tipe alindi. Yaricap tipli
+    # yuvada (brush.dats g_radius, tek yazari clamp_radius ciktisi), sertlik UnitF, payda posf_aa_opt/posf_plus_half
+    # (NzF(1)); 1 - final_h nzf_eq0_test ile tipli daldir (sifirda DabUnbounded, canvas reddeder).
 ]
 
 EXPLAIN = {
@@ -137,7 +87,7 @@ EXPLAIN = {
              "ve sifir ratchet ile `--strict` kosulur. Normal kosuda gorulmeyen bulgu {izinli} (bir tablo izin veriyor), "
              "normal kosuda da gorulen {listede} (kapi zaten yaziyor)."),
     "PX02": ("YUKSEK", "Aksiyom (`praxi`) ve govdesiz `prfun`: ispatlanmamis onerme; hicbiri kabul edilmez. "
-             "cap_mint/cap_burn ispatlidir (sys/capability.dats) ve sahip yetkisi (CAP_AUTH_*) ister; cagri yerleri "
+             "Etki kanitlari (WIN_IO/ENV_IO) sahip dosyada yerel dataview'dur; kurucularinin (EFF_*) uretim/tuketim yerleri "
              "PX02 ORTA olarak listelenir (CAP_SITES disi {acik}; tip zaten reddeder)."),
     "PX03": ("ORTA", "`assume`: soyut tipin ici acilir; degismezler yazarla korunur (G03 sahip tablosu {izinli})."),
     "PX05": ("ORTA", "Float->int donusumu ve tamsayi daraltma (g0float2int*, f2i, ulint2lint, g0uint2int*, "
@@ -421,6 +371,8 @@ def type_pos(t):
     t = t.strip()
     if re.match(r"^(Pos|intGt\(\s*0\s*\))\b", t):
         return True
+    if re.match(r"^(PosF|NzF)\b", t):
+        return True   # sys/nzfloat.sats: sifir olmayan kayan tip (tek kurucu kumesi, assume sahibi nzfloat.dats)
     m = re.match(r"^int\(\s*([^()]+?)\s*\)$", t)
     if m and (num_val(m.group(1)) or 0) > 0:
         return True
@@ -439,6 +391,13 @@ def fn_returns_pos(name):
         return False
     m = re.search(r"\)\s*:\s*(.+?)\s*$", hdr, re.S)
     return bool(m) and type_pos(m.group(1))
+
+
+def fn_returns_nzf(name):
+    """Fonksiyonun bildirilen donusu sys/nzfloat.sats NzF(..)/PosF mi (kirpma sarmalayicisi tipli kurucu)."""
+    hdr = FN_HDRS.get(name)
+    m = re.search(r"\)\s*:\s*(.+?)\s*(?:=.*)?$", hdr or "", re.S)
+    return bool(m) and bool(re.match(r"^(PosF|NzF)\b", m.group(1).strip()))
 
 
 def guard_lit(t):
@@ -536,6 +495,7 @@ def static_pos(s, idx, expr):
 NARROW_RE = re.compile(r"\b(g0float2int\w*|f2i|d2i|ulint2lint|lint2int|llint2int|g0uint2int\w*|g0int2int_\w+|"
                        r"int2char0|int2uchar0|int2byte0|i2u|g0int2uint\w*|u2i|sz2i|g0uint2uint_\w+)\b")
 CLAMP_RE = re.compile(r"\b(imax|imin|max|min|fmax|fmin|clamp\w*)\s*\(|\bif\s+\(?\s*[\w.>-]+\s*[<>]=?\s*(~?[\d.]+f?)\s*\)?\s+then\s+\2(?![\w.])")
+TYPED_CLAMP_RE = re.compile(r"\b(posf_floor|posf_cap|posf_clamp|geone_floor)\s*\(")
 DIV_RE = re.compile(r"(?<![/(*])/(?![/*)])\s*(?![\d.]+f?\b)([A-Za-z_(]\w*)|\bmod\s+(?!\d+\b)([A-Za-z_(]\w*)")
 DIVF_RE = re.compile(r"\b(f_div|d_div|g0float_div\w*|g0int_div\w*|g0int_mod\w*|i_div|idiv|div|mod_int\w*)\s*\(")
 NUM_RE = re.compile(r"^\s*~?-?[\d.]+[fFlLuU]*\s*$")
@@ -627,11 +587,11 @@ def rule_lines(s):
         if re.search(r"\bpraxi\b", b):
             ok = r in ACCEPTED_AXIOMS and any(a in b for a in ACCEPTED_AXIOMS[r])
             add("PX02", "YUKSEK", "{izinli}" if ok else "{acik}", idx, "aksiyom: " + snippet(s, idx))
-        for m in re.finditer(r"\bcap_(mint|burn)\b", b):
-            if is_decl_site(b, m.start()) or r == CAP_MODEL:
-                continue
+        for m in re.finditer(r"\bEFF_(X|GL|LOG|CLOCK|FS)\b", b):
+            if re.match(r"^\s*\|\s*EFF_", b):
+                continue   # yerel dataview bildirimi (kurucu tanimi, uretim degil)
             ok = r in CAP_SITES
-            add("PX02", "ORTA", "{izinli}" if ok else "{acik}", idx, "yetkili kanit uretimi/yakimi cap_%s (sahip CAP_AUTH_* ister)" % m.group(1))
+            add("PX02", "ORTA", "{izinli}" if ok else "{acik}", idx, "etki kaniti uretimi/tuketimi EFF_%s (sahip dosya)" % m.group(1))
         # PX03 assume
         if re.match(r"^\s*assume\s+\w+", b):
             add("PX03", "ORTA", "{izinli}" if r in ASSUME_OWNER_FILES else "{acik}", idx, snippet(s, idx))
@@ -650,9 +610,16 @@ def rule_lines(s):
             else:
                 sev = "ORTA"
             add("PX13", sev, tag, idx, "%s: %s" % (name, snippet(s, idx)))
-        # PX14 kirpma
-        if any(not is_decl_site(b, m.start()) for m in CLAMP_RE.finditer(b)):
+        # PX14 kirpma. sys/nzfloat kurucusu (posf_floor/cap/clamp, geone_floor) ya da donusu NzF/PosF olan kirpma
+        # sarmalayicisi (clamp_radius) tipli kurucudur: kirpma gorunur kalir ({izinli}), sonucun olgusu tiptedir.
+        clamps = [m for m in CLAMP_RE.finditer(b) if not is_decl_site(b, m.start())]
+        typed = [m for m in TYPED_CLAMP_RE.finditer(b) if not is_decl_site(b, m.start())]
+        if clamps and all(m.group(1) and fn_returns_nzf(m.group(1)) for m in clamps):
+            add("PX14", "ORTA", "{izinli}", idx, "kirpma (tipli kurucu, NzF): " + snippet(s, idx))
+        elif clamps:
             add("PX14", "ORTA", tag_for(s, idx, boundary=in_sys), idx, "kirpma: " + snippet(s, idx))
+        elif typed:
+            add("PX14", "ORTA", "{izinli}", idx, "kirpma (tipli kurucu, NzF): " + snippet(s, idx))
         # PX17 atilan sonuc
         if re.search(r"\bval\s+_\s*=", b):
             add("PX17", "DUSUK" if s.justified(idx) else "ORTA", tag_for(s, idx), idx, "atilan sonuc: " + snippet(s, idx))
@@ -778,10 +745,11 @@ def rule_bare_int_params(s):
         if cut:
             hdr = hdr[:cut.start()]   # govdesiz bildirim: baslik bir sonraki sutun-0 bildirimden once biter
         c_face = idx in s.bindings()
-        name = re.match(r"fun\s+(?:\{[^}]*\}\s*)*(\w+)", b)
+        name = re.match(r"fun\s*(?:\{[^}]*\}\s*)*(\w+)", b)   # `fun{} ad` (bos argumanli sablon) dahil
         if name and name.group(1).endswith("_try") and re.search(r"\)\s*:\s*@\(\s*bool\s*,", hdr):
             continue   # *_try(i): @(bool, T) ayristiricisi: girdisi tanim geregi tipsiz dis tamsayidir (G14)
-        bare_ps = re.findall(r"(\w+)\s*:\s*int\b(?!\s*\()", hdr.split("):")[0] if "):" in hdr else hdr)
+        params = re.sub(r"\{[^{}]*\}", "", hdr.split("):")[0] if "):" in hdr else hdr)   # {n:int} statik niceleyici
+        bare_ps = re.findall(r"(\w+)\s*:\s*int\b(?!\s*\()", params)
         if bare_ps:
             hits.append(Hit("PX21", "DUSUK", "{sinir}" if c_face else "{acik}", s.r, idx + 1,
                             "acik yuzde ciplak int parametre (%s): %s" % (", ".join(bare_ps), name.group(1) if name else "?")))
@@ -1163,6 +1131,7 @@ SELFTEST_SRCS = {
         "fun foo(i: int): void\n"                   # 2  PX21 acik (govdesiz; 3. satirin mac#'i bunu sinir yapmaz)
         "fun bar(j: int): void = \"mac#bar\"\n"     # 3  PX21 sinir
         "fun baz(p: ptr): void\n"                   # 4  PX37 acik
+        "fun qq{n,d:int}(x: float): void\n"        # 5  PX21 yok (statik niceleyici parametre degil)
     ),
     "src/zz/div.dats": (
         "#define KK 10\n"                                                        # 1
@@ -1195,6 +1164,12 @@ SELFTEST_SRCS = {
         "fn d7(a: float, c: int): float = let\n"                                 # 28
         "    val steps = clamp_steps(c)\n"                                       # 29
         "in f_div(a, i2f(steps)) end\n"                                          # 30 yok (StepCount >= 1)
+        "fn d8(a: float, z: PosF): float = f_div(a, z)\n"                         # 31 yok (NzF ailesi)
+        "fn d9(a: float, z: NzF(0)): float = f_div(a, z)\n"                       # 32 yok (NzF ailesi)
+        "fn clamp_radius(r: float): NzF(1) = posf_clamp(r, FL_0_2(), FL_1000())\n"  # 33 PX14 izinli (kurucu)
+        "fn d10(r: float): float = nzf_val(clamp_radius(r))\n"                  # 34 PX14 izinli (NzF donuslu)
+        "fn clamp_x(r: float): float = r\n"                                     # 35
+        "fn d11(r: float): float = clamp_x(r)\n"                                # 36 PX14 acik (duz float)
     ),
     "src/zz/misc.dats": (
         "fn p1(i: int): int = let\n"                    # 1
@@ -1243,6 +1218,9 @@ SELFTEST_EXPECT = [
     ("src/zz/div.dats", 11, "PX24", "{acik}"), ("src/zz/div.dats", 14, "PX24", None), ("src/zz/div.dats", 17, "PX24", None),
     ("src/zz/div.dats", 18, "PX24", None), ("src/zz/div.dats", 19, "PX24", "{acik}"), ("src/zz/div.dats", 24, "PX24", None),
     ("src/zz/div.dats", 26, "PX24", "{acik}"), ("src/zz/div.dats", 30, "PX24", None),
+    ("src/zz/div.dats", 31, "PX24", None), ("src/zz/div.dats", 32, "PX24", None),
+    ("src/zz/div.dats", 33, "PX14", "{izinli}"), ("src/zz/div.dats", 34, "PX14", "{izinli}"),
+    ("src/zz/div.dats", 36, "PX14", "{acik}"), ("src/zz/face.sats", 5, "PX21", None),
     ("src/zz/misc.dats", 2, "PX13", "{izinli}"), ("src/zz/misc.dats", 4, "PX38", "{acik}"),
     ("src/zz/misc.dats", 7, "PX13", "{acik}"), ("src/zz/misc.dats", 12, "PX13", "{acik}"),
     ("src/zz/misc.dats", 16, "PX13", "{acik}"), ("src/zz/misc.dats", 19, "PX38", None),

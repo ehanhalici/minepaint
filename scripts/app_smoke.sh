@@ -30,6 +30,13 @@
 #      acilisin erken cikisi (f2) da 0 blokla raporlanir. Izinli kalinti kumesi (MEM_RESIDUAL) bostur.
 #  (f) ekran yok (DISPLAY tanimsiz): yapilandirilmis basarisizlik satiri (JSON `"event":` ya da `event=`, ekran
 #      adini anar) ve rc=1; (f2) ayni erken cikis MINEPAINT_MEMCHECK=1 ile: canli blok tam 0
+#  (g) MINEPAINT_MEMCHECK=3 + kabugun olay yollari (vurus, pan, tekerlek, bosluk, kenar cubugu ac/kapa, yeniden
+#      boyutlandirma; input_loop_shell): oturum yuklemesinden once (load_start), olay dongusunden once (loop_start)
+#      ve sonra (loop_end) ve oturum kaydindan sonra (save_end) yazilan `mem_allocs` satirlari (basarili ATS tahsis
+#      cagrisi sayaci) tam birer kez ve DORDU ESIT: baslangic kurulumundan (olay/oturum tamponlari, dunya kutusu)
+#      sonra yukleme, dongu (ilk kare dahil) ve kayit hicbir ATS tahsisi yapmaz (yalniz bozma serbest birakir); oturum
+#      dosyasi gercekten yuklenir ve yazilir; canli blok yine tam 0. Kenar cubugu icerigi dahil (swatch, ton, renk alani,
+#      kaydirici, sifirla, grup sekmeleri ve firca LISTESI: katalog yuklemesi yigin tablolariyla, tahsissiz)
 set -u
 
 UBSAN=0
@@ -275,7 +282,7 @@ if [ -s "$DEFAULTS" ] && grep -q '^group ' "$DEFAULTS"; then
   c_ok=1
   [ "$RUN_RC" -eq 0 ] || { c_ok=0; note "rc=$RUN_RC (beklenen 0)"; }
   for pair in color_out_of_range:default_color slider_out_of_range:slider_default unknown_line:ignore_line \
-              scroll_negative:scroll_top swatch_index_out_of_range:default_swatch; do
+              scroll_out_of_range:scroll_top swatch_index_out_of_range:default_swatch; do
     r="${pair%%:*}"; f="${pair##*:}"
     nr="$(token_count c reason "$r")"; nf="$(token_count c fallback "$f")"
     if [ "$nr" -ne 1 ] || [ "$nf" -ne 1 ]; then
@@ -421,6 +428,90 @@ if [ "$rcf2" -eq 1 ] && [ "$bf2" = "$MEM_RESIDUAL" ] && sanitizer_clean f2; then
 else
   bad "(f2) ekran yok + MINEPAINT_MEMCHECK=1: rc=$rcf2, canli blok/bayt [${bf2:-?}] (beklenen rc=1 ve [$MEM_RESIDUAL])"
   show_err f2
+fi
+
+# ---------------------------------------------------------------------------------------------- (g)
+# Kabugun olay yollari: tuval vuruslari (sol tus), orta tus pan, tekerlek (tuvalde ve kenar cubugunda), bosluk tusu,
+# kenar cubugu ac/kapa, yuzen dugme uzerinde gezinme, pencere yeniden boyutlandirma (ConfigureNotify; Xvfb XTEST
+# aygitlari XI_DeviceChanged uretir: XI2 yeniden taramasi) ve kenar cubugu ICERIGI: swatch, ton cubugu ve renk alani
+# (tik + surukleme), kaydirici, sifirla, firca grubu sekmeleri (ui/widgets.dats classify_click duz kayittir, tahsis
+# yok) ve firca LISTESI tiklamalari (liste tekerlekle kaydirilarak birden cok firca, birden cok grupta): katalog
+# yuklemesi set tablolarini X_apply'in yigin dizilerinde kurar (brushes/brush_helpers.hats), tahsis yapmaz.
+# 1000x600 pencerede liste tek satirdir: satir 0 = y 568..584, kenar cubugu x 750..1000 (sekme t: x 766 + 54 (t mod 4),
+# y 516 + 26 (t / 4)).
+input_loop_shell() {
+  local w="$1" s
+  click "$w" 943 65          # swatch
+  click "$w" 880 123         # ton cubugu
+  stroke "$w" 850 123 6 0 10 # ton surukleme
+  click "$w" 870 180         # renk alani (SV)
+  stroke "$w" 800 160 8 3 10 # SV surukleme
+  click "$w" 900 286         # kaydirici
+  stroke "$w" 820 286 9 0 10 # kaydirici surukleme
+  click "$w" 897 553         # firca grubu sekmesi (tanda)
+  click "$w" 850 575         # firca listesi, ilk satir (katalog yuklemesi)
+  XDO mousemove --window "$w" 850 575
+  for s in $(seq 3); do XDO click 5; click "$w" 850 575; done   # liste kaydirilir, sonraki fircalar yuklenir
+  click "$w" 790 527         # dieterle sekmesi
+  click "$w" 850 575
+  click "$w" 845 527         # classic sekmesi
+  XDO mousemove --window "$w" 850 575
+  for s in $(seq 2); do XDO click 5; click "$w" 850 575; done
+  click "$w" 897 527         # deevad sekmesi
+  click "$w" 850 575
+  click "$w" 951 503         # sifirla
+  for s in $(seq 20); do
+    stroke "$w" $((60 + (s * 17) % 500)) $((60 + (s * 29) % 400)) $(((s % 7) - 3 + 6)) $(((s % 5) - 2)) 25
+  done
+  XDO mousemove --window "$w" 300 300
+  XDO mousedown 2
+  for s in $(seq 10); do XDO mousemove --window "$w" $((300 + s * 5)) $((300 + s * 3)); done
+  XDO mouseup 2
+  for s in $(seq 6); do XDO click 4; XDO click 5; done
+  XDO mousemove --window "$w" 860 400
+  for s in $(seq 6); do XDO click 5; done
+  XDO keydown --window "$w" space
+  stroke "$w" 200 200 4 4 10
+  XDO keyup --window "$w" space
+  click "$w" 975 25
+  sleep 0.2
+  XDO mousemove --window "$w" 990 15
+  for s in $(seq 5); do stroke "$w" 800 $((80 + s * 60)) 5 2 20; done
+  click "$w" 975 25
+  XDO windowsize "$w" 820 520
+  sleep 0.3
+  stroke "$w" 100 100 9 5 25
+  XDO windowsize "$w" 1000 600
+  sleep 0.3
+  stroke "$w" 300 300 -7 4 25
+}
+alloc_calls() { # mem_allocs PHASE satiri tam bir kez olmali; sayiyi yazar
+  local n
+  n="$(grep -c "\"event\":\"mem_allocs\",\"phase\":\"$2\"" "$WORK/$1.err")"
+  [ "$n" -eq 1 ] || { echo "x"; return; }
+  sed -n "s/.*\"event\":\"mem_allocs\",\"phase\":\"$2\",\"calls\":\([0-9][0-9]*\)}.*/\1/p" "$WORK/$1.err"
+}
+HG="$(new_home home_g)"
+if [ -s "$DEFAULTS" ]; then
+  mkdir -p "$HG/.config/minepaint"
+  cp "$DEFAULTS" "$(conf_of "$HG")"
+fi
+run_app g "$HG" input_loop_shell MINEPAINT_MEMCHECK=3
+al="$(alloc_calls g load_start)"
+a0="$(alloc_calls g loop_start)"
+a1="$(alloc_calls g loop_end)"
+as="$(alloc_calls g save_end)"
+bg="$(mem_blocks g)"
+nextra="$(grep -v -c '"event":"mem_allocs"\|"event":"mem_live"' "$WORK/g.err")"
+saved=0
+[ -s "$(conf_of "$HG")" ] && grep -q '^color ' "$(conf_of "$HG")" && [ ! -e "$(conf_of "$HG").tmp" ] && saved=1
+if [ "$RUN_RC" -eq 0 ] && [ "$al" != "x" ] && [ -n "$al" ] && [ "$al" = "$a0" ] && [ "$a0" = "$a1" ] \
+   && [ "$a1" = "$as" ] && [ "$bg" = "$MEM_RESIDUAL" ] && [ "$nextra" -eq 0 ] && [ "$saved" -eq 1 ] \
+   && sanitizer_clean g; then
+  ok "(g) MINEPAINT_MEMCHECK=3 oturum yukleme + kabuk olay yollari + yeniden boyutlandirma + oturum kaydi: tahsis cagrisi yukleme oncesi/dongu basi/dongu sonu/kayit sonrasi $al/$a0/$a1/$as (esit: baslangic kurulumundan sonra tahsis yok), oturum yazildi, canli blok [$bg]"
+else
+  bad "(g) MINEPAINT_MEMCHECK=3: rc=$RUN_RC, tahsis cagrisi load_start=[${al:-?}] loop_start=[${a0:-?}] loop_end=[${a1:-?}] save_end=[${as:-?}] (esit olmali), oturum yazildi=$saved, canli blok [${bg:-?}], baska satir $nextra"
+  show_err g
 fi
 
 echo "app_smoke: total=$total fail=$fail"

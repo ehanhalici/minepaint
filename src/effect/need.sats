@@ -1,42 +1,55 @@
 // src/effect/need.sats
-// Etki istegi/yaniti sozlugu (G22): ispatli cekirdek (ui) dis dunyaya ihtiyacini tipli bir istekle `Need(k)`
-// bildirir, kabuk (window/effects.dats) istegi yorumlar ve AYNI turden `Answer(k)` dondurur. Tur `k` statik
-// indekstir: oturum okuma istegini bekleyen devam fonksiyonuna yazma yaniti vermek tip hatasidir.
-// Istek ve yanit dogrusaldir (datavtype): her biri tam bir kez tuketilir (G07). Bu modul yalniz veri tanimlar;
+// Etki istegi/yaniti sozlugu (G22): ispatli cekirdek (ui, window/step_pure) dis dunyadan yalniz tipli yanitlar alir:
+// kabuk (window/effects.dats, window/events.dats) istegi kendi etki kanitiyla yerine getirir ve tur indeksi `k`
+// istekle ayni olan DUZ bir yanit `Reply(k, a)` verir (asagida). Bekleyen devam fonksiyonuna baska turun yanitini
+// vermek tip hatasidir. Yanitlar duz kayittir: istek/yanit basina yigin tahsisi yoktur. Bu modul yalniz veri tanimlar;
 // etki kaniti (FS_IO/LOG_IO) burada yoktur.
 staload "sys/buf.sats"
 
 // --- Istek turleri (statik indeks) ---
+// Oturum G/C'si satir satir ve DUZ yanitlarla yurur (asagida Reply(k, a); olay basina/satir basina yigin tahsisi yok):
+// kabuk (window/effects.dats) satiri cagiranin sabit tamponuna okur ve cekirdege Reply(nk_session_line, int(i)) ile
+// verir; okumanin bitisini Reply(nk_session_read, LoadReply), kaydin sonucunu Reply(nk_session_write, SaveReply) ile
+// bildirir. Yanlis turde yanit vermek tip hatasidir (tests/negative/wrong_answer_kind.dats).
 stadef nk_session_read = 0
 stadef nk_session_write = 1
-stadef nk_log = 2
+stadef nk_session_line = 2
 
 // --- Oturum satirlari ---
-// Her satir sahipli, NUL kanitli 256 baytlik metindir (fgets/snprintf kapasitesi). Okuma tavani 4096 satir
-// (bozuk/dev bir dosya acilisi kilitlemez); yazma tavani 64 satir (oturum ~25 satir, <= 16 KB).
+// Satir tamponu NUL kanitli 256 baytlik metindir (fgets/snprintf kapasitesi); cagiran (kabuk) baslangicta BIR kez
+// ayirir (window/effects.sats SessionBufs). Okuma tavani 4096 satir (bozuk/dev bir dosya acilisi kilitlemez); yazilan
+// dosya sabit session_write_lines satirdir (12 swatch, 4 secim, renk, 8 kaydirici).
 stadef session_line_cap = 256
 stadef session_read_max = 4096
-stadef session_write_max = 64
+stadef session_write_lines = 25
 
 vtypedef SessionLine = Text(session_line_cap)
-vtypedef SessionLines(m:int) = list_vt(SessionLine, m)
 
-// Okumanin bitisi: tavanda hala satir vardiysa fazlasi okunmadi (cekirdek bunu ret olarak bildirir).
-datatype ReadEnd =
-    | ReadComplete
-    | ReadTruncated
+// Okumanin bitisi. Yol kurulamadi (HOME bos ya da yol sigmadi), dosya yok (ilk calisma; ret degil), okuma hatasi
+// (fgets dosya sonundan once durdu ve akista ferror var), dosya sonu, ya da tavanda hala satir vardi (fazlasi
+// okunmadi; cekirdek bunu ret olarak bildirir).
+datatype LoadEnd =
+    | LoadNoPath
+    | LoadAbsent
+    | LoadFailed
+    | LoadComplete
+    | LoadTruncated
 
-// Okuma yaniti: yol kurulamadi (HOME bos ya da yol sigmadi), dosya yok (ilk calisma; ret degil), okuma hatasi
-// (fgets dosya sonundan once durdu ve akista ferror var: kismen okunan satirlar kabukta birakilir, cekirdege HICBIR
-// satir gelmez) ya da satirlar.
-datavtype SessionRead =
-    | SessionReadNoPath of ()
-    | SessionReadAbsent of ()
-    | SessionReadFailed of ()
-    | {m:nat | m <= session_read_max} SessionReadLines of (SessionLines(m), ReadEnd)
+// Okuma akisinin kapanisi (fclose sonucu): dosya acilmadiysa CloseNone. Yukleme sonucu kapanistan ONCE kesinlesir
+// (okuma akisinda bosaltilacak tampon yoktur): cekirdek kapanis hatasini kapsamli eslesmeyle karsilar ve sonucu
+// degistirmez; satir yazilmaz (scripts/fault_tests.sh (o5) sozlesmesi).
+datatype CloseFate =
+    | CloseNone
+    | CloseOk
+    | CloseFailed
 
-// Cikistaki kaydetme karari yukleme sonucundan turetilir (cekirdek: ui/session.dats session_read_apply) ve kabuga
-// (window/events.dats run_session) tipli olarak tasinir. Kaydetme, diskteki dosyada uygulamanin okuyamadigi veri
+typedef LoadReply = @{
+    fin = LoadEnd,
+    close = CloseFate
+}
+
+// Cikistaki kaydetme karari yukleme sonucundan turetilir (cekirdek: ui/sidebar_state.dats session_load_finish) ve
+// kabuga (window/events.dats run_app) tipli olarak tasinir. Kaydetme, diskteki dosyada uygulamanin okuyamadigi veri
 // kaldigi bilindiginde bastirilir: okuma hatasi (dosyanin geri kalani okunamadi) ya da 4096 satir tavaninda
 // kesilme (geri kalani hic okunmadi). Ikisinde de cikista yazmak o veriyi yok ederdi; onceki dosya yerinde kalir.
 // Dosya yok / yol yok / tek tek satir retleri kaydi engellemez (korunacak okunmamis veri yoktur).
@@ -45,13 +58,8 @@ datatype SavePolicy =
     | SaveSuppressedLoadFailed
     | SaveSuppressedLoadTruncated
 
-// Yazma istegi: cekirdegin bicimledigi satirlar ya da bicimleme tasmasi (satir 256 bayta ya da satir sayisi
-// tavana sigmadi). Tasma kirpma degildir: kabuk dosyaya dokunmadan SaveFormatOverflow dondurur.
-datavtype SessionText =
-    | {m:nat | m <= session_write_max} SessionTextLines of (SessionLines(m))
-    | SessionTextOverflow of ()
-
-// Kaydetme sonucu. SaveOk disindaki her durumda onceki iyi dosya yerinde kalir.
+// Kaydetme sonucu. SaveOk disindaki her durumda onceki iyi dosya yerinde kalir. SaveFormatOverflow: bir satir 256
+// bayta sigmadi (dosyaya dokunulmadan once denetlenir; kirpilmis oturum yazilmaz).
 datatype SaveFate =
     | SaveOk
     | SaveNoPath
@@ -60,6 +68,27 @@ datatype SaveFate =
     | SaveWriteFailed
     | SaveSyncFailed
     | SaveRenameFailed
+
+// Kayit dizinlerinin olusturulmasi (mkdir ~/.config, ~/.config/minepaint): mkdir sonucu bilgi tasir ama karar gecici
+// dosyanin fopen'idir (dizin zaten varsa EEXIST ya da baska hata zararsizdir; yoksa fopen basarisiz olur ve
+// SaveOpenFailed tek satir loglanir: fault_tests (k7)/(k8)). Cekirdek kapsamli eslesmeyle karsilar.
+datatype DirFate =
+    | DirsReady
+    | DirsNotCreated
+
+// Basarisiz kayittan sonra gecici dosyanin silinmesi (unlink): TmpKept = gecici dosya hic olusmadi ya da silinemedi.
+// Artik .tmp iyi dosyayi etkilemez (sonraki kayit "w" ile kesip yeniden yazar, yukleme onu okumaz); satir yazilmaz
+// (fault_tests (k9) sozlesmesi). TmpUntouched: kayit basarili ya da hic denenmedi.
+datatype TmpFate =
+    | TmpUntouched
+    | TmpRemoved
+    | TmpKept
+
+typedef SaveReply = @{
+    fate = SaveFate,
+    dirs = DirFate,
+    tmp = TmpFate
+}
 
 // Oturum yukleme/geri yukleme retleri: cekirdek log yazmaz, retleri veri olarak dondurur; kabuk her birini
 // `{"level":"warn","event":..,"status":"rejected","reason":..,"fallback":..}` satirina cevirir.
@@ -78,23 +107,35 @@ datatype SessionReject =
     | RejectTooManyLines
     | RejectBrushNotInGroup
 
-vtypedef SessionRejects = List0_vt(SessionReject)
+// Satir retleri tamponu: okuma sirasinda satir retleri (en cok satir basina bir) dosya sirasiyla buraya yazilir ve
+// yalniz okuma basariyla bittiyse loglanir (okuma hatasinda hicbir satir ve ret uygulanmaz). Cagiran (kabuk)
+// baslangicta BIR kez ayirir; indeks tipte [0, session_read_max).
+vtypedef RejectBuf = arrayptr(SessionReject, session_read_max)
 
-// --- Istek / yanit ---
-datavtype Need(int) =
-    | NeedSessionRead(nk_session_read) of ()
-    | NeedSessionWrite(nk_session_write) of (SessionText)
-    | NeedLogRejects(nk_log) of (SessionRejects)
+fun reject_buf_new(): RejectBuf = "ext#reject_buf_new"
+fun reject_buf_free(b: RejectBuf): void = "ext#reject_buf_free"
+fun reject_buf_set{k:nat | k < session_read_max}(
+    b: !RejectBuf,
+    k: int(k),
+    r: SessionReject
+): void = "ext#reject_buf_set"
+fun reject_buf_get{k:nat | k < session_read_max}(
+    b: !RejectBuf,
+    k: int(k)
+): SessionReject = "ext#reject_buf_get"
 
-datavtype Answer(int) =
-    | AnswerSessionRead(nk_session_read) of (SessionRead)
-    | AnswerSessionWrite(nk_session_write) of (SaveFate)
-    | AnswerLogged(nk_log) of ()
+// --- Duz yanitlar (tahsissiz): oturum (nk_session_*, yukarida) ve olay dongusu ---
+// Olay dongusunun saf adimi (window/step_pure.sats) disaridan yalniz bu yanitlari alir; her yanit isteginin
+// turunu statik indeks olarak tasir. Yanit DUZ bir kayittir (olay basina yigin tahsisi yok): `kind` alani tur
+// indeksinin tekil tamsayisidir, `body` yukudur. Saati bekleyen devam fonksiyonuna X olayi yaniti (ya da tersi)
+// vermek tip hatasidir: tur indeksi (ve yuk tipi) eslesmelidir (tests/negative/wrong_reply_kind_*.dats).
+// Yorumlayici (kabuk) her yaniti kendi etki kanitiyla uretir: window/events.dats perform_*.
+stadef nk_pending = 3 // bekleyen X olay sayisi (XPending; X_IO)
+stadef nk_xevent = 4 // siradaki X olayi, kabukta bir kez cozulmus (XNextEvent + saat; X_IO, CLOCK_IO)
+stadef nk_peek = 5 // kuyrukta siradaki olaya tuketmeden bakis (XEventsQueued + XPeekEvent; X_IO)
+stadef nk_clock = 6 // saat ornegi (CLOCK_IO)
 
-// Toplam erisiciler: yalniz kendi turunun yanitini alir (baska tur tip hatasidir) ve yaniti tuketir.
-fun answer_session_read(a: Answer(nk_session_read)): SessionRead = "ext#answer_session_read"
-fun answer_session_write(a: Answer(nk_session_write)): SaveFate = "ext#answer_session_write"
-fun answer_logged(a: Answer(nk_log)): void = "ext#answer_logged"
-
-// Sahipli satir listesini (her satirin metnini) serbest birakir.
-fun session_lines_free{m:nat}(ls: SessionLines(m)): void = "ext#session_lines_free"
+typedef Reply(k:int,a:t@ype) = @{
+    kind = int(k),
+    body = a
+}

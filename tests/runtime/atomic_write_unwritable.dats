@@ -15,10 +15,14 @@ staload "sys/effect_root.sats"
 
 fn check(ok: bool, what: string): bool = (if not ok then prerrln!("YANLIS: ", what); ok)
 
-fn opens_w{n:int}(pf: !FS_IO | path: !Text(n)): bool =
-    case+ file_open(pf | path, "w") of
-    | ~Some_vt(f) => let val () = file_close(pf | f) in true end
-    | ~None_vt() => false
+fn opens_w{n:int}(pf: !FS_IO | path: !Text(n)): bool = let
+    val f = file_open(pf | path, "w")
+in
+    if file_is_open(f) then
+        file_close_ok(pf | f)
+    else
+        (file_unopened(f); false)
+end
 
 implement main0() = let
     val (logio, clk, fsio | ()) = env_open()
@@ -31,18 +35,24 @@ implement main0() = let
     val r2 = mp_format_path(src, 256, dir, "/src.conf")
     val r3 = mp_format_path(dst, 256, dir, "/ro/session.conf")
     val r4 = mp_format_path(sub, 256, dir, "/ro/sub")
-    val ok0 = check(r1 > 0 && r1 < 256 && r2 > 0 && r2 < 256 && r3 > 0 && r3 < 256 && r4 > 0 && r4 < 256, "yollar")
-    val ok1 = check(not (opens_w(fsio | tmp)), "yazilamaz dizinde .tmp acilmamali")
+    val ok0 = check(
+        r1 > 0 && r1 < 256 && r2 > 0 && r2 < 256 && r3 > 0 && r3 < 256 && r4 > 0 && r4 < 256,
+        "yollar"
+    )
+    val ok1 = check(not(opens_w(fsio | tmp)), "yazilamaz dizinde .tmp acilmamali")
     val ok2 = check(mkdir(fsio | sub, 493u) <> 0, "yazilamaz dizinde mkdir basarisiz olmali")
     val ok3 = check(opens_w(fsio | src), "yazilabilir dizinde kaynak olusmali")
     val ok4 = check(rename(fsio | src, dst) <> 0, "yazilamaz dizine rename basarisiz olmali")
     val ok5 = check(file_remove(fsio | src), "rename reddinden sonra kaynak yerinde kalmali")
-    val ok6 = check(not (file_remove(fsio | tmp)), "olmayan .tmp silinemez")
+    val ok6 = check(not(file_remove(fsio | tmp)), "olmayan .tmp silinemez")
     val () = text_free(tmp)
     val () = text_free(src)
     val () = text_free(dst)
     val () = text_free(sub)
     val () = env_close(logio, clk, fsio |)
 in
-    if ok0 && ok1 && ok2 && ok3 && ok4 && ok5 && ok6 then prerrln!("atomic_write_unwritable ok") else exit(1)
+    if ok0 && ok1 && ok2 && ok3 && ok4 && ok5 && ok6 then
+        prerrln!("atomic_write_unwritable ok")
+    else
+        exit(1)
 end

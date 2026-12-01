@@ -3,7 +3,9 @@
 sayisi, tip sinifi (tamsayi / kayan / isaretci / yapi / void) ve tamsayi/kayan genisligi clang'in gordugu C
 bildirimiyle ayni olmalidir.
 
-Yontem: src/sys/cprelude.h'i (CMake ile ayni -include, -I ve -D bayraklariyla) iceren bir sonda birimi
+Yontem: src/sys/cprelude.h'i (CMake ile ayni -include, -I ve -D bayraklariyla; x11/event.cats, x11/xi2_raw.cats ve
+window/driver.cats onun icinden gelir) ve uretilen birimlerin onekini (ATS calisma zamani + prelude CATS +
+_ATS_CCOMP_PRELUDE_USER_ = sys/checked_int.cats; kanitli int ilkelleri orada) iceren bir sonda birimi
 `clang -Xclang -ast-dump=json -fsyntax-only` ile cozulur; ust duzey FunctionDecl dugumlerinin parametre
 tipleri (desugaredQualType) ATS imzasiyla karsilastirilir. Makrolar `clang -E -dM` ile okunur.
 ATS tarafi: `|` oncesi kanit parametreleri silinir; `!T`, `T >> U` -> T; `&T` -> isaretci; int/bool/uint ->
@@ -18,6 +20,8 @@ Kurallar:
   B004 tip sinifi farkli (tamsayi/kayan/isaretci/yapi/void)
   B005 genislik farkli (ayni sinif)
   B006 ATS tipi cozulemedi (siniflandirilamadi)
+  B007 `$extval(T, "C ifadesi")` sabiti: ifade C'de (ayni sonda biriminde) tamsayi sabit ifadesi degil ya da degeri
+       ATS tamsayi tipi T'nin araligina sigmiyor (derleme zamani _Static_assert ile denetlenir); T tamsayi degilse B006
 Ayni genislikte isaret farki yalniz not olarak sayilir (`--notlar` ile yazilir).
 Kip: RULE_MODE; `--strict` hepsini engelleyici yapar. `--ozet` kural basina sayi verir.
 """
@@ -37,7 +41,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 SRC = os.path.join(ROOT, "src")
 
 # Tum kurallar engelleyicidir (ihlal 0). Yeni kural ihlalliyken eklenecekse "report" ile baslar.
-RULE_MODE = {"B001": "block", "B002": "block", "B003": "block", "B004": "block", "B005": "block", "B006": "block"}
+RULE_MODE = {"B001": "block", "B002": "block", "B003": "block", "B004": "block", "B005": "block", "B006": "block",
+             "B007": "block"}
 
 # Fonksiyon-benzeri makroya bilincli baglamalar: C adi -> gerekce. Artik makro olmayan satir hatadir.
 C_MACRO_BINDINGS = {
@@ -140,6 +145,7 @@ def parse_decl(text):
     rest = text[j + 1:]
     rm = re.match(r"\s*:\s*(.*)$", rest, re.S)
     ret = rm.group(1) if rm else "void"
+    ret = re.sub(r"^<[^>]*>\s*", "", ret)   # etki eki `:<>` / `:<!wrt>` donus tipinin parcasi degildir
     parts = split_top(params, "|")
     params = parts[-1]
     plist = [p.strip() for p in split_top(params, ",") if p.strip()]
@@ -283,10 +289,59 @@ def collect_bindings(srcs):
     return res
 
 
+EXTVAL_RE = re.compile(r'\$extval\s*\(\s*(\w+)\s*,\s*"([^"]*)"\s*\)', re.S)
+# ATS tamsayi tipi -> (alt, ust) C sinir ifadeleri (B007)
+EXTVAL_RANGE = {
+    "int": ("INT_MIN", "INT_MAX"), "uint": ("0", "UINT_MAX"), "lint": ("LONG_MIN", "LONG_MAX"),
+    "ulint": ("0", "ULONG_MAX"), "llint": ("LLONG_MIN", "LLONG_MAX"), "ullint": ("0", "ULLONG_MAX"),
+    "size_t": ("0", "SIZE_MAX"),
+}
+
+
+def collect_extvals(srcs):
+    """[(dosya, satir, ats_tipi, c_ifadesi)]"""
+    out = []
+    for r, (code, _) in srcs.items():
+        for m in EXTVAL_RE.finditer(code):
+            out.append((r, code.count("\n", 0, m.start()) + 1, m.group(1), m.group(2)))
+    return out
+
+
+def check_extvals(extvals, tmpdir):
+    """Her tamsayi $extval icin derleme zamani sinir denetimi; dondurur [(kural, dosya, metin)]."""
+    res = []
+    probe = os.path.join(tmpdir, "c_extval_probe.c")
+    lines = ["#include <limits.h>", "#include <stdint.h>",
+             "#define MP_FITS(E, LO, HI) ((E) < 0 ? ((long long)(E) >= (LO)) : ((unsigned long long)(E) <= (HI)))"]
+    idx = {}
+    for k, (r, line, t, expr) in enumerate(extvals):
+        if t not in EXTVAL_RANGE:
+            res.append(("B006", r, "B006 %s:%d $extval(%s, \"%s\"): ATS tipi tamsayi degil (denetlenemez)" % (r, line, t, expr)))
+            continue
+        lo, hi = EXTVAL_RANGE[t]
+        idx[k] = (r, line, t, expr)
+        lines.append("#line %d \"mp_extval_%d\"" % (1, k))
+        lines.append("_Static_assert(MP_FITS((%s), %s, %s), \"mp_extval_%d\");" % (expr, lo, hi, k))
+    with open(probe, "w") as fh:
+        fh.write("\n".join(lines) + "\nint mp_c_extval_probe;\n")
+    cc = os.environ.get("CC_PROBE", "clang")
+    p = subprocess.run([cc] + clang_flags() + ["-fsyntax-only", "-Wno-c11-extensions", probe],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    bad = set(int(k) for k in re.findall(r"mp_extval_(\d+):\d+:\d+: error", p.stderr.decode(errors="replace")))
+    for k in sorted(bad):
+        r, line, t, expr = idx[k]
+        res.append(("B007", r, "B007 %s:%d $extval(%s, \"%s\"): C'de tamsayi sabit ifadesi degil ya da deger %s "
+                               "araligina sigmiyor" % (r, line, t, expr, t)))
+    if p.returncode != 0 and not bad:
+        sys.stderr.write(p.stderr.decode(errors="replace")[-2000:])
+        raise SystemExit("check_c_bindings: $extval sondasi derlenemedi")
+    return res
+
+
 def clang_flags():
     ph = os.environ.get("PATSHOME", "")
     f = ["-std=gnu99", "-Wno-unused-command-line-argument", "-I", os.path.join(ROOT, "src"),
-         "-I", os.path.join(ROOT, "src/draw_engine"), "-DGL_GLEXT_PROTOTYPES",
+         "-I", os.path.join(ROOT, "src/draw_engine"), "-DGL_GLEXT_PROTOTYPES", "-DATS_MEMALLOC_USER",
          "-include", os.path.join(ROOT, "src/sys/cprelude.h")]
     if ph:
         f += ["-I", ph, "-I", os.path.join(ph, "ccomp/runtime")]
@@ -296,7 +351,18 @@ def clang_flags():
 def c_side(tmpdir):
     probe = os.path.join(tmpdir, "c_bindings_probe.c")
     with open(probe, "w") as fh:
-        fh.write("/* G18 sonda birimi: yalniz cprelude.h (zorla dahil) */\nint mp_c_bindings_probe;\n")
+        # uretilen birimlerin oneki (scripts/check_tailcall.py CATS_PREAMBLE ile ayni sira) + kullanici prelude'u
+        fh.write("/* G18 sonda birimi: cprelude.h (zorla dahil) + ATS calisma zamani/prelude + checked_int.cats */\n")
+        if os.environ.get("PATSHOME"):
+            for h in ("pats_ccomp_config.h", "pats_ccomp_basics.h", "pats_ccomp_typedefs.h", "pats_ccomp_instrset.h",
+                      "pats_ccomp_memalloc.h", "pats_ccomp_memalloca.h", "pats_ccomp_exception.h"):
+                fh.write('#include "%s"\n' % h)
+            for c in ("basics", "integer", "pointer", "integer_long", "integer_size", "integer_short", "bool", "char",
+                      "float", "integer_ptr", "integer_fixed", "memory", "string", "strptr", "fprintf", "filebas",
+                      "list", "option", "array", "arrayptr", "arrayref", "matrix", "matrixptr"):
+                fh.write('#include "prelude/CATS/%s.cats"\n' % c)
+            fh.write('#include "sys/checked_int.cats"\n')
+        fh.write("int mp_c_bindings_probe;\n")
     cc = os.environ.get("CC_PROBE", "clang")
     ast = subprocess.run([cc] + clang_flags() + ["-fsyntax-only", "-Xclang", "-ast-dump=json", probe],
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -356,9 +422,11 @@ def main(argv):
     srcs = load_ats()
     ty = AtsTypes(srcs)
     binds = collect_bindings(srcs)
+    extvals = collect_extvals(srcs)
     with tempfile.TemporaryDirectory() as td:
         funcs, typedefs, macros = c_side(td)
-    out = []
+        ext_res = check_extvals(extvals, td)
+    out = list(ext_res)
     notes = []
 
     def add(rule, b, msg):
@@ -438,8 +506,8 @@ def main(argv):
         for rule in sorted(RULE_MODE):
             fc = Counter(f for r, f, _ in out if r == rule)
             print("ozet %s %d  %s" % (rule, per.get(rule, 0), ", ".join("%s=%d" % kv for kv in fc.most_common(5))))
-    print("check_c_bindings: %d baglama, %d ihlal (engelleyici), %d rapor, %d not%s" % (
-        len(binds), blocking, rapor, len(notes), " [--strict]" if strict else ""))
+    print("check_c_bindings: %d baglama, %d $extval, %d ihlal (engelleyici), %d rapor, %d not%s" % (
+        len(binds), len(extvals), blocking, rapor, len(notes), " [--strict]" if strict else ""))
     return 1 if blocking else 0
 
 

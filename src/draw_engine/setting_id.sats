@@ -66,9 +66,9 @@ datatype SettingId =
     | SetSnapToPixel
     | SetPressureGainLog
 
-// Tag kodlari yalniz bu sinirda: ix = tipli indeks (derleme zamaninda < 65), try = disaridan gelen int icin.
+// Tag kodlari yalniz bu sinirda: ix = tipli indeks (derleme zamaninda < 65), at = tipli indeksin varyanti (toplam). Ham int'ten ayristirici yoktur.
 typedef SettingIx = [k:nat | k < 65] int(k)
 
 fun setting_ix(id: SettingId): SettingIx = "ext#"
-fun setting_try(i: int): @(bool, SettingId) = "ext#"
-fun setting_of(i: int): SettingId = "ext#"
+// Tipli indeksin varyanti (toplam): katalog tablolari SettingIx saklar.
+fun setting_at(k: SettingIx): SettingId = "ext#"

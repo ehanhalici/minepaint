@@ -1,23 +1,42 @@
 // src/window/effects.dats
-// Etki yorumlayicisi (G22): cekirdegin `Need(k)` istegini dosya sistemi ve gunluk kanitlariyla yerine getirir,
-// ayni turden `Answer(k)` dondurur. Oturum dosyasi: ~/.config/minepaint/session.conf.
-// Okuma: en cok 4096 satir okunur (tavanda hala satir varsa ReadTruncated); dosya yoksa (ilk calisma) ret degildir.
-// fgets false dondugunde dosya sonu ile okuma hatasi ayrilir (file_read_stop): hata SessionReadFailed'dir, kismi
-// satirlar uygulanmaz ve tek satir loglanir; cikistaki kayit bastirilir (SavePolicy, window/events.dats).
-// Yazma: atomik kalicilik: gecici dosya + fflush + fsync + denetimli fclose + rename; herhangi bir adim basarisizsa
-// iyi dosyanin uzerine yazilmaz, gecici dosya silinir ve neden tek satir olarak kaydedilir.
+// Oturum yorumlayicisi (G22): cekirdegin (ui) ihtiyacini dosya sistemi ve gunluk kanitlariyla yerine getirir ve
+// tipli DUZ yanitlar verir (effect/need.sats Reply). Oturum dosyasi: ~/.config/minepaint/session.conf.
+// Tamponlar cagiranindir (SessionBufs: tek satir tamponu, iki 512 baytlik yol tamponu, satir retleri tamponu) ve
+// baslangicta bir kez ayrilir: okuma ve yazma satir/istek basina tahsis yapmaz (MINEPAINT_MEMCHECK=3, duman (g)).
+// Okuma: satirlar tek tampona birer birer okunur ve her biri hemen cekirdege verilir (ui/session.dats
+// session_load_line); en cok 4096 satir (tavanda hala satir varsa LoadTruncated); dosya yoksa (ilk calisma) ret
+// degildir. fgets false dondugunde dosya sonu ile okuma hatasi ayrilir (file_read_stop): hata LoadFailed'dir, cekirdek
+// uygulanmis satirlari geri alir, satir retleri loglanmaz, tek satir loglanir; cikistaki kayit bastirilir (SavePolicy).
+// Yazma: once butun satirlar tampona bicimlenip sigdigi denetlenir (dosyaya dokunmadan; tasma SaveFormatOverflow),
+// sonra atomik kalicilik: gecici dosya + satir satir fputs + fflush + fsync + denetimli fclose + rename; herhangi bir
+// adim basarisizsa iyi dosyanin uzerine yazilmaz, gecici dosya silinir ve neden tek satir olarak kaydedilir.
 // Ret ve basarisizlik satirlarinin metni yalniz buradadir: window.dats ve xi2.dats ile ayni JSON bicimi
 // (`{"level":..,"event":..,"status":..,"reason":..,"fallback":..}`; ret warn, kayit basarisizligi error).
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/airlock.hats"
+#include "sys/bounded_int.hats"
 staload "sys/buf.sats"
 staload "sys/fs_io.sats"
 staload "sys/log_io.sats"
 staload "sys/text_io.sats"
 staload "effect/need.sats"
+staload "canvas/canvas.sats"
+staload "ui/ui.sats"
+staload "ui/session.sats"
 staload "window/effects.sats"
+
+implement session_bufs_new() =
+    @{line = text_new(256), path = text_new(512), tmp = text_new(512), rejects = reject_buf_new()}
+
+implement session_bufs_free(b) = let
+    val () = text_free(b.line)
+    val () = text_free(b.path)
+    val () = text_free(b.tmp)
+in
+    reject_buf_free(b.rejects)
+end
 
 // --- Yol ---
 // HOME + suffix yolunu tampona yazar; HOME bossa ya da yol kapasiteye sigmazsa false (yol kullanilmaz).
@@ -32,123 +51,130 @@ in
         false
 end
 
-// Dizin kipi 0755 (sekizli) = 493.
-fn ensure_dir(fsio: !FS_IO | buf: !Text(512), suffix: string): void =
-    if build_session_path(fsio | buf, 512, suffix) then let
-        (* seen: dizin varsa EEXIST beklenir; gercek hata sonraki fopen'da SaveOpenFailed olarak kaydedilir *)
-        val _ = mkdir(fsio | buf, 493u)
-    in
-        ()
-    end else
-        ()
+// Dizin kipi 0755 (sekizli) = 493. Dizin zaten varsa mkdir EEXIST ile basarisiz olur: sonuc DirFate'e tasinir,
+// karar gecici dosyanin fopen'idir (effect/need.sats DirFate).
+fn ensure_dir(fsio: !FS_IO | buf: !Text(512), suffix: string): bool =
+    if build_session_path(fsio | buf, 512, suffix) then
+        mkdir(fsio | buf, 493u) = 0
+    else
+        false
 
-fn ensure_dirs(fsio: !FS_IO | ): void = let
-    val buf = text_new(512)
-    val () = ensure_dir(fsio | buf, "/.config")
-    val () = ensure_dir(fsio | buf, "/.config/minepaint")
+fn ensure_dirs(fsio: !FS_IO | buf: !Text(512)): DirFate = let
+    val a = ensure_dir(fsio | buf, "/.config")
+    val b = ensure_dir(fsio | buf, "/.config/minepaint")
 in
-    text_free(buf)
+    if a && b then DirsReady() else DirsNotCreated()
 end
 
 // --- Okuma ---
-// fgets false dondu: dosya sonu (okunan satirlar tam dosyadir) ya da okuma hatasi. Hatada kismen okunan satirlar
-// burada birakilir; cekirdege yalniz SessionReadFailed gider (kismi oturum uygulanmaz, kaydetme bastirilir).
-fn read_stopped{i:nat | i <= session_read_max}(fsio: !FS_IO | f: !File, acc: SessionLines(i)): SessionRead =
+fn stop_end{l:agz}(fsio: !FS_IO | f: !FileP(l)): LoadEnd =
     case+ file_read_stop(fsio | f) of
-    | ReadStopEof() => SessionReadLines(list_vt_reverse(acc), ReadComplete())
-    | ReadStopError() => (session_lines_free(acc); SessionReadFailed())
+    | ReadStopEof() => LoadComplete()
+    | ReadStopError() => LoadFailed()
 
-// Tavanda bir satir daha okunabiliyorsa dosya bitmemistir: fazlasi okunmaz (ReadTruncated).
-fn read_probe{i:nat | i <= session_read_max}(fsio: !FS_IO | f: !File, acc: SessionLines(i)): SessionRead = let
-    val probe = text_new(256)
-    val more = fgets(fsio | probe, 256, f)
-    val () = text_free(probe)
-in
-    if more then SessionReadLines(list_vt_reverse(acc), ReadTruncated()) else read_stopped(fsio | f, acc)
-end
-
-// Satirlar ters sirada biriktirilir ve sonda cevrilir. Olcu tavan - i.
-fun read_lines{i:nat | i <= session_read_max} .<session_read_max - i>. (
-    fsio: !FS_IO | f: !File,
+// Satirlar tek tampona birer birer okunur ve cekirdege verilir; n: satir retleri (n <= i). Olcu tavan - i. Tavanda bir
+// satir daha okunabiliyorsa dosya bitmemistir: fazlasi okunmaz (LoadTruncated; bakis ayni tampona okunur).
+fun read_lines{l:agz}{i,n:nat | n <= i; i <= session_read_max} .<session_read_max-i>. (
+    fsio: !FS_IO | f: !FileP(l),
     i: int(i),
-    acc: SessionLines(i)
-): SessionRead =
-    if i >= 4096 then
-        read_probe(fsio | f, acc)
-    else let
-        val line = text_new(256)
-    in
-        if fgets(fsio | line, 256, f) then
-            read_lines(fsio | f, i + 1, list_vt_cons(line, acc))
-        else let
-            val () = text_free(line)
-        in
-            read_stopped(fsio | f, acc)
-        end
-    end
-
-// Dosya acilamazsa (yok: ilk calisma) varsayilanlar kalir; bu bir ret degildir. Okuma akisinin kapanisi
-// sonucu degistirmez: sonuc fclose'dan ONCE kesinlesti (tum satirlar ferror'suz okundu ya da hata zaten
-// SessionReadFailed); okuma akisinda bosaltilacak tampon yoktur (gerekce: sys/libc.dats file_close).
-fn read_open(fsio: !FS_IO | path: !Text(512)): SessionRead =
-    case+ file_open(fsio | path, "r") of
-    | ~None_vt() => SessionReadAbsent()
-    | ~Some_vt(f) => let
-            val r = read_lines(fsio | f, 0, list_vt_nil())
-            val () = file_close(fsio | f)
-        in
-            r
-        end
-
-// Yol kurulamadiysa (HOME bos ya da sigmadi) okuma yapilmaz.
-fn read_at(fsio: !FS_IO | path: !Text(512), ok_path: bool): SessionRead =
-    if ok_path then read_open(fsio | path) else SessionReadNoPath()
-
-// Okuma hatasi G/C basarisizligidir (ret degil): kabukta tek satir olarak kaydedilir. Diger sonuclarin satirlari
-// cekirdekten SessionRejects olarak gelir (NeedLogRejects).
-fn report_read(logio: !LOG_IO | r: !SessionRead): void =
-    case+ r of
-    | SessionReadFailed() =>
-        log_error(
-            logio | "{\"level\":\"error\",\"event\":\"session_load\",\"status\":\"failed\",\"reason\":\"read_failed\",\"fallback\":\"keep_previous_file\"}"
+    n: int(n),
+    b: &SessionBufs,
+    u: &UiState
+): @(LoadEnd, [m:nat | m <= session_read_max] int(m)) =
+    if i >= 4096 then (
+        if fgets(fsio | b.line, 256, f) then
+            @(LoadTruncated(), n)
+        else
+            @(stop_end(fsio | f), n)
+    ) else if fgets(fsio | b.line, 256, f) then
+        read_lines(
+            fsio | f,
+            i + 1,
+            session_load_line(@{kind = 2, body = i}, b.line, n, b.rejects, u),
+            b,
+            u
         )
-    | SessionReadNoPath() => ()
-    | SessionReadAbsent() => ()
-    | SessionReadLines(_, _) => ()
+    else
+        @(stop_end(fsio | f), n)
 
-fn session_read(fsio: !FS_IO, logio: !LOG_IO | ): SessionRead = let
-    val path = text_new(512)
-    val ok_path = build_session_path(fsio | path, 512, "/.config/minepaint/session.conf")
-    val r = read_at(fsio | path, ok_path)
-    val () = text_free(path)
-    val () = report_read(logio | r)
+// Dosya acilamazsa (yok: ilk calisma) varsayilanlar kalir; bu bir ret degildir.
+fn read_open(
+    fsio: !FS_IO | b: &SessionBufs,
+    u: &UiState
+): @(LoadReply, [m:nat | m <= session_read_max] int(m)) = let
+    val f = file_open(fsio | b.path, "r")
 in
-    r
+    if file_is_open(f) then let
+        val @(fin, m) = read_lines(fsio | f, 0, 0, b, u)
+        // Okuma akisinin kapanisi sonucu degistirmez (sonuc fclose'dan ONCE kesinlesti); CloseFate cekirdege gider.
+        val closed = file_close_ok(fsio | f)
+    in
+        @(@{fin = fin, close = (if closed then CloseOk() else CloseFailed()): CloseFate}, m)
+    end else let
+        val () = file_unopened(f)
+    in
+        @(@{fin = LoadAbsent(), close = CloseNone()}, 0)
+    end
 end
+
+// Okuma hatasi G/C basarisizligidir (ret degil): kabukta tek satir olarak kaydedilir.
+fn report_read(logio: !LOG_IO | e: LoadEnd): void =
+    case+ e of
+    | LoadFailed() => log_error(
+            logio |
+            "{\"level\":\"error\",\"event\":\"session_load\",\"status\":\"failed\",\"reason\":\"read_failed\",\"fallback\":\"keep_previous_file\"}"
+        )
+    | LoadNoPath() => ()
+    | LoadAbsent() => ()
+    | LoadComplete() => ()
+    | LoadTruncated() => ()
+
+fn session_read(
+    fsio: !FS_IO | b: &SessionBufs,
+    u: &UiState
+): @(LoadReply, [m:nat | m <= session_read_max] int(m)) =
+    // Yol kurulamadiysa (HOME bos ya da yol sigmadi) okuma yapilmaz.
+    if build_session_path(fsio | b.path, 512, "/.config/minepaint/session.conf") then
+        read_open(fsio | b, u)
+    else
+        @(@{fin = LoadNoPath(), close = CloseNone()}, 0)
 
 // --- Yazma ---
-// Ust duzey (ic ice degil): dogrusal !File parametresi ic ice fonksiyonda C koduna dogru uretilmez.
-fun put_lines{m:nat} .<m>. (fsio: !FS_IO | f: !File, ls: !SessionLines(m)): bool =
-    case+ ls of
-    | @list_vt_cons(x, xs) => let
-            val ok = fputs(fsio | x, f) >= 0
-            val r = if ok then put_lines(fsio | f, xs) else false
-            prval () = fold@(ls)
-        in
-            r
-        end
-    | list_vt_nil() => true
+fn fmt_line{i:nat | i < session_write_lines}(b: &SessionBufs, i: int(i), u: &UiState): bool =
+    session_format_line(i, b.line, u)
 
-fn sync_to_disk(fsio: !FS_IO | f: !File): bool =
-    (fflush(fsio | f) = 0) andalso (fsync(fsio | fileno(fsio | f)) = 0)
-
-fn write_and_sync{m:nat}(fsio: !FS_IO | f: !File, ls: !SessionLines(m)): SaveFate =
-    if not(put_lines(fsio | f, ls)) then
-        SaveWriteFailed()
-    else if not(sync_to_disk(fsio | f)) then
-        SaveSyncFailed()
+// Dosyaya dokunmadan once: her satir tampona sigiyor mu (bicimleme deterministiktir; yazarken ayni sonuc).
+fun all_fit{i:nat | i <= session_write_lines} .<session_write_lines-i>. (
+    i: int(i),
+    b: &SessionBufs,
+    u: &UiState
+): bool =
+    if i >= 25 then
+        true
+    else if fmt_line(b, i, u) then
+        all_fit(i + 1, b, u)
     else
+        false
+
+// Ust duzey (ic ice degil): dogrusal !File parametresi ic ice fonksiyonda C koduna dogru uretilmez. Satir i tampona
+// bicimlenir ve yazilir; ilk fputs hatasinda durur.
+fun put_lines{l:agz}{i:nat | i <= session_write_lines} .<session_write_lines-i>. (
+    fsio: !FS_IO | f: !FileP(l),
+    i: int(i),
+    b: &SessionBufs,
+    u: &UiState
+): SaveFate =
+    if i >= 25 then
         SaveOk()
+    else if not(fmt_line(b, i, u)) then
+        SaveFormatOverflow()
+    else if fputs(fsio | b.line, f) >= 0 then
+        put_lines(fsio | f, i + 1, b, u)
+    else
+        SaveWriteFailed()
+
+fn sync_to_disk{l:agz}(fsio: !FS_IO | f: !FileP(l)): bool =
+    (fflush(fsio | f) = 0) andalso (fsync(fsio | fileno(fsio | f)) = 0)
 
 fn save_is_ok(fate: SaveFate): bool =
     case+ fate of
@@ -160,111 +186,129 @@ fn save_is_ok(fate: SaveFate): bool =
     | SaveSyncFailed() => false
     | SaveRenameFailed() => false
 
-// fclose hatasi (tampon bosaltilamadi) basarili yazimi da yazma hatasina cevirir; onceki hata korunur.
-fn close_fate(fate: SaveFate, closed: bool): SaveFate =
-    if closed then fate else if save_is_ok(fate) then SaveWriteFailed() else fate
-
-fn write_tmp{m:nat}(fsio: !FS_IO | p_tmp: !Text(512), ls: !SessionLines(m)): SaveFate =
-    case+ file_open(fsio | p_tmp, "w") of
-    | ~None_vt() => SaveOpenFailed()
-    | ~Some_vt(f) => let
-            val fate = write_and_sync(fsio | f, ls)
-            val closed = file_close_ok(fsio | f)
-        in
-            close_fate(fate, closed)
-        end
-
-fn discard_tmp(fsio: !FS_IO | p_tmp: !Text(512)): void = let
-    (* seen: gecici dosya hic olusmadiysa (open basarisiz) silme basarisiz olur; iyi dosya bundan etkilenmez *)
-    val _ = file_remove(fsio | p_tmp)
+fn write_and_sync{l:agz}(fsio: !FS_IO | f: !FileP(l), b: &SessionBufs, u: &UiState): SaveFate = let
+    val fate = put_lines(fsio | f, 0, b, u)
 in
-    ()
+    if not(save_is_ok(fate)) then
+        fate
+    else if not(sync_to_disk(fsio | f)) then
+        SaveSyncFailed()
+    else
+        SaveOk()
 end
 
+// fclose hatasi (tampon bosaltilamadi) basarili yazimi da yazma hatasina cevirir; onceki hata korunur.
+fn close_failed(fate: SaveFate): SaveFate =
+    if save_is_ok(fate) then
+        SaveWriteFailed()
+    else
+        fate
+
+fn write_tmp(fsio: !FS_IO | b: &SessionBufs, u: &UiState): SaveFate = let
+    val f = file_open(fsio | b.tmp, "w")
+in
+    if file_is_open(f) then let
+        val fate = write_and_sync(fsio | f, b, u)
+    in
+        if file_close_ok(fsio | f) then
+            fate
+        else
+            close_failed(fate)
+    end else let
+        val () = file_unopened(f)
+    in
+        SaveOpenFailed()
+    end
+end
+
+// Gecici dosya hic olusmadiysa (open basarisiz) ya da silinemediyse TmpKept (effect/need.sats TmpFate).
+fn discard_tmp(fsio: !FS_IO | b: &SessionBufs): TmpFate =
+    if file_remove(fsio | b.tmp) then
+        TmpRemoved()
+    else
+        TmpKept()
+
 // Yalniz gecici dosya tam yazilip diske indiyse rename edilir; aksi halde onceki iyi dosya yerinde kalir.
-fn save_atomically{m:nat}(fsio: !FS_IO | p_tmp: !Text(512), path_buf: !Text(512), ls: !SessionLines(m)): SaveFate = let
-    val written = write_tmp(fsio | p_tmp, ls)
+fn save_atomically(fsio: !FS_IO | b: &SessionBufs, u: &UiState): @(SaveFate, TmpFate) = let
+    val written = write_tmp(fsio | b, u)
     val fate =
         if not(save_is_ok(written)) then
             written
-        else if rename(fsio | p_tmp, path_buf) = 0 then
+        else if rename(fsio | b.tmp, b.path) = 0 then
             SaveOk()
         else
             SaveRenameFailed()
 in
-    if save_is_ok(fate) then fate else (discard_tmp(fsio | p_tmp); fate)
+    if save_is_ok(fate) then
+        @(fate, TmpUntouched())
+    else
+        @(fate, discard_tmp(fsio | b))
 end
 
-fn save_lines{m:nat}(fsio: !FS_IO | ls: SessionLines(m)): SaveFate = let
-    val () = ensure_dirs(fsio | )
-    val path_buf = text_new(512)
-    val tmp_buf = text_new(512)
-    val ok_path = build_session_path(fsio | path_buf, 512, "/.config/minepaint/session.conf")
-    val ok_tmp = build_session_path(fsio | tmp_buf, 512, "/.config/minepaint/session.conf.tmp")
-    val fate =
-        if ok_path andalso ok_tmp then
-            save_atomically(fsio | tmp_buf, path_buf, ls)
-        else
-            SaveNoPath()
-    val () = session_lines_free(ls)
-    val () = text_free(path_buf)
-    val () = text_free(tmp_buf)
-in
-    fate
-end
-
-// Bicimleme tasmasi dosyaya dokunmadan basarisizliktir (kirpilmis oturum yazilmaz).
-fn save_text(fsio: !FS_IO | t: SessionText): SaveFate =
-    case+ t of
-    | ~SessionTextLines(ls) => save_lines(fsio | ls)
-    | ~SessionTextOverflow() => SaveFormatOverflow()
+// Bicimleme tasmasi dosyaya dokunmadan basarisizliktir (kirpilmis oturum yazilmaz). Dizin tamponu yol tamponudur
+// (ensure_dirs onu kullanir, ardindan oturum yolu yeniden kurulur).
+fn save_lines(fsio: !FS_IO | b: &SessionBufs, u: &UiState): SaveReply =
+    if not(all_fit(0, b, u)) then
+        @{fate = SaveFormatOverflow(), dirs = DirsNotCreated(), tmp = TmpUntouched()}
+    else let
+        val dirs = ensure_dirs(fsio | b.path)
+        val ok_path = build_session_path(fsio | b.path, 512, "/.config/minepaint/session.conf")
+        val ok_tmp = build_session_path(fsio | b.tmp, 512, "/.config/minepaint/session.conf.tmp")
+    in
+        if ok_path andalso ok_tmp then let
+            val @(fate, tmp) = save_atomically(fsio | b, u)
+        in
+            @{fate = fate, dirs = dirs, tmp = tmp}
+        end else
+            @{fate = SaveNoPath(), dirs = dirs, tmp = TmpUntouched()}
+    end
 
 fn report_save(logio: !LOG_IO | fate: SaveFate): void =
     case+ fate of
     | SaveOk() => ()
-    | SaveNoPath() =>
-        log_error(
-            logio | "{\"level\":\"error\",\"event\":\"session_save\",\"status\":\"failed\",\"reason\":\"no_session_path\",\"fallback\":\"session_not_saved\"}"
+    | SaveNoPath() => log_error(
+            logio |
+            "{\"level\":\"error\",\"event\":\"session_save\",\"status\":\"failed\",\"reason\":\"no_session_path\",\"fallback\":\"session_not_saved\"}"
         )
-    | SaveFormatOverflow() =>
-        log_error(
-            logio | "{\"level\":\"error\",\"event\":\"session_save\",\"status\":\"failed\",\"reason\":\"format_overflow\",\"fallback\":\"keep_previous_file\"}"
+    | SaveFormatOverflow() => log_error(
+            logio |
+            "{\"level\":\"error\",\"event\":\"session_save\",\"status\":\"failed\",\"reason\":\"format_overflow\",\"fallback\":\"keep_previous_file\"}"
         )
-    | SaveOpenFailed() =>
-        log_error(
-            logio | "{\"level\":\"error\",\"event\":\"session_save\",\"status\":\"failed\",\"reason\":\"open_tmp_failed\",\"fallback\":\"keep_previous_file\"}"
+    | SaveOpenFailed() => log_error(
+            logio |
+            "{\"level\":\"error\",\"event\":\"session_save\",\"status\":\"failed\",\"reason\":\"open_tmp_failed\",\"fallback\":\"keep_previous_file\"}"
         )
-    | SaveWriteFailed() =>
-        log_error(
-            logio | "{\"level\":\"error\",\"event\":\"session_save\",\"status\":\"failed\",\"reason\":\"write_failed\",\"fallback\":\"keep_previous_file\"}"
+    | SaveWriteFailed() => log_error(
+            logio |
+            "{\"level\":\"error\",\"event\":\"session_save\",\"status\":\"failed\",\"reason\":\"write_failed\",\"fallback\":\"keep_previous_file\"}"
         )
-    | SaveSyncFailed() =>
-        log_error(
-            logio | "{\"level\":\"error\",\"event\":\"session_save\",\"status\":\"failed\",\"reason\":\"sync_failed\",\"fallback\":\"keep_previous_file\"}"
+    | SaveSyncFailed() => log_error(
+            logio |
+            "{\"level\":\"error\",\"event\":\"session_save\",\"status\":\"failed\",\"reason\":\"sync_failed\",\"fallback\":\"keep_previous_file\"}"
         )
-    | SaveRenameFailed() =>
-        log_error(
-            logio | "{\"level\":\"error\",\"event\":\"session_save\",\"status\":\"failed\",\"reason\":\"rename_failed\",\"fallback\":\"keep_previous_file\"}"
+    | SaveRenameFailed() => log_error(
+            logio |
+            "{\"level\":\"error\",\"event\":\"session_save\",\"status\":\"failed\",\"reason\":\"rename_failed\",\"fallback\":\"keep_previous_file\"}"
         )
 
-fn session_write(fsio: !FS_IO, logio: !LOG_IO | t: SessionText): SaveFate = let
-    val fate = save_text(fsio | t)
-    val () = report_save(logio | fate)
+implement session_save(fsio, logio | b, u) = let
+    val rep = save_lines(fsio | b, u)
+    val () = report_save(logio | rep.fate)
 in
-    fate
+    session_save_done(@{kind = 1, body = rep})
 end
 
-// Bastirilan kayit (run_session SavePolicy kararindan): dosyaya dokunulmaz, neden tek satir.
+// Bastirilan kayit (window/events.dats save_session SavePolicy kararindan): dosyaya dokunulmaz, neden tek satir.
 implement report_save_suppressed(logio | p) =
     case+ p of
     | SaveAllowed() => ()
-    | SaveSuppressedLoadFailed() =>
-        log_error(
-            logio | "{\"level\":\"warn\",\"event\":\"session_save\",\"status\":\"rejected\",\"reason\":\"load_failed_earlier\",\"fallback\":\"keep_previous_file\"}"
+    | SaveSuppressedLoadFailed() => log_error(
+            logio |
+            "{\"level\":\"warn\",\"event\":\"session_save\",\"status\":\"rejected\",\"reason\":\"load_failed_earlier\",\"fallback\":\"keep_previous_file\"}"
         )
-    | SaveSuppressedLoadTruncated() =>
-        log_error(
-            logio | "{\"level\":\"warn\",\"event\":\"session_save\",\"status\":\"rejected\",\"reason\":\"load_truncated_earlier\",\"fallback\":\"keep_previous_file\"}"
+    | SaveSuppressedLoadTruncated() => log_error(
+            logio |
+            "{\"level\":\"warn\",\"event\":\"session_save\",\"status\":\"rejected\",\"reason\":\"load_truncated_earlier\",\"fallback\":\"keep_previous_file\"}"
         )
 
 // --- Retlerin kaydi ---
@@ -283,7 +327,7 @@ fn reject_line(r: SessionReject): string =
     | RejectBrushNegative() =>
         "{\"level\":\"warn\",\"event\":\"session_load\",\"status\":\"rejected\",\"reason\":\"brush_index_negative\",\"fallback\":\"startup_brush\"}"
     | RejectScroll() =>
-        "{\"level\":\"warn\",\"event\":\"session_load\",\"status\":\"rejected\",\"reason\":\"scroll_negative\",\"fallback\":\"scroll_top\"}"
+        "{\"level\":\"warn\",\"event\":\"session_load\",\"status\":\"rejected\",\"reason\":\"scroll_out_of_range\",\"fallback\":\"scroll_top\"}"
     | RejectColor() =>
         "{\"level\":\"warn\",\"event\":\"session_load\",\"status\":\"rejected\",\"reason\":\"color_out_of_range\",\"fallback\":\"default_color\"}"
     | RejectSlider() =>
@@ -295,14 +339,43 @@ fn reject_line(r: SessionReject): string =
     | RejectBrushNotInGroup() =>
         "{\"level\":\"warn\",\"event\":\"session_restore\",\"status\":\"rejected\",\"reason\":\"brush_not_in_group\",\"fallback\":\"startup_brush\"}"
 
-fun log_rejects{m:nat} .<m>. (logio: !LOG_IO | rs: list_vt(SessionReject, m)): void =
-    case+ rs of
-    | ~list_vt_cons(r, rest) => (log_error(logio | reject_line(r)); log_rejects(logio | rest))
-    | ~list_vt_nil() => ()
+// Satir retleri tamponundaki k..m-1 retleri dosya sirasiyla loglanir. Olcu m - k.
+fun log_line_rejects{k,m:nat | k <= m; m <= session_read_max} .<m-k>. (
+    logio: !LOG_IO | rb: !RejectBuf,
+    k: int(k),
+    m: int(m)
+): void =
+    if k < m then (
+        log_error(logio | reject_line(reject_buf_get(rb, k)));
+        log_line_rejects(logio | rb, k + 1, m)
+    ) else
+        ()
 
-// --- Yorumlayici ---
-implement perform{k}(fsio, logio | n) =
-    case+ n of
-    | ~NeedSessionRead() => AnswerSessionRead(session_read(fsio, logio | ))
-    | ~NeedSessionWrite(t) => AnswerSessionWrite(session_write(fsio, logio | t))
-    | ~NeedLogRejects(rs) => (log_rejects(logio | rs); AnswerLogged())
+// Okuma -> (hata satiri) -> cekirdek bitisi -> retler (sira: yol yok | satir retleri, tavan, geri yukleme).
+implement session_load(fsio, logio | b, canvas_ptr, ca, u) = let
+    val @(rep, m) = session_read(fsio | b, u)
+    val () = report_read(logio | rep.fin)
+    val out = session_load_finish(@{kind = 0, body = rep}, canvas_ptr, ca, u)
+    val () =
+        if out.no_path then
+            log_error(logio | reject_line(RejectNoPath()))
+        else
+            ()
+    val () =
+        if out.line_rejects then
+            log_line_rejects(logio | b.rejects, 0, m)
+        else
+            ()
+    val () =
+        if out.too_many then
+            log_error(logio | reject_line(RejectTooManyLines()))
+        else
+            ()
+    val () =
+        if out.brush_not_in_group then
+            log_error(logio | reject_line(RejectBrushNotInGroup()))
+        else
+            ()
+in
+    out.policy
+end

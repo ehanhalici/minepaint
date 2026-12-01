@@ -1,35 +1,16 @@
 // src/effect/need.dats
-// Need/Answer erisicileri: her erisici yalniz kendi turunun kurucusunu acar; diger kurucular indeks
-// geregi bu tipte bulunamaz, eslesme bu yuzden kapsamlidir.
+// Oturum satir retleri tamponu (effect/need.sats RejectBuf): cagiran (kabuk) baslangicta bir kez ayirir, okuma
+// boyunca cekirdek yazar, kabuk okur ve loglar, kapanista birakilir. Indeks tipte [0, session_read_max).
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 staload "sys/buf.sats"
 staload "effect/need.sats"
 
-implement answer_session_read(a) = let
-    val+ ~AnswerSessionRead(r) = a
-in
-    r
-end
+implement reject_buf_new() = arrayptr_make_elt<SessionReject>(i2sz(4096), RejectUnknownLine())
 
-implement answer_session_write(a) = let
-    val+ ~AnswerSessionWrite(fate) = a
-in
-    fate
-end
+implement reject_buf_free(b) = arrayptr_free(b)
 
-implement answer_logged(a) = let
-    val+ ~AnswerLogged() = a
-in
-    ()
-end
+implement reject_buf_set(b, k, r) = b[k] := r
 
-implement session_lines_free{m}(ls) = let
-    fun loop{k:nat} .<k>. (xs: SessionLines(k)): void =
-        case+ xs of
-        | ~list_vt_cons(x, rest) => (text_free(x); loop(rest))
-        | ~list_vt_nil() => ()
-in
-    loop(ls)
-end
+implement reject_buf_get(b, k) = b[k]

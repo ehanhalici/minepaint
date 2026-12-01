@@ -1,60 +1,70 @@
 // src/canvas/dab_driver.dats
-// Firca kabugu: saf motor adimi -> GL dab cizimi dongusu (canvas/dab_driver.sats). Motor durumu cizim sonucuna
-// bagli degildir; cizim sirasi ve argumanlari motorun dab dizisinin aynisidir.
+// Firca kabugu (GL KABUGU, M008): saf motor adimi -> GL dab cizimi dongusu (canvas/dab_driver.sats). Motor durumu
+// cizim sonucuna bagli degildir; cizim sirasi ve argumanlari motorun dab dizisinin aynisidir.
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
-#include "sys/airlock.hats"
+#include "sys/bounded_int.hats"
 staload "gl/gl_io.sats"
-staload "sys/capability.sats"
 staload "draw_engine/brush_view.sats"
 staload "canvas/surface_target.sats"
 staload "canvas/layer_view.sats"
+staload "canvas/dab_pure.sats"
 staload "canvas/gl_surface.sats"
 staload "canvas/dab_driver.sats"
 
-// Onayli tek yakit (SKILL G11): hareket basina dab sayisinin olcusu yoktur; kalan dab miktari her adimda RNG ve
-// esleme ciktilarindan float olarak yeniden hesaplanir (motor: minepaint_brush_motion_pending/step) ve float32'de
-// sabit noktaya oturabilir. Tavan asilirsa DieFuelDab (`"site":"dab_loop"`) ile durur.
-fun dab_loop{b:nat | b < BRUSH_CAP}{k:nat} .<k>. (
-    pf: !BRUSH_LIVE(b), gio: !GL_IO | k: int(k),
+// Toplam fonksiyon: olcu k = kalan dab butcesi (MAX_DABS_PER_MOTION'dan baslar, her dab'da bir azalir). Bekleyen dab
+// yoksa hareket tamamdir (WithinLimit); butce bittiginde hala bekleyen varsa hareket kesilir (LimitHit). Durma yok.
+fun dab_loop{b,nb:nat | b < nb}{k:nat | k <= MAX_DABS_PER_MOTION} .<k>. (
+    gio: !GL_IO | k: int(k),
     b: BrushId(b),
     tgt: MpTarget,
     m: Motion,
-    ba: !BrushArena,
+    ba: !BrushArena(nb),
     la: !LayerArena
-): Motion =
-    if k > 0 then
-        if minepaint_brush_motion_pending(m) then let
-            val @(d, next) = minepaint_brush_motion_step(pf | b, m, ba)
-            (* seen: 1 = dab islendi, 0 = yuzey dab'i reddetti (NaN / tile araligi disi koordinat; canvas/gl_surface.dats).
-               libmypaint'te oldugu gibi firca durumu cizim sonucundan bagimsiz ilerler, bu yuzden bayrak kullanilmaz *)
-            val _ = draw_dab_on(gio | tgt, d.x, d.y, d.radius, d.r, d.g, d.b, d.opaque, d.hardness, d.aspect, d.angle, la)
+): @(Motion, DabLimit) =
+    if minepaint_brush_motion_pending(m) then
+        if k > 0 then let
+            val @(d, next) = minepaint_brush_motion_step(b, m, ba)
+            // Cizim sonucu yoktur (gl_surface.sats draw_dab_on: void): firca durumu cizimden bagimsiz ilerler.
+            val () = draw_dab_on(gio | tgt, d, la)
         in
-            dab_loop(pf, gio | k - 1, b, tgt, next, ba, la)
+            dab_loop(gio | k - 1, b, tgt, next, ba, la)
         end else
-            m
+            @(m, LimitHit())
     else
-        anth_die_flat<Motion>(DieFuelDab())
+        @(m, WithinLimit())
 
-fn motion_draw{b:nat | b < BRUSH_CAP}(
-    pf: !BRUSH_LIVE(b), gio: !GL_IO | b: BrushId(b),
+// Kesilen hareketten sonra firca yeniden baslatmaya isaretlenir (dab_driver.sats spesifikasyonu).
+fn after_motion{b,nb:nat | b < nb}(b: BrushId(b), lim: DabLimit, ba: !BrushArena(nb)): void =
+    case+ lim of
+    | LimitHit() => minepaint_brush_reset(b, ba)
+    | WithinLimit() => ()
+
+fn motion_draw{b,nb:nat | b < nb}(
+    gio: !GL_IO | b: BrushId(b),
     tgt: MpTarget,
     x: float,
     y: float,
     pressure: float,
     dtime: double,
     viewzoom: float,
-    ba: !BrushArena,
+    ba: !BrushArena(nb),
     la: !LayerArena
-): void = let
-    val m0 = minepaint_brush_motion_begin(pf | b, x, y, pressure, dtime, viewzoom, ba)
-    val m1 = dab_loop(pf, gio | FUEL_DABS_PER_MOTION, b, tgt, m0, ba, la)
+): DabLimit = let
+    val m0 = minepaint_brush_motion_begin(b, x, y, pressure, dtime, viewzoom, ba)
+    val @(m1, lim) = dab_loop(gio | MAX_DABS_PER_MOTION, b, tgt, m0, ba, la)
+    val () = minepaint_brush_motion_finish(b, m1, ba)
+    val () = after_motion(b, lim, ba)
 in
-    minepaint_brush_motion_finish(pf | b, m1, ba)
+    lim
 end
 
-implement brush_stroke_draw(pf, gio | b, tgt, x, y, pressure, dtime, viewzoom, ba, la) =
-    case+ minepaint_brush_stroke_kind(pf | b, dtime, ba) of
-    | StrokeRestart() => minepaint_brush_restart(pf | b, x, y, pressure, ba)
-    | StrokeMotion() => motion_draw(pf, gio | b, tgt, x, y, pressure, dtime, viewzoom, ba, la)
+implement brush_stroke_draw(gio | b, tgt, x, y, pressure, dtime, viewzoom, ba, la) =
+    case+ minepaint_brush_stroke_kind(b, dtime, ba) of
+    | StrokeRestart() => let
+            val () = minepaint_brush_restart(b, x, y, pressure, ba)
+        in
+            WithinLimit()
+        end
+    | StrokeMotion() => motion_draw(gio | b, tgt, x, y, pressure, dtime, viewzoom, ba, la)

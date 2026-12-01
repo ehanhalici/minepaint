@@ -33,5 +33,8 @@ fun text_new{n:pos}(n: int(n)): Text(n) = "ext#text_new"
 fun text_free{n:int}(b: Text(n)): void = "ext#text_free"
 fun text_seal{n:pos}(b: !TextRaw(n) >> Text(n), n: int(n)): void = "ext#text_seal"
 fun text_at{n,i:int | 0 <= i; i < n}(b: !Text(n), i: int(i)): int = "mac#mp_text_byte"
-// NUL'a kadar uzunluk; sonlandirici (son bayt) garantili oldugundan sonuc < n.
-fun text_len{n:pos}(b: !Text(n), n: int(n)): [m:nat | m < n] int(m) = "ext#text_len"
+// NUL'a kadar uzunluk; sonlandirici (son bayt) garantili oldugundan sonuc < n. n bir C int'idir (statik on kosul).
+fun text_len{n:pos | n <= 2147483647}(
+    b: !Text(n),
+    n: int(n)
+): [m:nat | m < n] int(m) = "ext#text_len"

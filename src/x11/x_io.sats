@@ -11,7 +11,7 @@ staload "x11/devlist.sats"
 staload "sys/log_io.sats"
 staload "window/input.sats"
 
-stadef X_IO = CAP(KIND_X, 0)
+stadef X_IO = WIN_IO(0)
 
 fun mp_x_open_display(): ptr = "mac#"
 
@@ -25,17 +25,19 @@ fun mp_x_create_window(
     mask: ulint,
     swa: !SwaBuf
 ): ulint = "mac#"
-fun XStoreName(pf: !X_IO | dpy: !Display, w: ulint, name: string): int = "mac#"
+// Donus degeri bilgi tasimayan Xlib cagrilari (XStoreName, XFreeCursor, XNextEvent, XPeekEvent, XFree) void
+// adaptorlerle baglanir (x11/event.cats: sozlesme ve atma orada tek satirda; hata eszamansiz X hata isleyicisiyledir).
+fun mp_x_store_name(pf: !X_IO | dpy: !Display, w: ulint, name: string): void = "mac#"
 fun XInternAtom(pf: !X_IO | dpy: !Display, name: string, only_if_exists: int): ulint = "mac#"
 fun XSetWMProtocols(pf: !X_IO | dpy: !Display, w: ulint, atoms: ptr, n: int): int = "mac#"
 fun XSetWMNormalHints(pf: !X_IO | dpy: !Display, w: ulint, hints: !HintsBuf): void = "mac#"
 fun XCreateFontCursor(pf: !X_IO | dpy: !Display, shape: uint): ulint = "mac#"
-fun XFreeCursor(pf: !X_IO | dpy: !Display, cursor: ulint): int = "mac#"
+fun mp_x_free_cursor(pf: !X_IO | dpy: !Display, cursor: ulint): void = "mac#"
 fun XPending(pf: !X_IO | dpy: !Display): int = "mac#"
-fun XNextEvent(pf: !X_IO | dpy: !Display, ev: !XEvBuf): int = "mac#"
-fun XPeekEvent(pf: !X_IO | dpy: !Display, ev: !XEvBuf): int = "mac#"
+fun mp_x_next_event(pf: !X_IO | dpy: !Display, ev: !XEvBuf): void = "mac#"
+fun mp_x_peek_event(pf: !X_IO | dpy: !Display, ev: !XEvBuf): void = "mac#"
 fun XEventsQueued(pf: !X_IO | dpy: !Display, mode: int): int = "mac#"
-fun XFree(pf: !X_IO | p: ptr): int = "mac#"
+fun mp_x_free(pf: !X_IO | p: ptr): void = "mac#"
 fun mp_x_map_window(pf: !X_IO | d: !Display, w: ulint): void = "mac#"
 fun mp_x_define_cursor(pf: !X_IO | d: !Display, w: ulint, c: ulint): void = "mac#"
 fun mp_x_destroy_window(pf: !X_IO | d: !Display, w: ulint): void = "mac#"
@@ -80,11 +82,28 @@ datatype Xi2Init =
 // kutusu (window/window.dats) app_create'te xi2_state_new ile acar, app_destroy'da xi2_state_free ile birakir.
 // Temsili yalniz x11/xi2.dats'ta acik.
 absvtype Xi2State = ptr
+
 fun xi2_state_new(): Xi2State = "ext#xi2_state_new"
 fun xi2_state_free(xs: Xi2State): void = "ext#xi2_state_free"
 fun xi2_init(pf: !X_IO, logio: !LOG_IO | dpy: !Display, xs: !Xi2State): Xi2Init = "ext#xi2_init"
-// true: olay XI2 cerezi idi ve verisi islendi; false: baska uzanti ya da verisiz cerez (olay yok sayilir).
-// Kalem/silgi basinci girdi durumuna (window/input.sats InputState) yazilir.
+
+// Ham XI2 olayinin sonucu: RawHandled (XI2 cerezi, verisi alindi ve islendi), RawForeign (baska uzanti ya da
+// GenericEvent disi: XI2'ye ait degil), RawNoData (XI2 cerezi ama XGetEventData veri vermedi).
+datatype Xi2RawOutcome =
+    | RawHandled
+    | RawForeign
+    | RawNoData
+
+// Uygulama yuzu: olay islenir, sonuc kapsamli eslesmeyle karsilanir (yabanci ve verisiz olay yok sayilir; durum
+// degismez). Kalem/silgi basinci girdi durumuna (window/input.sats InputState) yazilir.
+fun xi2_handle_raw_event(
+    pf: !X_IO, logio: !LOG_IO | dpy: !Display,
+    p_xev: !XEvBuf,
+    now: double,
+    xs: !Xi2State,
+    inp: !InputState
+): void = "ext#xi2_handle_raw_event"
+// Test yuzu (tests/x11/xi2_harness.c): ayni isleme, sonuc gozlenebilir: true = RawHandled.
 fun xi2_process_raw_event(
     pf: !X_IO, logio: !LOG_IO | dpy: !Display,
     p_xev: !XEvBuf,

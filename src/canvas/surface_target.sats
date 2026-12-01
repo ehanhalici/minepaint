@@ -8,7 +8,10 @@ datatype DrawMode =
       DrawPaint
     | DrawErase
 
+// layer: canvas'in katman yuvasi (her zaman gecerli tutamac); ready: katman canvas'in ilk ciziminde etkinlesir
+// (eski tembel katman olusturma ile ayni an); etkin degilse dab cizilmez (DabNoop), motor yine de adim atar.
 typedef MpTarget = @{
-    layer = MpLayer,
+    layer = LayerSlot,
+    ready = bool,
     mode = DrawMode
 }

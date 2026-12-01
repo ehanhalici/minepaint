@@ -5,6 +5,7 @@
 // ortam: MINEPAINT_MEMCHECK=1
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
+#include "sys/bounded_int.hats"
 staload "sys/buf.sats"
 staload "sys/mem_io.sats"
 staload "sys/effect_root.sats"
@@ -29,16 +30,25 @@ implement main0() = let
     val k = 5
     (* dogrusal kapanis (yigin disi cloptr): prelude'un *_cloptr tuketicisi onu cagirip serbest birakir;
        cast'siz tipli yol (G01) *)
-    val f = lam (acc: int, x: &int >> int?!): int =<cloptr1> acc + x + k
+    (* tamsayi aritmetigi yalniz kanitli islemlerle (G20, sys/checked_int.cats baglama kapisi): k = 5, 5 + 1 = 6 *)
+    val f = lam (acc: int, x: &int >> int?!): int =<cloptr1> if x = 1 then k + 1 else acc
     val s = string_append("ab", "cd")
     val txt = text_new(32)
     val buf = buf_new{KIND_XEV}(256)
     val b1 = mem_live_blocks()
-    val () = if b1 - b0 < 9 then (prerrln!("sayac artmadi: ", b0, " -> ", b1); exit(1))
+    val () =
+        if b1 - b0 < 9 then (
+            prerrln!("sayac artmadi: ", b0, " -> ", b1);
+            exit(1)
+        )
     val () = tree_free(t)
     val () = list_vt_free(xs)
     val () = arrayptr_free(arr)
-    val () = (case+ opt of ~Some_vt(_) => () | ~None_vt() => ())
+    val () = (
+        case+ opt of
+          ~Some_vt(_) => ()
+        | ~None_vt() => ()
+    )
     val r = stream_vt_foldleft_cloptr<int><int>(stream_vt_make_sing<int>(1), 0, f)
     val () = assertloc(r = 6)
     val () = strptr_free(s)

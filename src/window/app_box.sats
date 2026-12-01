@@ -1,37 +1,53 @@
 // src/window/app_box.sats
-// Pencere uygulamasi: sahipli (dogrusal) tutamac. app_create bir Option_vt dondurur (basarisizsa None),
-// app_destroy tuketir; diger islemler tutamaci odunc alir (!MpApp). Tek `assume` window.dats icindedir.
+// Pencere uygulamasi: sahipli (dogrusal) kutu. app_create bir Option_vt dondurur (basarisizsa None), app_destroy
+// tuketir; diger islemler kutuyu odunc alir (!MpApp). Kutu SAYDAM bir datavtype'tir (assume yok): alanlari sahipli
+// tutamaclardir (Display, GlCtx: C tutamaclari, temsilleri yalniz window.dats'ta acik; Xi2State). Kutuyu kurmak icin
+// bir Display ve GlCtx gerekir ve onlari yalniz window.dats uretir (display_open / glctx_create), yani MpApp baska
+// modulde uydurulamaz; kutudan alinan dogrusal tutamac yalniz window.dats'taki kapatma islemleriyle tuketilebilir.
 
 staload "x11/x_io.sats"
 staload "sys/buf.sats"
-staload "sys/capability.sats"
 staload "gl/gl_io.sats"
 staload "sys/log_io.sats"
 staload "window/input.sats"
+staload "x11/display_box.sats"
+staload "gl/glctx_box.sats"
 
-absvtype MpApp = ptr
+datavtype MpApp =
+    | APP_BOX of (
+          Display (* dpy *),
+          ulint (* win *),
+          GlCtx (* glc *),
+          ulint (* cursor *),
+          ulint (* wm_delete *),
+          Xi2State (* xi2 *)
+      )
 
 fun app_create{w,h:pos}(
     logio: !LOG_IO | w: int(w),
     h: int(h),
     title: string
 ): [ok:bool] (option_v(@(GL_IO, X_IO), ok) | option_vt(MpApp, ok)) = "ext#app_create"
-fun app_destroy(gio: GL_IO, xio: X_IO | app: MpApp): void = "ext#app_destroy"
+// GL baglaminin birakilmasi (glXMakeCurrent(dpy, None, NULL)) basarisizsa tek satir loglanir; baglam yine yikilir.
+fun app_destroy(logio: !LOG_IO, gio: GL_IO, xio: X_IO | app: MpApp): void = "ext#app_destroy"
 fun app_wm_delete(app: !MpApp): ulint = "ext#app_wm_delete"
+
 // Bekleyen olay sayisi (XPending) dis veridir: sinirda bir kez dogal sayiya ayristirilir. @(false, 0) = negatif
 // sayi reddedildi; cagiran (events.dats) loglar ve o karede olay bosaltmaz.
 typedef PendingRead = @(bool, [n:nat] int(n))
+
 fun app_pending(xio: !X_IO | app: !MpApp): PendingRead = "ext#app_pending"
 fun app_next_event(xio: !X_IO | app: !MpApp, ev: !XEvBuf): void = "ext#app_next_event"
 fun app_swap(pf: !GL_IO | app: !MpApp): void = "ext#app_swap"
 fun app_peek_event(xio: !X_IO | app: !MpApp, ev: !XEvBuf): void = "ext#app_peek_event"
 // Kuyrukta (mode: XEventsQueued kipi) en az bir olay var mi.
 fun app_has_queued(xio: !X_IO | app: !MpApp, mode: int): bool = "ext#app_has_queued"
-// true: XI2 cerezi islendi (xi2_process_raw_event); aygit verisi retleri LOG_IO ile loglanir.
-// Kalem basinci girdi durumuna (window/input.sats InputState) yazilir; XI2 durumu uygulama kutusundadir.
+// XI2 ham olayi islenir (x11/x_io.sats xi2_handle_raw_event: yabanci/verisiz olay yok sayilir); aygit verisi retleri
+// LOG_IO ile loglanir. Kalem basinci girdi durumuna (window/input.sats InputState) yazilir; XI2 durumu uygulama
+// kutusundadir.
 fun app_process_raw(
     xio: !X_IO, logio: !LOG_IO | app: !MpApp,
     ev: !XEvBuf,
     now: double,
     inp: !InputState
-): bool = "ext#app_process_raw"
+): void = "ext#app_process_raw"

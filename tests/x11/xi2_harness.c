@@ -428,6 +428,15 @@ static const DevSpec EDGE_DEVS[] = {
   { -4, XISlavePointer, "Negative Pen", 1, 1, { VAL(2, A_PRESSURE, 0, 100) } },
 };
 
+/* CARD16 ust siniri (65535) asan sayilar: gercek X sunucusu uretemez; kabuk tipli retle reddeder (x11/xi2_pure.sats
+   xi2_card16_try). Bildirilen sinif sayisi 70000 ama dizide 1 sinif var: kabul edilseydi okuyucu dizi disina okurdu. */
+static const DevSpec RANGE_DEVS[] = {
+  { 8, XISlavePointer, "Wacom Intuos Pro M Pen stylus", 4, 4,
+    { BTN, VAL(0, A_ABS_X, 0, 44800), VAL(1, A_ABS_Y, 0, 29600), VAL(2, A_PRESSURE, 0, 65535) } },
+  { 60, XISlavePointer, "Huge Class Pen", 70000, 1, { VAL(2, A_PRESSURE, 0, 100) } },
+  { 61, XISlavePointer, "Huge Axis Pen", 1, 1, { VAL(70000, A_PRESSURE, 0, 100) } },
+};
+
 static void use_devs(const DevSpec *d, int n) { g_specs = d; g_nspecs = n; }
 
 static void fx_reset_ok(void) {
@@ -750,6 +759,43 @@ int main(void) {
   check(cnt.query_devices == q0 + 1 && count_lines(log) == 0,
         "(b8) ikinci NULL sorgu (XI_DeviceChanged): tarandi (sorgu +%d), ayni ret tekrar yazilmadi (%d satir)",
         cnt.query_devices - q0, count_lines(log));
+
+  /* ---------------------------------------------------------------- (r) CARD16 aralik retleri */
+  use_devs(EDGE_DEVS, 3);
+  fx.ndevs_override = 70000;
+  q0 = cnt.free_devices;
+  cap_begin();
+  send_event(OPCODE, XI_HierarchyChanged);
+  log = cap_end();
+  check(tok(log, "reason", "device_count_out_of_range") == 1 && tok(log, "fallback", "no_devices") == 1
+        && count_lines(log) == 1 && cnt.free_devices == q0 + 1,
+        "(r1) aygit sayisi 70000 (> CARD16): device_count_out_of_range/no_devices bir kez, aygit okunmadi, liste serbest "
+        "(%d satir)", count_lines(log));
+  print_log(log);
+  fx.ndevs_override = 0;
+  use_devs(RANGE_DEVS, 3);
+  cap_begin();
+  send_event(OPCODE, XI_HierarchyChanged);
+  motion_p(60, 50.0);
+  i = feq(P(), input_get_default_pressure());
+  motion_p(61, 50.0);
+  log = cap_end();
+  check(i && feq(P(), input_get_default_pressure()) && count_lines(log) == 2
+        && tok(log, "reason", "class_count_out_of_range") == 1 && tok(log, "fallback", "no_valuators") == 1
+        && tok(log, "reason", "axis_number_out_of_range") == 1 && tok(log, "fallback", "default_pressure") == 1,
+        "(r2) sinif sayisi 70000 ve eksen no 70000: class_count_out_of_range/no_valuators ve "
+        "axis_number_out_of_range/default_pressure birer kez; iki kalem varsayilan basincla (p=%.6f, %d satir)",
+        P(), count_lines(log));
+  print_log(log);
+  cap_begin();
+  motion_p(8, 65535.0 * 0.75);
+  raw_event(XI_RawMotion, 8, 300000, M_XYP, 3, (const double[]){ 1, 2, 3 });
+  i = feq(P(), 0.75f);
+  raw_event(XI_RawMotion, 8, 262140, M_XYP, 3, (const double[]){ 1, 2, 65535.0 * 0.5 });
+  log = cap_end();
+  check(i, "(r3) mask_len=300000 (> 4 * CARD16): maske reddedildi, son deger p=0.75 korundu");
+  check(feq(P(), 0.5f) && count_lines(log) == 0,
+        "(r4) mask_len=262140 (ust sinir) kabul: p=%.6f, olay yolu sessiz (%d satir)", P(), count_lines(log));
 
   /* ---------------------------------------------------------------- (m) bellek ve RAW_LIVE dengesi */
   use_devs(MAIN_DEVS, NMAIN);

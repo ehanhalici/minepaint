@@ -6,8 +6,8 @@
 staload "draw_engine/brush_view.sats"
 staload "canvas/canvas.sats"
 
-fn leak(): void = let
-    val ca = canvas_arena_new(brush_arena_new())
+fn leak{nb:pos}(ba: BrushArena(nb)): void = let
+    val ca = canvas_arena_new(ba)
 in
     ()
 end

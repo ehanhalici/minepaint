@@ -1,24 +1,38 @@
+// src/window/events.dats
+// Olay dongusunun YORUMLAYICISI (kabuk, G21/G22): X_IO / CLOCK_IO / LOG_IO / FS_IO / GL_IO kanitlarini bu modulde
+// yalniz bu dosya ve pencere yasam dongusu (window.dats) tutar. Bir kare: bekleyen olay sayisi okunur, her olay ham
+// XEvent'ten bir kez cozulur (XInput) ve saf adima (window/step_pure.sats) tipli yanit olarak verilir; saf adimin
+// dondurdugu duz plan (canvas GL eylemi, XI2 isleme, bosluk otomatik tekrari bakisi, cizim duzeni, uyku, log)
+// burada yerine getirilir. Karar ve aritmetik burada YOKTUR (M008: kanit tutan fonksiyon govdesinde hesap yok).
+//
+// Sonlanma (G11): bu dosyada sonlanmayan fonksiyon yoktur. Bir kare `app_step` (C adi minepaint_app_step) toplam bir
+// adimdir: olay bosaltma ozyinelemesi kare basindaki sayi ile sinirlidir (olcu n - i). Kareleri kullanici cikana kadar
+// tekrarlayan tek sinirsiz dongu guvenilen dis kenardaki C surucusudur (window/driver.cats mp_app_drive). Surucu
+// hicbir sey sahiplenmez: dunya kutusu (World) burada kurulur, surucuye `!World` olarak odunc verilir ve surucu
+// dondukten sonra burada bozulur (kaynaklar birakilir, oturum kaydedilir).
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
+#include "sys/bounded_int.hats"
 staload "sys/buf.sats"
 staload "sys/fs_io.sats"
 staload "gl/gl_io.sats"
-staload "sys/capability.sats"
 staload "sys/clock_io.sats"
 staload "sys/log_io.sats"
 staload "window/window.sats"
-#include "sys/airlock.hats"
 
 staload "x11/event.sats"
 staload "window/app_box.sats"
 staload "x11/x_io.sats"
 staload "window/input.sats"
+staload "canvas/canvas_id.sats"
 staload "canvas/canvas.sats"
 staload "ui/ui.sats"
 staload "effect/need.sats"
 staload "window/effects.sats"
+staload "window/step_pure.sats"
 staload "sys/libc.sats"
+staload "sys/mem_io.sats"
 
 macdef ConfigureNotify = $extval(int, "ConfigureNotify")
 macdef ClientMessage = $extval(int, "ClientMessage")
@@ -35,386 +49,8 @@ macdef Button2Mask = $extval(uint, "Button2Mask")
 macdef Button3Mask = $extval(uint, "Button3Mask")
 macdef QueuedAfterReading = $extval(int, "QueuedAfterReading")
 
-fn i2f(i: int): float = g0int2float_int_float(i)
-
-fn i2d(i: int): double = g0int2float_int_double(i)
-
-datatype AppPhase =
-      PhaseRunning
-    | PhaseQuit
-
-datatype KeyState =
-      KeyUp
-    | KeyDown
-
-typedef AppState = @{
-    win_w = int,
-    win_h = int,
-    sidebar_w = int,
-    phase = AppPhase,
-    space_key = KeyState,
-    current_mouse_btn = MouseBtn
-}
-
-fn key_is_down(k: KeyState): bool =
-    case+ k of
-    | KeyDown() => true
-    | KeyUp() => false
-
-// Pan modu: orta tuş veya basılı boşluk (canvas sınırı int bayrak ister)
-fn pan_flag_of(btn: MouseBtn, space: KeyState): int =
-    if btn_is_middle(btn) || key_is_down(space) then
-        1
-    else
-        0
-
-fn held_button_of_mask(mask: uint): HeldButton =
-    if g0uint_land_uint(mask, Button2Mask) != 0U then
-        HeldMiddle()
-    else if g0uint_land_uint(mask, Button3Mask) != 0U then
-        HeldRight()
-    else if g0uint_land_uint(mask, Button1Mask) != 0U then
-        HeldLeft()
-    else
-        HeldNone()
-
-extern fun ulint2lint(x: ulint): lint = "mac#mp_ulint_to_lint"
-
-// --- Sinirda ayristirilan tus adlari (keysym bir kez cozulur) ---
-datatype KeyName =
-    | KeyEscape
-    | KeySpace
-    | KeyOtherName
-
-fn key_name_of(ks: ulint): KeyName =
-    if ks = XK_Escape then
-        KeyEscape()
-    else if ks = XK_space then
-        KeySpace()
-    else
-        KeyOtherName()
-
-fn sidebar_x_of(st: &AppState): int = st.win_w - st.sidebar_w
-
-fn in_sidebar(st: &AppState, x: int, u: &UiState): bool = widgets_sidebar_shown(u) && (x >= sidebar_x_of(st))
-
-// --- Bosluk tusu otomatik tekrari (sifir heap tahsisi disinda tek gecici olay tamponu) ---
-// X basili tutulan tus icin ayni zaman damgali KeyRelease + KeyPress cifti uretir. Kuyruktaki siradaki olay
-// bu ciftin Press yarisi mi? (Yalniz bakar, tuketmez.)
-fn peek_is_paired_press(xio: !X_IO | app: !MpApp, ev: !XEvBuf, nev: !XEvBuf): bool = let
-    val () = app_peek_event(xio | app, nev)
-in
-    (mp_xevent_type(nev) = KeyPress)
-        && (mp_xevent_key_time(nev) = mp_xevent_key_time(ev))
-        && (mp_xevent_keysym(nev) = XK_space)
-end
-
-// Tekrar ise eslenik Press kuyruktan tuketilir ve true doner (bosluk basili kalir).
-fn space_autorepeat(xio: !X_IO | app: !MpApp, ev: !XEvBuf): bool =
-    if not(app_has_queued(xio | app, QueuedAfterReading)) then
-        false
-    else let
-        val nev = buf_new{KIND_XEV}(256)
-        val paired = peek_is_paired_press(xio | app, ev, nev)
-        val () = if paired then app_next_event(xio | app, nev) else ()
-        val () = buf_free(nev)
-    in
-        paired
-    end
-
-// --- Durum gecisleri (cozulmus degerlerle; X tamponu okumazlar) ---
-fn on_configure(st: &AppState, w: int, h: int): void = (st.win_w := w; st.win_h := h)
-
-fn on_client_message(st: &AppState, data0: lint, wm_delete: lint): void =
-    if g0int_eq(data0, wm_delete) then st.phase := PhaseQuit() else ()
-
-fn on_key_press(st: &AppState, key: KeyName): void =
-    case+ key of
-    | KeyEscape() => st.phase := PhaseQuit()
-    | KeySpace() => st.space_key := KeyDown()
-    | KeyOtherName() => ()
-
-fn on_key_release(xio: !X_IO | st: &AppState, app: !MpApp, ev: !XEvBuf, key: KeyName): void =
-    case+ key of
-    | KeySpace() => if space_autorepeat(xio | app, ev) then () else st.space_key := KeyUp()
-    | KeyEscape() => ()
-    | KeyOtherName() => ()
-
-// --- Fare tekerlegi ---
-fn on_wheel(st: &AppState, canvas_ptr: CanvasRef, bx: int, by: int, dy: int, ca: !CanvasArena, u: &UiState): void =
-    if not(in_sidebar(st, bx, u)) then
-        cv_on_wheel(canvas_ptr, bx, by, dy, ca)
-    else if widgets_on_wheel(i2f(bx - sidebar_x_of(st)), i2f(by), dy, u) > 0 then
-        ()
-    else
-        cv_on_wheel(canvas_ptr, bx, by, dy, ca)
-
-// X tekerlegi 4/5 numarali tus olarak bildirir: tekerlek adimi ile siradan tus ayri yollardan gider.
-datatype WheelOrButton =
-    | WheelStep
-    | PlainButton
-
-fn wheel_or_button(btn: MouseBtn): WheelOrButton =
-    case+ btn of
-    | BtnWheelUp() => WheelStep()
-    | BtnWheelDown() => WheelStep()
-    | BtnNone() => PlainButton()
-    | BtnLeft() => PlainButton()
-    | BtnMiddle() => PlainButton()
-    | BtnRight() => PlainButton()
-
-// Tekerlek yonu: ~1 yukari, 1 asagi; tekerlek olmayan tus 0 (o yol on_wheel'e hic gelmez).
-fn wheel_direction(btn: MouseBtn): [d:int | d >= ~1; d <= 1] int(d) =
-    case+ btn of
-    | BtnWheelUp() => ~1
-    | BtnWheelDown() => 1
-    | BtnNone() => 0
-    | BtnLeft() => 0
-    | BtnMiddle() => 0
-    | BtnRight() => 0
-
-// --- Tus basma ---
-fn press_in_sidebar(st: &AppState, canvas_ptr: CanvasRef, btn: MouseBtn, bx: int, by: int, ca: !CanvasArena, u: &UiState): void =
-    if btn_is_left(btn) then let
-        (* seen: basis zaten kenar cubugu bolgesinde; "tuketildi" bayragi yonlendirmeyi degistirmez *)
-        val _ = widgets_on_mouse_down(i2f(bx - sidebar_x_of(st)), i2f(by), mouse_btn_code(btn), canvas_ptr, ca, u)
-    in
-        ()
-    end else
-        ()
-
-fn floating_toggle_clicked(st: &AppState, bx: int, by: int, now: double, u: &UiState): bool =
-    if widgets_sidebar_shown(u) then
-        false
-    else
-        widgets_try_click_floating_toggle(i2f(bx), i2f(by), i2f(st.win_w), now, u) > 0
-
-fn press_on_canvas(
-    gio: !GL_IO | st: &AppState,
-    canvas_ptr: CanvasRef,
-    btn: MouseBtn,
-    bx: int,
-    by: int,
-    now: double,
-    ca: !CanvasArena,
-    inp: !InputState,
-    u: &UiState
-): void =
-    if floating_toggle_clicked(st, bx, by, now, u) then
-        ()
-    else
-        cv_on_mouse_down(
-            gio | canvas_ptr,
-            i2f(bx),
-            i2f(by),
-            mouse_btn_code(btn),
-            pan_flag_of(btn, st.space_key),
-            input_get_pressure(now, inp),
-            now,
-            ca
-        )
-
-fn press_routed(
-    gio: !GL_IO | st: &AppState,
-    canvas_ptr: CanvasRef,
-    btn: MouseBtn,
-    bx: int,
-    by: int,
-    now: double,
-    ca: !CanvasArena,
-    inp: !InputState,
-    u: &UiState
-): void = let
-    val () = st.current_mouse_btn := btn
-in
-    if in_sidebar(st, bx, u) then
-        press_in_sidebar(st, canvas_ptr, btn, bx, by, ca, u)
-    else
-        press_on_canvas(gio | st, canvas_ptr, btn, bx, by, now, ca, inp, u)
-end
-
-// Ham tus kalem ucuna gore eslenir (silgi ucu sol -> sag), sonra tekerlek ya da basma olarak yonlendirilir.
-fn on_button_press(
-    gio: !GL_IO | st: &AppState,
-    canvas_ptr: CanvasRef,
-    raw_btn: MouseBtn,
-    bx: int,
-    by: int,
-    now: double,
-    ca: !CanvasArena,
-    inp: !InputState,
-    u: &UiState
-): void = let
-    val btn = input_remap_button(raw_btn, st.current_mouse_btn, input_stylus_tip(now, inp))
-in
-    case+ wheel_or_button(btn) of
-    | WheelStep() => on_wheel(st, canvas_ptr, bx, by, wheel_direction(btn), ca, u)
-    | PlainButton() => press_routed(gio | st, canvas_ptr, btn, bx, by, now, ca, inp, u)
-end
-
-// --- Tus birakma ---
-fn release_stroke_or_drag(
-    gio: !GL_IO | st: &AppState,
-    canvas_ptr: CanvasRef,
-    raw_btn: MouseBtn,
-    bx: int,
-    by: int,
-    ca: !CanvasArena,
-    u: &UiState
-): void = let
-    val cur_btn = st.current_mouse_btn
-in
-    if widgets_is_dragging(u) > 0 then
-        widgets_on_mouse_up(canvas_ptr, ca, u)
-    else if input_should_release_stroke(raw_btn, cur_btn) then
-        cv_on_mouse_up(
-            gio | canvas_ptr,
-            i2f(bx),
-            i2f(by),
-            mouse_btn_code(cur_btn),
-            pan_flag_of(cur_btn, st.space_key),
-            ca
-        )
-    else
-        ()
-end
-
-fn on_button_release(
-    gio: !GL_IO | st: &AppState,
-    canvas_ptr: CanvasRef,
-    raw_btn: MouseBtn,
-    bx: int,
-    by: int,
-    ca: !CanvasArena,
-    u: &UiState
-): void =
-    case+ wheel_or_button(raw_btn) of
-    | WheelStep() => ()
-    | PlainButton() => let
-            val () = release_stroke_or_drag(gio | st, canvas_ptr, raw_btn, bx, by, ca, u)
-        in
-            st.current_mouse_btn := input_release_next_button(raw_btn, st.current_mouse_btn)
-        end
-
-// --- Fare hareketi ---
-fn motion_drag_widget(st: &AppState, canvas_ptr: CanvasRef, mx: int, my: int, ca: !CanvasArena, u: &UiState): void = let
-    (* seen: surukleme suruyor; "tuketildi" bayragi hareketin hedefini degistirmez *)
-    val _ = widgets_on_mouse_move(i2f(mx - sidebar_x_of(st)), i2f(my), canvas_ptr, ca, u)
-in
-    ()
-end
-
-fn motion_on_canvas(
-    gio: !GL_IO | st: &AppState,
-    canvas_ptr: CanvasRef,
-    held: HeldButton,
-    mx: int,
-    my: int,
-    now: double,
-    ca: !CanvasArena,
-    inp: !InputState
-): void = let
-    val btn = input_motion_button(held, st.current_mouse_btn)
-    val eff_btn = input_remap_button(btn, btn, input_stylus_tip(now, inp))
-in
-    if btn_is_none(btn) then
-        ()
-    else
-        cv_on_mouse_move(
-            gio | canvas_ptr,
-            i2f(mx),
-            i2f(my),
-            mouse_btn_code(eff_btn),
-            pan_flag_of(btn, st.space_key),
-            input_get_pressure(now, inp),
-            now,
-            ca
-        )
-end
-
-fn on_motion(
-    gio: !GL_IO | st: &AppState,
-    canvas_ptr: CanvasRef,
-    held: HeldButton,
-    mx: int,
-    my: int,
-    now: double,
-    ca: !CanvasArena,
-    inp: !InputState,
-    u: &UiState
-): void = let
-    val () = widgets_on_edge_hover(i2f(mx), i2f(my), i2f(st.win_w), now, u)
-in
-    if widgets_is_dragging(u) > 0 then
-        motion_drag_widget(st, canvas_ptr, mx, my, ca, u)
-    else
-        motion_on_canvas(gio | st, canvas_ptr, held, mx, my, now, ca, inp)
-end
-
-// --- Cizim ---
-// Kenar cubugu acikken tuval kalan genislige cizilir; pencere cubuktan darsa en az 1 piksel (yerlesim politikasi).
-fn canvas_width_beside_sidebar(st: &AppState): int =
-    if st.win_w > st.sidebar_w then
-        st.win_w - st.sidebar_w
-    else
-        1
-
-fn setup_screen_projection(gio: !GL_IO | st: &AppState): void = let
-    val () = glViewport(gio | 0, 0, st.win_w, st.win_h)
-    val () = glMatrixMode(gio | GL_PROJECTION)
-    val () = glLoadIdentity(gio | )
-    val () = glOrtho(gio | 0.0, i2d(st.win_w), i2d(st.win_h), 0.0, ~1.0, 1.0)
-    val () = glMatrixMode(gio | GL_MODELVIEW)
-in
-    glLoadIdentity(gio | )
-end
-
-// Kenar cubugu acik: tuval + cubuk.
-fn render_with_sidebar(gio: !GL_IO | st: &AppState, canvas_ptr: CanvasRef, ca: !CanvasArena, u: &UiState): void = let
-    val () = cv_render(gio | canvas_ptr, canvas_width_beside_sidebar(st), st.win_h, ca)
-    val () = setup_screen_projection(gio | st)
-in
-    widgets_render(gio | i2f(sidebar_x_of(st)), 0.0f, i2f(st.sidebar_w), st.win_h, u)
-end
-
-// Kenar cubugu gizli: tam genislik tuval + yuzen acma dugmesi.
-fn render_without_sidebar(gio: !GL_IO | st: &AppState, canvas_ptr: CanvasRef, cur_time: double, ca: !CanvasArena, u: &UiState): void = let
-    val () = cv_render(gio | canvas_ptr, st.win_w, st.win_h, ca)
-    val () = setup_screen_projection(gio | st)
-in
-    widgets_render_floating_toggle(gio | i2f(st.win_w), cur_time, u)
-end
-
-fn render_frame(
-    gio: !GL_IO, clk: !CLOCK_IO | st: &AppState,
-    app: !MpApp,
-    canvas_ptr: CanvasRef,
-    ca: !CanvasArena,
-    u: &UiState
-): void = let
-    val cur_time = get_time_seconds(clk | )
-    val () =
-        if widgets_sidebar_shown(u) then
-            render_with_sidebar(gio | st, canvas_ptr, ca, u)
-        else
-            render_without_sidebar(gio | st, canvas_ptr, cur_time, ca, u)
-in
-    app_swap(gio | app)
-end
-
-// --- Olay cozme ve dagitim ---
-// X olay turu sinirda BIR kez tipli ture cozulur; dagitim kapsamli case+ ile yapilir.
-datatype XevKind =
-    | XevConfigure
-    | XevClient
-    | XevKeyPress
-    | XevKeyRelease
-    | XevGeneric
-    | XevButtonPress
-    | XevButtonRelease
-    | XevMotion
-    | XevOther
-
+// --- Cozme: ham XEvent alanlari -> XInput (kanitsiz salt okurlar; X sabitleri yalniz burada) ---
+// X olay turu sinirda BIR kez tipli ture cozulur.
 fn xev_kind_of(t: int): XevKind =
     if t = ConfigureNotify then
         XevConfigure()
@@ -435,205 +71,367 @@ fn xev_kind_of(t: int): XevKind =
     else
         XevOther()
 
-// Her kol olay alanlarini tamponda okuyup (sinir) cozulmus degerlerle durum gecisini cagirir.
-fn dispatch_xev(
-    gio: !GL_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | k: XevKind,
-    st: &AppState,
-    app: !MpApp,
-    ev: !XEvBuf,
-    canvas_ptr: CanvasRef,
-    ca: !CanvasArena,
-    inp: !InputState,
-    u: &UiState
-): void =
-    case+ k of
-    | XevConfigure() => on_configure(st, mp_xevent_config_w(ev), mp_xevent_config_h(ev))
-    | XevClient() => on_client_message(st, mp_xevent_client_data0(ev), ulint2lint(app_wm_delete(app)))
-    | XevKeyPress() => on_key_press(st, key_name_of(mp_xevent_keysym(ev)))
-    | XevKeyRelease() => on_key_release(xio | st, app, ev, key_name_of(mp_xevent_keysym(ev)))
-    | XevGeneric() => let
-            (* seen: XI2 disi ya da verisiz cerez yok sayilir; islenen cerez input durumunu xi2 icinde gunceller *)
-            val _ = app_process_raw(xio, logio | app, ev, get_time_seconds(clk | ), inp)
-        in
-            ()
-        end
-    | XevButtonPress() =>
-        on_button_press(
-            gio | st,
-            canvas_ptr,
-            mouse_btn_of_code(mp_xevent_btn_button(ev)),
-            mp_xevent_btn_x(ev),
-            mp_xevent_btn_y(ev),
-            get_time_seconds(clk | ),
-            ca,
-            inp,
-            u
-        )
-    | XevButtonRelease() =>
-        on_button_release(
-            gio | st,
-            canvas_ptr,
-            mouse_btn_of_code(mp_xevent_btn_button(ev)),
-            mp_xevent_btn_x(ev),
-            mp_xevent_btn_y(ev),
-            ca,
-            u
-        )
-    | XevMotion() =>
-        on_motion(
-            gio | st,
-            canvas_ptr,
-            held_button_of_mask(mp_xevent_motion_state(ev)),
-            mp_xevent_motion_x(ev),
-            mp_xevent_motion_y(ev),
-            get_time_seconds(clk | ),
-            ca,
-            inp,
-            u
-        )
-    | XevOther() => ()
-
-// X'te o ana kadar bekleyen olaylar kadar yineleme: olcu n - i, yakitsiz.
-// Bu sirada gelen yeni olaylar sonraki kareye kalir.
-fun drain_pending{n:nat}{i:nat | i <= n} .<n-i>. (
-    gio: !GL_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | i: int(i),
-    n: int(n),
-    st: &AppState,
-    app: !MpApp,
-    ev: !XEvBuf,
-    canvas_ptr: CanvasRef,
-    ca: !CanvasArena,
-    inp: !InputState,
-    u: &UiState
-): void =
-    if i < n then let
-        val () = app_next_event(xio | app, ev)
-        val () = dispatch_xev(gio, clk, xio, logio | xev_kind_of(mp_xevent_type(ev)), st, app, ev, canvas_ptr, ca, inp, u)
-    in
-        drain_pending(gio, clk, xio, logio | i + 1, n, st, app, ev, canvas_ptr, ca, inp, u)
-    end else
-        ()
-
-// Bekleyen olay sayisi dis veridir (app_pending ayristirir). Negatif sayi reddedilir ve loglanir; bu karede
-// olay bosaltilmaz (fallback=skip_drain), cizim ve sonraki kare normal surer.
-fn drain_frame_events(
-    gio: !GL_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | st: &AppState,
-    app: !MpApp,
-    ev: !XEvBuf,
-    canvas_ptr: CanvasRef,
-    ca: !CanvasArena,
-    inp: !InputState,
-    u: &UiState
-): void = let
-    val @(ok, pending) = app_pending(xio | app)
-in
-    if ok then
-        drain_pending(gio, clk, xio, logio | 0, pending, st, app, ev, canvas_ptr, ca, inp, u)
+fn key_name_of(ks: ulint): KeyName =
+    if ks = XK_Escape then
+        KeyEscape()
+    else if ks = XK_space then
+        KeySpace()
     else
-        log_error(
-            logio | "{\"level\":\"warn\",\"event\":\"x_pending\",\"status\":\"rejected\",\"reason\":\"negative_count\",\"fallback\":\"skip_drain\"}"
-        )
-end
+        KeyOtherName()
 
-// Bir karenin sonucu deger olarak doner (Idris'teki `Either`/sonuc mantigi): dongu degisken bayrak
-// okumaz, karar sonuc degerinden verilir.
-datatype FrameOutcome =
-      FrameContinue
-    | FrameQuit
+// Hareketteki basili tus (oncelik: orta > sag > sol).
+fn held_button_of_mask(mask: uint): HeldButton =
+    if g0uint_land_uint(mask, Button2Mask) != 0U then
+        HeldMiddle()
+    else if g0uint_land_uint(mask, Button3Mask) != 0U then
+        HeldRight()
+    else if g0uint_land_uint(mask, Button1Mask) != 0U then
+        HeldLeft()
+    else
+        HeldNone()
 
-fn frame_outcome(p: AppPhase): FrameOutcome =
-    case+ p of
-    | PhaseRunning() => FrameContinue()
-    | PhaseQuit() => FrameQuit()
+fn client_msg_of(atom: ulint, wm: ulint): ClientMsg =
+    if atom = wm then
+        ClientWmDelete()
+    else
+        ClientOtherMsg()
 
-// Tek kare: olaylari bosalt, ciz, kare hizini sabitle. Sonlanan (total) adim.
-fn step_frame(
-    gio: !GL_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | st: &AppState,
-    app: !MpApp,
-    ev: !XEvBuf,
-    canvas_ptr: CanvasRef,
-    ca: !CanvasArena,
-    inp: !InputState,
-    u: &UiState
-): FrameOutcome = let
-    val () = drain_frame_events(gio, clk, xio, logio | st, app, ev, canvas_ptr, ca, inp, u)
-    val () = render_frame(gio, clk | st, app, canvas_ptr, ca, u)
-    val () = sleep_usec(clk | 10000u)
+// Pencere boyutu ve imlec konumu (X'ten gelen C int'leri) burada BIR kez aralik tiplerine ayristirilir
+// (sys/bounded_int.hats screen_extent_try / screen_pos_try). Aralik disi deger sessizce kirpilmaz: olay XevOutOfRange
+// olur, saf adim onu uygulamaz ve FollowRejectInput ile tek satir loglanir (window/step_pure.sats XInput).
+fn decode_size(rw: int, rh: int, r: &XInput): void = let
+    val @(okw, w) = screen_extent_try(rw)
+    val @(okh, h) = screen_extent_try(rh)
 in
-    frame_outcome(st.phase)
+    if okw && okh then
+        (r.w := w; r.h := h)
+    else
+        r.kind := XevOutOfRange()
 end
 
-// Bilincli sonlanmama (Idris `partial`/codata karsiligi): uygulama kullanici kapatana kadar calisir, bu yuzden
-// ne metrik ne yakit vardir; tek izinli sonsuz dongu. Efekt `!all` olarak acikca yazilidir (ntm dahil).
-// Her yineleme step_frame'in (sonlanan) tamamlanmasiyla ilerler; karar FrameOutcome degerindendir.
-fun event_loop(
-    gio: !GL_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | st: &AppState,
-    app: !MpApp,
-    ev: !XEvBuf,
-    canvas_ptr: CanvasRef,
-    ca: !CanvasArena,
-    inp: !InputState,
-    u: &UiState
-):<!all> void =
-    case+ step_frame(gio, clk, xio, logio | st, app, ev, canvas_ptr, ca, inp, u) of
-    | FrameContinue() => event_loop(gio, clk, xio, logio | st, app, ev, canvas_ptr, ca, inp, u)
-    | FrameQuit() => ()
+fn decode_pos(rx: int, ry: int, r: &XInput): void = let
+    val @(okx, x) = screen_pos_try(rx)
+    val @(oky, y) = screen_pos_try(ry)
+in
+    if okx && oky then
+        (r.x := x; r.y := y)
+    else
+        r.kind := XevOutOfRange()
+end
 
-// Pencere durumunun baslangic degeri; durum run_session yiginda (var) yasar, tahsis yoktur.
-fn app_state_init(): AppState = @{
-    win_w = 1000,
-    win_h = 600,
-    sidebar_w = 250,
-    phase = PhaseRunning(),
-    space_key = KeyUp(),
-    current_mouse_btn = BtnNone()
+// Her tur yalniz kendi alanlarini okur (diger alanlar xinput_blank varsayilanidir).
+fn decode_xevent(ev: !XEvBuf, wm: ulint, now: double): XInput = let
+    val k = xev_kind_of(mp_xevent_type(ev))
+    var r: XInput = xinput_blank(k, now)
+    val () =
+        case+ k of
+        | XevConfigure() => decode_size(mp_xevent_config_w(ev), mp_xevent_config_h(ev), r)
+        | XevClient() => r.client := client_msg_of(mp_xevent_client_atom(ev), wm)
+        | XevKeyPress() =>
+            (r.key := key_name_of(mp_xevent_keysym(ev)); r.key_time := mp_xevent_key_time(ev))
+        | XevKeyRelease() =>
+            (r.key := key_name_of(mp_xevent_keysym(ev)); r.key_time := mp_xevent_key_time(ev))
+        | XevGeneric() => ()
+        | XevButtonPress() =>
+            (
+                r.button := mp_xevent_btn_button(ev);
+                decode_pos(mp_xevent_btn_x(ev), mp_xevent_btn_y(ev), r)
+            )
+        | XevButtonRelease() =>
+            (
+                r.button := mp_xevent_btn_button(ev);
+                decode_pos(mp_xevent_btn_x(ev), mp_xevent_btn_y(ev), r)
+            )
+        | XevMotion() =>
+            (
+                r.held := held_button_of_mask(mp_xevent_motion_state(ev));
+                decode_pos(mp_xevent_motion_x(ev), mp_xevent_motion_y(ev), r)
+            )
+        | XevOther() => ()
+        | XevOutOfRange() => ()
+in
+    r
+end
+
+fn peek_absent(): PeekInfo =
+    @{present = false, is_press = false, key = KeyOtherName(), key_time = 0UL}
+
+// Bakilan olay: tus alanlari yalniz KeyPress ise okunur.
+fn decode_peek(ev: !XEvBuf): PeekInfo =
+    if mp_xevent_type(ev) = KeyPress then
+        @{
+            present = true,
+            is_press = true,
+            key = key_name_of(mp_xevent_keysym(ev)),
+            key_time = mp_xevent_key_time(ev)
+        }
+    else
+        @{present = true, is_press = false, key = KeyOtherName(), key_time = 0UL}
+
+// --- Yanit ureticiler (her biri kendi etki kanitiyla; yanitin tur indeksi isteginkiyle aynidir) ---
+fn perform_pending(xio: !X_IO | app: !MpApp): Reply(nk_pending, PendingCount) =
+    @{kind = 3, body = app_pending(xio | app)}
+
+fn perform_clock(clk: !CLOCK_IO | ): Reply(nk_clock, double) =
+    @{kind = 6, body = get_time_seconds(clk | )}
+
+fn perform_read(
+    xio: !X_IO, clk: !CLOCK_IO | app: !MpApp,
+    ev: !XEvBuf
+): Reply(nk_xevent, XInput) = let
+    val () = app_next_event(xio | app, ev)
+    val now = get_time_seconds(clk | )
+in
+    @{kind = 4, body = decode_xevent(ev, app_wm_delete(app), now)}
+end
+
+// Kuyrukta olay yoksa bakilmaz (XPeekEvent bloklardi).
+fn perform_peek(xio: !X_IO | app: !MpApp, nev: !XEvBuf): Reply(nk_peek, PeekInfo) =
+    if app_has_queued(xio | app, QueuedAfterReading) then let
+        val () = app_peek_event(xio | app, nev)
+    in
+        @{kind = 5, body = decode_peek(nev)}
+    end else
+        @{kind = 5, body = peek_absent()}
+
+// --- Dunya kutusu: dongu boyunca yasayan her sey (tek tahsis; olay basina tahsis yok) ---
+// ev: olay tamponu; peek: bakis/tuketme tamponu (bosluk otomatik tekrari); model: saf adimin durumu; policy: oturum
+// yuklemesinden gelen kaydetme karari. Kanitlar (GL/X pencereyle dogar, LOG/CLOCK/FS ortamdan devredilir) kutuyla
+// birlikte tasinir ve kutu bozulunca geri alinir.
+// ca/canvas: canvas arenasi ve tutamaci ayni statik indeksi tasir (tutamac c < n, CanvasIn(n)): cv_* cagrilari
+// tutamaci yeniden denetlemez.
+vtypedef WorldRec(n:int,nb:int) = @{
+    app = MpApp,
+    ev = XEvBuf,
+    peek = XEvBuf,
+    inp = InputState,
+    ca = CanvasArena(n, nb),
+    canvas = CanvasIn(n),
+    ui = UiState,
+    model = AppModel,
+    policy = SavePolicy
 }
 
-// Cikista kaydetme karari: yuklemeden gelen SavePolicy. Bastirilan kayit oturumu bicimlemez ve dosyaya dokunmaz;
-// neden tek satir olarak kaydedilir (effects.dats report_save_suppressed).
-fn save_session(fsio: !FS_IO, logio: !LOG_IO | policy: SavePolicy, u: &UiState): void =
-    case+ policy of
-    | SaveAllowed() => session_save_answer(perform(fsio, logio | session_save_need(u)))
-    | SaveSuppressedLoadFailed() => report_save_suppressed(logio | policy)
-    | SaveSuppressedLoadTruncated() => report_save_suppressed(logio | policy)
+datavtype World(int,int) =
+    {n,nb:nat} WORLD(n, nb) of (GL_IO, X_IO, LOG_IO, CLOCK_IO, FS_IO | WorldRec(n, nb))
 
-// Oturum geri yukle -> olay dongusu -> oturum kaydet. Cekirdek (ui) istegi bildirir, kabuk perform ile yerine
-// getirir (G22); kanitlar cagirandan odunc gelir. Yukleme sonucunun kaydetmeye etkisi tipli bir degerdir
-// (SavePolicy): okuma hatasi ya da tavanda kesilmis dosya varken cikis onceki dosyanin uzerine yazmaz.
-fn run_session(
-    gio: !GL_IO, clk: !CLOCK_IO, xio: !X_IO, fsio: !FS_IO, logio: !LOG_IO | app: !MpApp,
-    ev: !XEvBuf,
-    canvas_ptr: CanvasRef,
-    ca: !CanvasArena,
-    inp: !InputState,
-    u: &UiState
+// --- Planlarin yerine getirilmesi ---
+fn perform_canvas{n,nb:int}(
+    gio: !GL_IO | canvas: CanvasIn(n),
+    ca: !CanvasArena(n, nb),
+    c: CanvasCmd
+): void =
+    case+ c.act of
+    | CanvasIdle() => ()
+    | CanvasDown() => cv_on_mouse_down(gio | canvas, c.x, c.y, c.btn, c.pan, c.pressure, c.now, ca)
+    | CanvasMove() => cv_on_mouse_move(gio | canvas, c.x, c.y, c.btn, c.pan, c.pressure, c.now, ca)
+    | CanvasUp() => cv_on_mouse_up(gio | canvas, c.x, c.y, c.btn, c.pan, ca)
+
+fn perform_peek_space{n,nb:int}(xio: !X_IO | r: &WorldRec(n, nb), release_time: ulint): void =
+    case+ app_on_peek(r.model, release_time, perform_peek(xio | r.app, r.peek)) of
+    | PeekConsume() => app_next_event(xio | r.app, r.peek)
+    | PeekKeep() => ()
+
+fn perform_follow{n,nb:int}(xio: !X_IO, logio: !LOG_IO | r: &WorldRec(n, nb), p: EventPlan): void =
+    case+ p.follow of
+    | FollowNone() => ()
+    | FollowXi2() => app_process_raw(xio, logio | r.app, r.ev, p.now, r.inp)
+    | FollowPeekSpace() => perform_peek_space(xio | r, p.key_time)
+    | FollowRejectInput() => log_error(logio | event_reject_line())
+
+fn handle_event{n,nb:int}(
+    gio: !GL_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | r: &WorldRec(n, nb)
 ): void = let
-    var p_st: AppState = app_state_init()
-    val @(policy, rejects) = session_load_answer(perform(fsio, logio | session_load_need()), canvas_ptr, ca, u)
-    val () = answer_logged(perform(fsio, logio | NeedLogRejects(rejects)))
-    val () = event_loop(gio, clk, xio, logio | p_st, app, ev, canvas_ptr, ca, inp, u)
+    val p = app_on_event(r.model, perform_read(xio, clk | r.app, r.ev), r.canvas, r.ca, r.inp, r.ui)
+    val () = perform_canvas(gio | r.canvas, r.ca, p.canvas)
 in
-    save_session(fsio, logio | policy, u)
+    perform_follow(xio, logio | r, p)
 end
 
-fn run_app(
-    gio: GL_IO, xio: X_IO, logio: !LOG_IO, clk: !CLOCK_IO, fsio: !FS_IO | app: MpApp,
-    canvas_ptr: CanvasRef,
-    ca: !CanvasArena,
+// Kare basinda belirlenen sayida olay (DrainPlan: en cok MAX_EVENTS_PER_FRAME; kalan X kuyrugunda sonraki kareye
+// kalir). Olcu n - i, yakitsiz. Bosluk otomatik tekrari ciftinin tuketilen yarisi sayilmaz (eski davranis).
+fun drain{n,nb:int}{k:nat | k <= MAX_EVENTS_PER_FRAME}{i:nat | i <= k} .<k-i>. (
+    gio: !GL_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | i: int(i),
+    k: int(k),
+    r: &WorldRec(n, nb)
+): void =
+    if i < k then (
+        handle_event(gio, clk, xio, logio | r);
+        drain(gio, clk, xio, logio | i + 1, k, r)
+    ) else
+        ()
+
+fn report_drain(logio: !LOG_IO | v: PendingVerdict): void =
+    case+ v of
+    | PendingRejected() => log_error(
+            logio |
+            "{\"level\":\"warn\",\"event\":\"x_pending\",\"status\":\"rejected\",\"reason\":\"negative_count\",\"fallback\":\"skip_drain\"}"
+        )
+    | PendingAccepted() => ()
+
+// Kare sonu uykusu sinyalle erken bittiyse (EINTR) kare kisa kalir: tek satir (kare basina en cok bir).
+fn report_sleep(logio: !LOG_IO | f: SleepFate): void =
+    case+ f of
+    | SleepFull() => ()
+    | SleepInterrupted() => log_error(
+            logio |
+            "{\"level\":\"warn\",\"event\":\"frame_sleep\",\"status\":\"rejected\",\"reason\":\"interrupted\",\"fallback\":\"short_frame\"}"
+        )
+
+fn setup_screen_projection(gio: !GL_IO | p: FramePlan): void = let
+    val () = glViewport(gio | 0, 0, p.win_w, p.win_h)
+    val () = glMatrixMode(gio | GL_PROJECTION)
+    val () = glLoadIdentity(gio | )
+    val () = glOrtho(gio | 0.0, p.ortho_w, p.ortho_h, 0.0, ~1.0, 1.0)
+    val () = glMatrixMode(gio | GL_MODELVIEW)
+in
+    glLoadIdentity(gio | )
+end
+
+fn render_overlay(gio: !GL_IO | p: FramePlan, u: &UiState): void =
+    case+ p.mode of
+    | RenderWithSidebar() => widgets_render(gio | p.sidebar_x, 0.0f, p.sidebar_w, p.win_h, u)
+    | RenderFloatingToggle() => widgets_render_floating_toggle(gio | p.win_wf, p.now, u)
+
+// Cizim: canvas, ekran izdusumu, kenar cubugu ya da yuzen dugme, takas.
+fn present{n,nb:int}(gio: !GL_IO | r: &WorldRec(n, nb), p: FramePlan): void = let
+    val () = cv_render(gio | r.canvas, p.canvas_w, p.canvas_h, r.ca)
+    val () = setup_screen_projection(gio | p)
+    val () = render_overlay(gio | p, r.ui)
+in
+    app_swap(gio | r.app)
+end
+
+fn report_reject(logio: !LOG_IO | rj: FrameRejects, k: RejectKind): void =
+    if frame_reject_due(rj, k) then
+        log_error(logio | frame_reject_line(k))
+    else
+        ()
+
+// Kare retleri (canvas ve ui verisi) kare cizildikten sonra okunur; her tur en cok bir satir yazar, sira saf adimin
+// frame_reject_kind_at sirasidir. Olcu FRAME_REJECT_KINDS - k.
+fun report_frame_rejects{k:nat | k <= FRAME_REJECT_KINDS} .<FRAME_REJECT_KINDS-k>. (
+    logio: !LOG_IO | rj: FrameRejects,
+    k: int(k)
+): void =
+    if k < FRAME_REJECT_KINDS then (
+        report_reject(logio | rj, frame_reject_kind_at(k));
+        report_frame_rejects(logio | rj, k + 1)
+    ) else
+        ()
+
+// Kanitsiz okuyucular (okuma bayraklari temizler).
+fn take_frame_rejects{n,nb:int}(r: &WorldRec(n, nb)): FrameRejects =
+    @{
+        canvas = cv_take_rejects(r.ca),
+        canvas_input = cv_take_input_reject(r.ca),
+        ui = widgets_take_rejects(r.ui)
+    }
+
+// Tek kare: olaylari bosalt, ciz, retleri raporla, kare hizini sabitle. Toplam adim; donus devam/cik.
+fn step_frame{n,nb:int}(
+    gio: !GL_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | r: &WorldRec(n, nb)
+): bool = let
+    val d = app_drain_plan(perform_pending(xio | r.app))
+    val () = report_drain(logio | d.verdict)
+    val () = drain(gio, clk, xio, logio | 0, d.count, r)
+    val fp = app_frame_plan(r.model, perform_clock(clk | ), r.ui)
+    val () = present(gio | r, fp)
+    val () = report_frame_rejects(logio | take_frame_rejects(r), 0)
+    val () = report_sleep(logio | sleep_usec(clk | fp.sleep_usec))
+in
+    app_continues(r.model)
+end
+
+// C surucusunun cagirdigi adim (window/driver.cats): kutuyu odunc alir, bir kare isler, kutuyu geri verir.
+extern fun app_step{n,nb:int}(w: !World(n, nb)): bool = "ext#minepaint_app_step"
+
+implement app_step(w) = let
+    val+ @WORLD(gio, xio, logio, clk, fsio | r) = w
+    val more = step_frame(gio, clk, xio, logio | r)
+    prval () = fold@(w)
+in
+    more
+end
+
+// Guvenilen dis kenar: `while (minepaint_app_step(w)) {}`; kutuyu yalniz odunc alir.
+extern fun app_drive{n,nb:int}(w: !World(n, nb)): void = "mac#mp_app_drive"
+
+// Tahsis sayaci isareti (MINEPAINT_MEMCHECK=3; sys/mem_io.sats): butun baslangic tahsisleri (olay tamponlari, girdi
+// durumu, oturum tamponlari, dunya kutusu) bittikten sonra oturum yuklemesinden once (load_start), surucuden once
+// (loop_start) ve sonra (loop_end), oturum kaydindan sonra (save_end; bozma serbest birakmalarindan once). Dort sayi
+// esitse yukleme, dongu ve kayit tahsis yapmamistir (duman (g)).
+fn alloc_mark{n,nb:int}(w: !World(n, nb), phase: string): void = let
+    val+ @WORLD(gio, xio, logio, clk, fsio | r) = w
+    val () = mem_alloc_mark(logio, fsio | phase)
+    prval () = fold@(w)
+in
+    ()
+end
+
+// Oturum yukleme: dunya kutusunun arayuz durumuna ve canvas'ina uygulanir; kaydetme politikasi kutuya yazilir.
+fn load_session{n,nb:int}(w: !World(n, nb), sb: &SessionBufs): void = let
+    val+ @WORLD(gio, xio, logio, clk, fsio | r) = w
+    val () = r.policy := session_load(fsio, logio | sb, r.canvas, r.ca, r.ui)
+    prval () = fold@(w)
+in
+    ()
+end
+
+// Cikista kaydetme karari saf adimdadir (app_quit_save); bastirilan kayit oturumu bicimlemez ve dosyaya dokunmaz,
+// neden tek satir olarak kaydedilir (effects.dats report_save_suppressed).
+fn save_session(
+    fsio: !FS_IO, logio: !LOG_IO | policy: SavePolicy,
+    sb: &SessionBufs,
     u: &UiState
-): [r:nat | r <= 1] int(r) = let
-    val xev_buf = buf_new{KIND_XEV}(256)
-    val inp = input_state_new()
-    val () = run_session(gio, clk, xio, fsio, logio | app, xev_buf, canvas_ptr, ca, inp, u)
-    val () = input_state_free(inp)
-    val () = buf_free(xev_buf)
-    val () = app_destroy(gio, xio | app)
+): void =
+    case+ app_quit_save(policy) of
+    | QuitWriteSession() => session_save(fsio, logio | sb, u)
+    | QuitReportSuppressed() => report_save_suppressed(logio | policy)
+
+// Baslangic tahsisleri -> oturum yukle -> surucu -> oturum kaydet -> birak. Cekirdek (ui) yalniz tipli duz yanitlar
+// alir, kabuk effects.dats ile yerine getirir (G22). Yukleme sonucunun kaydetmeye etkisi tipli bir degerdir
+// (SavePolicy; yukleme oncesi kutuda SaveAllowed durur ve yukleme onu yazar).
+fn run_app{c,n,nb:nat | c < n}(
+    gio: GL_IO, xio: X_IO, logio: LOG_IO, clk: CLOCK_IO, fsio: FS_IO | app: MpApp,
+    canvas_ptr: CanvasId(c),
+    ca: CanvasArena(n, nb),
+    u: UiState
+): (LOG_IO, CLOCK_IO, FS_IO | WindowRun(n, nb)) = let
+    var sb: SessionBufs = session_bufs_new()
+    val w = WORLD{n,nb}(
+        gio, xio, logio, clk, fsio | @{
+            app = app,
+            ev = buf_new{KIND_XEV}(256),
+            peek = buf_new{KIND_XEV}(256),
+            inp = input_state_new(),
+            ca = ca,
+            canvas = canvas_ptr,
+            ui = u,
+            model = app_model_init(),
+            policy = SaveAllowed()
+        }
+    )
+    val () = alloc_mark(w, "load_start")
+    val () = load_session(w, sb)
+    val () = alloc_mark(w, "loop_start")
+    val () = app_drive(w)
+    val () = alloc_mark(w, "loop_end")
+    val+ ~WORLD(gio1, xio1, logio1, clk1, fsio1 | r) = w
+    var ui1: UiState = r.ui
+    val () = save_session(fsio1, logio1 | r.policy, sb, ui1)
+    val () = mem_alloc_mark(logio1, fsio1 | "save_end")
+    val () = session_bufs_free(sb)
+    val () = input_state_free(r.inp)
+    val () = buf_free(r.peek)
+    val () = buf_free(r.ev)
+    val () = app_destroy(logio1, gio1, xio1 | r.app)
 in
-    0
+    (logio1, clk1, fsio1 | @(0, r.ca, ui1))
 end
 
-// Ortam kanitlari (LOG/CLOCK/FS) kabuktan odunc gelir: env_open/env_close ve arenalarin serbest birakilmasi
-// app/ui.dats'tadir (G25: canli blok raporu tum sahipler birakildiktan sonra yazilir).
+// Ortam kanitlari (LOG/CLOCK/FS), canvas arenasi ve arayuz durumu kabuktan (app/ui.dats) devralinir ve geri verilir:
+// env_open/env_close ve arenalarin serbest birakilmasi orada (G25: canli blok raporu tum sahipler birakildiktan sonra).
 implement window_create_and_run(logio, clk, fsio | canvas_ptr, ca, u) = let
     val (pfo | opt) = app_create(logio | 1000, 600, "MinePaint")
 in
@@ -641,7 +439,7 @@ in
     | ~None_vt() => let
             prval None_v() = pfo
         in
-            1
+            (logio, clk, fsio | @(1, ca, u))
         end
     | ~Some_vt(app) => let
             prval Some_v(@(gio, xio)) = pfo

@@ -1,0 +1,6 @@
+# tests/canvas/run.sh altin degeri: canvas_trace.c GL izinin satir sayisi ve SHA-256'si (iz git'te tutulmaz, ~88 MB).
+# Uretim: canvas'in saf cekirdek / GL kabugu ayrimindan ONCEKI agac (HEAD b79c565) + ayni kaydedici GL ve senaryo
+# (CANVAS_TEST_ONLY_TRACE=1). Ayrim sonrasi agac bayt bayt ayni izi uretir. Degistirmek canvas'in GL davranisini
+# degistirmek demektir: gerekce ister.
+lines 2796277
+sha256 e03c8e46fa86917da2150e95a3e3607cf4deb4b210f09ac1b6cbc038d8dad576

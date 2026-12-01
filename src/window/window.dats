@@ -21,30 +21,36 @@ staload "sys/libc.sats"
 // Sahipli (dogrusal) C kaynaklari: ekran, GLX baglami, GLX gorsel bilgisi. Her biri tek `assume` ile ptr'ye
 // muhurlenir; kayit alanlari ham ptr tutar (dogrusal deger kayitta saklanamaz), olusturma/yikim doğrusal
 // fonksiyonlardan gecer: hata yollarinda kaynak sizdirmak derleme hatasidir.
+// DEGISMEZLER: Display = XOpenDisplay'in dondurdugu, NULL olmayan, henuz XCloseDisplay edilmemis `Display *`;
+// GlCtx = ayni ekranda glXCreateContext'in dondurdugu, NULL olmayan, henuz yok edilmemis baglam; Vis =
+// glXChooseVisual'in dondurdugu, henuz XFree edilmemis `XVisualInfo *`. NULL olmama kurucuda (ptr_isnot_null)
+// denetlenir; "henuz birakilmadi" dogrusallikla disarida korunur.
+// INDIRGENEMEZ: Xlib/GLX isaretcileridir; icerikleri ve yasam durumlari dis kutuphanededir, ATS tipiyle ifade
+// edilemez. Soyut tipin gerceklemesi ATS'te yalniz assume'dur.
 assume Display = ptr
 assume GlCtx = ptr
 assume Vis = ptr
 
-// Sanctioned assume (App): sahipli tutamac dogrusal bir kutudur (datavtype). app_assemble kutuyu ayirir,
-// app_destroy kaynaklari (imlec, baglam, pencere, ekran, XI2 durumu) birakip kutuyu `~` ile serbest birakir; ekran
-// ve baglam alanlari ham ptr tutar, odunc islemleri onlari kopya olarak okur. XI2 durumu (Xi2State) dogrusal alandir:
-// kutuyla birlikte yasar ve app_destroy'da xi2_state_free ile birakilir (G25).
-datavtype AppBox =
-    | APP_BOX of (
-        ptr (* dpy *),
-        ulint (* win *),
-        ptr (* glc *),
-        ulint (* cursor *),
-        ulint (* wm_delete *),
-        Xi2State (* xi2 *)
-    )
+// Uygulama kutusu (MpApp, window/app_box.sats) saydam bir datavtype'tir. app_assemble kutuyu ayirir, app_destroy
+// kaynaklari (imlec, baglam, pencere, ekran, XI2 durumu) birakip kutuyu `~` ile serbest birakir. Bu dosyada Display ve
+// GlCtx ptr'dir (yukaridaki assume'lar): odunc islemleri ekrani kutudan kopya olarak okur. XI2 durumu (Xi2State)
+// dogrusal alandir: kutuyla birlikte yasar ve app_destroy'da xi2_state_free ile birakilir (G25).
 
-assume MpApp = AppBox
+// Pencere etki kanitlari (sys/capability.sats WIN_IO): temsil yalniz bu dosyada acik (G03 tek sahip) ve yerel bir
+// dataview'dur: EFF_X yalniz display_open'da (ekran gercekten acildiginda), EFF_GL yalniz glctx_create'te (baglam
+// gercekten olustugunda) uretilir; display_close / glctx_destroy tuketir. Tur indeksi dataview'dadir: bu dosyada da
+// X_IO ile GL_IO birbirinin yerine gecmez.
+// DEGISMEZ: WIN_IO(0) (X_IO) var <=> ekran acik; WIN_IO(1) (GL_IO) var <=> GL baglami olusturulmus ve gecerli.
+// INDIRGENEMEZ: kanitin yalniz kaynagi acan islevde uretilebilmesi icin view'un temsili sahip disinda gizli olmalidir;
+// .sats'ta adlandirilan bir tipin kuruculari ATS'te ancak abstype + assume ile gizlenir (saydam dataview'un
+// kurucusu her ice alana acik olurdu). Iki sahip (window, effect_root) icin iki view, ikisi icin iki assume.
+dataview win_eff(int) =
+    | EFF_X(0) of ()
+    | EFF_GL(1) of ()
 
-// Pencere yetkisi (sys/capability.sats): X_IO ve GL_IO kanitlarini yalniz bu dosya uretip yakabilir (G03 tek sahip).
-assume CAP_AUTH_WINDOW = unit_p
+assume WIN_IO(k:int) = win_eff(k)
 
-fn app_win(app: !AppBox): ulint = let
+fn app_win(app: !MpApp): ulint = let
     val+ @APP_BOX(_, w, _, _, _, _) = app
     val r = w
     prval () = fold@(app)
@@ -61,7 +67,13 @@ fn event_mask(): lint =
     )
 
 // Pencere boyutu tipte pozitiftir: uint'e donusum (g1int2uint, {i:nat}) daraltma degildir.
-fn create_window{w,h:pos}(xio: !X_IO | dpy: !Display, root: ulint, vi: !Vis, w: int(w), h: int(h)): ulint = let
+fn create_window{w,h:pos}(
+    xio: !X_IO | dpy: !Display,
+    root: ulint,
+    vi: !Vis,
+    w: int(w),
+    h: int(h)
+): ulint = let
     val cmap = mp_x_create_colormap(xio | dpy, root, vi)
     val swa = buf_new{KIND_SWA}(256)
     val () = mp_swa_set(swa, cmap, event_mask())
@@ -99,8 +111,7 @@ fn create_window_with_hints{w,h:pos}(
     val win = create_window(xio | dpy, root, vi, w, h)
     val () = set_size_hints(xio | dpy, win)
     val () = mp_x_map_window(xio | dpy, win)
-    (* seen: XStoreName Xlib'de her zaman 1 doner (istek kuyruga yazilir); hata bildirmez *)
-    val _ = XStoreName(xio | dpy, win, title)
+    val () = mp_x_store_name(xio | dpy, win, title)
 in
     win
 end
@@ -114,7 +125,8 @@ fn setup_wm_protocols(logio: !LOG_IO, xio: !X_IO | dpy: !Display, win: ulint): u
     val () =
         if ok = 0 then
             log_error(
-                logio | "{\"level\":\"warn\",\"event\":\"wm_protocols\",\"status\":\"failed\",\"reason\":\"set_protocols_failed\",\"fallback\":\"escape_key_only\"}"
+                logio |
+                "{\"level\":\"warn\",\"event\":\"wm_protocols\",\"status\":\"failed\",\"reason\":\"set_protocols_failed\",\"fallback\":\"escape_key_only\"}"
             )
         else
             ()
@@ -124,7 +136,7 @@ end
 
 // Odunc verme: kutu ham ptr tutar (dogrusal deger kutuda saklanamaz). dpy_lend sahipli tutamaci cikarir,
 // dpy_unlend ayni ptr'yi kutuya geri birakir (kaynak kapanmaz); ikisi birlikte `!Display` odunc almasidir.
-fn dpy_lend(app: !AppBox): Display = let
+fn dpy_lend(app: !MpApp): Display = let
     val+ @APP_BOX(d, _, _, _, _, _) = app
     val r = d
     prval () = fold@(app)
@@ -139,14 +151,14 @@ fn display_open(): [ok:bool] (option_v(X_IO, ok) | option_vt(Display, ok)) = let
     val v = mp_x_open_display()
 in
     if ptr_isnot_null(v) then
-        (Some_v(cap_mint(OWN_X(), unit_p())) | Some_vt(v))
+        (Some_v(EFF_X()) | Some_vt(v))
     else
         (None_v() | None_vt())
 end
 
 fn display_close(xio: X_IO | d: Display): void = let
     val () = mp_x_close_display(xio | d)
-    prval () = cap_burn(OWN_X(), unit_p(), xio)
+    prval EFF_X() = xio
 in
     ()
 end
@@ -161,26 +173,21 @@ in
         None_vt()
 end
 
-fn vis_free(xio: !X_IO | v: Vis): void = let
-    (* seen: XFree Xlib'de her zaman 1 doner; serbest birakma hata bildirmez *)
-    val _ = XFree(xio | v)
-in
-    ()
-end
+fn vis_free(xio: !X_IO | v: Vis): void = mp_x_free(xio | v)
 
 // Claim: GL_IO kaniti yalniz baglam gercekten olusturuldugunda uretilir; glctx_destroy kaniti tuketir.
 fn glctx_create(d: !Display, v: !Vis): [ok:bool] (option_v(GL_IO, ok) | option_vt(GlCtx, ok)) = let
     val c = glXCreateContext(d, v, the_null_ptr, GL_TRUE)
 in
     if ptr_isnot_null(c) then
-        (Some_v(cap_mint(OWN_GL(), unit_p())) | Some_vt(c))
+        (Some_v(EFF_GL()) | Some_vt(c))
     else
         (None_v() | None_vt())
 end
 
 fn glctx_destroy(gio: GL_IO | d: !Display, c: GlCtx): void = let
     val () = glXDestroyContext(d, c)
-    prval () = cap_burn(OWN_GL(), unit_p(), gio)
+    prval EFF_GL() = gio
 in
     ()
 end
@@ -197,17 +204,17 @@ end
 fn xi2_report(logio: !LOG_IO | r: Xi2Init): void =
     case+ r of
     | Xi2Active() => ()
-    | Xi2NoExtension() =>
-        log_error(
-            logio | "{\"level\":\"warn\",\"event\":\"xi2_init\",\"status\":\"failed\",\"reason\":\"no_extension\",\"fallback\":\"core_pointer\"}"
+    | Xi2NoExtension() => log_error(
+            logio |
+            "{\"level\":\"warn\",\"event\":\"xi2_init\",\"status\":\"failed\",\"reason\":\"no_extension\",\"fallback\":\"core_pointer\"}"
         )
-    | Xi2OldVersion() =>
-        log_error(
-            logio | "{\"level\":\"warn\",\"event\":\"xi2_init\",\"status\":\"failed\",\"reason\":\"version_below_2_0\",\"fallback\":\"core_pointer\"}"
+    | Xi2OldVersion() => log_error(
+            logio |
+            "{\"level\":\"warn\",\"event\":\"xi2_init\",\"status\":\"failed\",\"reason\":\"version_below_2_0\",\"fallback\":\"core_pointer\"}"
         )
-    | Xi2SelectFailed() =>
-        log_error(
-            logio | "{\"level\":\"warn\",\"event\":\"xi2_init\",\"status\":\"failed\",\"reason\":\"select_events\",\"fallback\":\"core_pointer\"}"
+    | Xi2SelectFailed() => log_error(
+            logio |
+            "{\"level\":\"warn\",\"event\":\"xi2_init\",\"status\":\"failed\",\"reason\":\"select_events\",\"fallback\":\"core_pointer\"}"
         )
 
 vtypedef AppResult = [ok:bool] (option_v(@(GL_IO, X_IO), ok) | option_vt(MpApp, ok))
@@ -220,10 +227,10 @@ in
 end
 
 fn app_fail_ctx(logio: !LOG_IO | xio: X_IO, d: Display, vi: Vis, win: ulint): AppResult = let
-    val () =
-        log_error(
-            logio | "{\"level\":\"error\",\"event\":\"glx_context\",\"status\":\"failed\",\"reason\":\"create_failed\",\"fallback\":\"app_create_aborted\"}"
-        )
+    val () = log_error(
+        logio |
+        "{\"level\":\"error\",\"event\":\"glx_context\",\"status\":\"failed\",\"reason\":\"create_failed\",\"fallback\":\"app_create_aborted\"}"
+    )
     val () = vis_free(xio | vi)
     val () = mp_x_destroy_window(xio | d, win)
 in
@@ -231,11 +238,17 @@ in
 end
 
 // Baglam olustu ama etkinlestirilemedi: GL cagrilari gecersiz olurdu; baglam ve pencere birakilir.
-fn app_fail_current(logio: !LOG_IO | xio: X_IO, gio: GL_IO, d: Display, c: GlCtx, win: ulint): AppResult = let
-    val () =
-        log_error(
-            logio | "{\"level\":\"error\",\"event\":\"glx_make_current\",\"status\":\"failed\",\"reason\":\"make_current_failed\",\"fallback\":\"app_create_aborted\"}"
-        )
+fn app_fail_current(
+    logio: !LOG_IO | xio: X_IO,
+    gio: GL_IO,
+    d: Display,
+    c: GlCtx,
+    win: ulint
+): AppResult = let
+    val () = log_error(
+        logio |
+        "{\"level\":\"error\",\"event\":\"glx_make_current\",\"status\":\"failed\",\"reason\":\"make_current_failed\",\"fallback\":\"app_create_aborted\"}"
+    )
     val () = glctx_destroy(gio | d, c)
     val () = mp_x_destroy_window(xio | d, win)
 in
@@ -315,10 +328,10 @@ fn app_with_display{w,h:pos}(
 in
     case+ vis_choose(d, screen) of
     | ~None_vt() => let
-            val () =
-                log_error(
-                    logio | "{\"level\":\"error\",\"event\":\"glx_visual\",\"status\":\"failed\",\"reason\":\"no_matching_visual\",\"fallback\":\"app_create_aborted\"}"
-                )
+            val () = log_error(
+                logio |
+                "{\"level\":\"error\",\"event\":\"glx_visual\",\"status\":\"failed\",\"reason\":\"no_matching_visual\",\"fallback\":\"app_create_aborted\"}"
+            )
         in
             app_fail(xio, d)
         end
@@ -331,10 +344,10 @@ in
     case+ r of
     | ~None_vt() => let
             prval None_v() = pf
-            val () =
-                log_error(
-                    logio | "{\"level\":\"error\",\"event\":\"x11_display\",\"status\":\"failed\",\"reason\":\"open_failed\",\"fallback\":\"app_create_aborted\"}"
-                )
+            val () = log_error(
+                logio |
+                "{\"level\":\"error\",\"event\":\"x11_display\",\"status\":\"failed\",\"reason\":\"open_failed\",\"fallback\":\"app_create_aborted\"}"
+            )
         in
             (None_v() | None_vt())
         end
@@ -345,13 +358,21 @@ in
         end
 end
 
-implement app_destroy(gio, xio | app) = let
+implement app_destroy(logio, gio, xio | app) = let
     val+ ~APP_BOX(d, win, c, cursor, _, xs) = app
     val () = xi2_state_free(xs)
-    (* seen: XFreeCursor Xlib'de her zaman 1 doner; kapanis yolunda hata bildirmez *)
-    val _ = XFreeCursor(xio | d, cursor)
-    (* seen: kapanis yolu; birakma basarisiz olsa da baglam hemen ardindan yikilir *)
-    val _ = glXReleaseCurrent(d)
+    val () = mp_x_free_cursor(xio | d, cursor)
+    // glXMakeCurrent(dpy, None, NULL) basarisizligi (Bool False: baglanti/surucu hatasi) gorunur ret olarak loglanir;
+    // geri donus yolu yoktur, baglam yine yikilir (glXDestroyContext baglami gecerli olmayinca erteler).
+    val released = glXReleaseCurrent(d) != 0
+    val () =
+        if released then
+            ()
+        else
+            log_error(
+                logio |
+                "{\"level\":\"warn\",\"event\":\"glx_release\",\"status\":\"rejected\",\"reason\":\"make_current_none_failed\",\"fallback\":\"destroy_context\"}"
+            )
     val () = glctx_destroy(gio | d, c)
     val () = mp_x_destroy_window(xio | d, win)
 in
@@ -376,8 +397,7 @@ end
 
 implement app_next_event(xio | app, ev) = let
     val d = dpy_lend(app)
-    (* seen: XNextEvent Xlib'de her zaman 0 doner; olay tampona yazilir *)
-    val _ = XNextEvent(xio | d, ev)
+    val () = mp_x_next_event(xio | d, ev)
     val () = dpy_unlend(d)
 in
     ()
@@ -385,8 +405,7 @@ end
 
 implement app_peek_event(xio | app, ev) = let
     val d = dpy_lend(app)
-    (* seen: XPeekEvent Xlib'de her zaman 1 doner; olay tampona kopyalanir *)
-    val _ = XPeekEvent(xio | d, ev)
+    val () = mp_x_peek_event(xio | d, ev)
     val () = dpy_unlend(d)
 in
     ()
@@ -403,11 +422,11 @@ end
 implement app_process_raw(xio, logio | app, ev, now, inp) = let
     val+ @APP_BOX(dp, _, _, _, _, xs) = app
     val d = dp
-    val r = xi2_process_raw_event(xio, logio | d, ev, now, xs, inp)
+    val () = xi2_handle_raw_event(xio, logio | d, ev, now, xs, inp)
     val () = dpy_unlend(d)
     prval () = fold@(app)
 in
-    r
+    ()
 end
 
 implement app_swap(pf | app) = let

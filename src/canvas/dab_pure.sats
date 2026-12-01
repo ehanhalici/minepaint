@@ -1,0 +1,89 @@
+// src/canvas/dab_pure.sats
+// SAF (etki kaniti yok, GL yok; M008): bir dab'in cizim karari ve tam cizim komutu. Motorun dab'i
+// (draw_engine/brush_view.sats `Dab`) ve hedef (MpTarget) buradan DUZ bir kayda (DabPlan) cevrilir: kapladigi tile
+// dikdortgeni, donusum parametreleri (oteleme, derece cinsinden aci, elips olcegi), karisim kipi, iki ucgen
+// yelpazesinin yaricapi ve on-carpilmis renkleri. GL kabugu (canvas/gl_surface.dats) bu kaydi yorumlar: tile basina
+// GL durumunu kurar ve yelpaze koselerini fan_vertex ile alir; kendisi hesap yapmaz. Tahsis yoktur (dab basina duz
+// kayit). Hareket basina dab tavaninin sonucu (DabLimit) da buradadir. Gerceklemesi canvas/dab_pure.dats.
+staload "canvas/layer_box.sats"
+staload "canvas/surface_target.sats"
+staload "draw_engine/brush_view.sats"
+
+// On-carpilmis renk (glColor4f argumanlari).
+typedef Rgba = @{
+    r = float,
+    g = float,
+    b = float,
+    a = float
+}
+
+// Ucgen yelpazesi: merkez (0, 0) ic renkte, FAN_SEGMENTS + 1 dis kose (ilk ve son ayni aci) dis renkte.
+#define FAN_SEGMENTS 16
+typedef DabFan = @{
+    radius = float,
+    inner = Rgba,
+    outer = Rgba
+}
+
+// Dab donusumu: glTranslatef(x, y, 0); rotate ise glRotatef(angle_deg, 0, 0, 1); scale ise glScalef(sx, sy, 1).
+typedef DabXform = @{
+    x = float,
+    y = float,
+    rotate = bool,
+    angle_deg = float,
+    scale = bool,
+    sx = float,
+    sy = float
+}
+
+// Tek dab'in cizim komutu: kip (karisim fonksiyonu ve tile olusturma politikasi), donusum, sert cekirdek
+// yelpazesi (hard ise once cizilir) ve yumusak dis yelpaze.
+typedef DabCmd = @{
+    mode = DrawMode,
+    xform = DabXform,
+    hard = bool,
+    hard_fan = DabFan,
+    soft_fan = DabFan
+}
+
+// Dab'in kapladigi tile dikdortgeni; min <= max tipte (kabugun tile donguleri metrigi buradan alir).
+typedef TileSpan = [x0,x1,y0,y1:int |
+    ~TILE_COORD_MAX <= x0;
+    x0 <= x1;
+    x1 <= TILE_COORD_MAX;
+    ~TILE_COORD_MAX <= y0;
+    y0 <= y1;
+    y1 <= TILE_COORD_MAX
+] @{
+    min_tx = int(x0),
+    max_tx = int(x1),
+    min_ty = int(y0),
+    max_ty = int(y1)
+}
+
+// Karar: DabRejected = koordinat/yaricap NaN, tile koordinat araligi disi ya da asiri genis dab (hicbir sey
+// cizilmez; tipli islemsiz ret, sicak yolda log yetkisi yok); DabNoop = katmansiz hedef ya da sifira yakin yaricap
+// (ret degil); DabDraw = span'daki her tile'a cmd cizilir.
+datatype DabVerdict =
+    | DabRejected
+    | DabNoop
+    | DabDraw
+
+typedef DabPlan = @{
+    verdict = DabVerdict,
+    span = TileSpan,
+    cmd = DabCmd
+}
+
+fun dab_plan(t: MpTarget, d: Dab): DabPlan
+// Yelpazenin i. dis kosesi (i in [0, FAN_SEGMENTS]): (r cos(2 pi i / 16), r sin(2 pi i / 16)), eski ifadeyle ayni.
+fun fan_vertex(radius: float, i: natLte(FAN_SEGMENTS)): @(float, float)
+
+// Hareket basina dab tavani sonucu (canvas/dab_driver.sats MAX_DABS_PER_MOTION): WithinLimit = hareket tamamlandi;
+// LimitHit = en az bir hareket tavanda kesildi. Ret verisi olarak canvas arenasina kadar tasinir.
+datatype DabLimit =
+    | WithinLimit
+    | LimitHit
+
+fun limit_join(a: DabLimit, b: DabLimit): DabLimit
+fun limit_hit(a: DabLimit): bool

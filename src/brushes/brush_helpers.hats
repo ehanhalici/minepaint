@@ -1,199 +1,161 @@
-// Tipli firca tablolari: veri dosya duzeyinde sabit `val` DEGILDIR (G25: surec omurlu tahsis yok). Her set dosyasi
-// tablolarini ureten fonksiyonlar tasir; X_apply bir yukleme icin dogrusal BrushData'yi kurar, uygular ve serbest
-// birakir (brush_data_free); adlar yigin dizisinden okunur (X_names_at). Erisim `Ix(n)` ile.
-// Aralik disi indeks ve ters [lo, hi) araligi tasarim ihlalidir (anth_die); sessiz varsayilan donulmez.
+// Tipli firca tablolari: veri dosya duzeyinde sabit `val` DEGILDIR (G25: surec omurlu tahsis yok) ve yukleme basina
+// yigin (heap) tahsisi de YOKTUR: her set dosyasinin X_apply'i tablolarini yerel YIGIN dizileri (`var t = @[T][n](...)`)
+// olarak kurar, uygular ve cercevesiyle birlikte birakir; adlar da yigin dizisinden okunur (X_brush_name). Bu yuzden
+// firca listesine tiklamak (katalog yuklemesi) olay dongusunde ayirici cagirmaz (scripts/app_smoke.sh senaryo (g)).
+//
+// Tablo ogeleri TIPLIDIR ve tablolarin butunlugu derleme zamaninda kanitlanir (her literal dizi baslaticisinda T'ye
+// karsi denetlenir; bozuk tablo derlenmez):
+//   items  : Span(ns)       firca basina ayar araligi [lo, hi), lo <= hi <= ns
+//   sids   : SettingIx      ayar kodu < 65
+//   curves : Span(nc)       ayar basina egri araligi [lo, hi), lo <= hi <= nc
+//   inps   : InputIx        girdi kodu < 18
+//   points : PointSpan(np)  egri basina @(ilk nokta, nokta sayisi): ilk + sayi <= np, sayi CurveN (0 ya da [2, 64])
+// Bu yuzden yuklemede aralik disi indeks, ters aralik ya da gecersiz kod DURUMU YOKTUR: calisma zamani denetimi ve
+// olumcul dal bulunmaz.
 #ifndef BRUSH_HELPERS_HATS
 #define BRUSH_HELPERS_HATS
+
+#include "sys/bounded_int.hats"
 
 staload "draw_engine/setting_id.sats"
 staload "draw_engine/input_id.sats"
 staload "draw_engine/brush_view.sats"
 staload "draw_engine/brush_load.sats"
-#include "sys/airlock.hats"
-#include "sys/arena.hats"
 
-// Bir koleksiyonun ayar/egri/nokta tablolari (boyutlar tipte).
-vtypedef BrushData(s:int,c:int,p:int) = @{
-    ns = int(s),
-    nc = int(c),
-    np = int(p),
-    sids = arrayptr(int, s),
-    bases = arrayptr(float, s),
-    c0s = arrayptr(int, s),
-    c1s = arrayptr(int, s),
-    inps = arrayptr(int, c),
-    p0s = arrayptr(int, c),
-    pns = arrayptr(int, c),
-    xs = arrayptr(float, p),
-    ys = arrayptr(float, p)
-}
+// [lo, hi) araligi: lo <= hi <= n (bos aralik izinli, ters aralik temsil edilemez).
+typedef Span(n:int) = [lo,hi:nat | lo <= hi; hi <= n] @(int(lo), int(hi))
+// Egri noktalari: @(ilk, sayi), ilk + sayi <= n; sayi egri nokta sayisi tipindedir (CurveN).
+typedef PointSpan(n:int) =
+    [p,k:nat | p + k <= n; k <= MAPPING_CURVE_POINTS; k != 1] @(int(p), int(k))
 
-fn table_iget{n:pos}(t: !arrayptr(int, n), n: int(n), k: int): int = let
-    val @(ok, i) = ix_try(k, n)
-in
-    if ok then
-        t[i]
-    else
-        anth_die_int(DieContractViolation())
-end
-
-fn table_fget{n:pos}(t: !arrayptr(float, n), n: int(n), k: int): float = let
-    val @(ok, i) = ix_try(k, n)
-in
-    if ok then
-        t[i]
-    else
-        g0float2float_double_float(anth_die_dbl(DieContractViolation()))
-end
-
-// Ad tablosu indeksi (set dosyasindaki X_names_at yigin dizisine; eskiden ad dizisinden okuyan table_sget): aralik
-// disi indeks tasarim ihlalidir.
-fn table_sget{n:pos}(n: int(n), k: int): Ix(n) = let
-    val @(ok, i) = ix_try(k, n)
-in
-    if ok then
-        i
-    else
-        anth_die_flat<Ix(n)>(DieContractViolation())
-end
-
-// Bir yuklemenin tablolarini birakir (X_apply sonunda): yukleme basina kurulan dogrusal kayit sizdirilamaz.
-fn brush_data_free{s,c,p:int}(d: &BrushData(s, c, p) >> BrushData(s, c, p)?): void = let
-    val () = arrayptr_free(d.sids)
-    val () = arrayptr_free(d.bases)
-    val () = arrayptr_free(d.c0s)
-    val () = arrayptr_free(d.c1s)
-    val () = arrayptr_free(d.inps)
-    val () = arrayptr_free(d.p0s)
-    val () = arrayptr_free(d.pns)
-    val () = arrayptr_free(d.xs)
-in
-    arrayptr_free(d.ys)
-end
-
-// Tablo araligi [lo, hi) uzunlugu: ust sinir alt sinirdan kucuk olamaz. Ters aralik sabit tablonun
-// bozuk uretildigi anlamina gelir (tasarim ihlali, anth_die); sessizce 0'a kirpilmaz.
-fn table_span(lo: int, hi: int): [r:nat] int(r) = let
-    val d = airlock_int(hi - lo)
-in
-    if d >= 0 then
-        d
-    else
-        anth_die_flat<intGte(0)>(DieContractViolation())
-end
-
-// Tablodaki sayac (egri nokta sayisi) dogal sayidir; negatif deger bozuk tablodur.
-fn table_count(n: int): [r:nat] int(r) = table_span(0, n)
-
-fn apply_point_at{s,c,p:pos}{bh:nat | bh < BRUSH_CAP}(
-    pf: !BRUSH_LIVE(bh) | b: BrushId(bh),
-    sid: int,
-    inp: int,
-    d: &BrushData(s, c, p),
-    idx: int,
-    pi: int,
-    ba: !BrushArena
+// Egrinin noktalari: nokta i (< k <= 64) tablonun q + i (< q + k <= np) ogesidir; ikisi de tipte kanitli.
+fun apply_points
+    {p:pos | p <= INT_MAX}
+    {bh,nb:nat | bh < nb}
+    {q,k:nat | q + k <= p; k <= MAPPING_CURVE_POINTS}
+    {i:nat | i <= k}
+    .<k-i>.
+(
+    b: BrushId(bh),
+    sid: SettingId,
+    inp: InputId,
+    xs: &(@[float][p]),
+    ys: &(@[float][p]),
+    q: int(q),
+    k: int(k),
+    i: int(i),
+    ba: !BrushArena(nb)
 ): void =
-    draw_engine_brush_set_mapping_point(
-        pf | b,
-        setting_of(sid),
-        input_of(inp),
-        pi,
-        table_fget(d.xs, d.np, idx),
-        table_fget(d.ys, d.np, idx),
-        ba
-    )
-
-fun apply_points{s,c,p:pos}{bh:nat | bh < BRUSH_CAP}{r:nat} .<r>. (
-    pf: !BRUSH_LIVE(bh) | b: BrushId(bh),
-    sid: int,
-    inp: int,
-    d: &BrushData(s, c, p),
-    p0: int,
-    pi: int,
-    rem: int(r),
-    ba: !BrushArena
-): void =
-    if rem > 0 then let
-        val () = apply_point_at(pf | b, sid, inp, d, p0 + pi, pi, ba)
+    if i < k then let
+        val () = draw_engine_brush_set_mapping_point(b, sid, inp, i, xs[q + i], ys[q + i], ba)
     in
-        apply_points(pf | b, sid, inp, d, p0, pi + 1, rem - 1, ba)
+        apply_points(b, sid, inp, xs, ys, q, k, i + 1, ba)
     end else
         ()
 
-fn apply_curve{s,c,p:pos}{bh:nat | bh < BRUSH_CAP}(
-    pf: !BRUSH_LIVE(bh) | b: BrushId(bh),
-    sid: int,
-    d: &BrushData(s, c, p),
-    c: int,
-    ba: !BrushArena
+fn apply_curve{c,p:pos | c <= INT_MAX; p <= INT_MAX}{bh,nb:nat | bh < nb}(
+    b: BrushId(bh),
+    sid: SettingId,
+    inps: &(@[InputIx][c]),
+    points: &(@[PointSpan(p)][c]),
+    xs: &(@[float][p]),
+    ys: &(@[float][p]),
+    cu: natLt(c),
+    ba: !BrushArena(nb)
 ): void = let
-    val inp = table_iget(d.inps, d.nc, c)
-    val n = table_count(table_iget(d.pns, d.nc, c))
-    val p0 = table_iget(d.p0s, d.nc, c)
-    val () = draw_engine_brush_set_mapping_n(pf | b, setting_of(sid), input_of(inp), n, ba)
+    val inp = input_at(inps[cu])
+    val @(q, k) = points[cu]
+    val () = draw_engine_brush_set_mapping_n(b, sid, inp, k, ba)
 in
-    apply_points(pf | b, sid, inp, d, p0, 0, n, ba)
+    apply_points(b, sid, inp, xs, ys, q, k, 0, ba)
 end
 
-fun apply_curves{s,c,p:pos}{bh:nat | bh < BRUSH_CAP}{r:nat} .<r>. (
-    pf: !BRUSH_LIVE(bh) | b: BrushId(bh),
-    sid: int,
-    d: &BrushData(s, c, p),
-    cu: int,
-    rem: int(r),
-    ba: !BrushArena
+fun apply_curves
+    {c,p:pos | c <= INT_MAX; p <= INT_MAX}
+    {bh,nb:nat | bh < nb}
+    {cu,hi:nat | cu <= hi; hi <= c}
+    .<hi-cu>.
+(
+    b: BrushId(bh),
+    sid: SettingId,
+    inps: &(@[InputIx][c]),
+    points: &(@[PointSpan(p)][c]),
+    xs: &(@[float][p]),
+    ys: &(@[float][p]),
+    cu: int(cu),
+    hi: int(hi),
+    ba: !BrushArena(nb)
 ): void =
-    if rem > 0 then let
-        val () = apply_curve(pf | b, sid, d, cu, ba)
+    if cu < hi then let
+        val () = apply_curve(b, sid, inps, points, xs, ys, cu, ba)
     in
-        apply_curves(pf | b, sid, d, cu + 1, rem - 1, ba)
+        apply_curves(b, sid, inps, points, xs, ys, cu + 1, hi, ba)
     end else
         ()
 
-fn apply_setting{s,c,p:pos}{bh:nat | bh < BRUSH_CAP}(
-    pf: !BRUSH_LIVE(bh) | b: BrushId(bh),
-    d: &BrushData(s, c, p),
-    k: int,
-    ba: !BrushArena
+fn apply_setting{s,c,p:pos | s <= INT_MAX; c <= INT_MAX; p <= INT_MAX}{bh,nb:nat | bh < nb}(
+    b: BrushId(bh),
+    sids: &(@[SettingIx][s]),
+    bases: &(@[float][s]),
+    curves: &(@[Span(c)][s]),
+    inps: &(@[InputIx][c]),
+    points: &(@[PointSpan(p)][c]),
+    xs: &(@[float][p]),
+    ys: &(@[float][p]),
+    k: natLt(s),
+    ba: !BrushArena(nb)
 ): void = let
-    val sid = table_iget(d.sids, d.ns, k)
-    val c0 = table_iget(d.c0s, d.ns, k)
-    val c1 = table_iget(d.c1s, d.ns, k)
-    val () = draw_engine_brush_set_base_value(pf | b, setting_of(sid), table_fget(d.bases, d.ns, k), ba)
+    val sid = setting_at(sids[k])
+    val @(c0, c1) = curves[k]
+    val () = draw_engine_brush_set_base_value(b, sid, bases[k], ba)
 in
-    apply_curves(pf | b, sid, d, c0, table_span(c0, c1), ba)
+    apply_curves(b, sid, inps, points, xs, ys, c0, c1, ba)
 end
 
-fun brush_apply_range{s,c,p:pos}{bh:nat | bh < BRUSH_CAP}{r:nat} .<r>. (
-    pf: !BRUSH_LIVE(bh) | b: BrushId(bh),
-    d: &BrushData(s, c, p),
-    k: int,
-    rem: int(r),
-    ba: !BrushArena
+fun brush_apply_range
+    {s,c,p:pos | s <= INT_MAX; c <= INT_MAX; p <= INT_MAX}
+    {bh,nb:nat | bh < nb}
+    {k,hi:nat | k <= hi; hi <= s}
+    .<hi-k>.
+(
+    b: BrushId(bh),
+    sids: &(@[SettingIx][s]),
+    bases: &(@[float][s]),
+    curves: &(@[Span(c)][s]),
+    inps: &(@[InputIx][c]),
+    points: &(@[PointSpan(p)][c]),
+    xs: &(@[float][p]),
+    ys: &(@[float][p]),
+    k: int(k),
+    hi: int(hi),
+    ba: !BrushArena(nb)
 ): void =
-    if rem > 0 then let
-        val () = apply_setting(pf | b, d, k, ba)
+    if k < hi then let
+        val () = apply_setting(b, sids, bases, curves, inps, points, xs, ys, k, ba)
     in
-        brush_apply_range(pf | b, d, k + 1, rem - 1, ba)
+        brush_apply_range(b, sids, bases, curves, inps, points, xs, ys, k + 1, hi, ba)
     end else
         ()
 
-// Koleksiyon girdisi i: [b0[i], b1[i]) araligindaki ayarlari uygular.
-fn brush_apply_item{n,s,c,p:pos}{bh:nat | bh < BRUSH_CAP}(
-    pf: !BRUSH_LIVE(bh) | b: BrushId(bh),
-    i: int,
-    lo: !arrayptr(int, n),
-    hi: !arrayptr(int, n),
-    n: int(n),
-    d: &BrushData(s, c, p),
-    ba: !BrushArena
+// Koleksiyon girdisi i (tipte < n): yukleme oncesi ayarlar sifirlanir (prepare_load), sonra [lo, hi) araligindaki
+// ayarlar uygulanir. Tablolar cagiranin yigin dizileridir (odunc; tahsis yok).
+fn brush_apply_item{n,s,c,p:pos | s <= INT_MAX; c <= INT_MAX; p <= INT_MAX}{bh,nb:nat | bh < nb}(
+    b: BrushId(bh),
+    i: natLt(n),
+    items: &(@[Span(s)][n]),
+    sids: &(@[SettingIx][s]),
+    bases: &(@[float][s]),
+    curves: &(@[Span(c)][s]),
+    inps: &(@[InputIx][c]),
+    points: &(@[PointSpan(p)][c]),
+    xs: &(@[float][p]),
+    ys: &(@[float][p]),
+    ba: !BrushArena(nb)
 ): void = let
-    val k0 = table_iget(lo, n, i)
-    val k1 = table_iget(hi, n, i)
+    val @(lo, hi) = items[i]
+    val () = draw_engine_brush_prepare_load(b, ba)
 in
-    brush_apply_range(pf | b, d, k0, table_span(k0, k1), ba)
+    brush_apply_range(b, sids, bases, curves, inps, points, xs, ys, lo, hi, ba)
 end
-
 
 #endif

@@ -1,6 +1,6 @@
-// G21/G27: X_IO isteyen X11 cagrisina FS_IO kaniti verilemez (CAP turu KIND_FS = 12, beklenen KIND_X = 11).
+// G21/G27: X_IO (WIN_IO(0)) isteyen X11 cagrisina FS_IO (ENV_IO(2)) kaniti verilemez: farkli sahiplerin view'lari.
 // modul: x11
-// beklenen: unsolved constraint: .*S2Eeqeq\(S2Eintinf\(12\); S2Eintinf\(11\)\)
+// beklenen: The needed term is: S2Eapp\(S2Ecst\(WIN_IO\); S2Eintinf\(0\)\)
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/airlock.hats"

@@ -1,37 +1,73 @@
 // src/brushes/brush_sets.sats
 // Firca setlerinin giris noktalari (her set kendi .dats veri dosyasinda); yalniz catalog.dats tarafindan cagrilir.
-// Firca sayisi dogal sayidir (tipte): ad/uygulama indeksi [0, sayi) araligindadir, disi tasarim ihlalidir.
-// Uygulama BRUSH_LIVE kanitli fircaya yazar (catalog_apply_brush tutamaci bir kez claim eder).
+// Firca sayisi tipte sabittir (X_N): ad/uygulama indeksi tipte [0, X_N) araligindadir, catalog.dats disaridan gelen
+// int'i bir kez ix_try ile ayristirir (tipli ret). Uygulama tipli tutamacli (b < n) fircaya yazar. favorites bos settir (FAVORITES_N = 0): adi ve uygulamasi yoktur, katalog o grupta
+// her indeksi reddeder.
 staload "draw_engine/brush_view.sats"
 
-fun dieterle_brush_count(): [n:nat] int(n) = "ext#dieterle_brush_count"
-fun dieterle_brush_name(i: int): string = "ext#dieterle_brush_name"
-fun dieterle_apply{b:nat | b < BRUSH_CAP}(pf: !BRUSH_LIVE(b) | b: BrushId(b), i: int, ba: !BrushArena): void = "ext#dieterle_apply"
+#define DIETERLE_N 19
+#define CLASSIC_N 35
+#define DEEVAD_N 36
+#define RAMON_N 28
+#define EXPERIMENTAL_N 23
+#define TANDA_N 35
+#define KAERHON_N 20
+#define FAVORITES_N 0
 
-fun classic_brush_count(): [n:nat] int(n) = "ext#classic_brush_count"
-fun classic_brush_name(i: int): string = "ext#classic_brush_name"
-fun classic_apply{b:nat | b < BRUSH_CAP}(pf: !BRUSH_LIVE(b) | b: BrushId(b), i: int, ba: !BrushArena): void = "ext#classic_apply"
+fun dieterle_brush_count(): int(DIETERLE_N) = "ext#dieterle_brush_count"
+fun dieterle_brush_name(i: natLt(DIETERLE_N)): string = "ext#dieterle_brush_name"
+fun dieterle_apply{b,n:nat | b < n}(
+    b: BrushId(b),
+    i: natLt(DIETERLE_N),
+    ba: !BrushArena(n)
+): void = "ext#dieterle_apply"
 
-fun deevad_brush_count(): [n:nat] int(n) = "ext#deevad_brush_count"
-fun deevad_brush_name(i: int): string = "ext#deevad_brush_name"
-fun deevad_apply{b:nat | b < BRUSH_CAP}(pf: !BRUSH_LIVE(b) | b: BrushId(b), i: int, ba: !BrushArena): void = "ext#deevad_apply"
+fun classic_brush_count(): int(CLASSIC_N) = "ext#classic_brush_count"
+fun classic_brush_name(i: natLt(CLASSIC_N)): string = "ext#classic_brush_name"
+fun classic_apply{b,n:nat | b < n}(
+    b: BrushId(b),
+    i: natLt(CLASSIC_N),
+    ba: !BrushArena(n)
+): void = "ext#classic_apply"
 
-fun favorites_brush_count(): [n:nat] int(n) = "ext#favorites_brush_count"
-fun favorites_brush_name(i: int): string = "ext#favorites_brush_name"
-fun favorites_apply{b:nat | b < BRUSH_CAP}(pf: !BRUSH_LIVE(b) | b: BrushId(b), i: int, ba: !BrushArena): void = "ext#favorites_apply"
+fun deevad_brush_count(): int(DEEVAD_N) = "ext#deevad_brush_count"
+fun deevad_brush_name(i: natLt(DEEVAD_N)): string = "ext#deevad_brush_name"
+fun deevad_apply{b,n:nat | b < n}(
+    b: BrushId(b),
+    i: natLt(DEEVAD_N),
+    ba: !BrushArena(n)
+): void = "ext#deevad_apply"
 
-fun ramon_brush_count(): [n:nat] int(n) = "ext#ramon_brush_count"
-fun ramon_brush_name(i: int): string = "ext#ramon_brush_name"
-fun ramon_apply{b:nat | b < BRUSH_CAP}(pf: !BRUSH_LIVE(b) | b: BrushId(b), i: int, ba: !BrushArena): void = "ext#ramon_apply"
+fun ramon_brush_count(): int(RAMON_N) = "ext#ramon_brush_count"
+fun ramon_brush_name(i: natLt(RAMON_N)): string = "ext#ramon_brush_name"
+fun ramon_apply{b,n:nat | b < n}(
+    b: BrushId(b),
+    i: natLt(RAMON_N),
+    ba: !BrushArena(n)
+): void = "ext#ramon_apply"
 
-fun experimental_brush_count(): [n:nat] int(n) = "ext#experimental_brush_count"
-fun experimental_brush_name(i: int): string = "ext#experimental_brush_name"
-fun experimental_apply{b:nat | b < BRUSH_CAP}(pf: !BRUSH_LIVE(b) | b: BrushId(b), i: int, ba: !BrushArena): void = "ext#experimental_apply"
+fun experimental_brush_count(): int(EXPERIMENTAL_N) = "ext#experimental_brush_count"
+fun experimental_brush_name(i: natLt(EXPERIMENTAL_N)): string = "ext#experimental_brush_name"
+fun experimental_apply{b,n:nat | b < n}(
+    b: BrushId(b),
+    i: natLt(EXPERIMENTAL_N),
+    ba: !BrushArena(n)
+): void = "ext#experimental_apply"
 
-fun tanda_brush_count(): [n:nat] int(n) = "ext#tanda_brush_count"
-fun tanda_brush_name(i: int): string = "ext#tanda_brush_name"
-fun tanda_apply{b:nat | b < BRUSH_CAP}(pf: !BRUSH_LIVE(b) | b: BrushId(b), i: int, ba: !BrushArena): void = "ext#tanda_apply"
+fun tanda_brush_count(): int(TANDA_N) = "ext#tanda_brush_count"
+fun tanda_brush_name(i: natLt(TANDA_N)): string = "ext#tanda_brush_name"
+fun tanda_apply{b,n:nat | b < n}(
+    b: BrushId(b),
+    i: natLt(TANDA_N),
+    ba: !BrushArena(n)
+): void = "ext#tanda_apply"
 
-fun kaerhon_brush_count(): [n:nat] int(n) = "ext#kaerhon_brush_count"
-fun kaerhon_brush_name(i: int): string = "ext#kaerhon_brush_name"
-fun kaerhon_apply{b:nat | b < BRUSH_CAP}(pf: !BRUSH_LIVE(b) | b: BrushId(b), i: int, ba: !BrushArena): void = "ext#kaerhon_apply"
+fun kaerhon_brush_count(): int(KAERHON_N) = "ext#kaerhon_brush_count"
+fun kaerhon_brush_name(i: natLt(KAERHON_N)): string = "ext#kaerhon_brush_name"
+fun kaerhon_apply{b,n:nat | b < n}(
+    b: BrushId(b),
+    i: natLt(KAERHON_N),
+    ba: !BrushArena(n)
+): void = "ext#kaerhon_apply"
+
+fun favorites_brush_count(): int(FAVORITES_N) = "ext#favorites_brush_count"

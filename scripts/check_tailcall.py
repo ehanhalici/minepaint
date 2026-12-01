@@ -25,6 +25,24 @@ Kural:
   T002 birim icin C uretilemedi (patsopt/clang basarisiz); denetlenemeyen birim sessizce gecmez
   T001 C cagri cizgesinde ozyineleme (oz ya da karsilikli) ve BOUNDED_RECURSION'da degil;
        BOUNDED_RECURSION'da olup artik ozyinelemeli olmayan (bayat) satir da T001'dir.
+  T003 src/ altindaki HER ATS biriminin (INT_PREFIXES: cekirdek, canvas/ui, kabuk, sys) C'sinde prelude isaretli
+       tamsayi islemi (`+ - * / mod nmod neg abs succ pred`, int/lint/llint) yoktur. Tamsayi aritmetigi yalniz
+       BOUNDED_INT_HATS islemleriyle yapilir: onlar sonucun [INT_MIN, INT_MAX] icinde oldugunu tipte ister (cozucu her
+       cagri yerinde kanitlar) ve kanitli C ilkellerine (sys/checked_int.cats mp_proved_*_int) gider, prelude
+       islemine degil. Prelude'dan gelen islem (indekssiz g0 int aritmetigi, dogrudan g1int_add cagrisi, int islemi
+       kullanan prelude sablonu) kanitsizdir; checked_int.cats onlari tanimsiz simgelere yonlendirir (baglama hatasi),
+       bu kural ayni seyi kaynak yeriyle bildirir. Yer, patsopt'un `emit_instr: loc0 = <dosya>` yorumundan alinir.
+  T004 kayan bolme (float/double/ldouble `/`, `g0float_div`, kanitli ilkel mp_nzf_div_*) yalniz FLOAT_DIV_OWNER
+       biriminin (src/sys/nzfloat.dats) C'sinde bulunur: bolenin sifir olmadigi NzF(s) tipinde ya da sahibin kendi
+       karsilastirmasinda kurulur. Kaynak metinde float `/` (indekssiz, asiri yuklenmis) regex'le ayirt edilemez;
+       uretilen C'de her kayan bolme `atspre_g0float_div_<tur>` cagrisidir. checked_int.cats ayni cagrilari tanimsiz
+       simgelere yonlendirir (baglama hatasi); sahip mp_nzf_div_* kanitli ilkellerini kullanir.
+  T005 G03'un arac zinciri ikizi: patsopt her `assume X`'i uretilen C'de `ATSassume(<sats yolu>__X)` yazar ve
+       pats_ccomp_basics.h onu ilklendirilmis global tanima acar; ayni tipin ikinci assume'u ayni birimde derleme
+       (redefinition), baska birimde baglama (multiple definition) hatasidir. Kural: src/ birimlerinin C'sindeki her
+       ATSassume simgesi tam BIR birimde ve o birim check_rules.ASSUME_OWNERS'taki sahiptir; simge sayisi
+       ASSUME_OWNERS boyuyla aynidir; denetimi kapatan _ATS_CCOMP_ASSUME_CHECK_NONE_ derleme duzeninde (CMakeLists.txt,
+       cmake/, scripts/, tests/*/run.sh, src/) tanimlanmaz. Negatif testler: tests/link_fixtures/assume_*.dats.
 
 Kullanim: python3 scripts/check_tailcall.py [--selftest] [--ozet] [-j N]   (nix-shell icinde: PATSHOME)
 Cikis kodu: ihlal varsa 1.
@@ -51,6 +69,38 @@ FIXDIR = os.path.join(ROOT, "tests", "tailcall_fixtures")
 # ozyineleme ve tip denetiminden gecen bir metrik. Bayat satir (artik ozyinelemeli degil) hatadir.
 BOUNDED_RECURSION = {
 }
+
+# T003: tasmasi tipte kanitlanan tamsayi aritmetigi kapisi (bkz. ust aciklama).
+INT_PREFIXES = ("src/",)
+BOUNDED_INT_HATS = "src/sys/bounded_int.hats"
+INT_OP = re.compile(r"atspre_g[01]int_(?:add|sub|mul|div|mod|nmod|neg|abs|succ|pred)_(?:int|lint|llint)\(")
+# T004: kayan bolme yalniz sahipte (bkz. ust aciklama).
+FLOAT_DIV_OWNER = "src/sys/nzfloat.dats"
+FLOAT_DIV_OP = re.compile(r"(?:atspre_g0float_div_(?:float|double|ldouble)|mp_nzf_div_(?:float|double))\(")
+# T005: assume <-> ATSassume (bkz. ust aciklama).
+ATSASSUME_RE = re.compile(r"^ATSassume\((\w+)\)", re.M)
+ASSUME_GUARD = "_ATS_CCOMP_ASSUME_CHECK_NONE_"
+EMIT_LOC = re.compile(r"emit_instr: loc0 = (\S+?): \d+\(line=(\d+), offs=(\d+)\)")
+
+
+def is_core(rel):
+    return rel.startswith(INT_PREFIXES) or os.path.basename(rel).startswith("intop_")
+
+
+def scan_intops(cfile, pattern=INT_OP):
+    """Uretilen C'de prelude isaretli int islemleri: [(kaynak:satir, islem)] (BOUNDED_INT_HATS govdeleri de
+    prelude islemi cagirmaz; muafiyet yoktur). pattern=FLOAT_DIV_OP ile T004 kayan bolmeleri."""
+    out, loc = [], None
+    with open(cfile, errors="replace") as fh:
+        for line in fh:
+            m = EMIT_LOC.search(line)
+            if m:
+                loc = (m.group(1), m.group(2))
+            for op in pattern.findall(line):
+                src = loc[0] if loc else "?"
+                where = "%s:%s" % (os.path.relpath(src, ROOT) if os.path.isabs(src) else src, loc[1] if loc else "?")
+                out.append((where, op.rstrip("(")))
+    return sorted(set(out))
 
 
 # patsopt ciktisinin ust bilgisi (calisma zamani basliklari + prelude CATS + kullanici prelude); .cats sondalari bunu onden alir.
@@ -190,12 +240,13 @@ def work(job):
     try:
         return work1(job)
     except Exception as e:  # noqa: BLE001
-        return job[1], {}, {}, 0.0, str(e).splitlines()[-1][:300] if str(e) else repr(e)
+        return job[1], {}, {}, 0.0, str(e).splitlines()[-1][:300] if str(e) else repr(e), []
 
 
 def work1(job):
     kind, rel, tmp = job
     t0 = time.time()
+    intops = []
     ph = patshome()
     base = re.sub(r"[^A-Za-z0-9]", "_", rel)
     if kind == "ats":
@@ -207,6 +258,12 @@ def work1(job):
             sys.stderr.write((p.stdout + p.stderr).decode(errors="replace")[-3000:])
             raise RuntimeError("patsopt %s basarisiz" % rel)
         suffix = cfile
+        intops = scan_intops(cfile) if is_core(rel) else []
+        if is_core(rel) and rel != FLOAT_DIV_OWNER:
+            intops += [(w, "T004:" + op) for w, op in scan_intops(cfile, FLOAT_DIV_OP)]
+        if rel.startswith("src/"):
+            with open(cfile, errors="replace") as fh:
+                intops += [(rel, "T005:" + m) for m in ATSASSUME_RE.findall(fh.read())]
     elif kind == "c":
         cfile = os.path.join(ROOT, rel) if not os.path.isabs(rel) else rel
         suffix = os.path.basename(cfile)
@@ -221,7 +278,7 @@ def work1(job):
             fh.write("int mp_tailcall_probe;\n")
         suffix = os.path.basename(rel)
     defs, edges = analyze_c(cfile, suffix, rel)
-    return rel, defs, edges, time.time() - t0, None
+    return rel, defs, edges, time.time() - t0, None, intops
 
 
 # ---------------------------------------------------------------- cizge + SCC
@@ -326,14 +383,15 @@ def collect_units():
 def run_units(units, jobs, allow):
     tmp = tempfile.mkdtemp(prefix="check_tailcall_")
     try:
-        results, errors = [], []
+        results, errors, intops = [], [], []
         with ProcessPoolExecutor(max_workers=jobs) as ex:
-            for rel, defs, edges, dt, err in ex.map(work, [(k, r, tmp) for k, r in units]):
+            for rel, defs, edges, dt, err, ops in ex.map(work, [(k, r, tmp) for k, r in units]):
                 if err:
                     errors.append((rel, err))
                 else:
                     results.append((rel, defs, edges))
-        return results, errors
+                intops += [(rel, w, op) for w, op in ops]
+        return results, errors, intops
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -349,8 +407,12 @@ def selftest(jobs):
     units = [("ats", os.path.join("tests", "tailcall_fixtures", "bad_nontail.dats")),
              ("ats", os.path.join("tests", "tailcall_fixtures", "good_tail.dats")),
              ("c", os.path.join("tests", "tailcall_fixtures", "bad_rec.c")),
-             ("c", os.path.join("tests", "tailcall_fixtures", "good_loop.c"))]
-    results, errors = run_units(units, jobs, {})
+             ("c", os.path.join("tests", "tailcall_fixtures", "good_loop.c")),
+             ("ats", os.path.join("tests", "tailcall_fixtures", "intop_bad.dats")),
+             ("ats", os.path.join("tests", "tailcall_fixtures", "intop_good.dats")),
+             ("ats", os.path.join("tests", "tailcall_fixtures", "intop_fdiv_bad.dats")),
+             ("ats", os.path.join("tests", "tailcall_fixtures", "intop_fdiv_good.dats"))]
+    results, errors, intops = run_units(units, jobs, {})
     if errors:
         print('selftest: fikstur uretilemedi: %s' % errors)
         return 1
@@ -379,8 +441,63 @@ def selftest(jobs):
         if g or miss:
             ok = False
         print("selftest %-18s bayrakli=%s beklenen=[] %s" % (f, sorted(g), st))
+    # T003: kotu fikstur iki kanitsiz islem (g0 toplama, dogrudan g1int_sub) bayraklanmali; iyi fikstur hic.
+    gi = {}
+    for rel, w, op in intops:
+        gi.setdefault(os.path.basename(rel), set()).add(op)
+    for f, w in (("intop_bad.dats", {"atspre_g0int_add_int", "atspre_g1int_sub_int"}), ("intop_good.dats", set()),
+                 ("intop_fdiv_bad.dats", {"T004:atspre_g0float_div_float", "T004:atspre_g0float_div_double"}),
+                 ("intop_fdiv_good.dats", set())):
+        g = gi.get(f, set())
+        st = "ok" if g == w else "HATA"
+        if g != w:
+            ok = False
+        print("selftest %-20s T003/T004=%s beklenen=%s %s" % (f, sorted(g), sorted(w), st))
+    # T005: dogru sahip kumesi sessiz; ikinci birimdeki ATSassume ve sahip disi birim ates eder.
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import check_rules as cr
+    good = [(owner, "x_057_sats__" + name) for name, owner in cr.ASSUME_OWNERS.items()]
+    g0 = check_assumes(good)
+    g1 = check_assumes(good + [("src/ui/layout.dats", "x_057_sats__NzF")])
+    st = "ok" if (g0, g1) == (0, 1) else "HATA"
+    if st != "ok":
+        ok = False
+    print("selftest T005 dogru=%d ikinci_assume=%d beklenen=(0, 1) %s" % (g0, g1, st))
     print("check_tailcall --selftest: %s" % ("OK" if ok else "BASARISIZ"))
     return 0 if ok else 1
+
+
+def check_assumes(found):
+    """T005: found = [(birim, ATSassume simgesi)]. Ihlal sayisini dondurur (satirlari yazar)."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import check_rules as cr
+    n = 0
+    by_sym = {}
+    for rel, sym in found:
+        by_sym.setdefault(sym, set()).add(rel)
+    for sym, rels in sorted(by_sym.items()):
+        name = sym.rsplit("__", 1)[-1]
+        owner = cr.ASSUME_OWNERS.get(name)
+        if len(rels) != 1 or owner not in rels:
+            n += 1
+            print("T005 %s: ATSassume %s birimlerde %s (beklenen tek sahip %s)" % (name, sym[-60:], sorted(rels), owner))
+    if len(by_sym) != len(cr.ASSUME_OWNERS):
+        n += 1
+        print("T005 ATSassume simge sayisi %d, ASSUME_OWNERS %d (uretilen C'de eksik/fazla assume)" % (
+            len(by_sym), len(cr.ASSUME_OWNERS)))
+    scan = [os.path.join(ROOT, "CMakeLists.txt")]
+    for d in ("cmake", "scripts", "src", "tests"):
+        for dp, _, fs in os.walk(os.path.join(ROOT, d)):
+            scan += [os.path.join(dp, f) for f in fs if f.endswith((".cmake", ".sh", ".txt", ".h", ".c", ".cats"))]
+    for p in scan:
+        try:
+            with open(p, errors="replace") as fh:
+                if ASSUME_GUARD in fh.read():
+                    n += 1
+                    print("T005 %s: %s assume denetimini kapatir" % (os.path.relpath(p, ROOT), ASSUME_GUARD))
+        except OSError:
+            pass
+    return n
 
 
 def main(argv):
@@ -391,7 +508,7 @@ def main(argv):
         return selftest(jobs)
     t0 = time.time()
     units = collect_units()
-    results, errors = run_units(units, jobs, BOUNDED_RECURSION)
+    results, errors, intops = run_units(units, jobs, BOUNDED_RECURSION)
     viol, stale, ncyc = build_and_find(results, BOUNDED_RECURSION)
     n = 0
     for rel, err in errors:
@@ -405,6 +522,16 @@ def main(argv):
     for s in stale:
         n += 1
         print("T001 BOUNDED_RECURSION bayat satir: %s artik ozyinelemeli degil" % s)
+    n += check_assumes([(rel, op[5:]) for rel, _, op in intops if op.startswith("T005:")])
+    for rel, where, op in intops:
+        if op.startswith("T005:"):
+            continue
+        n += 1
+        if op.startswith("T004:"):
+            print("T004 %s: %s (%s) kayan bolme %s disinda; bolen NzF(s) ile sys/nzfloat.sats nzf_div / posf_* "
+                  "kurucularindan gecmeli" % (rel, where, op[5:], FLOAT_DIV_OWNER))
+            continue
+        print("T003 %s: %s (%s) tasmasi tipte kanitlanmamis int islemi; %s islemlerini kullanin" % (rel, where, op, BOUNDED_INT_HATS))
     if "--ozet" in argv:
         nf = sum(len(d) for _, d, _ in results)
         ne = sum(len(o) for _, _, e in results for o in e.values())

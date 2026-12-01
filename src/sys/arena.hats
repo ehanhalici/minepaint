@@ -21,7 +21,7 @@ in
         @(false, 0)
 end
 
-// Dogal sayi ayristiricisi (tahsissiz): negatif girdi @(false, 0) verir. airlock_nat'in aksine durmaz;
+// Dogal sayi ayristiricisi (tahsissiz): negatif girdi @(false, 0) verir. durma yoktur;
 // dis dunyadan gelen deger icin tercih edilen yol budur.
 fn nat_try(i: int): @(bool, [n:nat] int(n)) = let
     val k = airlock_int(i)

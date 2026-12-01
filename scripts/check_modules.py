@@ -41,6 +41,20 @@ Kurallar:
        ihtiyacini veri olarak dondurur (firca: draw_engine/brush_view.sats adim arayuzu; dab'i canvas/dab_driver.dats
        cizer); ret/log gerekiyorsa ret veri olarak kabuga doner ve kabuk loglar. Istisna tablosu yoktur.
        `--selftest` gecici bir agacta dedektorun ates ettigini ve yorumda/kabukta ates etmedigini sinar.
+  M008 saf cekirdek / kabuk ayrimi, kabuk modulu icinde (SPLIT_MODULES: src/canvas, src/ui, src/window, src/x11,
+       src/app; window/x11/app'te saf dosyalar `*_pure.*`, kabuk fonksiyonu imzasi HERHANGI bir `*_IO` tutan
+       fonksiyondur: X_IO, CLOCK_IO, LOG_IO, FS_IO, GL_IO):
+       (a) saf dosyalar (canvas: adi `*_pure.sats|dats|hats`; ui: SPLIT_SHELL_FILES disindaki her dosya, yani
+           render_gl.dats ve ui.sats disi) etki yuzu (EFFECT_FACES), baska kabuk modulunun dosyasi ve kendi
+           modulunun saf olmayan dosyasini ice alamaz (izinli yuzler: SPLIT_PURE_FACES), kodda `*_IO` adi gecemez ve
+           `.sats` bildirimi GL_IO tasiyan bir islevi `implement` edemez;
+       (b) saf olmayan .dats/.hats icinde imzasi `!GL_IO` tutan her fonksiyon (yerel `fn/fun` basligi ya da `.sats`
+           bildirimi GL_IO tasiyan `implement`) INCE KABUKTUR: govdesinde aritmetik islec (`+ - * / %`, `mod`,
+           sabit olmayan tekli `~`) ve matematik yardimcisi (`f_*`, `i2f`, `g0float_*`, `g0int2float*`, `sqrtf`,
+           `sinf`, `max`, ...) yasaktir; yalniz cagri, siralama ve karsilastirma. Dar, yazili izin: fonksiyonun KENDI
+           ozyinelemeli cagrisinin argumaninda `ad + 1` / `ad - 1` (G11 metrik adimi: sayac ilerletmek hesap degil
+           siralamadir). Statik kisimlar (`{...}`, `.<...>.`, `[...]`) ve sayi sabitleri taranmaz. Hesap ve karar
+           saf dosyalara tasinir (canvas: view_pure, tile_pure, dab_pure, stroke_pure). Istisna tablosu yoktur.
 
 Kip: RULE_MODE (hepsi engelleyici); rapor kipindeki kural `[rapor]` onekiyle yazilir, `--strict` hepsini engelleyici yapar.
 `--ozet` kural basina sayi, moduller arasi ice alinan .hats/.dats dosyalarini ve M005 tablosunu listeler.
@@ -68,9 +82,10 @@ TEST_AREAS = {
 
 # Moduller arasi ice alinabilen .hats dosyalari (tip/makro on ekleri). Liste yalniz kuculur.
 PUBLIC_HATS = (
-    "src/sys/airlock.hats",              # olumcul cikis ve hava kilidi
+    "src/sys/airlock.hats",              # hava kilidi (airlock_int, airlock_cstr_len)
     "src/sys/arena.hats",                # Ix(n), ix_try / nat_try
     "src/draw_engine/minepaint_types.hats",
+    "src/sys/bounded_int.hats",          # tasmasi tipte kanitli + - * ~ / mod (draw_engine, brushes, canvas, ui; T003)
 )
 
 # M005: ham dis dunya yuzu -> sahip modul. Yuz yalniz sahip modulden ve kabuktan ice alinir.
@@ -96,13 +111,41 @@ EFFECT_FACES = ("src/sys/fs_io.sats", "src/sys/clock_io.sats", "src/sys/log_io.s
                 "src/gl/gl_io.sats", "src/x11/x_io.sats")
 EFFECT_PROOF_RE = re.compile(r"\b[A-Z][A-Z0-9]*_IO\b")
 
+# M008: saf/kabuk ayrimi zorlanan kabuk modulleri, saf dosya adi kalibi, saf dosyalarin ice alabilecegi saf veri
+# yuzleri (etki kaniti ve GL tasimayan tip/tutamac yuzleri), kabuk etkisi ve yasak simgeler.
+SPLIT_MODULES = ("canvas", "ui", "window", "x11", "app")
+PURE_FILE_RE = re.compile(r"_pure\.(?:sats|dats|hats)$")
+PURE_DATA_FACES = ("src/canvas/layer_box.sats", "src/canvas/surface_target.sats")
+# En dis kabuk (window/x11/app): saf dosyalar `*_pure.*`; kabuk dosyalarinda imzasi HERHANGI bir `*_IO` kaniti tutan
+# fonksiyon (X_IO, CLOCK_IO, LOG_IO, FS_IO, GL_IO) ince kabuktur (canvas/ui'de yalniz GL_IO vardir, kural ayni).
+OUTER_SHELL_MODULES = ("window", "x11", "app")
+# ui: `_pure` adi yerine ters liste; dosyalarin tamami saftir, kabuk yalniz burada listelenenlerdir (tek GL
+# yorumlayicisi ve iki GL girisini bildiren acik yuz). Liste yalniz kuculur.
+SPLIT_SHELL_FILES = {"ui": ("src/ui/render_gl.dats", "src/ui/ui.sats")}
+# Saf dosyanin modul basina ice alabilecegi kabuk yuzleri. ui: kendi acik yuzu (UiState; GL girisleri bildirimdir,
+# saf dosya kaniti adlandiramadigi icin cagiramaz) ve canvas'in kanitsiz durum yuzu (cv_set_brush_* vb.).
+SPLIT_PURE_FACES = {"canvas": PURE_DATA_FACES, "ui": ("src/ui/ui.sats", "src/canvas/canvas.sats"),
+                    # window/x11 saf dosyalari: arayuz ve canvas'in kanitsiz yuzleri, girdi durumu yuzu (window/input.sats:
+                    # kanitsiz, saf). Ham X yuzleri (x11/event, x11/raw_box, x11/x_io) ve etki yuzleri izinli DEGILDIR.
+                    "window": ("src/ui/ui.sats", "src/canvas/canvas.sats", "src/window/input.sats"),
+                    "x11": ("src/window/input.sats",), "app": ()}
+SHELL_PROOF = "GL_IO"
+SHELL_PROOF_RE = EFFECT_PROOF_RE   # canvas/ui'de tek etki kaniti GL_IO'dur; window/x11/app'te her `*_IO`
+SHELL_MATH_RE = re.compile(
+    r"\b(f_[a-z]\w*|i2f|i2d|g0float_\w+|g1float_\w+|g0int_\w+|g1int_\w+|g0int2float\w*|g1int2float\w*|g0float2\w+|"
+    r"g0int2int\w*|sqrtf|sinf|cosf|tanf|powf|floorf|ceilf|hypotf|expf|logf|fabsf|max|min|imax|imin|abs|succ|pred)\s*\(")
+TOPLEVEL_RE = re.compile(r"^(?:fn|fun|fnx|implement|and|val|var|typedef|vtypedef|viewtypedef|datatype|datavtype|"
+                         r"dataview|staload|dynload|#|assume|extern|prfn|prfun|prval|praxi|local|absvtype|absview|"
+                         r"abstype|abst@ype|stadef|sortdef|macdef|exception|overload)\b|^#")
+DEF_RE = re.compile(r"^(fn|fun|fnx|implement|and)\s+(?:\{[^}]*\}\s*)*(\w+)")
+
 # --- M005 tablosu (--freeze uretir; yalniz kuculur) ---
 RAW_FACE_IMPORTERS = {
 }
 # --- M005 tablosu sonu ---
 
 RULE_MODE = {"M001": "block", "M002": "block", "M003": "block", "M004": "block", "M005": "block", "M006": "block",
-             "M007": "block"}
+             "M007": "block", "M008": "block"}
 STRICT = False
 
 IMPORT_RE = re.compile(r'^[ \t]*(?:staload|dynload|#include)\b[^"\n]*"([^"]+)"', re.M)
@@ -192,6 +235,153 @@ def test_module(r, raw, mods):
     return None, "test sinadigi modulu bildirmiyor (`// modul: <ad>` basligi ya da tests/<modul>/ dizini)"
 
 
+def is_split_pure(r):
+    mod = module_of(r)
+    if mod in SPLIT_SHELL_FILES:
+        return r not in SPLIT_SHELL_FILES[mod]
+    return mod in SPLIT_MODULES and PURE_FILE_RE.search(r) is not None
+
+
+def blank(text, a, b):
+    return text[:a] + "".join(c if c == "\n" else " " for c in text[a:b]) + text[b:]
+
+
+STATIC_BRACE_RE = re.compile(r"\{\s*\w+(?:\s*,\s*\w+)*\s*:")
+
+
+def blank_balanced(text, opener, closer, skip_prev=None, only=None):
+    """`opener ... closer` (ic ice) bolgelerini bosluga cevirir; skip_prev onundeki karakterse dokunmaz (`@{` kayit);
+    only verilirse yalniz o kalipla baslayan bolgeler (statik niceleyici `{i:nat | ...}`; `= { val ... }` govdesi degil)."""
+    out = text
+    i = 0
+    while True:
+        a = out.find(opener, i)
+        if a < 0:
+            return out
+        if (skip_prev and a > 0 and out[a - 1] in skip_prev) or (only and not only.match(out, a)):
+            i = a + len(opener)
+            continue
+        depth, j = 0, a
+        while j < len(out):
+            if out.startswith(opener, j):
+                depth += 1
+                j += len(opener)
+                continue
+            if out.startswith(closer, j):
+                depth -= 1
+                j += len(closer)
+                if depth == 0:
+                    break
+                continue
+            j += 1
+        out = blank(out, a, j)
+        i = j
+
+
+def header_end(text):
+    """Basligi bitiren ilk `=` (parantez/kume/koseli/metrik derinligi 0; `==`, `=>`, `<=`, `>=`, `!=`, `:=` degil)."""
+    depth = 0
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if text.startswith(".<", i):
+            depth += 1
+            i += 2
+            continue
+        if text.startswith(">.", i):
+            depth -= 1
+            i += 2
+            continue
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+        elif c == "=" and depth == 0:
+            prev = text[i - 1] if i > 0 else ""
+            nxt = text[i + 1] if i + 1 < len(text) else ""
+            if prev not in "=<>!:" and nxt not in "=>":
+                return i
+        i += 1
+    return -1
+
+
+def gl_declared(srcs):
+    """`.sats` bildirimi bir etki kaniti (SHELL_PROOF_RE: GL_IO ve diger `*_IO`) tasiyan fonksiyon adlari
+    (implement edilenin imzasi orada)."""
+    names = set()
+    for r, (_, _, bare) in srcs.items():
+        if not r.endswith(".sats"):
+            continue
+        starts = [m for m in SATS_FUN_RE.finditer(bare)]
+        for k, m in enumerate(starts):
+            end = starts[k + 1].start() if k + 1 < len(starts) else len(bare)
+            if SHELL_PROOF_RE.search(bare[m.start():end]):
+                names.add(m.group(1))
+    return names
+
+
+def shell_defs(bare):
+    """(ad, tur, baslangic, govde_baslangici, bitis) sutun-0 fn/fun/implement tanimlari."""
+    lines = bare.split("\n")
+    offs = []
+    pos = 0
+    for l in lines:
+        offs.append(pos)
+        pos += len(l) + 1
+    starts = [k for k, l in enumerate(lines) if TOPLEVEL_RE.match(l)]
+    out = []
+    for n, k in enumerate(starts):
+        m = DEF_RE.match(lines[k])
+        if not m:
+            continue
+        a = offs[k]
+        b = offs[starts[n + 1]] if n + 1 < len(starts) else len(bare)
+        h = header_end(bare[a:b])
+        if h < 0:
+            continue
+        out.append((m.group(2), m.group(1), a, a + h + 1, b))
+    return out
+
+
+METRIC_STEP_RE = re.compile(r"\b[a-z_]\w*\s*[+-]\s*1(?![\w.])")
+NUM_RE = re.compile(r"(?<![\w.])(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?[fFlLuU]*(?![\w.])")
+ARITH_RE = re.compile(r"(?<![=<>!:])([+*/%])|(?<![-<=>!])(-)(?![>])|\bmod\b|~(?!\s*\d)")
+
+
+def shell_violations(name, body):
+    """GL kabugu govdesinde aritmetik/matematik: (goreli_konum, simge) listesi."""
+    text = body
+    # izinli metrik adimi: fonksiyonun kendi cagrisinin argumanlarinda `ad +/- 1`
+    for m in re.finditer(r"\b%s\s*\(" % re.escape(name), text):
+        depth, j = 0, m.end() - 1
+        while j < len(text):
+            if text[j] == "(":
+                depth += 1
+            elif text[j] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        seg = text[m.end():j]
+        for st in METRIC_STEP_RE.finditer(seg):
+            a = m.end() + st.start()
+            text = blank(text, a, a + len(st.group(0)))
+    for opener, closer, skip, only in (("{", "}", "@", STATIC_BRACE_RE), (".<", ">.", None, None), ("[", "]", None, None)):
+        text = blank_balanced(text, opener, closer, skip, only)
+    # kip isaretleri (`case+`, `val+`, `case-`, `val-`), yikici desen (`~CONS(`) ve oklar islec degildir
+    text = re.sub(r"->|=>|=<|\b(?:case|val|prval)[+-]|~(?=\s*[A-Z])", lambda m: " " * len(m.group(0)), text)
+    # kucuk harfli kurucunun yikici deseni (`| ~list_vt_cons(x, xs) =>`, `val ~f(..) = ..`): desen konumunda `~`
+    text = re.sub(r"(?:(?<=\|)|(?<=\bval)|(?<=\bval\+))(\s*)~(?=\s*[a-z_]\w*\s*\()",
+                  lambda m: m.group(1) + " ", text)
+    found = []
+    for m in SHELL_MATH_RE.finditer(text):
+        found.append((m.start(), m.group(1) + "("))
+    text = NUM_RE.sub(lambda m: "0" * len(m.group(0)), text)
+    for m in ARITH_RE.finditer(text):
+        found.append((m.start(), m.group(0).strip() or "-"))
+    return sorted(found)
+
+
 def raw_face_pairs(srcs):
     """M005: sahip ve kabuk disindan ham yuz ice alan (dosya, yuz) -> satir."""
     pairs = {}
@@ -252,6 +442,7 @@ def main(argv):
             for m in IMPL_RE.finditer(bare):
                 implemented[m.group(1)].add(module_of(r))
 
+    gl_names = gl_declared(srcs)
     cross = Counter()
     for r, (raw, code, bare) in srcs.items():
         mod = module_of(r)
@@ -281,6 +472,41 @@ def main(argv):
             for m in EFFECT_PROOF_RE.finditer(bare):
                 line = bare.count("\n", 0, m.start()) + 1
                 add("M007", r, line, "saf cekirdek modulunde etki kaniti adi: %s (etki yalniz kabukta)" % m.group(0))
+        # M008 (a) saf dosyalar (canvas *_pure, ui kabuk listesi disi)
+        if is_split_pure(r):
+            allowed = SPLIT_PURE_FACES.get(mod, ())
+            for line, tgt in imports(r, code):
+                tmod = module_of(tgt)
+                bad = tgt in EFFECT_FACES
+                if tmod in SHELL_FACE_MODULES and tgt not in allowed:
+                    bad = bad or (tmod != mod) or not is_split_pure(tgt)
+                if bad:
+                    add("M008", r, line, "saf dosya kabuk/etki yuzunu ice aliyor: %s (izinli: modulun saf dosyalari ve %s)" % (
+                        tgt, ", ".join(allowed)))
+            for m in EFFECT_PROOF_RE.finditer(bare):
+                line = bare.count("\n", 0, m.start()) + 1
+                add("M008", r, line, "saf dosyada etki kaniti adi: %s (etki yalniz kabukta)" % m.group(0))
+            # imzasi .sats'ta etki kaniti tasiyan islevi gerceklemek kaniti adlandirmadan almak olurdu
+            for name, kind, a, hb, b in shell_defs(bare):
+                if kind == "implement" and name in gl_names:
+                    add("M008", r, bare.count("\n", 0, a) + 1,
+                        "saf dosya etki kaniti imzali %s islevini gerceklemis; gerceklemesi kabuk dosyasina" % name)
+        # M008 (b) kabuk fonksiyonlari (imzasi etki kaniti tutan) ince olmali
+        elif mod in SPLIT_MODULES and r.endswith((".dats", ".hats")):
+            for name, kind, a, hb, b in shell_defs(bare):
+                header = bare[a:hb]
+                pm = SHELL_PROOF_RE.search(header)
+                if not (pm or (kind == "implement" and name in gl_names)):
+                    continue
+                proof = pm.group(0) if pm else "*_IO"
+                seen = set()
+                for off, tok in shell_violations(name, bare[hb:b]):
+                    line = bare.count("\n", 0, hb + off) + 1
+                    if line in seen:
+                        continue
+                    seen.add(line)
+                    add("M008", r, line, "kabuk %s (`!%s`) govdesinde hesap: `%s`; aritmetik/matematik saf dosyaya "
+                        "(*_pure) tasinmali" % (name, proof, tok))
         if is_root:
             continue
         # M002
@@ -380,8 +606,9 @@ def main(argv):
 
 
 def selftest():
-    """M007 dedektoru gecici bir agacta: yasak ice alma ve kanit adi ates etmeli; yorum/dizedeki ad, kabuk modulu
-    ve izinli sys yuzu ates etmemeli. Yalniz M007 satirlari karsilastirilir (gecici agacta M006 da ates eder)."""
+    """M007 ve M008 dedektorleri gecici bir agacta: yasak ice alma, kanit adi ve GL kabugundaki hesap ates etmeli;
+    yorum/dizedeki ad, kabuk modulu, izinli yuzler, metrik adimi, sabitler ve GL'siz fonksiyondaki hesap ates
+    etmemeli. Yalniz M007/M008 satirlari karsilastirilir (gecici agacta M006 da ates eder)."""
     import contextlib
     import io
     import shutil
@@ -404,10 +631,63 @@ def selftest():
         "src/effect/ok.dats": 'staload "sys/libc.sats"\n// GL_IO yalniz kabukta\nval s = "X_IO"\n',
         # ates etmemeli: kabuk modulu
         "src/canvas/shell.dats": 'staload "gl/gl_io.sats"\nfun h(gio: !GL_IO | ): void = ()\n',
+        # M008 (a) saf canvas dosyalari
+        "src/canvas/layer_box.sats": "typedef T = int\n",
+        "src/canvas/ok_pure.sats": "fun okf(x: float): float\n// GL_IO yalniz kabukta\n",
+        # ates etmeli: 1 gl/gl_io, 2 saf olmayan canvas yuzu, 6 GL_IO adi; etmemeli: 3 veri yuzu, 4 saf yuz, 5 hesap
+        "src/canvas/geo_pure.dats": 'staload "gl/gl_io.sats"\nstaload "canvas/layer_view.sats"\n'
+                                    'staload "canvas/layer_box.sats"\nstaload "canvas/ok_pure.sats"\n'
+                                    "fun f(x: int): int = x + 1\nfun g(gio: !GL_IO | ): void = ()\n",
+        # M008 (b) GL kabugu: ates etmeli 2 (f_mul), 3 (+), 7 (~x), 8 (implement, .sats GL_IO), 10 (baska cagrida +1),
+        # 13 (cok satirli govde), 18 (`= { ... }` govdesi); etmemeli 4 (GL'siz), 5 (metrik adimi, statikler),
+        # 6 (sabitler), 9 (yorum), 11 (kayit/statik baslik, case+)
+        "src/canvas/mix.sats": "fun shell_impl(gio: !GL_IO | x: int): int\n",
+        "src/canvas/mix.dats": (
+            'staload "gl/gl_io.sats"\n'
+            "fn bad1(gio: !GL_IO | x: float): float = f_mul(x, 2.0f)\n"
+            "fn bad2(gio: !GL_IO | a: int, b: int): int = a + b\n"
+            "fn ok1(a: int, b: int): int = a * b - 1\n"
+            "fun loop{i:nat | i <= 9} .<9-i>. (gio: !GL_IO | i: int(i)): void = if i < 9 then loop(gio | i + 1)\n"
+            "fn ok2(gio: !GL_IO | ): void = glOrtho(gio | 0.0, 1.0, ~1.0, 1e-3)\n"
+            "fn bad3(gio: !GL_IO | x: float): float = ~x\n"
+            "implement shell_impl(gio | x) = x * 2\n"
+            "fn ok3(gio: !GL_IO | x: float): float = (* a + b *) x\n"
+            "fn bad4(gio: !GL_IO | i: int): int = other(i + 1)\n"
+            "fn ok4{n:int | n >= 0}(gio: !GL_IO | p: @{a = int}): void = case+ p.a of _ => ()\n"
+            "fn bad5(gio: !GL_IO | x: float): void = let\n    val y = x / 2.0f\nin\n    ()\nend\n"
+            "fn bad6(gio: !GL_IO | x: float): void = {\n    val () = draw(gio | x + 1.0f)\n}\n"
+        ),
+        # M008 en dis kabuk (window/x11/app): saf dosya; ates etmeli 1 (etki yuzu x11/x_io), 2 (ham X yuzu x11/event),
+        # 5 (LOG_IO adi); etmemeli 3 (izinli ui yuzu), 4 (kendi saf yuzu)
+        "src/x11/x_io.sats": "absview X_IO\n",
+        "src/x11/event.sats": "fun ev_type(e: int): int\n",
+        "src/ui/ui.sats": "fun shown(u: int): bool\n",
+        "src/window/step_pure.sats": "fun step(x: int): int\n",
+        "src/window/step_pure.dats": 'staload "x11/x_io.sats"\nstaload "x11/event.sats"\nstaload "ui/ui.sats"\n'
+                                     'staload "window/step_pure.sats"\nfun f(l: !LOG_IO | ): void = ()\n',
+        # kabuk: ates etmeli 2 (CLOCK_IO + aritmetik), 4 (X_IO + i2d); etmemeli 3 (kanitsiz hesap), 5 (yalniz cagri),
+        # 6 (desen konumundaki `~` kucuk harfli kurucu)
+        "src/window/shell.dats": (
+            'staload "sys/clock_io.sats"\n'
+            "fn s1(clk: !CLOCK_IO | x: int): int = x + 1\n"
+            "fn s2(x: int): int = x * 2\n"
+            "fn s3(xio: !X_IO | x: int): double = i2d(x)\n"
+            "fn s4(xio: !X_IO, logio: !LOG_IO | ): void = log_error(logio | step(xio | ))\n"
+            "fn s5(logio: !LOG_IO | xs: list_vt(int, 1)): void = case+ xs of | ~list_vt_cons(x, r) => free(r)\n"
+        ),
+        "src/sys/clock_io.sats": "absview CLOCK_IO\n",
     }
     want = {
-        ("src/draw_engine/bad.dats", 1), ("src/draw_engine/bad.dats", 2), ("src/draw_engine/bad.dats", 3),
-        ("src/brushes/bad.dats", 1), ("src/brushes/bad.dats", 2), ("src/brushes/bad.dats", 3),
+        ("M007", "src/draw_engine/bad.dats", 1), ("M007", "src/draw_engine/bad.dats", 2),
+        ("M007", "src/draw_engine/bad.dats", 3), ("M007", "src/brushes/bad.dats", 1),
+        ("M007", "src/brushes/bad.dats", 2), ("M007", "src/brushes/bad.dats", 3),
+        ("M008", "src/canvas/geo_pure.dats", 1), ("M008", "src/canvas/geo_pure.dats", 2),
+        ("M008", "src/canvas/geo_pure.dats", 6), ("M008", "src/canvas/mix.dats", 2), ("M008", "src/canvas/mix.dats", 3),
+        ("M008", "src/canvas/mix.dats", 7), ("M008", "src/canvas/mix.dats", 8), ("M008", "src/canvas/mix.dats", 10),
+        ("M008", "src/canvas/mix.dats", 13), ("M008", "src/canvas/mix.dats", 18),
+        ("M008", "src/window/step_pure.dats", 1), ("M008", "src/window/step_pure.dats", 2),
+        ("M008", "src/window/step_pure.dats", 5), ("M008", "src/window/shell.dats", 2),
+        ("M008", "src/window/shell.dats", 4),
     }
     try:
         for r, text in files.items():
@@ -420,18 +700,18 @@ def selftest():
             main(["--root", tmp])
         got = set()
         for l in buf.getvalue().splitlines():
-            m = re.match(r"^M007 (\S+):(\d+) ", l)
+            m = re.match(r"^(M00[78]) (\S+):(\d+) ", l)
             if m:
-                got.add((m.group(1), int(m.group(2))))
+                got.add((m.group(1), m.group(2), int(m.group(3))))
     finally:
         ROOT = saved
         shutil.rmtree(tmp, ignore_errors=True)
     ok = got == want
     for miss in sorted(want - got):
-        print("selftest FAIL M007 ates etmedi: %s:%d" % miss)
+        print("selftest FAIL %s ates etmedi: %s:%d" % miss)
     for extra in sorted(got - want):
-        print("selftest FAIL M007 yanlis alarm: %s:%d" % extra)
-    print("check_modules --selftest: %s (M007 %d/%d)" % ("ok" if ok else "FAIL", len(got & want), len(want)))
+        print("selftest FAIL %s yanlis alarm: %s:%d" % extra)
+    print("check_modules --selftest: %s (M007/M008 %d/%d)" % ("ok" if ok else "FAIL", len(got & want), len(want)))
     return 0 if ok else 1
 
 

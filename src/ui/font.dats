@@ -1,99 +1,42 @@
+// src/ui/font.dats
+// 5x7 vektor font (SAF: GL cagirmaz; yuz ui/font.sats). Metin cizimi sahnededir (scene.dats scene_text): bu dosya
+// yalniz glif sutun maskelerini ve metin ilerlemesini verir.
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
-staload "gl/gl_io.sats"
-
+#include "sys/bounded_int.hats"
 #include "sys/airlock.hats"
-staload "sys/buf.sats"
-staload "sys/text_io.sats"
 #include "sys/arena.hats"
-
-fn f_add(a: float, b: float): float = g0float_add_float(a, b)
-
-fn f_mul(a: float, b: float): float = g0float_mul_float(a, b)
+staload "ui/font.sats"
 
 // --- 5x7 Vektor Font Tablosu: 128 ASCII kodu x 5 sutun, bayt = 7 satirlik bit maskesi (veri tablosu) ---
-// Tablo dosya duzeyinde degil, gl_draw_text icinde metin basina bir kez yigin dizisi olarak kurulur: tahsis yok (G25).
-// Veri gl_draw_text'tedir (ATS2 dizi baslaticisi yalniz `var` bildiriminde kod uretir).
-typedef FontTab = @[int][640]
+// Tablo dosya duzeyinde degil, glyph_columns icinde cagri basina bir kez yigin dizisi olarak kurulur: tahsis yok (G25).
+// (ATS2 dizi baslaticisi yalniz `var` bildiriminde kod uretir.)
+// Eleman tipi 7 bitlik sutun maskesidir (GlyphCol: [0, 128)); tablo baslaticisindaki her sabit tipte denetlenir.
+typedef FontTab = @[GlyphCol][640]
 
+// Sutun maskesi: kod ve sutun tipte tablo araligindadir (ayristirma glyph_columns'ta bir kez yapilir).
+fn font_get_col(tab: &FontTab, ic: Ix(128), ik: Ix(5)): GlyphCol = tab[5 * ic + ik]
 
-// Sutun maskesi: kod ve sutun tipte tablo araligindadir (ayristirma gl_draw_char'da bir kez yapilir).
-fn font_get_col(tab: &FontTab, ic: Ix(128), ik: Ix(5)): int = tab[5 * ic + ik]
+fn glyph_of(tab: &FontTab, ic: Ix(128)): Glyph =
+    @{
+        ok = true,
+        c0 = font_get_col(tab, ic, 0),
+        c1 = font_get_col(tab, ic, 1),
+        c2 = font_get_col(tab, ic, 2),
+        c3 = font_get_col(tab, ic, 3),
+        c4 = font_get_col(tab, ic, 4)
+    }
 
-fn gl_draw_row_pixels(gio: !GL_IO | col_x: float, y: float, scale: float, bits: int): void = let
-    // p2 = 2^row pozitiftir (tipte): bolen sifir olamaz.
-    fun loop{row:nat | row <= 7}{p:pos} .<7-row>. (gio: !GL_IO | row: int(row), p2: int(p)): void =
-        if row < 7 then let
-            val bit_set = (bits / p2) mod 2 != 0
-            val () =
-                if bit_set then glVertex2f(gio | col_x, f_add(y, f_mul(g0int2float(row), scale)))
-        in
-            loop(gio | row + 1, p2 * 2)
-        end else
-            ()
-in
-    loop(gio | 0, 1)
-end
+// Kucuk harf ('a'..'z') buyuge: tipli indekste tasmasiz.
+fn fold_upper(c: Ix(128)): Ix(128) = if (c >= 97) * (c <= 122) then c - 32 else c
 
-fn gl_draw_glyph_cols(gio: !GL_IO | cur_x: float, y: float, scale: float, code: Ix(128), tab: &FontTab): void = let
-    fun loop{col:nat | col <= 5} .<5-col>. (gio: !GL_IO | col: int(col), tab: &FontTab): void =
-        if col < 5 then let
-            val bits = font_get_col(tab, code, col)
-            val col_x = f_add(cur_x, f_mul(g0int2float(col), scale))
-            val () = gl_draw_row_pixels(gio | col_x, y, scale, bits)
-        in
-            loop(gio | col + 1, tab)
-        end else
-            ()
-in
-    loop(gio | 0, tab)
-end
-
-// code: metin tamponunun ham bayti (text_at, 0..255); char'a daraltilmaz (isaretli char donusumu yok).
-fn gl_draw_char(gio: !GL_IO | cur_x: float, y: float, scale: float, code: int, tab: &FontTab): void = let
-    val upper =
-        if code >= 97 && code <= 122 then
-            code - 32
-        else
-            code
-    val @(ok, ic) = ix_try(upper, 128)
-in
-    (* ASCII disi bayt (UTF-8 parcasi) icin glif yoktur: karakter yeri bos kalir (cizim yolunda log yok) *)
-    if ok then gl_draw_glyph_cols(gio | cur_x, y, scale, ic, tab) else ()
-end
-
-// Sahipli metin tamponunu cizer; tampon string'e donusturulmez (sinirli text_len/text_at ile okunur).
-extern fun gl_draw_text{n:pos}(
-    gio: !GL_IO | x: float,
-    y: float,
-    scale: float,
-    str: !Text(n),
-    size: int(n),
-    r: float,
-    g: float,
-    b: float
-): void = "ext#gl_draw_text"
-
-implement gl_draw_text{n}(gio | x, y, scale, str, size, r, g, b) = let
-    val () = glColor3f(gio | r, g, b)
-    val () = glBegin(gio | GL_POINTS)
-    val [m_str:int] n = text_len(str, size)
-    val char_advance = f_mul(7.0f, scale)
-
-    fun loop{i:nat | i <= m_str} .<m_str-i>. (
-        gio: !GL_IO | str: !Text(n),
-        i: int(i),
-        cur_x: float,
-        tab: &FontTab
-    ): void =
-        if i < n then let
-            val () = gl_draw_char(gio | cur_x, y, scale, text_at(str, i), tab)
-        in
-            loop(gio | str, i + 1, f_add(cur_x, char_advance), tab)
-        end else
-            ()
-
-    var tab = @[int][640](
+// code: metin tamponunun ham bayti (text_at, 0..255); char'a daraltilmaz (isaretli char donusumu yok). Bayt once
+// ASCII araligina (Ix(128)) ayristirilir, sonra kucuk harf buyuge katlanir (tipli indekste tasmasiz). ASCII disi
+// bayt (UTF-8 parcasi) icin glif yoktur: ok = false, karakter yeri bos kalir.
+implement glyph_columns(code) = let
+    val @(ok, c) = ix_try(code, 128)
+    val ic = fold_upper(c)
+    var tab = @[GlyphCol][640] (
         0x00, 0x00, 0x00, 0x00, 0x00, // 0
         0x00, 0x00, 0x00, 0x00, 0x00, // 1
         0x00, 0x00, 0x00, 0x00, 0x00, // 2
@@ -223,32 +166,11 @@ implement gl_draw_text{n}(gio | x, y, scale, str, size, r, g, b) = let
         0x00, 0x00, 0x00, 0x00, 0x00, // 126 '~'
         0x00, 0x00, 0x00, 0x00, 0x00 // 127
     )
-    val () = loop(gio | str, 0, x, tab)
-    val () = glEnd(gio | )
 in
-    ()
+    (* ASCII disi bayt: glif yok, karakter yeri bos (cizim yolunda log yok) *)
+    if ok then glyph_of(tab, ic) else @{ok = false, c0 = 0, c1 = 0, c2 = 0, c3 = 0, c4 = 0}
 end
 
-// --- Vektor Metin Cizimi ---
-// C dizesi (`string`) dogrudan indekslenmez: once tam boyutlu (strlen + 1) sahipli Text tamponuna kopyalanir,
-// cizim sinirli text_len/text_at okuyan gl_draw_text ile yapilir (G09: calisma zamani indeks kapisi yok).
-extern fun gl_draw_string(
-    gio: !GL_IO | x: float,
-    y: float,
-    scale: float,
-    str: string,
-    r: float,
-    g: float,
-    b: float
-): void = "ext#gl_draw_string"
+implement text_advance(scale) = g0float_mul_float(7.0f, scale)
 
-implement gl_draw_string(gio | x, y, scale, str, r, g, b) = let
-    val len = airlock_cstr_len(str)
-    val cap = len + 1
-    val buf = text_new(cap)
-    (* seen: kapasite strlen + 1 oldugundan kopya kesilemez; yazilan bayt sayisi gerekmez *)
-    val _ = mp_format_path(buf, cap, str, "")
-    val () = gl_draw_text(gio | x, y, scale, buf, cap, r, g, b)
-in
-    text_free(buf)
-end
+implement text_width(n, scale) = g0float_mul_float(g0int2float(n), text_advance(scale))

@@ -3,12 +3,6 @@
 #include "share/atspre_staload.hats"
 staload "window/input.sats"
 
-// --- Araç Türleri (Platform-Bağımsız) ---
-datatype InputTool =
-      ToolMouse
-    | ToolStylus
-    | ToolEraser
-
 #define INPUT_DEFAULT_PRESSURE 0.8f
 #define INPUT_TOOL_TIMEOUT 0.5
 
@@ -35,28 +29,19 @@ implement mouse_btn_code(b) =
     | BtnWheelUp() => 4
     | BtnWheelDown() => 5
 
-typedef InputRec = @{
-    tool = InputTool,
-    pressure = float,
-    last_time = double
-}
-
-// Girdi durumu (G25: surec omurlu global yok): dogrusal kutu, kabuk (window/events.dats run_app) acar ve kapatir.
-// Temsili yalniz bu dosyada acik (InputState, window/input.sats).
-datavtype InputBox = INPUT_BOX of (InputRec)
-
-assume InputState = InputBox
-
-implement input_state_new() = INPUT_BOX(@{tool = ToolMouse(), pressure = INPUT_DEFAULT_PRESSURE, last_time = 0.0})
+// Girdi durumu (G25: surec omurlu global yok): dogrusal kutu (window/input.sats InputState), kabuk
+// (window/events.dats run_app) acar ve kapatir.
+implement input_state_new() =
+    INPUT_STATE(@{tool = ToolMouse(), pressure = INPUT_DEFAULT_PRESSURE, last_time = 0.0})
 
 implement input_state_free(is) = let
-    val+ ~INPUT_BOX(_) = is
+    val+ ~INPUT_STATE(_) = is
 in
     ()
 end
 
-fn input_snapshot(is: !InputBox): InputRec = let
-    val+ INPUT_BOX(r) = is
+fn input_snapshot(is: !InputState): InputRec = let
+    val+ INPUT_STATE(r) = is
 in
     r
 end
@@ -73,8 +58,8 @@ fn input_clamp_pressure(p: float): float =
         p
 
 // --- Kalem ve Silgi Durumu Güncelleme ---
-fn input_set_tool_pressure(tool: InputTool, p: float, now: double, is: !InputBox): void = let
-    val+ @INPUT_BOX(r) = is
+fn input_set_tool_pressure(tool: InputTool, p: float, now: double, is: !InputState): void = let
+    val+ @INPUT_STATE(r) = is
     val () = r := @{tool = tool, pressure = input_clamp_pressure(p), last_time = now}
     prval () = fold@(is)
 in
@@ -208,8 +193,16 @@ implement input_motion_button(held, active_btn) =
 // bırakılınca düşer; diğer her durumda aktif tuş kalmaz.
 implement input_release_next_button(released_raw_btn, active_btn) =
     case+ active_btn of
-    | BtnMiddle() => if btn_is_middle(released_raw_btn) then BtnNone() else active_btn
-    | BtnRight() => if btn_is_right(released_raw_btn) then BtnNone() else active_btn
+    | BtnMiddle() =>
+        if btn_is_middle(released_raw_btn) then
+            BtnNone()
+        else
+            active_btn
+    | BtnRight() =>
+        if btn_is_right(released_raw_btn) then
+            BtnNone()
+        else
+            active_btn
     | BtnNone() => BtnNone()
     | BtnLeft() => BtnNone()
     | BtnWheelUp() => BtnNone()

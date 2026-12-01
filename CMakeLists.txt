@@ -91,12 +91,26 @@ set(MINEPAINT_ALLOC_C_SOURCES "${CMAKE_SOURCE_DIR}/src/sys/memalloc.c")
 
 add_executable(minepaint ${GENERATED_C_SOURCES} ${MINEPAINT_ALLOC_C_SOURCES})
 target_compile_definitions(minepaint PRIVATE ATS_MEMALLOC_USER)
-# G20: uretilen her C biriminde prelude CATS dosyalarindan sonra src/sys/checked_int.cats dahil edilir;
-# isaretli int/lint/llint + - * / mod neg abs succ pred tasmada `"event":"int_overflow"` yazip durur.
+# G20: uretilen her C biriminde prelude CATS dosyalarindan sonra src/sys/checked_int.cats dahil edilir: kanitli int
+# ilkelleri (sys/bounded_int.hats) oradadir ve prelude'un isaretli int/lint/llint + - * / mod neg abs succ pred
+# islemleri tanimsiz simgelere yonlendirilir (kanitsiz islem = baglama hatasi; calisma zamani denetimi yok).
 # (-I src ve -include src/sys/cprelude.h CMAKE_C_FLAGS'tedir; MP_NORETURN oradan gelir.)
 target_compile_definitions(minepaint PRIVATE [=[_ATS_CCOMP_PRELUDE_USER_="sys/checked_int.cats"]=])
 
-# G30 sanitizer yapilandirmalari (varsayilan KAPALI; -Werror kullanici karariyla kapali kalir).
+# G30 -Werror: ELLE YAZILMIS C uyarisizdir ve uyari hatadir. memalloc.c dogrudan; uretilen birimlere giren elle
+# yazilmis basliklar (cprelude.h, x11/*.cats, window/driver.cats, sys/checked_int.cats) cmake/hand_c_probe.c sondasiyla
+# (ATS calisma zamani/prelude basliklari orada susturulur). Ikisinde de ayrica -Wconversion -Wsign-conversion
+# -Wfloat-conversion: elle yazilmis C'de ortuk daraltma ve float->int donusumu yoktur. Uretilen C (patsopt ciktisi)
+# -Werror ALMAZ: patsopt'un kod bicimi -Wunused-label, -Wstrict-prototypes, -Wunused-parameter, -Wunused-function,
+# -Wpedantic (ayni tipe yapi cast'i) ve prelude CATS -Wunused-but-set-variable/-Wzero-length-array uyarilari uretir.
+set(MINEPAINT_HAND_C_WERROR -Werror -Wconversion -Wsign-conversion -Wfloat-conversion)
+set_source_files_properties(${MINEPAINT_ALLOC_C_SOURCES} PROPERTIES COMPILE_OPTIONS "${MINEPAINT_HAND_C_WERROR}")
+add_library(minepaint_hand_c_probe OBJECT "${CMAKE_SOURCE_DIR}/cmake/hand_c_probe.c")
+target_compile_definitions(minepaint_hand_c_probe PRIVATE ATS_MEMALLOC_USER)
+target_compile_options(minepaint_hand_c_probe PRIVATE ${MINEPAINT_HAND_C_WERROR})
+add_dependencies(minepaint minepaint_hand_c_probe)
+
+# G30 sanitizer yapilandirmalari (varsayilan KAPALI).
 #  MINEPAINT_SANITIZERS=ON: ASan + UBSan, -fno-sanitize-recover=all. ASan altinda GLX sifir fbconfig dondurur,
 #    yani uygulama pencere acamaz (`app_create` reddi). Bu yapilandirma bagimsiz testler (tests/alloc,
 #    tests/runtime: `cmake --build <dizin> --target alloc_tests`) ve GL'siz kod yollari icindir.
@@ -141,6 +155,29 @@ add_custom_target(runtime_tests
 # Secili sanitizer ile: `cmake --build <dizin> --target engine_tests`.
 add_custom_target(engine_tests
   COMMAND ${CMAKE_COMMAND} -E env "ENGINE_TEST_SANITIZE=${_alloc_test_san}" bash ${CMAKE_SOURCE_DIR}/tests/engine/run.sh
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+  USES_TERMINAL
+  VERBATIM)
+# Canvas GL iz testi (tests/canvas/run.sh; verify.sh'te de kosar): gercek canvas + motor birimleri, kaydedici GL
+# (tests/canvas/gl_record.c, libGL yok); GL izi tests/canvas/golden.txt ile ayni olmali, dab tavani spesifikasyonu
+# (tests/canvas/dab_limit.c). Secili sanitizer ile: `cmake --build <dizin> --target canvas_tests`.
+add_custom_target(canvas_tests
+  COMMAND ${CMAKE_COMMAND} -E env "CANVAS_TEST_SANITIZE=${_alloc_test_san}" bash ${CMAKE_SOURCE_DIR}/tests/canvas/run.sh
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+  USES_TERMINAL
+  VERBATIM)
+# ui testleri (tests/ui/run.sh; verify.sh'te de kosar): kenar cubugu GL izi (tum ui birimleri + ortak kaydedici GL
+# tests/canvas/gl_record.c; libGL ve canvas birimi yok) tests/ui/golden.txt ile ayni olmali; GL'siz yerlesim testi
+# (tests/ui/layout_test.dats + layout_main.c). Secili sanitizer ile: `cmake --build <dizin> --target ui_tests`.
+add_custom_target(ui_tests
+  COMMAND ${CMAKE_COMMAND} -E env "UI_TEST_SANITIZE=${_alloc_test_san}" bash ${CMAKE_SOURCE_DIR}/tests/ui/run.sh
+  WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+  USES_TERMINAL
+  VERBATIM)
+# Olay dongusunun saf adimi icin basliksiz altin test (tests/app/run.sh; verify.sh'te de kosar): saf adim + girdi +
+# XI2 saf kararlari + saf ui birimleri; X/GL/canvas/yorumlayici yok. `cmake --build <dizin> --target app_tests`.
+add_custom_target(app_tests
+  COMMAND ${CMAKE_COMMAND} -E env "APP_TEST_SANITIZE=${_alloc_test_san}" bash ${CMAKE_SOURCE_DIR}/tests/app/run.sh
   WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
   USES_TERMINAL
   VERBATIM)

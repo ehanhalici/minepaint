@@ -49,5 +49,28 @@
 - [X] G12 uretilen C uzerinde de denetlenir (scripts/check_tailcall.py: cagri grafiginde cevrim yok)
 - [X] dab_loop yakiti yeniden arastirildi: kaldirilamaz (her adimda float yeniden hesap, float32 sabit noktasi); gerekce SKILL.md'de
 - [X] Firca motoru saf cekirdek: draw_engine/brushes/effect etki kaniti tutmaz (M007); dab'i kabuk surucusu canvas/dab_driver.dats cizer; tests/engine altin izi (X11/GL'siz, 405765 dab, ayrim oncesiyle bayt bayt ayni)
-- [ ] canvas/ui cizim kodunda hesap ile GL cagrisi hala ic ice (tile siniri, kaydirici yerlesimi, renk seridi, font glif hesabi ...); piksel duzeyi test olmadan ayrilmadi
-- [ ] Tek ornekte cok buyuk sicrama dab_loop yakit tavanina ulasip uygulamayi durdurabilir (exit 70); durmak yerine gorunur ret dusunulecek
+- [X] canvas/ui cizim kodunda hesap ile GL cagrisi ayrildi: canvas *_pure (view/tile/dab/stroke) + GL kabugu, ui saf yerlesim/sahne (DrawCmd, scene$emit<v>) + tek yorumlayici render_gl.dats; M008 (kanit tutan fonksiyonda aritmetik yok); tests/canvas ve tests/ui GL izleri ayrim oncesiyle bayt bayt ayni
+- [X] dab_loop yakiti ve exit 70 kalkti: dab_loop toplam, butce MAX_DABS_PER_MOTION=65536 spesifikasyon (hareket kesilir, firca sifirlanir, DabLimit veri, dab_limit uyari satiri); tests/canvas/dab_limit.c
+* Saf cekirdek / ince kabuk turu (b79c565 ustu)
+- [X] Olay dongusu: saf adim window/step_pure (Reply(k,a): nk_pending/nk_xevent/nk_peek/nk_clock -> DrainPlan/EventPlan/FramePlan), yorumlayici events.dats; app_step toplam, tek sinirsiz dongu window/driver.cats; kare basina en cok MAX_EVENTS_PER_FRAME=4096 olay; tests/app altin izi
+- [X] XI2 saf kararlari x11/xi2_pure; XI2 sayilari xi2_card16_try / xi2_mask_len_try ile ayristirilir
+- [X] Sonsuz dongu, yakit, anth_die_*, airlock_nat, DieEvent, sys/airlock.dats yok; ATS tarafinda olumcul durus yok
+- [X] Etki kanitlari iki soyut view: WIN_IO (X_IO, GL_IO; window.dats), ENV_IO (LOG/CLOCK/FS; effect_root.dats); yerel dataview EFF_*; cap_mint/cap_burn/CAP/CAP_AUTH_* ve sys/capability.dats silindi; negatif testler effect_*
+- [X] Tamsayi: tum isaretli int aritmetigi sys/bounded_int (cozucu [INT_MIN, INT_MAX] kanitlar, mp_proved_*); kanitsiz prelude islemi baglanmaz (checked_int.cats, tests/runtime/int_*_unproved), T003; calisma zamani tasma denetimi kalkti
+- [X] Dis tamsayilar bir kez aralik tipine: sys/screen_px (ScreenExtent, ScreenPos, WheelStep); aralik disi tipli gorunur ret
+- [X] Float: sys/nzfloat NzF(s) (PosF, >=1, UnitF, NnF), nzf_div, FLit literal tablosu (G03f), float->int yalniz float_trunc_try/sat; snprintf bicim <-> arguman G18f; DabUnbounded (eski +inf yaricap) canvas'ta reddedilir
+- [X] Tutamac/durum: BrushArena(n), CanvasArena(n,nb) statik sayili; brush_new/canvas_create toplam (statik kapasite); katman yuvasi = canvas indeksi; LayerId/MappingId/claim/stash/*_LIVE kalkti; katalog BrushGroupN(n), tahsissiz yukleme; World(n,nb) kutusu; 17 assume
+- [X] Olay dongusunde tahsis yok (MINEPAINT_MEMCHECK=3, app_smoke (g)); temiz cikis 0 canli blok
+- [X] Elle yazilmis C -Werror -Wconversion -Wsign-conversion -Wfloat-conversion (cmake/hand_c_probe.c); B007 ($extval sabitleri)
+- [X] Kapilar/testler: M008, T003, G03f, G18f, B007; 66 derleme-reddi + 12 calisma zamani testi; tests/engine, tests/canvas, tests/ui, tests/app altin izleri; xi2_tests 67 denetim; paranoyak ACCEPTED bos, {acik} 0
+- [X] Bicimlendirme: PATH'teki atsfmt bozuk sarmalayici, gercek ikili kullanildi; tests/ast_fixtures ve tests/rule_fixtures/r18_cap_auth.dats bilerek bicimlendirilmez
+- [X] SKILL.md MinePaint bolumu ve README guncellendi; "Hala guvenilen / tipce kanitlanmayan" listesi eklendi
+* Guvenilen tabanin indirgenebilir kalanlari kapatildi
+- [X] Kayan bolme yalniz sys/nzfloat.dats: posf_of_pos (n <= 2^24), FLit literal bolenleri, dlit_div (double literal), dbl_range_div (XI2 NaN araligi acik kol); disarida baglanmaz (checked_int.cats), T004, G03d; altin izler bayt bayt ayni
+- [X] `val _ =` yok (G26 gerekceyle de reddeder): ATS sonuclari kapsamli eslesmeyle (Xi2RawOutcome, CloseFate, DirFate, TmpFate, SleepFate) ya da test yuzu ayrimiyla (*_consumed, xi2_process_raw_event); bilgi tasimayan Xlib/POSIX donusleri void C adaptorlerinde; glXMakeCurrent(None) ve uyku kesintisi tek satir loglanir
+- [X] Oturum yukleme/kaydetme satir satir, sabit tamponlarla (SessionBufs, RejectBuf; Need/Answer kutulari, list_vt, Option_vt(File), LineParse kutusu kalkti); duman (g): load_start = loop_start = loop_end = save_end
+- [X] X olayi aralik disi yolu tests/app altin izinde (XevOutOfRange -> FollowRejectInput + x_event satiri); sahte X takimi olay cozumunu baglamaz, gercek X protokolu aralik disi deger uretemez
+- [X] dab_limit uctan uca: tests/canvas dab_limit_report (gercek canvas + kabugun saf kare raporu yolu, satir tam bir kez); arayuzden yine tetiklenemez, events.dats log_error katmani yalniz dumanda
+- [X] Tek assume arac zinciriyle de zorlanir: ATSassume cift tanimi derleme/baglama hatasi (tests/link_fixtures, T005)
+** Acik
+- [ ] Kaydirici/yakinlastirma float olgulari IEEE-754 varsayimlarina dayaniyor (NzF olgulari (a)-(e); FTZ/DAZ/fast-math yok varsayimi) (ilkesel olarak indirgenemez: ATS statikleri float bilmez)

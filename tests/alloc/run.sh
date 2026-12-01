@@ -33,16 +33,22 @@ fail=0
 
 directive() { sed -n "s|^// $2: ||p" "$1" | head -n 1; }
 
-# Ortak birimler (bir kez): sys/libc.dats, sys/effect_root.dats, sys/memalloc.c.
+# Ortak birimler (bir kez): sys/libc.dats, sys/effect_root.dats, sys/nzfloat.dats, sys/memalloc.c.
 COMMON=()
-for d in src/sys/libc.dats src/sys/effect_root.dats; do
+for d in src/sys/libc.dats src/sys/effect_root.dats src/sys/nzfloat.dats; do
   b="$(basename "$d" .dats)"
   if ! patsopt "${INCLUDES[@]}" -o "$WORK/${b}_dats.c" -d "$d" > "$WORK/out" 2>&1; then
     echo "FAIL $d: patsopt"; head -n 15 "$WORK/out"; exit 1
   fi
   COMMON+=("$WORK/${b}_dats.c")
 done
-COMMON+=(src/sys/memalloc.c)
+# G30: elle yazilmis C (memalloc.c, test kancalariyla) -Werror ile ayri derlenir; uretilen C -w ile kalir.
+CFLAGS_HAND=()
+for x in "${CFLAGS[@]}"; do [ "$x" = "-w" ] || CFLAGS_HAND+=("$x"); done
+if ! clang "${CFLAGS_HAND[@]}" -Wall -Wextra -Wshadow -pedantic -Werror -Wconversion -Wsign-conversion -Wfloat-conversion -c -o "$WORK/memalloc.o" src/sys/memalloc.c > "$WORK/out" 2>&1; then
+  echo "FAIL src/sys/memalloc.c: clang -Werror"; head -n 15 "$WORK/out"; exit 1
+fi
+COMMON+=("$WORK/memalloc.o")
 
 for f in tests/alloc/*.dats; do
   [ -e "$f" ] || continue

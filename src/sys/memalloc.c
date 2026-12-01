@@ -39,6 +39,9 @@ typedef char mp_mem_hdr_align_check[(sizeof(mp_mem_hdr) % 16 == 0) ? 1 : -1];
 static long mp_mem_blocks;
 static long mp_mem_bytes;
 static mp_mem_hdr *mp_mem_head;
+/* Basarili tahsis cagrisi sayaci (malloc/calloc/realloc; azalmaz): MINEPAINT_MEMCHECK=3 olay dongusunun basinda ve
+   sonunda yazar (sys/mem_io.sats mem_alloc_mark), duman testi dongu icinde tahsis olmadigini sinar. */
+static long mp_mem_alloc_calls;
 
 MP_NORETURN static void mp_mem_alloc_failed(const char *op, size_t a, size_t b) {
   fprintf(stderr,
@@ -103,6 +106,7 @@ static void *mp_mem_alloc_site(size_t bsz, int zero, void *site, const char *op)
   h = mp_mem_forced_failure() ? NULL : (zero ? calloc(1, tot) : malloc(tot));
   if (h == NULL) mp_mem_alloc_failed(op, bsz, 0);
   mp_mem_link(h, bsz, site);
+  mp_mem_alloc_calls += 1;
   return h + 1;
 }
 
@@ -132,6 +136,7 @@ void *atsruntime_realloc_user(void *ptr, size_t bsz) {
   n = mp_mem_forced_failure() ? NULL : realloc(h, tot);
   if (n == NULL) mp_mem_alloc_failed("realloc", bsz, 0);
   mp_mem_link(n, bsz, site);
+  mp_mem_alloc_calls += 1;
   return n + 1;
 }
 
@@ -151,6 +156,7 @@ void *atsruntime_realloc_undef(void *ptr, size_t bsz) { return atsruntime_reallo
    Donusler negatif olmaz: sayaclar yalniz mp_mem_link/unlink'te degisir ve alt tasma durdurulur. */
 int mp_mem_live_blocks(void) { return mp_mem_blocks > INT_MAX ? INT_MAX : (int)mp_mem_blocks; }
 long mp_mem_live_bytes(void) { return mp_mem_bytes; }
+long mp_mem_alloc_calls_total(void) { return mp_mem_alloc_calls; }
 void *mp_mem_first(void) { return mp_mem_head; }
 void *mp_mem_next(void *h) { return h == NULL ? NULL : ((mp_mem_hdr *)h)->next; }
 long mp_mem_block_size(void *h) { return h == NULL ? 0 : (long)((mp_mem_hdr *)h)->size; }

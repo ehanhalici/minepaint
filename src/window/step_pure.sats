@@ -1,0 +1,236 @@
+// src/window/step_pure.sats
+// Olay dongusunun SAF adimi (Bolum 0 madde 4, G21/G22): kabuk (window/events.dats) bir olay ya da saat ornegi
+// okur, bu yuzdeki fonksiyonlara tipli yanit (effect/need.sats `Reply(k, a)`) olarak verir ve donen DUZ planlari
+// (ne cizilecek, hangi canvas GL eylemi, uyku suresi, cikis, kayit, log satiri) kendi etki kanitlariyla yerine
+// getirir. Bu dosya ve step_pure.dats hicbir etki kaniti (`*_IO`) ve ham X/GL yuzu ice almaz (M008); karar,
+// yonlendirme, kip degisimi ve zaman/boyut aritmetigi yalniz buradadir. "Saf" burada etkisiz demektir: arayuz
+// (UiState) ve canvas arenasi kanitsiz islemlerle yerinde guncellenir (ui widget'lari, cv_on_wheel); GL'e dokunan
+// canvas islemleri plan olarak (CanvasCmd) kabuga doner. Plan ve yanitlar duz kayittir: olay basina tahsis yok.
+staload "effect/need.sats"
+staload "window/input.sats"
+staload "canvas/canvas.sats"
+staload "ui/ui.sats"
+staload "sys/screen_px.sats"
+
+// --- Kabugun cozdugu X olayi (sinirda bir kez; ham XEvent alani buraya gelmez) ---
+datatype XevKind =
+    | XevConfigure
+    | XevClient
+    | XevKeyPress
+    | XevKeyRelease
+    | XevGeneric
+    | XevButtonPress
+    | XevButtonRelease
+    | XevMotion
+    | XevOther
+    | XevOutOfRange
+
+// Keysym sinirda bir kez ad'a cozulur.
+datatype KeyName =
+    | KeyEscape
+    | KeySpace
+    | KeyOtherName
+
+// ClientMessage verisi: uygulamanin WM_DELETE_WINDOW atomu mu (kabuk atomu karsilastirir).
+datatype ClientMsg =
+    | ClientWmDelete
+    | ClientOtherMsg
+
+// Cozulmus olay. Alanlarin anlami ture gore: ConfigureNotify w/h = yeni pencere genislik/yukseklik; tus ve hareket
+// olaylari x/y = pencere koordinati; button = ham X tus numarasi (ButtonPress/Release); held = hareketteki basili
+// tus maskesi (MotionNotify); key/key_time = KeyPress/KeyRelease; client = ClientMessage verisi. now = olay okundugu andaki saat (CLOCK_IO, kabukta okunur).
+// Kullanilmayan alanlar sifir/varsayilan degerdir ve o turde okunmaz.
+// Boyut ve konum X'ten gelen C int'leridir; kabuk (window/events.dats decode_xevent) onlari sinirda BIR kez aralik
+// tiplerine ayristirir (sys/screen_px.sats: boyut [0, SCREEN_PX_MAX], konum [-SCREEN_PX_MAX, SCREEN_PX_MAX]; X
+// protokolunde boyut CARD16, konum INT16 oldugundan her gercek deger araliktadir). Aralik disi deger olayi
+// XevOutOfRange yapar: saf adim olayi uygulamaz ve kabuk tek satir loglar (FollowRejectInput, event_reject_line).
+// Bu araliklardan saf adimin tamsayi aritmetigi (kenar cubugu konumu, tuval genisligi) tasmasiz kanitlanir.
+typedef XInput = @{
+    kind = XevKind,
+    x = ScreenPos,
+    y = ScreenPos,
+    w = ScreenExtent,
+    h = ScreenExtent,
+    button = int,
+    held = HeldButton,
+    key = KeyName,
+    key_time = ulint,
+    client = ClientMsg,
+    now = double
+}
+
+fun xinput_blank(k: XevKind, now: double): XInput = "ext#xinput_blank"
+
+// Kuyruktaki siradaki olaya tuketmeden bakis (bosluk tusu otomatik tekrari): present = kuyrukta en az bir olay vardi;
+// is_press / key / key_time yalniz present iken anlamlidir.
+typedef PeekInfo = @{
+    present = bool,
+    is_press = bool,
+    key = KeyName,
+    key_time = ulint
+}
+
+// Bekleyen olay sayisi (XPending) sinirda dogal sayiya ayristirilmis haliyle gelir: @(false, 0) = negatif sayi.
+typedef PendingCount = @(bool, [n:nat] int(n))
+
+// --- Model (uygulama durumu; duz, yiginda/kutuda) ---
+datatype AppPhase =
+    | PhaseRunning
+    | PhaseQuit
+
+datatype KeyState =
+    | KeyUp
+    | KeyDown
+
+typedef AppModel = @{
+    win_w = ScreenExtent,
+    win_h = ScreenExtent,
+    sidebar_w = ScreenExtent,
+    phase = AppPhase,
+    space_key = KeyState,
+    current_mouse_btn = MouseBtn
+}
+
+fun app_model_init(): AppModel = "ext#app_model_init"
+
+// --- Kare basi: kac olay bosaltilacak (spesifikasyon) ---
+// Bir karede en cok MAX_EVENTS_PER_FRAME olay islenir; sayi kare basindaki XPending ile sinirlidir. Kalan olaylar X
+// kuyrugunda kalir ve sonraki karede islenir (hicbir olay atilmaz). Negatif XPending reddedilir: verdict = PendingRejected,
+// count = 0 (kabuk tek satir loglar, bu karede olay bosaltmaz; cizim ve sonraki kare normal surer).
+#define MAX_EVENTS_PER_FRAME 4096
+datatype PendingVerdict =
+    | PendingAccepted
+    | PendingRejected
+
+typedef DrainPlan = [n:nat | n <= MAX_EVENTS_PER_FRAME] @{
+    count = int(n),
+    verdict = PendingVerdict
+}
+
+fun app_drain_plan(r: Reply(nk_pending, PendingCount)): DrainPlan = "ext#app_drain_plan"
+
+// --- Olay ---
+// Canvas'a GL ile cizen eylem (kabuk GL_IO ile yapar): koordinatlar float pencere koordinati, btn X tus numarasi,
+// pan 0/1, pressure kalem basinci, now olay saati. CanvasIdle iken diger alanlar okunmaz.
+datatype CanvasAct =
+    | CanvasIdle
+    | CanvasDown
+    | CanvasMove
+    | CanvasUp
+
+typedef CanvasCmd = @{
+    act = CanvasAct,
+    x = float,
+    y = float,
+    btn = int,
+    pan = int,
+    pressure = float,
+    now = double
+}
+
+// Olaydan sonra kabugun yapacagi ek is: XI2 cerezini isle (kalem basinci girdi durumuna yazilir), bosluk tusu
+// birakildiginda kuyruga bak (otomatik tekrar cifti mi: app_on_peek karar verir) ya da aralik disi olayi logla.
+datatype Follow =
+    | FollowNone
+    | FollowXi2
+    | FollowPeekSpace
+    | FollowRejectInput
+
+typedef EventPlan = @{
+    canvas = CanvasCmd,
+    follow = Follow,
+    key_time = ulint,
+    now = double
+}
+
+// Tek olayin saf adimi: model, arayuz ve canvas'in kanitsiz durumu guncellenir; GL eylemi plan olarak doner.
+// Aralik disi X olayinin (XevOutOfRange) tam log satiri (kabuk LOG_IO ile yazar; olay basina bir satir).
+fun event_reject_line(): string = "ext#app_event_reject_line"
+
+fun app_on_event{n,nb:int}(
+    m: &AppModel,
+    r: Reply(nk_xevent, XInput),
+    canvas: CanvasIn(n),
+    ca: !CanvasArena(n, nb),
+    inp: !InputState,
+    u: &UiState
+): EventPlan = "ext#app_on_event"
+
+// Bosluk birakildiktan sonra kuyruga bakis: kuyruktaki siradaki olay ayni zaman damgali bir bosluk KeyPress'i ise
+// (X'in otomatik tekrar cifti) PeekConsume: kabuk o olayi tuketir ve bosluk basili kalir; degilse bosluk kalkar.
+datatype PeekOutcome =
+    | PeekKeep
+    | PeekConsume
+
+fun app_on_peek(
+    m: &AppModel,
+    release_time: ulint,
+    r: Reply(nk_peek, PeekInfo)
+): PeekOutcome = "ext#app_on_peek"
+
+// --- Kare sonu: cizim, uyku, cikis ---
+datatype RenderMode =
+    | RenderWithSidebar
+    | RenderFloatingToggle
+
+// Cizim duzeni (piksel/izdusum degerleri hesaplanmis): canvas canvas_w x canvas_h'a cizilir; izdusum
+// glViewport(0, 0, win_w, win_h) + glOrtho(0, ortho_w, ortho_h, 0, -1, 1); kenar cubugu sidebar_x'te sidebar_w
+// genisliginde ya da yuzen dugme pencere genisligine (win_wf) gore. sleep_usec: kare sonu uyku (kare hizi).
+typedef FramePlan = @{
+    mode = RenderMode,
+    canvas_w = int,
+    canvas_h = int,
+    win_w = int,
+    win_h = int,
+    ortho_w = double,
+    ortho_h = double,
+    sidebar_x = float,
+    sidebar_w = float,
+    win_wf = float,
+    now = double,
+    sleep_usec = uint
+}
+
+fun app_frame_plan(
+    m: &AppModel,
+    r: Reply(nk_clock, double),
+    u: &UiState
+): FramePlan = "ext#app_frame_plan"
+
+// Kare sonrasi karar (C surucusune donen deger): Running = devam, Quit = dongu biter.
+fun app_continues(m: &AppModel): bool = "ext#app_continues"
+
+// --- Kare retleri (kare cizildikten sonra kabuk okur ve loglar) ---
+// canvas ve ui LOG_IO tutmaz; retleri veri olarak biriktirir. Kabuk kare sonunda kanitsiz okuyucularla toplar
+// (cv_take_rejects, cv_take_input_reject, widgets_take_rejects); hangi satirin yazilacagi ve metni buradadir.
+// Her tur karede en cok bir satir yazar; sira RejectKind sirasidir.
+typedef FrameRejects = @{
+    canvas = CanvasRejects,
+    canvas_input = bool,
+    ui = UiRejects
+}
+
+datatype RejectKind =
+    | RejectDabLimit
+    | RejectCanvasInput
+    | RejectSidebarPanel
+    | RejectSidebarWheel
+    | RejectSidebarText
+
+fun frame_reject_due(r: FrameRejects, k: RejectKind): bool = "ext#frame_reject_due"
+// Rapor sirasi: k. tur (0 dab_limit, 1 canvas_input, 2 sidebar_panel, 3 sidebar_wheel, 4 sidebar_text). Kabuk
+// (window/events.dats report_frame_rejects) ve kare reti uctan uca testi (tests/canvas/limit_report.dats) ayni sirayi
+// buradan alir.
+#define FRAME_REJECT_KINDS 5
+fun frame_reject_kind_at{k:nat | k < FRAME_REJECT_KINDS}(
+    k: int(k)
+): RejectKind = "ext#frame_reject_kind_at"
+// Tam log satiri (yapilandirilmis JSON; kabuk LOG_IO ile yazar).
+fun frame_reject_line(k: RejectKind): string = "ext#frame_reject_line"
+
+// --- Cikis: oturum kaydi karari (yuklemeden gelen SavePolicy) ---
+datatype QuitSave =
+    | QuitWriteSession
+    | QuitReportSuppressed
+
+fun app_quit_save(p: SavePolicy): QuitSave = "ext#app_quit_save"

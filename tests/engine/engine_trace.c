@@ -15,8 +15,10 @@
  *   apply <grup> <i> -> <ok>                     katalog fircasi yuklendi
  * Satir bicimi ve senaryo, refactor oncesi agacin (HEAD 1aa5340, motor dab'i kendisi cizerken) draw_dab_on
  * saplamasiyla uretilen izle bayt bayt aynidir; altin deger o izin SHA-256'sidir.
- * Son satir (stderr): `engine_trace dabs=N live_blocks=K` (K, firca arenasi birakildiktan sonra sayan ayiricinin
- * canli blok sayisidir; 0 olmali).
+ * Son satir (stderr): `engine_trace dabs=N live_blocks=K truncated=T` (K, firca arenasi birakildiktan sonra sayan
+ * ayiricinin canli blok sayisidir; 0 olmali. T, MAX_DABS_PER_MOTION tavaninda kesilen hareket sayisidir; bu senaryoda
+ * 0 olmali: altin iz yalniz tavana ulasmayan hareketleri sabitler. Tavanin kendisi tests/canvas/dab_limit.c'de
+ * gercek kabukla sinanir).
  * ENGINE_DL_LIST: dynload onekleri (betik uretilen C'den okur ve engine_dl.h olarak verir).
  */
 #include <math.h>
@@ -27,7 +29,9 @@
 /* ATS kayitlarinin C karsiliklari (draw_engine/brush_view.sats `Dab`, `Motion`; alan sirasi bildirim sirasidir). */
 typedef struct {
   float x, y, radius, r, g, b, opaque, hardness, aspect, angle;
+  void *extent; /* DabExtent: (void *)0 = DabFinite, (void *)1 = DabUnbounded */
 } Dab;
+#define DAB_UNBOUNDED ((void *)1)
 typedef struct {
   float target_x, target_y, pressure, viewzoom;
   double dtime_left;
@@ -41,10 +45,12 @@ typedef struct {
 /* ext# motor yuzu (BRUSH_LIVE kaniti C'de silinir; BrushId = int, BrushArena = ptr, BrushGroup/StrokeKind = tag). */
 void *brush_arena_new(void);
 void brush_arena_free(void *ba);
+/* minepaint_brush_new: BrushId(n) = int; arena kapasitesi ATS tarafinda statik on kosuldur (bos arenada 0 < BRUSH_CAP). */
 int minepaint_brush_new(void *ba);
 void minepaint_brush_apply_startup(int b, void *ba);
 void minepaint_brush_reset(int b, void *ba);
-int catalog_apply_brush(int b, void *g, int i, void *ba);
+/* catalog_apply_brush toplamdir (brushes/catalog.sats: indeks tipte grubun icinde, i < n); sonucu yoktur. */
+void catalog_apply_brush(int b, void *g, int i, void *ba);
 void *minepaint_brush_stroke_kind(int b, double dtime, void *ba);
 void minepaint_brush_restart(int b, float x, float y, float pressure, void *ba);
 Motion minepaint_brush_motion_begin(int b, float x, float y, float pressure, double dtime, float viewzoom, void *ba);
@@ -54,8 +60,8 @@ void minepaint_brush_motion_finish(int b, Motion m, void *ba);
 int mp_mem_live_blocks(void);
 
 #define STROKE_RESTART ((void *)0)
-/* Uygulamadaki tek yakitla ayni tavan (sys/airlock.sats FUEL_DABS_PER_MOTION); asilirsa test basarisizdir. */
-#define FUEL_DABS_PER_MOTION 65536
+/* Uygulamadaki hareket basina dab tavani (canvas/dab_driver.sats MAX_DABS_PER_MOTION; spesifikasyon, yakit degil). */
+#define MAX_DABS_PER_MOTION 65536
 
 #define DL(n) void n(void);
 #include "engine_dl.h"
@@ -65,26 +71,31 @@ int mp_mem_live_blocks(void);
 #undef DL
 
 static long ndabs;
-static int fuel_exhausted;
+static long truncated;
 
+/* Sinirsiz dab (DabUnbounded) yaricapi libmypaint ifadesinin degeri olan +inf olarak yazilir (eski motor bu dab'i
+   min_fadeout / 0 = +inf yaricapla uretiyordu): satir bicimi degismez. */
 static void record(int layer, int mode, const Dab *d) {
+  float radius = d->extent == DAB_UNBOUNDED ? (float)INFINITY : d->radius;
   ndabs++;
-  printf("dab %d %p %a %a %a %a %a %a %a %a %a %a\n", layer, (void *)(intptr_t)mode, d->x, d->y, d->radius, d->r, d->g,
+  printf("dab %d %p %a %a %a %a %a %a %a %a %a %a\n", layer, (void *)(intptr_t)mode, d->x, d->y, radius, d->r, d->g,
          d->b, d->opaque, d->hardness, d->aspect, d->angle);
 }
 
-/* Kaydedici surucu: canvas/dab_driver.dats brush_stroke_draw'in GL'siz esi. */
+/* Kaydedici surucu: canvas/dab_driver.dats brush_stroke_draw'in GL'siz esi. Tavanda kesme kabuktakiyle aynidir:
+   hareket motion_finish ile bitirilir ve firca yeniden baslatmaya isaretlenir (minepaint_brush_reset). */
 static void sample(int b, int mode, float x, float y, float p, double dt, float vz, void *ba) {
   printf("s %a %a %a %a %a\n", x, y, p, dt, vz);
   if (minepaint_brush_stroke_kind(b, dt, ba) == STROKE_RESTART) {
     minepaint_brush_restart(b, x, y, p, ba);
   } else {
     Motion m = minepaint_brush_motion_begin(b, x, y, p, dt, vz, ba);
-    long k = FUEL_DABS_PER_MOTION;
+    long k = MAX_DABS_PER_MOTION;
+    int cut = 0;
     while (minepaint_brush_motion_pending(m)) {
       Step s;
       if (k == 0) {
-        fuel_exhausted = 1;
+        cut = 1;
         break;
       }
       k--;
@@ -93,6 +104,10 @@ static void sample(int b, int mode, float x, float y, float p, double dt, float 
       m = s.next;
     }
     minepaint_brush_motion_finish(b, m, ba);
+    if (cut) {
+      truncated++;
+      minepaint_brush_reset(b, ba);
+    }
   }
 }
 
@@ -147,8 +162,10 @@ int main(void) {
   for (g = 0; g < 8; g++) {
     if (g == 3) continue; /* favoriler: bos set */
     for (i = 0; i < 4; i++) {
-      int ok = catalog_apply_brush(b, (void *)(intptr_t)g, i, ba);
-      printf("apply %d %d -> %d\n", g, i, ok);
+      /* Senaryo yalniz gecerli (grup, indeks) ciftlerini yukler (i < 4 <= her grubun sayisi; favoriler atlanir):
+         eski bool sonucu burada her zaman 1'di ve satir bicimi korunur. */
+      catalog_apply_brush(b, (void *)(intptr_t)g, i, ba);
+      printf("apply %d %d -> %d\n", g, i, 1);
       minepaint_brush_reset(b, ba);
       stroke(b, 70, 50.0f + 10.0f * (float)i, 150.0f + 20.0f * (float)g, (g + i) % 2, ba);
       minepaint_brush_reset(b, ba);
@@ -159,7 +176,6 @@ int main(void) {
   stroke(b, 50, 10.0f, 10.0f, 0, ba);
   brush_arena_free(ba);
   fflush(stdout);
-  fprintf(stderr, "engine_trace dabs=%ld live_blocks=%d fuel=%s\n", ndabs, mp_mem_live_blocks(),
-          fuel_exhausted ? "exhausted" : "ok");
-  return fuel_exhausted ? 2 : 0;
+  fprintf(stderr, "engine_trace dabs=%ld live_blocks=%d truncated=%ld\n", ndabs, mp_mem_live_blocks(), truncated);
+  return truncated ? 2 : 0;
 }

@@ -8,7 +8,6 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 staload "sys/buf.sats"
-staload "sys/capability.sats"
 staload "sys/fs_io.sats"
 staload "sys/text_io.sats"
 

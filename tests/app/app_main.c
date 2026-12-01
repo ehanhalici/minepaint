@@ -1,0 +1,339 @@
+/* tests/app/app_main.c
+ * Olay dongusunun saf adimi icin basliksiz senaryo (tests/app/run.sh derler; ATS tarafi tests/app/app_trace.dats).
+ *
+ * X sunucusu, libX11, libGL ve canvas birimi BAGLANMAZ: saf adimin (src/window/step_pure.dats) cagirdigi kanitsiz
+ * canvas islevleri (cv_on_wheel; arayuzun cv_set_brush_* / cv_apply_* / cv_get_brush_setting'i) burada kaydedicidir.
+ * Senaryo cozulmus olaylari ve kabugun yanitlarini (bekleyen sayi, saat, kuyruga bakis) verir; her plan / model /
+ * kayit satiri stdout'a yazilir ve tests/app/golden.txt ile bayt bayt karsilastirilir. Kapsam: cikis (Escape,
+ * WM_DELETE_WINDOW), kayit politikasi (SavePolicy), pencere boyutu, kenar cubugu yonlendirmesi ve yuzen dugme,
+ * fare/tekerlek/orta tus pan, bosluk tusu ve otomatik tekrar cifti, tablet basinci (kalem/silgi ucu, zaman asimi),
+ * bekleyen olay sayisi (tavan ve negatif sayi), canvas retlerinin log satirlari, XI2 yuva durum makinesi (yeniden tarama
+ * sinirlamasi), basinc normalizasyonu ve aralik disi X olayi (XevOutOfRange -> FollowRejectInput + ret satiri).
+ * Son satir (stderr): `app_trace lines=N live_blocks=K` (K = durum birakildiktan sonra sayan ayiricinin canli bloklari).
+ */
+#include <stdio.h>
+#include <stdint.h>
+
+typedef void *AppBox;
+
+void *apptest_new(void);
+void apptest_free(void *b);
+void apptest_model(void *b);
+void apptest_event(void *b, int kind, int x, int y, int button, int held, int key, unsigned long key_time, int client,
+                   double now, int cr, void *ca);
+void apptest_peek(void *b, unsigned long release_time, int present, int is_press, int key, unsigned long key_time);
+void apptest_tool(void *b, int eraser, float p, double now);
+void apptest_pending(int raw);
+void apptest_frame(void *b, double now);
+void apptest_quit_save(int policy);
+void apptest_rejects(int mask);
+int apptest_slot_route(int s);
+int apptest_rescan_unknown(int s);
+int apptest_slot_after_clear(int s, int fresh);
+int apptest_slot_with_pressure(int s);
+float apptest_pressure(int evtype, double raw_val, double min_v, double max_v);
+int mp_mem_live_blocks(void);
+
+#define DL(n) void n(void);
+#include "app_dl.h"
+#undef DL
+#define DL(n) int n##flag = 0;
+#include "app_dl.h"
+#undef DL
+
+static long g_lines;
+#define OUT(...) (g_lines++, printf(__VA_ARGS__))
+
+/* --- Kodlar (app_trace.dats ile ayni) --- */
+enum { K_CONFIGURE, K_CLIENT, K_KEYPRESS, K_KEYRELEASE, K_GENERIC, K_BPRESS, K_BRELEASE, K_MOTION, K_OTHER };
+enum { H_NONE, H_LEFT, H_MIDDLE, H_RIGHT };
+enum { KEY_ESCAPE, KEY_SPACE, KEY_OTHER };
+enum { C_WMDELETE, C_OTHER };
+static const char *ACT[] = {"idle", "down", "move", "up"};
+static const char *FOLLOW[] = {"none", "xi2", "peek_space", "reject_input"};
+static const char *SLOT[] = {"unknown", "ignored", "mouse", "stylus", "eraser"};
+static const char *ROUTE[] = {"rescan", "stylus", "eraser", "drop"};
+
+/* --- ATS'in cagirdigi yazicilar --- */
+void apptrace_plan(int act, float x, float y, int btn, int pan, float pressure, double now, int follow) {
+  if (act == 0)
+    OUT("  plan canvas=idle follow=%s\n", FOLLOW[follow]);
+  else
+    OUT("  plan canvas=%s x=%.9g y=%.9g btn=%d pan=%d pressure=%.9g now=%.9g follow=%s\n", ACT[act], (double)x,
+        (double)y, btn, pan, (double)pressure, now, FOLLOW[follow]);
+}
+void apptrace_model(int win_w, int win_h, int quit, int space, int cur_btn) {
+  OUT("  model win=%dx%d phase=%s space=%s btn=%d\n", win_w, win_h, quit ? "quit" : "running", space ? "down" : "up",
+      cur_btn);
+}
+void apptrace_peek(int consume) { OUT("  peek %s\n", consume ? "consume_paired_press" : "keep"); }
+void apptrace_drain(int count, int rejected) { OUT("  drain count=%d %s\n", count, rejected ? "rejected" : "accepted"); }
+void apptrace_frame(int sidebar, int canvas_w, int canvas_h, int win_w, int win_h, double ortho_w, double ortho_h,
+                    float sidebar_x, float sidebar_w, float win_wf, double now, unsigned int sleep_usec, int continues) {
+  OUT("  frame render=%s canvas=%dx%d viewport=%dx%d ortho=%.9gx%.9g sidebar_x=%.9g sidebar_w=%.9g win_wf=%.9g "
+      "now=%.9g sleep_usec=%u continue=%d\n",
+      sidebar ? "sidebar" : "floating_toggle", canvas_w, canvas_h, win_w, win_h, ortho_w, ortho_h, (double)sidebar_x,
+      (double)sidebar_w, (double)win_wf, now, sleep_usec, continues);
+}
+void apptrace_quit(int write) { OUT("  quit %s\n", write ? "write_session" : "report_suppressed"); }
+void apptrace_log(const char *line) { OUT("  log %s\n", line); }
+
+/* --- Kaydedici canvas (saf adimin ve arayuzun kanitsiz canvas cagrilari) --- */
+static unsigned fb(float f) {
+  union {
+    float f;
+    unsigned u;
+  } v;
+  v.f = f;
+  return v.u;
+}
+void cv_on_wheel(int raw, int mx, int my, int dy, void *ca) {
+  (void)ca;
+  OUT("  cv_on_wheel %d %d %d %d\n", raw, mx, my, dy);
+}
+void cv_set_brush_color(int raw, float r, float g, float b, void *ca) {
+  (void)ca;
+  OUT("  cv_set_brush_color %d %08x %08x %08x\n", raw, fb(r), fb(g), fb(b));
+}
+void cv_set_brush_setting(int raw, int id, float v, void *ca) {
+  (void)ca;
+  OUT("  cv_set_brush_setting %d %d %08x\n", raw, id, fb(v));
+}
+void cv_apply_startup(int raw, void *ca) {
+  (void)ca;
+  OUT("  cv_apply_startup %d\n", raw);
+}
+void cv_apply_catalog_brush(int raw, void *g, int i, void *ca) {
+  (void)ca;
+  OUT("  cv_apply_catalog_brush %d %ld %d\n", raw, (long)(intptr_t)g, i);
+}
+float cv_get_brush_setting(int raw, int id, void *ca) {
+  (void)ca;
+  OUT("  cv_get_brush_setting %d %d\n", raw, id);
+  return 0.5f;
+}
+
+/* --- Senaryo yardimcilari --- */
+static void *g_b;
+static double g_now = 10.0;
+enum { CR = 0 };
+
+static void ev(const char *what, int kind, int x, int y, int button, int held, int key, unsigned long t, int client) {
+  OUT("event %s\n", what);
+  apptest_event(g_b, kind, x, y, button, held, key, t, client, g_now, CR, NULL);
+}
+static void press(int x, int y, int b) { ev("button_press", K_BPRESS, x, y, b, H_NONE, KEY_OTHER, 0, C_OTHER); }
+static void release(int x, int y, int b) { ev("button_release", K_BRELEASE, x, y, b, H_NONE, KEY_OTHER, 0, C_OTHER); }
+static void motion(int x, int y, int held) { ev("motion", K_MOTION, x, y, 0, held, KEY_OTHER, 0, C_OTHER); }
+static void key(int kind, int k, unsigned long t) { ev(kind == K_KEYPRESS ? "key_press" : "key_release", kind, 0, 0, 0, H_NONE, k, t, C_OTHER); }
+static void frame(void) {
+  OUT("frame\n");
+  apptest_frame(g_b, g_now);
+}
+static void section(const char *s) { OUT("== %s\n", s); }
+
+/* Tek aygit yuvasinin XI2 olaylari: in_list = yeniden tarama aygiti listede (kalem olarak) bulur mu. Yol RouteRescan
+   ise BIR tazeleme simule edilir (sayilir); hala bilinmiyorsa yuva Ignored olur ve log satiri sayilir. */
+static int g_slot, g_rescans, g_unknown_logs;
+static void xi2_event(const char *what, int in_list) {
+  int route = apptest_slot_route(g_slot);
+  if (route == 0) {
+    g_rescans++;
+    g_slot = apptest_slot_after_clear(g_slot, 0);
+    if (in_list) g_slot = 3; /* tarama aygiti kalem olarak buldu */
+    if (apptest_rescan_unknown(g_slot)) {
+      g_slot = 1; /* DevIgnored */
+      g_unknown_logs++;
+    }
+    route = apptest_slot_route(g_slot);
+  }
+  OUT("xi2 %s route=%s slot=%s rescans=%d unknown_logs=%d\n", what, ROUTE[route], SLOT[g_slot], g_rescans,
+      g_unknown_logs);
+}
+static void xi2_scan(const char *what, int fresh, int in_list) {
+  g_slot = apptest_slot_after_clear(g_slot, fresh);
+  if (in_list) g_slot = 3;
+  OUT("xi2 scan %s slot=%s\n", what, SLOT[g_slot]);
+}
+
+int main(void) {
+#define DL(n) n();
+#include "app_dl.h"
+#undef DL
+  section("bekleyen olay sayisi");
+  apptest_pending(3);
+  apptest_pending(0);
+  apptest_pending(-1);
+  apptest_pending(4096);
+  apptest_pending(100000);
+
+  section("baslangic ve pencere boyutu");
+  g_b = apptest_new();
+  apptest_model(g_b);
+  frame();
+  ev("configure", K_CONFIGURE, 1200, 700, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  frame();
+  ev("configure_narrow", K_CONFIGURE, 200, 400, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  frame();
+  ev("configure", K_CONFIGURE, 1200, 700, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+
+  section("fare vurusu (basincsiz)");
+  press(100, 120, 1);
+  g_now += 0.01;
+  motion(130, 140, H_LEFT);
+  release(130, 140, 1);
+  motion(140, 150, H_NONE);
+
+  section("tablet: kalem basinci, silgi ucu, zaman asimi");
+  g_now = 20.0;
+  apptest_tool(g_b, 0, 0.42f, g_now);
+  press(200, 200, 1);
+  g_now += 0.01;
+  apptest_tool(g_b, 0, 0.66f, g_now);
+  motion(210, 205, H_LEFT);
+  release(210, 205, 1);
+  apptest_tool(g_b, 1, 0.3f, g_now);
+  press(220, 220, 1);
+  motion(230, 225, H_LEFT);
+  release(230, 225, 1);
+  apptest_tool(g_b, 0, 0.005f, g_now);
+  press(240, 240, 1);
+  release(240, 240, 1);
+  apptest_tool(g_b, 0, 1.7f, g_now);
+  press(250, 250, 1);
+  release(250, 250, 1);
+  g_now += 0.6;
+  press(260, 260, 1);
+  release(260, 260, 1);
+
+  section("tekerlek ve orta tus pan");
+  press(300, 300, 4);
+  press(300, 300, 5);
+  release(300, 300, 4);
+  press(310, 310, 2);
+  motion(320, 330, H_MIDDLE);
+  release(320, 330, 1);
+  release(320, 330, 2);
+  press(330, 330, 3);
+  motion(340, 340, H_RIGHT);
+  release(340, 340, 3);
+
+  section("bosluk tusu ve otomatik tekrar cifti");
+  key(K_KEYPRESS, KEY_SPACE, 1000);
+  press(400, 400, 1);
+  motion(410, 410, H_LEFT);
+  release(410, 410, 1);
+  key(K_KEYRELEASE, KEY_SPACE, 1050);
+  OUT("peek paired (ayni zaman, bosluk basmasi)\n");
+  apptest_peek(g_b, 1050, 1, 1, KEY_SPACE, 1050);
+  key(K_KEYRELEASE, KEY_SPACE, 1100);
+  OUT("peek farkli zaman\n");
+  apptest_peek(g_b, 1100, 1, 1, KEY_SPACE, 1101);
+  key(K_KEYPRESS, KEY_SPACE, 1200);
+  key(K_KEYRELEASE, KEY_SPACE, 1300);
+  OUT("peek kuyruk bos\n");
+  apptest_peek(g_b, 1300, 0, 0, KEY_OTHER, 0);
+  key(K_KEYPRESS, KEY_SPACE, 1400);
+  key(K_KEYRELEASE, KEY_SPACE, 1500);
+  OUT("peek baska tus\n");
+  apptest_peek(g_b, 1500, 1, 1, KEY_OTHER, 1500);
+  key(K_KEYPRESS, KEY_OTHER, 1600);
+  key(K_KEYRELEASE, KEY_OTHER, 1700);
+
+  section("kenar cubugu yonlendirmesi ve yuzen dugme");
+  frame();
+  press(1100, 330, 1); /* kenar cubugu (x >= 950): kaydirici */
+  motion(1120, 330, H_LEFT);
+  release(1120, 330, 1);
+  ev("wheel_in_sidebar", K_BPRESS, 1000, 560, 5, H_NONE, KEY_OTHER, 0, C_OTHER);
+  press(1175, 25, 1); /* kenar cubugunu kapat */
+  release(1175, 25, 1);
+  frame();
+  press(1100, 330, 1); /* kenar cubugu kapali: tuval */
+  release(1100, 330, 1);
+  g_now += 1.0;
+  motion(1195, 20, H_NONE); /* kenar uzerinde gezinme */
+  frame();
+  press(1190, 20, 1); /* yuzen dugme: kenar cubugunu ac */
+  release(1190, 20, 1);
+  frame();
+
+  section("xi2 cerezi ve diger olaylar");
+  ev("generic", K_GENERIC, 0, 0, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  ev("other", K_OTHER, 0, 0, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  ev("client_other", K_CLIENT, 0, 0, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  frame();
+
+  section("cikis: WM_DELETE_WINDOW");
+  ev("client_wm_delete", K_CLIENT, 0, 0, 0, H_NONE, KEY_OTHER, 0, C_WMDELETE);
+  frame();
+  apptest_free(g_b);
+
+  section("cikis: Escape");
+  g_b = apptest_new();
+  key(K_KEYPRESS, KEY_ESCAPE, 5);
+  frame();
+  apptest_free(g_b);
+  g_b = NULL;
+
+  section("cikista kayit politikasi");
+  OUT("policy save_allowed\n");
+  apptest_quit_save(0);
+  OUT("policy load_failed\n");
+  apptest_quit_save(1);
+  OUT("policy load_truncated\n");
+  apptest_quit_save(2);
+
+  section("kare retleri (kare sonrasi log)");
+  {
+    static const int masks[] = {0, 1, 4, 8, 16, 32, 63};
+    unsigned k;
+    for (k = 0; k < sizeof masks / sizeof masks[0]; k++) {
+      OUT("rejects mask=%d (1 dab_limit, 4 canvas_input, 8 sidebar_panel, 16 sidebar_wheel, 32 sidebar_text)\n",
+          masks[k]);
+      apptest_rejects(masks[k]);
+    }
+  }
+
+  section("xi2 yeniden tarama sinirlamasi");
+  g_slot = 0;
+  xi2_scan("kurulum (aygit listede yok)", 1, 0);
+  xi2_event("bilinmeyen kimlik 1. olay", 0);
+  xi2_event("ayni kimlik 2. olay", 0);
+  xi2_event("ayni kimlik 3. olay", 0);
+  xi2_scan("XI_DeviceChanged (isaret korunur)", 0, 0);
+  xi2_event("DeviceChanged sonrasi", 0);
+  xi2_scan("XI_HierarchyChanged (isaret silinir)", 1, 0);
+  xi2_event("Hierarchy sonrasi 1. olay (aygit takildi)", 1);
+  xi2_event("Hierarchy sonrasi 2. olay", 1);
+  OUT("xi2 slot_with_pressure mouse=%s unknown=%s eraser=%s\n", SLOT[apptest_slot_with_pressure(2)],
+      SLOT[apptest_slot_with_pressure(0)], SLOT[apptest_slot_with_pressure(4)]);
+
+  section("xi2 basinc normalizasyonu");
+  OUT("xi2 pressure motion 512/[0,1024]=%.9g press 10/[0,1024]=%.9g motion 10/[0,1024]=%.9g\n",
+      (double)apptest_pressure(17, 512.0, 0.0, 1024.0), (double)apptest_pressure(15, 10.0, 0.0, 1024.0),
+      (double)apptest_pressure(17, 10.0, 0.0, 1024.0));
+  OUT("xi2 pressure over 2000/[0,1024]=%.9g under -5/[0,1024]=%.9g empty_range 5.5/[5,5]=%.9g\n",
+      (double)apptest_pressure(17, 2000.0, 0.0, 1024.0), (double)apptest_pressure(17, -5.0, 0.0, 1024.0),
+      (double)apptest_pressure(17, 5.5, 5.0, 5.0));
+
+  /* Aralik disi X olayi: kabugun decode_xevent'i gibi ayristirilir (konum |x| > 65535, boyut > 65535 ya da < 0):
+     olay XevOutOfRange olur, saf adim onu uygulamaz (canvas=idle, model degismez) ve takip FollowRejectInput'tur;
+     kabuk tek satir loglar (window/events.dats perform_follow). */
+  section("aralik disi X olayi (XevOutOfRange)");
+  g_b = apptest_new();
+  ev("configure", K_CONFIGURE, 1200, 700, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  motion(70000, 10, H_NONE);
+  press(10, -70000, 1);
+  release(65536, 65536, 1);
+  ev("configure_out_of_range", K_CONFIGURE, 70000, 600, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  ev("configure_negative", K_CONFIGURE, 800, -1, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  press(100, 120, 1); /* aralik icindeki olay normal islenir */
+  frame();
+  apptest_free(g_b);
+  g_b = NULL;
+
+  fflush(stdout);
+  fprintf(stderr, "app_trace lines=%ld live_blocks=%d\n", g_lines, mp_mem_live_blocks());
+  return 0;
+}

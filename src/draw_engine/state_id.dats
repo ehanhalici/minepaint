@@ -1,68 +1,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
+#include "sys/bounded_int.hats"
 staload "draw_engine/state_id.sats"
-#include "sys/airlock.hats"
-#include "sys/arena.hats"
-
-// Ters tablo (veri): indeks -> varyant. Sira state_ix ile ayni.
-// Ters tablo (indeks -> varyant) dosya duzeyinde degil yigin dizisidir: tahsis yok (G25), her cagrida kurulur.
-fn state_tab_at(k: Ix(44)): BrushState = let
-    var tab = @[@{v = BrushState}][44](
-        @{v = StX()},
-        @{v = StY()},
-        @{v = StPressure()},
-        @{v = StPartialDabs()},
-        @{v = StActualRadius()},
-        @{v = StN5()},
-        @{v = StN6()},
-        @{v = StN7()},
-        @{v = StN8()},
-        @{v = StN9()},
-        @{v = StN10()},
-        @{v = StN11()},
-        @{v = StN12()},
-        @{v = StN13()},
-        @{v = StActualX()},
-        @{v = StActualY()},
-        @{v = StNormDxSlow()},
-        @{v = StNormDySlow()},
-        @{v = StNormSpeed1Slow()},
-        @{v = StNormSpeed2Slow()},
-        @{v = StStroke()},
-        @{v = StStrokeStarted()},
-        @{v = StN22()},
-        @{v = StN23()},
-        @{v = StActualEllipticalDabRatio()},
-        @{v = StActualEllipticalDabAngle()},
-        @{v = StN26()},
-        @{v = StN27()},
-        @{v = StN28()},
-        @{v = StN29()},
-        @{v = StViewzoom()},
-        @{v = StViewrotation()},
-        @{v = StN32()},
-        @{v = StN33()},
-        @{v = StN34()},
-        @{v = StFlip()},
-        @{v = StN36()},
-        @{v = StN37()},
-        @{v = StN38()},
-        @{v = StN39()},
-        @{v = StDabsPerBasicRadius()},
-        @{v = StDabsPerActualRadius()},
-        @{v = StDabsPerSecond()},
-        @{v = StN43()}
-    )
-    val e = tab[k]
-in
-    e.v
-end
-
-implement state_try(i) = let
-    val @(ok, k) = ix_try(i, 44)
-in
-    @(ok, state_tab_at(k))
-end
 
 // Tam kapsamli tablo: varyant basina bir kol (veri tablosu; R17 istisnasi).
 implement state_ix(s) =
@@ -71,7 +10,7 @@ implement state_ix(s) =
     | StY() => 1
     | StPressure() => 2
     | StPartialDabs() => 3
-    | StActualRadius() => 4
+    | StN4() => 4
     | StN5() => 5
     | StN6() => 6
     | StN7() => 7

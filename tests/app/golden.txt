@@ -1,0 +1,292 @@
+== bekleyen olay sayisi
+  drain count=3 accepted
+  drain count=0 accepted
+  drain count=0 rejected
+  drain count=4096 accepted
+  drain count=4096 accepted
+== baslangic ve pencere boyutu
+  model win=1000x600 phase=running space=up btn=0
+frame
+  frame render=sidebar canvas=750x600 viewport=1000x600 ortho=1000x600 sidebar_x=750 sidebar_w=250 win_wf=1000 now=10 sleep_usec=10000 continue=1
+event configure
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=0
+frame
+  frame render=sidebar canvas=950x700 viewport=1200x700 ortho=1200x700 sidebar_x=950 sidebar_w=250 win_wf=1200 now=10 sleep_usec=10000 continue=1
+event configure_narrow
+  plan canvas=idle follow=none
+  model win=200x400 phase=running space=up btn=0
+frame
+  frame render=sidebar canvas=1x400 viewport=200x400 ortho=200x400 sidebar_x=-50 sidebar_w=250 win_wf=200 now=10 sleep_usec=10000 continue=1
+event configure
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=0
+== fare vurusu (basincsiz)
+event button_press
+  plan canvas=down x=100 y=120 btn=1 pan=0 pressure=0.800000012 now=10 follow=none
+  model win=1200x700 phase=running space=up btn=1
+event motion
+  plan canvas=move x=130 y=140 btn=1 pan=0 pressure=0.800000012 now=10.01 follow=none
+  model win=1200x700 phase=running space=up btn=1
+event button_release
+  plan canvas=up x=130 y=140 btn=1 pan=0 pressure=0 now=10.01 follow=none
+  model win=1200x700 phase=running space=up btn=0
+event motion
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=0
+== tablet: kalem basinci, silgi ucu, zaman asimi
+event button_press
+  plan canvas=down x=200 y=200 btn=1 pan=0 pressure=0.419999987 now=20 follow=none
+  model win=1200x700 phase=running space=up btn=1
+event motion
+  plan canvas=move x=210 y=205 btn=1 pan=0 pressure=0.660000026 now=20.01 follow=none
+  model win=1200x700 phase=running space=up btn=1
+event button_release
+  plan canvas=up x=210 y=205 btn=1 pan=0 pressure=0 now=20.01 follow=none
+  model win=1200x700 phase=running space=up btn=0
+event button_press
+  plan canvas=down x=220 y=220 btn=3 pan=0 pressure=0.300000012 now=20.01 follow=none
+  model win=1200x700 phase=running space=up btn=3
+event motion
+  plan canvas=move x=230 y=225 btn=3 pan=0 pressure=0.300000012 now=20.01 follow=none
+  model win=1200x700 phase=running space=up btn=3
+event button_release
+  plan canvas=up x=230 y=225 btn=3 pan=0 pressure=0 now=20.01 follow=none
+  model win=1200x700 phase=running space=up btn=3
+event button_press
+  plan canvas=down x=240 y=240 btn=3 pan=0 pressure=0.00999999978 now=20.01 follow=none
+  model win=1200x700 phase=running space=up btn=3
+event button_release
+  plan canvas=up x=240 y=240 btn=3 pan=0 pressure=0 now=20.01 follow=none
+  model win=1200x700 phase=running space=up btn=3
+event button_press
+  plan canvas=down x=250 y=250 btn=3 pan=0 pressure=1 now=20.01 follow=none
+  model win=1200x700 phase=running space=up btn=3
+event button_release
+  plan canvas=up x=250 y=250 btn=3 pan=0 pressure=0 now=20.01 follow=none
+  model win=1200x700 phase=running space=up btn=3
+event button_press
+  plan canvas=down x=260 y=260 btn=3 pan=0 pressure=0.800000012 now=20.61 follow=none
+  model win=1200x700 phase=running space=up btn=3
+event button_release
+  plan canvas=up x=260 y=260 btn=3 pan=0 pressure=0 now=20.61 follow=none
+  model win=1200x700 phase=running space=up btn=3
+== tekerlek ve orta tus pan
+event button_press
+  cv_on_wheel 0 300 300 -1
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=3
+event button_press
+  cv_on_wheel 0 300 300 1
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=3
+event button_release
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=3
+event button_press
+  plan canvas=down x=310 y=310 btn=2 pan=1 pressure=0.800000012 now=20.61 follow=none
+  model win=1200x700 phase=running space=up btn=2
+event motion
+  plan canvas=move x=320 y=330 btn=2 pan=1 pressure=0.800000012 now=20.61 follow=none
+  model win=1200x700 phase=running space=up btn=2
+event button_release
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=2
+event button_release
+  plan canvas=up x=320 y=330 btn=2 pan=1 pressure=0 now=20.61 follow=none
+  model win=1200x700 phase=running space=up btn=0
+event button_press
+  plan canvas=down x=330 y=330 btn=3 pan=0 pressure=0.800000012 now=20.61 follow=none
+  model win=1200x700 phase=running space=up btn=3
+event motion
+  plan canvas=move x=340 y=340 btn=3 pan=0 pressure=0.800000012 now=20.61 follow=none
+  model win=1200x700 phase=running space=up btn=3
+event button_release
+  plan canvas=up x=340 y=340 btn=3 pan=0 pressure=0 now=20.61 follow=none
+  model win=1200x700 phase=running space=up btn=0
+== bosluk tusu ve otomatik tekrar cifti
+event key_press
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=down btn=0
+event button_press
+  plan canvas=down x=400 y=400 btn=1 pan=1 pressure=0.800000012 now=20.61 follow=none
+  model win=1200x700 phase=running space=down btn=1
+event motion
+  plan canvas=move x=410 y=410 btn=1 pan=1 pressure=0.800000012 now=20.61 follow=none
+  model win=1200x700 phase=running space=down btn=1
+event button_release
+  plan canvas=up x=410 y=410 btn=1 pan=1 pressure=0 now=20.61 follow=none
+  model win=1200x700 phase=running space=down btn=0
+event key_release
+  plan canvas=idle follow=peek_space
+  model win=1200x700 phase=running space=down btn=0
+peek paired (ayni zaman, bosluk basmasi)
+  peek consume_paired_press
+  model win=1200x700 phase=running space=down btn=0
+event key_release
+  plan canvas=idle follow=peek_space
+  model win=1200x700 phase=running space=down btn=0
+peek farkli zaman
+  peek keep
+  model win=1200x700 phase=running space=up btn=0
+event key_press
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=down btn=0
+event key_release
+  plan canvas=idle follow=peek_space
+  model win=1200x700 phase=running space=down btn=0
+peek kuyruk bos
+  peek keep
+  model win=1200x700 phase=running space=up btn=0
+event key_press
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=down btn=0
+event key_release
+  plan canvas=idle follow=peek_space
+  model win=1200x700 phase=running space=down btn=0
+peek baska tus
+  peek keep
+  model win=1200x700 phase=running space=up btn=0
+event key_press
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=0
+event key_release
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=0
+== kenar cubugu yonlendirmesi ve yuzen dugme
+frame
+  frame render=sidebar canvas=950x700 viewport=1200x700 ortho=1200x700 sidebar_x=950 sidebar_w=250 win_wf=1200 now=20.61 sleep_usec=10000 continue=1
+event button_press
+  cv_set_brush_setting 0 4 3f1e79e8
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=1
+event motion
+  cv_set_brush_setting 0 4 3f36db6e
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=1
+event button_release
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=0
+event wheel_in_sidebar
+  cv_on_wheel 0 1000 560 1
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=0
+event button_press
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=1
+event button_release
+  plan canvas=up x=1175 y=25 btn=1 pan=0 pressure=0 now=20.61 follow=none
+  model win=1200x700 phase=running space=up btn=0
+frame
+  frame render=floating_toggle canvas=1200x700 viewport=1200x700 ortho=1200x700 sidebar_x=950 sidebar_w=250 win_wf=1200 now=20.61 sleep_usec=10000 continue=1
+event button_press
+  plan canvas=down x=1100 y=330 btn=1 pan=0 pressure=0.800000012 now=20.61 follow=none
+  model win=1200x700 phase=running space=up btn=1
+event button_release
+  plan canvas=up x=1100 y=330 btn=1 pan=0 pressure=0 now=20.61 follow=none
+  model win=1200x700 phase=running space=up btn=0
+event motion
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=0
+frame
+  frame render=floating_toggle canvas=1200x700 viewport=1200x700 ortho=1200x700 sidebar_x=950 sidebar_w=250 win_wf=1200 now=21.61 sleep_usec=10000 continue=1
+event button_press
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=1
+event button_release
+  plan canvas=up x=1190 y=20 btn=1 pan=0 pressure=0 now=21.61 follow=none
+  model win=1200x700 phase=running space=up btn=0
+frame
+  frame render=sidebar canvas=950x700 viewport=1200x700 ortho=1200x700 sidebar_x=950 sidebar_w=250 win_wf=1200 now=21.61 sleep_usec=10000 continue=1
+== xi2 cerezi ve diger olaylar
+event generic
+  plan canvas=idle follow=xi2
+  model win=1200x700 phase=running space=up btn=0
+event other
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=0
+event client_other
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=0
+frame
+  frame render=sidebar canvas=950x700 viewport=1200x700 ortho=1200x700 sidebar_x=950 sidebar_w=250 win_wf=1200 now=21.61 sleep_usec=10000 continue=1
+== cikis: WM_DELETE_WINDOW
+event client_wm_delete
+  plan canvas=idle follow=none
+  model win=1200x700 phase=quit space=up btn=0
+frame
+  frame render=sidebar canvas=950x700 viewport=1200x700 ortho=1200x700 sidebar_x=950 sidebar_w=250 win_wf=1200 now=21.61 sleep_usec=10000 continue=0
+== cikis: Escape
+event key_press
+  plan canvas=idle follow=none
+  model win=1000x600 phase=quit space=up btn=0
+frame
+  frame render=sidebar canvas=750x600 viewport=1000x600 ortho=1000x600 sidebar_x=750 sidebar_w=250 win_wf=1000 now=21.61 sleep_usec=10000 continue=0
+== cikista kayit politikasi
+policy save_allowed
+  quit write_session
+policy load_failed
+  quit report_suppressed
+policy load_truncated
+  quit report_suppressed
+== kare retleri (kare sonrasi log)
+rejects mask=0 (1 dab_limit, 4 canvas_input, 8 sidebar_panel, 16 sidebar_wheel, 32 sidebar_text)
+rejects mask=1 (1 dab_limit, 4 canvas_input, 8 sidebar_panel, 16 sidebar_wheel, 32 sidebar_text)
+  log {"level":"warn","event":"dab_limit","status":"rejected","reason":"max_dabs_per_motion","fallback":"truncate_motion"}
+rejects mask=4 (1 dab_limit, 4 canvas_input, 8 sidebar_panel, 16 sidebar_wheel, 32 sidebar_text)
+  log {"level":"warn","event":"canvas_input","status":"rejected","reason":"out_of_range","fallback":"skip_event"}
+rejects mask=8 (1 dab_limit, 4 canvas_input, 8 sidebar_panel, 16 sidebar_wheel, 32 sidebar_text)
+  log {"level":"warn","event":"sidebar_panel","status":"rejected","reason":"out_of_range","fallback":"skip_frame"}
+rejects mask=16 (1 dab_limit, 4 canvas_input, 8 sidebar_panel, 16 sidebar_wheel, 32 sidebar_text)
+  log {"level":"warn","event":"sidebar_wheel","status":"rejected","reason":"out_of_range","fallback":"no_scroll"}
+rejects mask=32 (1 dab_limit, 4 canvas_input, 8 sidebar_panel, 16 sidebar_wheel, 32 sidebar_text)
+  log {"level":"warn","event":"sidebar_text","status":"rejected","reason":"text_too_long","fallback":"truncate"}
+rejects mask=63 (1 dab_limit, 4 canvas_input, 8 sidebar_panel, 16 sidebar_wheel, 32 sidebar_text)
+  log {"level":"warn","event":"dab_limit","status":"rejected","reason":"max_dabs_per_motion","fallback":"truncate_motion"}
+  log {"level":"warn","event":"canvas_input","status":"rejected","reason":"out_of_range","fallback":"skip_event"}
+  log {"level":"warn","event":"sidebar_panel","status":"rejected","reason":"out_of_range","fallback":"skip_frame"}
+  log {"level":"warn","event":"sidebar_wheel","status":"rejected","reason":"out_of_range","fallback":"no_scroll"}
+  log {"level":"warn","event":"sidebar_text","status":"rejected","reason":"text_too_long","fallback":"truncate"}
+== xi2 yeniden tarama sinirlamasi
+xi2 scan kurulum (aygit listede yok) slot=unknown
+xi2 bilinmeyen kimlik 1. olay route=drop slot=ignored rescans=1 unknown_logs=1
+xi2 ayni kimlik 2. olay route=drop slot=ignored rescans=1 unknown_logs=1
+xi2 ayni kimlik 3. olay route=drop slot=ignored rescans=1 unknown_logs=1
+xi2 scan XI_DeviceChanged (isaret korunur) slot=ignored
+xi2 DeviceChanged sonrasi route=drop slot=ignored rescans=1 unknown_logs=1
+xi2 scan XI_HierarchyChanged (isaret silinir) slot=unknown
+xi2 Hierarchy sonrasi 1. olay (aygit takildi) route=stylus slot=stylus rescans=2 unknown_logs=1
+xi2 Hierarchy sonrasi 2. olay route=stylus slot=stylus rescans=2 unknown_logs=1
+xi2 slot_with_pressure mouse=stylus unknown=stylus eraser=eraser
+== xi2 basinc normalizasyonu
+xi2 pressure motion 512/[0,1024]=0.5 press 10/[0,1024]=0.0500000007 motion 10/[0,1024]=0.009765625
+xi2 pressure over 2000/[0,1024]=1 under -5/[0,1024]=0 empty_range 5.5/[5,5]=0.5
+== aralik disi X olayi (XevOutOfRange)
+event configure
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=0
+event motion
+  plan canvas=idle follow=reject_input
+  log {"level":"warn","event":"x_event","status":"rejected","reason":"coord_out_of_range","fallback":"skip_event"}
+  model win=1200x700 phase=running space=up btn=0
+event button_press
+  plan canvas=idle follow=reject_input
+  log {"level":"warn","event":"x_event","status":"rejected","reason":"coord_out_of_range","fallback":"skip_event"}
+  model win=1200x700 phase=running space=up btn=0
+event button_release
+  plan canvas=idle follow=reject_input
+  log {"level":"warn","event":"x_event","status":"rejected","reason":"coord_out_of_range","fallback":"skip_event"}
+  model win=1200x700 phase=running space=up btn=0
+event configure_out_of_range
+  plan canvas=idle follow=reject_input
+  log {"level":"warn","event":"x_event","status":"rejected","reason":"coord_out_of_range","fallback":"skip_event"}
+  model win=1200x700 phase=running space=up btn=0
+event configure_negative
+  plan canvas=idle follow=reject_input
+  log {"level":"warn","event":"x_event","status":"rejected","reason":"coord_out_of_range","fallback":"skip_event"}
+  model win=1200x700 phase=running space=up btn=0
+event button_press
+  plan canvas=down x=100 y=120 btn=1 pan=0 pressure=0.800000012 now=21.61 follow=none
+  model win=1200x700 phase=running space=up btn=1
+frame
+  frame render=sidebar canvas=950x700 viewport=1200x700 ortho=1200x700 sidebar_x=950 sidebar_w=250 win_wf=1200 now=21.61 sleep_usec=10000 continue=1

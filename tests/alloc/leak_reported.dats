@@ -11,7 +11,7 @@ staload "sys/effect_root.sats"
 implement main0() = let
     val (logio, clk, fsio | ()) = env_open()
     val r = ref<int>(41)
-    val () = !r := !r + 1
+    val () = !r := 42
 in
     env_close(logio, clk, fsio |)
 end

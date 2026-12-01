@@ -12,22 +12,23 @@ G01 staload dizesi, G16 bagama dizesi) yalniz yorumlari maskelenmis metni tarar.
 Kurallar (eski, hepsi engelleyici):
   R1 yasakli simgeler: $UNSAFE, castfn, %{ ... , $extfcall (src altinda hicbir yerde)
   R2 `assume` yalniz izinli sahip modullerde (ASSUME_ALLOWED: dosya -> sayi)
-  R3 `praxi` hicbir yerde yok (aksiyom yok; cap_mint/cap_burn sys/capability.dats'ta primplement ile ispatli);
+  R3 `praxi` hicbir yerde yok (aksiyom yok; etki kanitlari sahip dosyada yerel dataview'dur, sys/capability.sats);
      `extern prfun` hicbir yerde yok
   R4 `mp_id_ptr` .dats/.hats icinde adlandirilamaz (yalniz .sats ve cprelude.h)
-  R5 kendini cagiran fun/fnx metrik (.<...>.) tasimali; tek istisna "tek izinli sonsuz dongu" isaretli fonksiyon
+  R5 kendini cagiran fun/fnx metrik (.<...>.) tasimali; istisna yoktur (sonsuz dongu ATS'te yok: window/driver.cats)
   R6 fonksiyon govdesi icinde `case-` yok (duz `case` icin G05)
   R8 ptr tabanli sinir hava kilidi ailesi (airlock_*_n, airlock_alloc) yok: tamponlar tipli arrayref + Ix(n)
   R9 `gl*` (GL) bildirimleri yalniz src/gl/gl_io.sats icinde (GL_IO efekt kaniti); glX* yalniz src/gl/glx.sats
-  R10 malloc/free/memset/realloc cagrilari yalniz src/sys/libc.dats (heap_new/heap_free/bytes_zero)
+  R10 malloc/free/memset/realloc cagrilari yalniz src/sys/libc.dats (heap_new/heap_free)
   R11 etki bildirimleri tek yerde: X11 sunucu cagrilari (X*, mp_x_*, c_xi2_query_*/cookie_get|free_data...; salt veri okuyucular serbest) x11/x_io.sats; dosya/ortam (fopen..getenv) sys/fs_io.sats; zaman (gettimeofday, usleep) sys/libc.dats + clock_io.sats
   R13 odunc "gorunum" tipi yok: MpText/MpXEvent/MpSwa/MpHints/MpDisplay/MpVisual/MpXVisual/MpGlCtx yasak (sahipli Buf(k)/Display + `!`)
   R15 joker kolu yok: `| _ =>` yasak (kapsamli case+; dis dunya tamsayilari tipli tablolarla ayristirilir)
   R16 .cats/.h icinde algoritma yok: for/while yalniz sinir korumasi airlock_cstr_len'de (algoritma ATS'tedir)
   R19 Text(n) NUL kaniti (tip durumu): `!Text` alan C islemleri yalniz salt okurlardir; yazicilar `!Text(n) >> TextRaw(n)` tipindedir ve ancak text_seal ile Text'e doner
-  R18 cap_mint/cap_burn yalniz kanit ureten kaynak modullerde (mapping, brush, layer, canvas, window, effect_root).
-      Ikinci savunma hattidir: asil sinir tiptedir (CAP_AUTH_* yetkisi yalniz sahip dosyada assume edilir, G03).
-      CAP_AUTH_X adi yalniz capability.sats ve X'in ASSUME_OWNERS sahibinde gecebilir (yetki disari sizdirilmaz)
+  R18 etki kaniti kuruculari (EFF_X/EFF_GL/EFF_LOG/EFF_CLOCK/EFF_FS) yalniz kanit ureten kaynak modullerde
+      (CAP_SITES: window, effect_root). Ikinci savunma hattidir: asil sinir tiptedir (WIN_IO/ENV_IO yalniz sahip
+      dosyada yerel dataview'a assume edilir, G03; baska dosyada kurucu gorunmez). Eski genel uretim adlari
+      (cap_mint, cap_burn, CAP_AUTH_*) hicbir yerde gecemez.
   R14 ekran/baglam yasam dongusu cagrilari (mp_x_open_display, mp_x_close_display, glXCreateContext, glXDestroyContext) yalniz window.dats
   R7 duz `Option(`/`Some(`/`None()` yok: kutulu kurucu her cagrida bellek ayirir ve GC yoktur
      (Option_vt / option_v / duz demet @(bool, x) kullanin)
@@ -37,6 +38,18 @@ Kurallar (garanti adli; .agents/skills/ats2-safety-guarantees/SKILL.md G01..G30)
   G02  denetimsiz donusum/aksiyom: `castvwtp*`, `$solver_assert`; govdesiz `prfun`/`prfn` ancak src icinde
        ayni adin `primplement`i varsa (praxi: R3, hicbir yerde)
   G03  `assume` AD ile denetlenir: ASSUME_OWNERS (ad -> sahip dosya), her ad tam bir kez
+  G18f snprintf bicim dizesi <-> adaptor arguman turleri (sys/text_io.sats mp_snprintf_i/_f/_fff/_ifff): her
+       cagrinin bicim argumani bir dize sabiti, sabit donduren bir fonksiyonun (her `=> "..."` kolu) cagrisi ya da
+       sarmalayicinin parametresidir (sarmalayicinin her cagri yeri ayni kurala tabidir); donusumler adaptorun
+       arguman sirasina ve turune tam uyar (%d int, %f/%.Nf double; baska donusum, `*` genislik ve fazla/eksik
+       donusum hatadir). Tutarsizlik C'de tanimsiz davranistir; derleyici bicim dizesi parametre oldugu icin goremez
+  G03f kayan literal tablosu (sys/nzfloat.sats FLit(n, d) <-> nzfloat.dats flit_val kollari): her kolun ondalik
+       metni tam olarak n/d'dir, d > 0, kurucu kumeleri esittir ve binary32 yuvarlamasi (0 ve 1 dahil) tam degerlerin
+       sirasini KESIN korur (pozitiflik ve lo < hi statik kisittan binary32 degerine tasinir)
+  G03d kayan bolme yalniz FLOAT_DIV_OWNER (src/sys/nzfloat.dats): `g0float_div*`/`g1float_div*`, kanitli ilkel
+       `mp_nzf_div_*`, yerel `f_div`/`d_div` yardimcisi ve bir kayan literalin bolunen ya da bolen oldugu `/`.
+       Metin sezgisidir (degisken / degisken ayirt edilemez); kesin ikizi uretilen C'de check_tailcall.py T004 ve
+       baglama kapisi sys/checked_int.cats'tir
   G04  `g1ofg0*`, `g0ofg1*` hicbir yerde (yukseltme yalniz airlock_int + `if`)
   G05  kapsamli eslesme: duz `case` (case+ degil), `val-`, `$showtype`
   G05b joker kolu: `| x =>` (ciplak kucuk harfli degisken) ve demet jokeri `| (_, _) =>`; yalniz o eslesmenin
@@ -46,12 +59,16 @@ Kurallar (garanti adli; .agents/skills/ats2-safety-guarantees/SKILL.md G01..G30)
   G06b `$extval`/`$extype`/`$extype_struct`/`$extkind`/`extern val|var` yalniz EXT_BOUNDARY dosyalarinda
   G08  yuklu kurucusu olan `datatype` (`of ()` haric; datavtype/dataviewtype serbest)
   G11  `fun/fnx ... and ...` grubunda cagri cevrimi varsa her uye `.<...>.` metrigi tasir (R5 oz-cagriyi denetler)
-  G13  `airlock_nat(`, `airlock_below(`, `airlock_span(`, `airlock_word(`, `airlock_cstr_at(` CAGRILARI src/sys disinda 0
+  G13  `airlock_below(`, `airlock_span(`, `airlock_word(`, `airlock_cstr_at(` CAGRILARI src/sys disinda 0 (calisma
+       zamani daraltmasi `airlock_nat` ve olumcul `anth_die_*` ATS tarafinda tumden kaldirildi; geri gelirse
+       bildirimi yok, tip denetimi reddeder)
   G15  acik .sats yuzunde ciplak `: int` donen `fun` bildirimi (`= "mac#..."` C baglamalari sayilmaz)
   G16  "mac#..."/"ext#..."/"sta#..." baglama dizeleri yalniz BIND_BOUNDARY dosyalarinda; ATS'te `implement`
        edilip C adiyla disa verilen fonksiyon muaf
   G17  src altindaki her .cats/.h/.c C_SOURCES listesinde
-  G26  `val _ = ...` ayni ya da onceki satirda `(* ... *)` / `//` gerekcesi olmadan atilamaz
+  G26  sonuc atilamaz: `val _ = ...` ve `val _ad = ...` yasaktir (gerekce yorumu da kabul edilmez). Sonuc tipli
+       tuketilir (kapsamli eslesme, bool kosulu) ya da bilgi tasimayan C donusu `.cats`/`cprelude.h` icinde void
+       adaptorle tek denetlenmis satirda atilir (sozlesme yorumuyla); test gozlemi icin ayri yuz bildirilir
   G12  kuyruk konumu: her ozyineleme cevrimindeki (oz cagri ve ayni `and` grubu) cagri kuyruk konumunda olmali
        ya da BOUNDED_RECURSION'da (dosya, adlar, statik sinir, gerekce) listelenmeli. Metin sezgisi: cagridan
        once `then/else/in/andalso/orelse/=>/begin/||/&&` ya da govde basi, sonra `end/)/|/else/and/where` ya da
@@ -60,7 +77,6 @@ Kurallar (garanti adli; .agents/skills/ats2-safety-guarantees/SKILL.md G01..G30)
        kuyruk olmayan bir `if` icindeki dal kuyruk sanilir (eksik rapor); uretilen C'nin atlama yaptigi
        denetlenmez (`fun` grubunda karsilikli kuyruk cagrisini ATS yalniz `fnx` ile donguye cevirir).
        `--list-non-tail` hepsini (muaflar dahil) yazar.
-  G14a `airlock_nat(imax(0, ...))` / `airlock_nat(max(0, ...))` her yerde yasak
   G14b sessiz kirpma (`imax/max/imin/min(SABIT, ...)`, `if x < K then K`, `if x > m then m` ve <= / >=) ayni ya
        da onceki satirda `(* clamp: neden *)` gerekcesi ister (gerekcenin dogrulugu denetlenmez)
   G14c `status=rejected` (ya da JSON `"status":"rejected"`) iceren her dize ayni dizede `reason=` ve
@@ -79,7 +95,7 @@ yazilir); engelleme G28r/G28s'tedir. `--freeze KURAL` tabloyu bugunku sayilardan
 duzeltildikce kucultmek icin; yeni bir kurali dondurmak da buyume sayilmaz, cunku onceden tavan yoktu).
 
 Diger secenekler: `--list-non-tail` (G12 listesi), `--freeze KURAL`, `--selftest` (tests/rule_fixtures/
-fiksturleri `// beklenen: KURAL` isaretleriyle G12/G14a/G14b/G14c'yi; ratchet, bayat tablo ve HEAD buyume
+fiksturleri `// beklenen: KURAL` isaretleriyle G12/G14b/G14c'yi; ratchet, bayat tablo ve HEAD buyume
 denetimlerini uydurma girdilerle sinar). check_ast.py bu modulu ice alir (politika tablolari, gate_hits()).
 """
 import os
@@ -99,6 +115,8 @@ RULE_MODE = {
     "G01": "block",
     "G02": "block",
     "G03": "block",
+    "G03f": "block",
+    "G18f": "block",
     "G04": "block",
     "G05": "block",
     "G05b": "block",
@@ -107,12 +125,12 @@ RULE_MODE = {
     "G08": "block",
     "G11": "block",
     "G13": "block",
+    "G03d": "block",
     "G15": "block",
     "G16": "block",
     "G17": "block",
     "G26": "block",
     "G12": "block",
-    "G14a": "block",
     "G14b": "block",
     "G14c": "block",
     "G28": "report",    # HEAD'e gore tablo buyumesi: yalniz --strict / MINEPAINT_FREEZE_STRICT=1 ile engeller
@@ -277,7 +295,7 @@ def check_tokens(s):
             report("R11", path, n, "dosya/ortam bildirimi yalniz fs_io.sats", raw)
         if re.search(r"\bfun\s+(gettimeofday|usleep)\s*\(", b) and not path.endswith("sys/libc.dats"):
             report("R11", path, n, "zaman bildirimi yalniz libc.dats", raw)
-        if path.endswith((".dats", ".hats")) and re.search(r"\b(stderr_ref|stdout_ref|fprint\w*!?|println!?|prerr\w*)\b", b) and not path.endswith(("sys/libc.dats", "sys/airlock.dats")):
+        if path.endswith((".dats", ".hats")) and re.search(r"\b(stderr_ref|stdout_ref|fprint\w*!?|println!?|prerr\w*)\b", b) and not path.endswith("sys/libc.dats"):
             report("R11", path, n, "stderr/stdout yazimi yalniz libc.dats (LOG_IO)", raw)
         if re.search(r"\b(MpText|MpXEvent|MpSwa|MpHints|MpDisplay|MpVisual|MpXVisual|MpGlCtx)\b|\b(text_of|xev_of|swa_of|hints_of|buf_ptr|dpy_of|text_str)\(", b):
             report("R13", path, n, "odunc gorunum tipi yasak (sahipli Buf(k)/Display kullanin)", raw)
@@ -288,18 +306,15 @@ def check_tokens(s):
             report("R19", path, n, "Text(n) degismezi (NUL sonlu): yalniz izinli C islemleri Text alir", raw)
         if m19 and ">> TextRaw" not in l and m19.group(1) in TEXT_C_ALLOWED:
             table_use["TEXT_C_ALLOWED"][m19.group(1)] += 1
-        # primplement satiri (sys/capability.dats: ispat) cagri yeri degildir.
-        if path.endswith((".dats", ".hats")) and re.search(r"\bcap_(mint|burn)\b", b) and not re.match(r"\s*primplement\b", b):
+        # Etki kaniti kuruculari yalniz kaynagi acan sahip dosyada (yerel dataview; disarida zaten gorunmez).
+        if path.endswith((".dats", ".hats")) and re.search(r"\bEFF_(X|GL|LOG|CLOCK|FS)\b", b):
             if not path.endswith(CAP_SITES):
-                report("R18", path, n, "cap_mint/cap_burn yalniz *_new/*_claim/*_stash/*_free kaynak modullerinde", raw)
+                report("R18", path, n, "etki kaniti kurucusu (EFF_*) yalniz kaynagi acan sahip modulde (CAP_SITES)", raw)
             else:
                 table_use["CAP_SITES"][next(c for c in CAP_SITES if path.endswith(c))] += 1
-        # Yetki sizmaz: CAP_AUTH_X adi yalniz capability.sats'ta ve X'in assume sahibinde gecer (bir sahip yetkisini
-        # dondururen bir fonksiyon yayimlarsa tipteki sinir delinirdi).
-        for m in re.finditer(r"\bCAP_AUTH_\w+", b):
-            owner = ASSUME_OWNERS.get(m.group(0))
-            if not path.endswith("sys/capability.sats") and rel(path) != owner:
-                report("R18", path, n, "%s yalniz sys/capability.sats ve sahibi %s icinde" % (m.group(0), owner), raw)
+        # Genel kanit uretme/yakma islevi ve yetki onermesi kaldirildi: adlari geri gelemez.
+        for m in re.finditer(r"\b(cap_mint|cap_burn|CAP_AUTH_\w+|CAP_OWNER)\b", b):
+            report("R18", path, n, "%s kaldirildi: etki kaniti yalniz sahibin yerel dataview kurucusuyla uretilir" % m.group(0), raw)
         if re.search(r"\bairlock_[a-z0-9]*_n\b|\bairlock_alloc\b", b):
             report("R8", path, n, "ptr tamponu hava kilidi yasak (tipli arrayref kullanin)", raw)
         if s.ats and re.search(r"\bcase-", b):
@@ -307,8 +322,8 @@ def check_tokens(s):
 
 
 TEXT_C_ALLOWED = ("sscanf", "fopen", "fputs", "rename", "mkdir", "strcasestr", "mp_text_byte", "unlink")
-# R18 cagri yerleri = CAP_AUTH_* assume sahipleri (ASSUME_OWNERS); tip zaten baska yerde uretimi reddeder.
-CAP_SITES = ("draw_engine/mapping.dats", "draw_engine/brush.dats", "canvas/layer.dats", "canvas/canvas.dats", "window/window.dats", "sys/effect_root.dats")
+# R18 kurucu yerleri = WIN_IO / ENV_IO assume sahipleri (ASSUME_OWNERS); tip zaten baska yerde uretimi reddeder.
+CAP_SITES = ("window/window.dats", "sys/effect_root.dats")
 
 
 def check_misc(s):
@@ -330,6 +345,8 @@ def check_misc(s):
 # kalmayan ya da artik var olmayan satir G28s (bayat muafiyet) hatasidir.
 R16_LOOP_ALLOWED = {
     "src/sys/cprelude.h": ("airlock_cstr_len",),   # NUL'a kadar en fazla MP_AIRLOCK_CAP bayt sayan sinir korumasi
+    # Uygulamanin tek sinirsiz tekrari (guvenilen dis kenar): ATS adimi toplamdir, kareleri bu dongu tekrarlar
+    "src/window/driver.cats": ("mp_app_drive",),
 }
 
 C_FUNC_HDR = re.compile(r"^(?:static\s+|inline\s+|extern\s+|const\s+|unsigned\s+|signed\s+|MP_NORETURN\s+)*[A-Za-z_][\w\s\*]*?\b(\w+)\s*\([^;]*$")
@@ -351,54 +368,230 @@ ASSUME_RE = re.compile(r"^\s*assume\s+(\w+)")
 
 # Sahipli (dogrusal) tip basina tek `assume`, sahip modulde. dosya -> beklenen sayi.
 ASSUME_ALLOWED = {
-    "window/window.dats": 5,   # MpApp, Display, GlCtx, Vis + CAP_AUTH_WINDOW
+    "window/window.dats": 4,   # Display, GlCtx, Vis + WIN_IO (MpApp saydam datavtype: window/app_box.sats)
     "x11/xi2.dats": 2,         # DevList + Xi2State
-    "window/input.dats": 1,    # InputState
-    "sys/libc.dats": 4,        # File, Buf, Text, TextRaw
-    "sys/capability.dats": 1,  # CAP (= unit_v: tek model, ispatlar burada)
-    "sys/effect_root.dats": 1, # CAP_AUTH_ENV
-    "canvas/layer.dats": 3,    # CAP_AUTH_LAYER + LayerId + LayerArena
-    "canvas/canvas.dats": 3,   # CAP_AUTH_CANVAS + CanvasId + CanvasArena
-    "draw_engine/mapping.dats": 2,  # CAP_AUTH_MAPPING + MappingId
-    "draw_engine/brush.dats": 3,    # CAP_AUTH_BRUSH + BrushId + BrushArena
+    "sys/libc.dats": 4,        # FileP, Buf, Text, TextRaw
+    "sys/effect_root.dats": 1, # ENV_IO
+    "canvas/layer.dats": 1,    # LayerArena (katman yuvasi = canvas tutamaci; ayri katman tutamaci yok)
+    "canvas/canvas.dats": 2,   # CanvasId + CanvasArena(n, nb) (yasiyor <=> c < n statik)
+    "draw_engine/brush.dats": 2,    # BrushId + BrushArena(n) (sayi indeksli; yasiyor <=> b < n statik)
+    "sys/nzfloat.dats": 1,     # NzF (kayan on kosul tipi; kurucular mevcut korumalarin aynisi)
 }
 
 # G03: ad -> sahip dosya. Iki grup:
-#  * temsil assume'lari (kullanici onayli 9; tablo yalniz kuculur): sahip modul ham `ptr` tutar, degismez yazarla
+#  * temsil assume'lari (kullanici onayli 8; MpApp saydam datavtype oldu; tablo yalniz kuculur): sahip modul ham `ptr` tutar, degismez yazarla
 #    korunur (libc.dats'takilerin degismezleri assume satirinda yazili).
-#  * yetki/kanit assume'lari (7): `= unit_p` / `= unit_v`, calisma zamani temsili ve aksiyomu yoktur; yalniz soyutlugu
-#    sahip dosyaya acar. Bu tablonun "tek sahip" kurali, cap_mint'in sahip disinda TIPCE uretilememesinin dayanagidir.
+#  * etki kaniti assume'lari (2): WIN_IO / ENV_IO sahip dosyada yerel bir dataview'a acilir (calisma zamani temsili ve
+#    aksiyomu yoktur). Bu tablonun "tek sahip" kurali, etki kanitinin sahip disinda TIPCE uretilememesinin dayanagidir.
 ASSUME_OWNERS = {
-    "MpApp": "src/window/window.dats",
     "Display": "src/window/window.dats",
     "GlCtx": "src/window/window.dats",
     "Vis": "src/window/window.dats",
     "DevList": "src/x11/xi2.dats",
-    "File": "src/sys/libc.dats",
+    "FileP": "src/sys/libc.dats",
     "Buf": "src/sys/libc.dats",
     "Text": "src/sys/libc.dats",
     "TextRaw": "src/sys/libc.dats",
-    "CAP": "src/sys/capability.dats",
-    "CAP_AUTH_ENV": "src/sys/effect_root.dats",
-    "CAP_AUTH_WINDOW": "src/window/window.dats",
-    "CAP_AUTH_LAYER": "src/canvas/layer.dats",
-    "CAP_AUTH_CANVAS": "src/canvas/canvas.dats",
-    "CAP_AUTH_MAPPING": "src/draw_engine/mapping.dats",
-    "CAP_AUTH_BRUSH": "src/draw_engine/brush.dats",
-    # Tutamac assume'lari (4): soyut duz tutamac tipi (abst@ype X(i) = int) temsilini (int(i)) yalniz arena sahibine
-    # acar; baska modulde tutamac turleri karistirilamaz ve tamsayi islemi yapilamaz. C ABI'si int (degismez).
-    "LayerId": "src/canvas/layer.dats",
+    "ENV_IO": "src/sys/effect_root.dats",
+    "WIN_IO": "src/window/window.dats",
+    # Tutamac assume'lari (2; egri arenasinin yuvalari firca yuvasina sabit, katman yuvasi canvas tutamacinin kendisi:
+    # ikisinin de ayri tutamaci yok): soyut duz tutamac tipi (abst@ype X(i) = int) temsilini (int(i)) yalniz arena
+    # sahibine acar; baska modulde tutamac turleri karistirilamaz, tamsayidan uydurulamaz ve tamsayi islemi yapilamaz.
+    # C ABI'si int. Gecerlilik statik sayidir: BrushId(b) b < n (BrushArena(n)), CanvasId(c) c < n (CanvasArena(n, nb)).
     "CanvasId": "src/canvas/canvas.dats",
-    "MappingId": "src/draw_engine/mapping.dats",
     "BrushId": "src/draw_engine/brush.dats",
-    # Durum sahibi assume'lari (5; G25: surec omurlu global yok): dogrusal kutu (datavtype) icindeki dogrusal kayit;
+    # Durum sahibi assume'lari (4; InputState saydam datavtype oldu; G25: surec omurlu global yok; BrushArena(n) firca sayisiyla indeksli): dogrusal kutu (datavtype) icindeki dogrusal kayit;
     # kabuk acar, odunc verir, kapanista birakir. Temsil yalniz sahip dosyada acik; ham ptr/aksiyom yoktur.
     "BrushArena": "src/draw_engine/brush.dats",
     "LayerArena": "src/canvas/layer.dats",
     "CanvasArena": "src/canvas/canvas.dats",
     "Xi2State": "src/x11/xi2.dats",
-    "InputState": "src/window/input.dats",
+    # Kayan on kosul assume'u (1): NzF(s) = float; degismez (s>=0: != +-0, s>=1: > 0, s>=2: >= 1; her sinifta NaN
+    # olabilir) assume satirinda yazili. Kurucular cagri yerlerindeki mevcut karsilastirmanin aynisidir; literal
+    # tablosunun metin <-> statik deger baglantisi G03f'tedir.
+    "NzF": "src/sys/nzfloat.dats",
 }
+
+
+# --- G03f: kayan literal tablosu ----------------------------------------------------------------------------
+FLIT_FACE = "src/sys/nzfloat.sats"
+FLIT_OWNER = "src/sys/nzfloat.dats"
+# G03d: kayan bolme adlari ve literal islenenli `/` (yorum/dize maskeli metinde).
+FLOAT_DIV_NAME_RE = re.compile(r"\b(?:g[01]float_div\w*|mp_nzf_div_\w+|[fd]_div)\b")
+_FLT = r"~?\d+\.\d*(?:[eE][-+]?\d+)?[fF]?"
+FLOAT_DIV_LIT_RE = re.compile(r"(?:" + _FLT + r"\s*/(?![/*])|(?<![/*(])/\s*\(?\s*" + _FLT + r")")
+
+
+def f32_nearest(q):
+    """Fraction q'ya en yakin binary32 (cift-yuvarlama yok: aday komsular TAM kesirle karsilastirilir)."""
+    import struct
+    from fractions import Fraction
+    def f32(x):
+        return struct.unpack("<f", struct.pack("<f", x))[0]
+    def step(x, up):
+        bits = struct.unpack("<I", struct.pack("<f", x))[0]
+        if x == 0.0:
+            bits = 1 if up else 0x80000001
+        elif (x > 0) == up:
+            bits += 1
+        else:
+            bits -= 1
+        return struct.unpack("<f", struct.pack("<I", bits))[0]
+    c = f32(float(q))
+    cands = [c, step(c, True), step(c, False)]
+    best = min(cands, key=lambda v: (abs(Fraction(v) - q), struct.unpack("<I", struct.pack("<f", v))[0] & 1))
+    return best
+
+
+def check_flit_table(srcs):
+    from fractions import Fraction
+    face = next((s for p, s in srcs.items() if rel(p) == FLIT_FACE), None)
+    owner = next((s for p, s in srcs.items() if rel(p) == FLIT_OWNER), None)
+    if face is None or owner is None:
+        return
+    decl = {m.group(1): (int(m.group(2).replace("~", "-")), int(m.group(3)), m.start())
+            for m in re.finditer(r"\|\s*(FL_\w+)\(\s*(~?\d+)\s*,\s*(\d+)\s*\)\s*of\s*\(\)", face.code_text)}
+    arms = {m.group(1): (m.group(2), m.start())
+            for m in re.finditer(r"\|\s*(FL_\w+)\(\)\s*=>\s*(~?\d+\.\d*)f\b", owner.code_text)}
+    def line_of(s, off):
+        return s.code_text.count("\n", 0, off) + 1
+    # flit_dval (double) kollari: her kolun metni flit_val kolunun `f` soneksiz hali (ayni tam deger n/d); kume esit.
+    darms = {m.group(1): (m.group(2), m.start())
+             for m in re.finditer(r"\|\s*(FL_\w+)\(\)\s*=>\s*(~?\d+\.\d*)[ \t]*$", owner.code_text, re.M)}
+    if darms:
+        for name in sorted(set(darms) ^ set(arms)):
+            where, off = (owner, darms[name][1]) if name in darms else (owner, arms[name][1])
+            report("G03f", where.path, line_of(where, off), "FLit kurucusu %s flit_val ve flit_dval kollarinda esit degil" % name)
+        for name in sorted(set(darms) & set(arms)):
+            if darms[name][0] != arms[name][0]:
+                report("G03f", owner.path, line_of(owner, darms[name][1]),
+                       "FLit %s: double literal %s float literal %sf ile ayni metin degil" % (name, darms[name][0], arms[name][0]))
+    for name in sorted(set(decl) ^ set(arms)):
+        where, off = (face, decl[name][2]) if name in decl else (owner, arms[name][1])
+        report("G03f", where.path, line_of(where, off), "FLit kurucusu %s yuzde ve flit_val kollarinda esit degil" % name)
+    vals = [(Fraction(0), "0"), (Fraction(1), "1")]
+    for name in sorted(set(decl) & set(arms)):
+        n, d, off = decl[name]
+        q = Fraction(arms[name][0].replace("~", "-"))
+        if d <= 0 or q != Fraction(n, d):
+            report("G03f", owner.path, line_of(owner, arms[name][1]),
+                   "FLit %s: literal %s tam olarak %d/%d degil" % (name, arms[name][0], n, d))
+        vals.append((q, name))
+    vals = sorted(set(vals))
+    for (q1, a), (q2, b) in zip(vals, vals[1:]):
+        if q1 != q2 and not f32_nearest(q1) < f32_nearest(q2):
+            report("G03f", owner.path, 1, "FLit binary32 sirasi korunmuyor: %s (%s) ve %s (%s)" % (a, q1, b, q2))
+
+
+
+# --- G18f: snprintf bicim dizesi <-> adaptor arguman turleri --------------------------------------------
+FMT_ADAPTORS = {"mp_snprintf_i": "d", "mp_snprintf_f": "f", "mp_snprintf_fff": "fff", "mp_snprintf_ifff": "dfff"}
+FMT_ARG = 2   # (tampon, kapasite, bicim, ...)
+FMT_OWNER = "src/sys/text_io.dats"   # adaptorlerin kendisi (bicim parametredir)
+FMT_CONV_RE = re.compile(r"%%|%([-+ #0]*)(\d*|\*)(?:\.(\d*|\*))?(hh|h|ll|l|L|z|j|t)?([a-zA-Z])")
+FMT_STR_RE = re.compile(r'^"((?:[^"\\]|\\.)*)"$')
+
+
+def fmt_kinds(lit):
+    """Bicim dizesinin donusum turleri ("d"/"f") ya da None (desteklenmeyen donusum)."""
+    out = ""
+    for m in FMT_CONV_RE.finditer(lit):
+        if m.group(0) == "%%":
+            continue
+        if "*" in (m.group(2) or "") or "*" in (m.group(3) or "") or m.group(4):
+            return None
+        conv = m.group(5)
+        if conv in "di":
+            out += "d"
+        elif conv in "fFeEgG":
+            out += "f"
+        else:
+            return None
+    return out
+
+
+def call_args(text, open_idx):
+    """text[open_idx] == '(' icin ust duzey argumanlar ve kapanis indeksi (dize sabitleri atlanir)."""
+    depth, i, start, args, n = 0, open_idx, open_idx + 1, [], len(text)
+    while i < n:
+        c = text[i]
+        if c == '"':
+            j = i + 1
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == "\\" else 1
+            i = j + 1
+            continue
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth == 0:
+                args.append(text[start:i].strip())
+                return args, i
+        elif c == "," and depth == 1:
+            args.append(text[start:i].strip())
+            start = i + 1
+        i += 1
+    return args, n
+
+
+def check_fmt_strings(srcs):
+    ats = {p: s for p, s in srcs.items() if p.endswith((".dats", ".hats")) and rel(p) != FMT_OWNER}
+    # fonksiyon adi -> (dosya, govde metni) ve parametre adlari (sutun-0 fn/fun/implement)
+    defs = {}
+    for p, s in ats.items():
+        text = s.code_text
+        for m in re.finditer(r"^(?:fn|fun|implement)\s+(?:\{[^}]*\}\s*)*(\w+)\s*(?:\{[^}]*\}\s*)*\(", text, re.M):
+            args, close = call_args(text, m.end() - 1)
+            nxt = re.search(r"^(?:fn|fun|implement|and|val|typedef|datatype|datavtype|extern|#)\b", text[close:], re.M)
+            body = text[close:close + nxt.start()] if nxt else text[close:]
+            params = [re.split(r"[:\s]", a.split("|")[-1].strip())[0] for a in args]
+            defs.setdefault(m.group(1), (p, body, params, text.count("\n", 0, m.start()) + 1))
+    pending = [(a, k) for a, k in FMT_ADAPTORS.items()]
+    seen = set()
+    while pending:
+        fname, kinds = pending.pop()
+        if (fname, kinds) in seen:
+            continue
+        seen.add((fname, kinds))
+        for p, s in ats.items():
+            text = s.code_text
+            for m in re.finditer(r"\b%s\s*\(" % re.escape(fname), text):
+                if re.search(r"(?:fn|fun|implement)\s+(?:\{[^}]*\}\s*)*$", text[:m.start()]):
+                    continue   # tanim satiri
+                args, _ = call_args(text, m.end() - 1)
+                ln = text.count("\n", 0, m.start()) + 1
+                idx = FMT_ARG if fname in FMT_ADAPTORS else kinds_arg.get(fname, -1)
+                if idx < 0 or idx >= len(args):
+                    report("G18f", p, ln, "%s: bicim argumani bulunamadi" % fname)
+                    continue
+                a = args[idx]
+                lit = FMT_STR_RE.match(a)
+                encl = next(((n, d) for n, d in defs.items() if d[0] == p and d[3] <= ln and n != fname
+                             and ln - d[3] < 400 and d[1] and text.find(d[1]) <= m.start() < text.find(d[1]) + len(d[1])),
+                            None)
+                if lit:
+                    lits = [lit.group(1)]
+                elif re.match(r"^\w+$", a) and encl and a in encl[1][2]:
+                    kinds_arg[encl[0]] = encl[1][2].index(a)
+                    pending.append((encl[0], kinds))
+                    continue
+                elif re.match(r"^(\w+)\s*\(.*\)$", a, re.S) and re.match(r"^(\w+)", a).group(1) in defs:
+                    body = defs[re.match(r"^(\w+)", a).group(1)][1]
+                    raw_body = srcs[defs[re.match(r"^(\w+)", a).group(1)][0]].code_text
+                    lits = re.findall(r'=>\s*"((?:[^"\\]|\\.)*)"', body)
+                    if not lits:
+                        report("G18f", p, ln, "%s: bicim dizesi kaynagi %s sabit dondurmuyor" % (fname, a))
+                        continue
+                else:
+                    report("G18f", p, ln, "%s: bicim argumani dize sabiti degil, denetlenemedi: %s" % (fname, a))
+                    continue
+                for l in lits:
+                    if fmt_kinds(l) != kinds:
+                        report("G18f", p, ln, "%s: bicim \"%s\" donusumleri %s, adaptor %s ister" % (fname, l, fmt_kinds(l), kinds))
+
+
+kinds_arg = {}
 
 
 def check_assume(srcs):
@@ -509,9 +702,6 @@ def check_recursion(s):
         if ".<" in hdr:
             continue
         if not re.search(r"\b%s\s*\(" % re.escape(name), blob):
-            continue
-        prev = "\n".join(s.raw[max(0, idx - 4): idx])
-        if "tek izinli sonsuz dongu" in prev:
             continue
         report("R5", s.path, idx + 1, "ozyineleme metriksiz: %s" % name)
 
@@ -731,7 +921,6 @@ def check_tail(s):
 
 # --- G14: kirpma ve ret kurallari -----------------------------------------------------------------
 
-G14A_RE = re.compile(r"\bairlock_nat\s*\(\s*(?:imax|max|g0int_max|g1int_max)\s*\(\s*0\s*,")
 G14B_MAX_RE = re.compile(r"\b(?:imax|max|g0int_max|g1int_max|imin|min|g0int_min|g1int_min)\s*\(\s*~?\d+\s*,")
 # `if x < K then K` / `if x > m then m`: karsilastirilan sinir ayni dalda dondurulur (sessiz kirpma)
 G14B_IF_RE = re.compile(r"\bif\s+\(?\s*([\w.\->]+)\s*(<|<=|>|>=)\s*(~?[\w.]+)\s*\)?\s+then\s+\(?\s*(~?[\w.]+)\b(?!\s*[(\[+\-*/])")
@@ -741,9 +930,6 @@ STR_LIT_RE = re.compile(r'"(?:\\.|[^"\\\n])*"')
 def check_g14(s):
     if not s.ats:
         return
-    for m in G14A_RE.finditer(s.bare_text):
-        n = s.bare_text.count("\n", 0, m.start()) + 1
-        report("G14a", s.path, n, "airlock_nat(imax(0, ...)) sessiz kirpma yasak", s.raw[n - 1])
     for n, raw in enumerate(s.raw, 1):
         b = s.bare[n - 1]
         clamp = G14B_MAX_RE.search(b)
@@ -778,7 +964,7 @@ EXT_BOUNDARY = (
     "src/window/events.dats",     # X11 olay turu / tus sabitleri
 )
 
-AIRLOCK_CALL_RE = re.compile(r"\b(airlock_nat|airlock_below|airlock_span|airlock_word|airlock_cstr_at)\s*\(")
+AIRLOCK_CALL_RE = re.compile(r"\b(airlock_below|airlock_span|airlock_word|airlock_cstr_at)\s*\(")
 LIT_PAT = re.compile(r"^(~?-?\d+|0x[0-9a-fA-F]+|'.*'|_)$")
 
 
@@ -875,9 +1061,10 @@ def check_lines(s):
             for m in AIRLOCK_CALL_RE.finditer(b):
                 if not re.search(r"\bfun\s+$", b[:m.start()]):
                     report("G13", path, n, "calisma zamani airlock cagrisi (%s) src/sys disinda" % m.group(1), raw)
-        if re.search(r"\bval\s+_\s*=", b):
-            if not ({n - 1, n - 2} & s.cmt_lines):
-                report("G26", path, n, "atilan sonuc gerekcesiz (val _ =)", raw)
+        if r != FLIT_OWNER and (FLOAT_DIV_NAME_RE.search(b) or FLOAT_DIV_LIT_RE.search(b)):
+            report("G03d", path, n, "kayan bolme %s disinda (nzf_div / dlit_div / posf_* kullanin)" % FLIT_OWNER, raw)
+        if re.search(r"\bval\s+_\w*\s*=", b):
+            report("G26", path, n, "atilan sonuc (val _ =): tipli tuket ya da void C adaptoru kullan", raw)
 
 
 # --- G02 govdesiz prfun, G08 datatype, G15 ciplak int -------------------------------------------
@@ -969,8 +1156,9 @@ def check_bare_int(s):
 # G16: C'ye baglanan ("mac#"/"ext#"/"sta#") ve ATS'te gerceklenmeyen bildirimler yalniz bu sinir dosyalarinda.
 # Liste bugunku yerlerden turetildi (ATS'te implement edilen ve C adiyla disa verilenler muaf); yalniz kuculur.
 BIND_BOUNDARY = (
-    "src/sys/airlock.sats",     # anth_die_* / airlock_* C ilkelleri (cprelude.h)
-    "src/sys/airlock.dats",     # anth_die_*_c
+    "src/sys/airlock.sats",     # airlock_int / airlock_cstr_len C ilkelleri (cprelude.h)
+    "src/sys/bounded_int.hats", # kanitli int ilkelleri mp_proved_*_int (checked_int.cats; kosul imzada)
+    "src/sys/nzfloat.dats",     # kanitli kayan bolme ilkelleri mp_nzf_div_* (checked_int.cats; kosul tipte, G03d/T004)
     "src/sys/buf.sats",         # mp_text_byte
     "src/sys/libc.sats",        # libm, sscanf
     "src/sys/libc.dats",        # heap, zaman, stderr
@@ -983,7 +1171,7 @@ BIND_BOUNDARY = (
     "src/x11/raw_box.sats",     # mp_ptr_is_null
     "src/x11/xi2.dats",         # XI2 cihaz listesi okuyuculari (xi2_raw.cats)
     "src/x11/xi2_axis.dats",    # XI2 eksen maskesi okuyuculari (xi2_raw.cats)
-    "src/window/events.dats",   # mp_ulint_to_lint
+    "src/window/events.dats",   # mp_app_drive (C surucusu, window/driver.cats)
 )
 
 BIND_RE = re.compile(r'"(mac|ext|sta)#(\w*)"')
@@ -1034,10 +1222,11 @@ def check_bindings(srcs):
 # G17: src altindaki C kaynaklari (yalniz bu liste; yeni C dosyasi tasarim karari ister).
 C_SOURCES = (
     "src/sys/cprelude.h",       # zorla dahil edilen C on eki (-include)
-    "src/sys/checked_int.cats", # G20 isaretli tasma denetimi (_ATS_CCOMP_PRELUDE_USER_)
+    "src/sys/checked_int.cats", # G20 kanitli int ilkelleri + prelude int islemi baglama kapisi (_ATS_CCOMP_PRELUDE_USER_)
     "src/sys/memalloc.c",       # G25 ATS_MEMALLOC_USER sayan ayirici (tek C birimi)
     "src/x11/event.cats",       # XEvent alan okuyuculari
     "src/x11/xi2_raw.cats",     # XI2 ham olay okuyuculari
+    "src/window/driver.cats",   # olay dongusu C surucusu (tek sinirsiz tekrar; ATS adimi minepaint_app_step)
 )
 
 
@@ -1248,6 +1437,8 @@ def run_checks(srcs):
             check_jokers(s)
             check_tail(s)
     check_assume(srcs)
+    check_flit_table(srcs)
+    check_fmt_strings(srcs)
     check_bodiless_prfun(srcs)
     check_bindings(srcs)
     check_c_sources(srcs)
@@ -1276,11 +1467,11 @@ FIXTURE_DIR = os.path.join(ROOT, "tests", "rule_fixtures")
 
 def selftest():
     """tests/rule_fixtures/*.dats: `// beklenen: KURAL` ile isaretli her satir o kurali tam olarak vermeli
-    (G12/G14a/G14b/G14c ve R3/R18 icin eksik ya da fazla bulgu hatadir); ardindan ratchet, bayat tablo ve
+    (G12/G14b/G14c ve R3/R18 icin eksik ya da fazla bulgu hatadir); ardindan ratchet, bayat tablo ve
     HEAD buyume denetimleri uydurma girdilerle sinanir."""
     global SRC, RATCHET, BOUNDED_RECURSION, EXT_BOUNDARY
     ok = True
-    new_rules = ("G12", "G14a", "G14b", "G14c", "R3", "R18")
+    new_rules = ("G12", "G14b", "G14c", "R3", "R18", "G03d", "G26")
     SRC = FIXTURE_DIR
     srcs = load_srcs()
     want = set()
@@ -1345,6 +1536,48 @@ def selftest():
                  head_toml='[ratchet.G14b]\n"a.dats" = 3\n"b.dats" = 1\n"c.dats" = 1\n', cur_rules=head)
     good = not violations
     print("selftest G28 kuculme raporlanmaz -> %s" % ("ok" if good else "HATA"))
+    ok &= good
+    # G03f kayan literal tablosu: dogru tablo sessiz; yanlis deger, eksik kol ve binary32'de ayni kalan sira ates eder
+    def flit_case(face_rows, arms, expect):
+        del violations[:]
+        fs = Src(os.path.join(ROOT, FLIT_FACE), "datatype FLit(int, int) =\n" + "".join(
+            "    | %s(%s, %s) of ()\n" % r for r in face_rows))
+        ow = Src(os.path.join(ROOT, FLIT_OWNER), "implement flit_val(l) =\n    case+ l of\n" + "".join(
+            "    | %s() => %s\n" % a for a in arms))
+        check_flit_table({fs.path: fs, ow.path: ow})
+        got_f = len([1 for r, _, _ in violations if r == "G03f"])
+        good = got_f == expect
+        print("selftest G03f %-34s -> %d %s" % (face_rows[-1][0], got_f, "ok" if good else "HATA beklenen %d" % expect))
+        return good
+    base = [("FL_0_2", "2", "10"), ("FL_1000", "1000", "1")]
+    base_arms = [("FL_0_2", "0.2f"), ("FL_1000", "1000.0f")]
+    ok &= flit_case(base, base_arms, 0)
+    ok &= flit_case(base + [("FL_bad", "1", "3")], base_arms + [("FL_bad", "0.3f")], 1)
+    ok &= flit_case(base + [("FL_missing", "1", "1")], base_arms, 1)
+    ok &= flit_case(base + [("FL_near", "999999999", "1000000000")], base_arms + [("FL_near", "0.999999999f")], 1)
+    # flit_dval: dogru double kollari sessiz; metni farkli double kolu ates eder
+    ok &= flit_case(base, base_arms + [("FL_0_2", "0.2"), ("FL_1000", "1000.0")], 0)
+    ok &= flit_case(base, base_arms + [("FL_0_2", "0.25"), ("FL_1000", "1000.0")], 1)
+    # G18f: sabit, sarmalayici parametresi ve sabit donduren fonksiyon yollari; 4 hatali cagri beklenir
+    del violations[:]
+    kinds_arg.clear()
+    fx_path = os.path.join(ROOT, "src/zz/fmt.dats")
+    fx = Src(fx_path, (
+        "fn w(s: int, fmt: string, v: int): int = mp_snprintf_i(t, 256, fmt, v)\n"
+        "fn tab(i: int): string =\n"
+        "    case+ i of\n"
+        "    | 0 => \"a %.6f\\n\"\n"
+        "    | 1 => \"b %d\\n\"\n"
+        "fn ok1(): int = mp_snprintf_f(t, 256, \"%.2f\", 1.0)\n"
+        "fn bad1(): int = mp_snprintf_f(t, 256, \"%d\", 1)\n"
+        "fn bad2(): int = w(0, \"x %f\\n\", 1)\n"
+        "fn ok2(): int = w(0, \"x %d%%\\n\", 1)\n"
+        "fn bad3(): int = mp_snprintf_f(t, 256, tab(0), 1.0)\n"
+        "fn bad4(f: string): int = mp_snprintf_fff(t, 256, g(f), 1.0, 2.0, 3.0)\n"))
+    check_fmt_strings({fx_path: fx})
+    got_f = sorted(n for r, _, n in hits[-len(violations):] if r == "G18f") if violations else []
+    good = got_f == [7, 8, 10, 11]
+    print("selftest G18f bicim dizeleri -> %s %s" % (got_f, "ok" if good else "HATA beklenen [7, 8, 10, 11]"))
     ok &= good
     print("check_rules selftest: %s" % ("GECTI" if ok else "BASARISIZ"))
     return 0 if ok else 1

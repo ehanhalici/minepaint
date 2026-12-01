@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # XI2 kalem yolu kosum takimi (X sunucusu ve donanim GEREKMEZ; her zaman kosar).
 #
-# GERCEK src/x11/xi2.dats + src/x11/xi2_axis.dats + src/window/input.dats (ve sys/libc, effect_root, airlock,
+# GERCEK src/x11/xi2.dats + src/x11/xi2_pure.dats + src/x11/xi2_axis.dats + src/window/input.dats (ve sys/libc, effect_root, airlock,
 # text_io, memalloc.c) uygulamanin bayraklariyla derlenir; GERCEK C okuyuculari (src/x11/xi2_raw.cats) cprelude.h
 # ile gelir. libX11/libXi BAGLANMAZ: okuyucularin cagirdigi X/XI2 islevleri (XIQueryDevice, XGetEventData, ...)
 # tests/x11/xi2_harness.c'de sahte tablolarla tanimlidir (baglama zamani ikamesi). Ayrinti: o dosyanin basi.
@@ -40,8 +40,8 @@ CFLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O0 -g
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-xi2.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
-UNITS=(src/x11/xi2.dats src/x11/xi2_axis.dats src/window/input.dats
-       src/sys/libc.dats src/sys/effect_root.dats src/sys/airlock.dats src/sys/text_io.dats)
+UNITS=(src/x11/xi2.dats src/x11/xi2_pure.dats src/x11/xi2_axis.dats src/window/input.dats
+       src/sys/libc.dats src/sys/effect_root.dats src/sys/text_io.dats src/sys/nzfloat.dats)
 CS=()
 for d in "${UNITS[@]}"; do
   b="$(basename "$d" .dats)"
@@ -65,7 +65,12 @@ if ! clang "${CFLAGS[@]}" -Werror -c -o "$WORK/harness.o" tests/x11/xi2_harness.
   echo "FAIL tests/x11/xi2_harness.c: clang"; head -n 30 "$WORK/out"; exit 1
 fi
 # -lX11/-lXi YOK: tanimsiz X simgesi baglamada hata verir (sahte tam olmali).
-if ! clang "${CFLAGS[@]}" -w -o "$WORK/xi2_harness" "$WORK/harness.o" "${CS[@]}" src/sys/memalloc.c -lm \
+# Elle yazilmis C (memalloc.c) -Werror ile ayri derlenir (G30); uretilen C -w ile baglanir.
+if ! clang "${CFLAGS[@]}" -Werror -Wconversion -Wsign-conversion -Wfloat-conversion -c -o "$WORK/memalloc.o" \
+     src/sys/memalloc.c > "$WORK/out" 2>&1; then
+  echo "FAIL src/sys/memalloc.c: clang -Werror"; head -n 30 "$WORK/out"; exit 1
+fi
+if ! clang "${CFLAGS[@]}" -w -o "$WORK/xi2_harness" "$WORK/harness.o" "${CS[@]}" "$WORK/memalloc.o" -lm \
      > "$WORK/out" 2>&1; then
   echo "FAIL baglama"; grep -E "error|undefined" "$WORK/out" | head -n 20; exit 1
 fi

@@ -1,6 +1,5 @@
 // src/sys/effect_root.sats
 // Ortam etkilerinin koku (LOG, CLOCK, FS): kanitlar yalniz sys/effect_root.dats icinde uretilir ve tuketilir.
-staload "sys/capability.sats"
 staload "sys/log_io.sats"
 staload "sys/clock_io.sats"
 staload "sys/fs_io.sats"

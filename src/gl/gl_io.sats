@@ -5,7 +5,7 @@
 // silinir: calisma zamani maliyeti sifirdir. `gl*` bildirimleri YALNIZ bu dosyadadir (kural R9).
 staload "sys/capability.sats"
 
-stadef GL_IO = CAP(KIND_GL, 0)
+stadef GL_IO = WIN_IO(1)
 
 // GL sabitleri: C makrolarina "mac#" ile baglanan degerler (tum GL kullanicilarinin ortak kumesi).
 val GL_TEXTURE_2D: int = "mac#GL_TEXTURE_2D"
@@ -42,8 +42,6 @@ fun glClear(pf: !GL_IO | mask: int): void = "mac#glClear"
 fun glClearColor(pf: !GL_IO | r: float, g: float, b: float, a: float): void = "mac#glClearColor"
 fun glColor3f(pf: !GL_IO | r: float, g: float, b: float): void = "mac#glColor3f"
 fun glColor4f(pf: !GL_IO | r: float, g: float, b: float, a: float): void = "mac#glColor4f"
-fun glDeleteFramebuffers(pf: !GL_IO | n: int, fbos: ptr): void = "mac#glDeleteFramebuffers"
-fun glDeleteTextures(pf: !GL_IO | n: int, textures: ptr): void = "mac#glDeleteTextures"
 fun glDisable(pf: !GL_IO | cap: int): void = "mac#glDisable"
 fun glEnable(pf: !GL_IO | cap: int): void = "mac#glEnable"
 fun glEnd(pf: !GL_IO | ): void = "mac#glEnd"
@@ -91,5 +89,3 @@ fun glViewport(pf: !GL_IO | x: int, y: int, w: int, h: int): void = "mac#glViewp
 // Tekil nesne uretim/yikim sarmalayicilari (C cikis parametresi gl.dats icinde kalir).
 fun gl_gen_texture(pf: !GL_IO | ): uint = "ext#gl_gen_texture"
 fun gl_gen_framebuffer(pf: !GL_IO | ): uint = "ext#gl_gen_framebuffer"
-fun gl_delete_texture(pf: !GL_IO | id: uint): void = "ext#gl_delete_texture"
-fun gl_delete_framebuffer(pf: !GL_IO | id: uint): void = "ext#gl_delete_framebuffer"

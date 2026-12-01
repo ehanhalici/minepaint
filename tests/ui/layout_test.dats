@@ -1,0 +1,256 @@
+// tests/ui/layout_test.dats
+// modul: ui
+// GL'siz yerlesim testinin ATS tarafi (tests/ui/run.sh derler; denetimler tests/ui/layout_main.c'dedir).
+// Saf sahne (ui/scene.dats) burada GL'siz bir aliciyla (REC) orneklenir: her komut C kaydedicisine (lt_emit) yazilir.
+// GL yorumlayicisi (ui/render_gl.dats) ve kaydedici GL baglanmaz; REC kaniti C'de silinir (surucu kanit uretmez).
+#define ATS_DYNLOADFLAG 0
+#include "share/atspre_define.hats"
+#include "share/atspre_staload.hats"
+#include "sys/bounded_int.hats"
+#include "sys/airlock.hats"
+#include "sys/arena.hats"
+staload "brushes/brush_group.sats"
+staload "brushes/catalog.sats"
+staload "sys/screen_px.sats"
+staload "ui/ui.sats"
+staload "ui/state.sats"
+staload "ui/sidebar_state.sats"
+staload "ui/layout.sats"
+staload "ui/font.sats"
+staload "ui/scene.sats"
+staload _ = "ui/scene.dats"
+
+absview REC
+
+extern fun lt_emit(
+    tag: int,
+    prim: int,
+    x0: float,
+    y0: float,
+    x1: float,
+    y1: float,
+    r: float,
+    g: float,
+    b: float,
+    a: float
+): void = "ext#lt_emit"
+
+fn tag_code(t: CmdTag): int =
+    case+ t of
+    | CmdState2D() => 0
+    | CmdPointSize() => 1
+    | CmdFill() => 2
+    | CmdFrame() => 3
+    | CmdBegin() => 4
+    | CmdColor3() => 5
+    | CmdColor4() => 6
+    | CmdVertex() => 7
+    | CmdEnd() => 8
+
+fn prim_code(p: Prim): int =
+    case+ p of
+    | PrimQuads() => 0
+    | PrimQuadStrip() => 1
+    | PrimTriangleFan() => 2
+    | PrimPoints() => 3
+
+implement scene$emit<REC> (pf | c) =
+    lt_emit(tag_code(c.tag), prim_code(c.prim), c.x0, c.y0, c.x1, c.y1, c.r, c.g, c.b, c.a)
+
+// Sahne: varsayilan durum + secili ornek, grup, kaydirma ve firca secimi (kodlar selection_of_code ile). Panel
+// yuksekligi ve kaydirma ui ile ayni ayristiricilardan gecer (gecersiz yukseklikte sahne cizilmez; gecersiz kaydirma
+// 0 olur).
+extern fun lt_scene(
+    pf: !REC | sx: float,
+    sw: float,
+    sh: int,
+    swatch: int,
+    group: int,
+    scroll: int,
+    brush: int
+): void = "ext#lt_scene"
+
+implement lt_scene(pf | sx, sw, sh, swatch, group, scroll, brush) = let
+    var u: UiState = ui_state_new()
+    val @(ok_s, ssel) = swatch_selection_of_code(swatch)
+    val () = if ok_s then u.active_swatch := ssel else ()
+    val @(ok_g, g) = brush_group_try(group)
+    val () = if ok_g then u.active_group := g else ()
+    val @(ok_b, bsel) = selection_of_code(brush, 4096)
+    val () = if ok_b then u.active_brush := bsel else ()
+    val @(ok_k, k) = ix_try(scroll, BRUSH_LIST_MAX + 1)
+    val sc: ScrollPos = if ok_k then k else 0
+    val () = u.brush_scroll := sc
+    val () = if panel_layout_try(sh, u) then scene_sidebar<REC>(pf | sx, 0.0f, sw, u)
+in
+    ui_state_free(u)
+end
+
+extern fun lt_toggle(pf: !REC | win_w: float, now: double, hover: double): void = "ext#lt_toggle"
+
+implement lt_toggle(pf | win_w, now, hover) = let
+    var u: UiState = ui_state_new()
+    val () = u.sidebar := SidebarHidden()
+    val () = u.edge_hover_time := hover
+    val () = scene_toggle<REC>(pf | win_w, now, u)
+in
+    ui_state_free(u)
+end
+
+extern fun lt_text(pf: !REC | x: float, y: float, scale: float, s: string): void = "ext#lt_text"
+
+implement lt_text(pf | x, y, scale, s) = let
+    var u: UiState = ui_state_new()
+    val () = scene_string<REC>(pf | x, y, scale, s, 1.0f, 1.0f, 1.0f, u)
+in
+    ui_state_free(u)
+end
+
+// Isabet: hedef * 1000 + indeks (gecersiz panel yuksekligi / kaydirma / sayi: ~1). Kod aritmetigi tasmasiz
+// (bounded_int): hedef [0, 8], indeks [0, 1000000] disindaysa ~1.
+fn target_code(t: HitTarget): [c:nat | c <= 8] int(c) =
+    case+ t of
+    | HitNone() => 0
+    | HitCollapse() => 1
+    | HitSwatch() => 2
+    | HitHue() => 3
+    | HitSv() => 4
+    | HitSlider() => 5
+    | HitReset() => 6
+    | HitTab() => 7
+    | HitBrush() => 8
+
+extern fun lt_probe(mx: float, my: float, ph: int, scroll: int, n: int): int = "ext#lt_probe"
+
+implement lt_probe(mx, my, ph, scroll, n) = let
+    val @(ok_h, h) = screen_extent_try(ph)
+    val @(ok_s, sc) = ix_try(scroll, BRUSH_LIST_MAX + 1)
+    val @(ok_n, c) = ix_try(n, BRUSH_LIST_MAX + 1)
+in
+    if ok_h * ok_s * ok_n then let
+        val @(t, k) = sidebar_hit_probe(mx, my, h, sc, c)
+    in
+        if k <= 1000000 then
+            target_code(t) * 1000 + k
+        else
+            ~1
+    end else
+        ~1
+end
+
+extern fun lt_hit_toggle(mx: float, my: float, win_w: float): bool = "ext#lt_hit_toggle"
+
+implement lt_hit_toggle(mx, my, win_w) = hit_floating_toggle(mx, my, win_w)
+
+extern fun lt_hit_edge(mx: float, my: float, win_w: float): bool = "ext#lt_hit_edge"
+
+implement lt_hit_edge(mx, my, win_w) = hit_edge_zone(mx, my, win_w)
+
+extern fun lt_hit_window(mx: float, my: float, sh: float): bool = "ext#lt_hit_window"
+
+implement lt_hit_window(mx, my, sh) = hit_brush_window(mx, my, sh)
+
+// Cizim dikdortgenleri (layout.sats; sahnenin kullandigi islevlerin aynisi).
+extern fun lt_rect_collapse(right: float): Rect = "ext#lt_rect_collapse"
+
+implement lt_rect_collapse(right) = collapse_rect(right)
+
+extern fun lt_rect_swatch(ox: float, i: int): Rect = "ext#lt_rect_swatch"
+
+implement lt_rect_swatch(ox, i) = let
+    val @(ok, k) = ix_try(i, 12)
+in
+    if ok then
+        swatch_rect(ox, k)
+    else
+        @{x = 0.0f, y = 0.0f, w = ~1.0f, h = ~1.0f}
+end
+
+extern fun lt_rect_hue(ox: float, sw: float): Rect = "ext#lt_rect_hue"
+
+implement lt_rect_hue(ox, sw) = hue_rect(ox, sw)
+
+extern fun lt_rect_sv(ox: float, sw: float): Rect = "ext#lt_rect_sv"
+
+implement lt_rect_sv(ox, sw) = sv_rect(ox, sw)
+
+extern fun lt_rect_track(ox: float, sw: float, i: int): Rect = "ext#lt_rect_track"
+
+implement lt_rect_track(ox, sw, i) = let
+    val @(ok, k) = ix_try(i, 8)
+in
+    if ok then
+        slider_track_rect(ox, sw, k)
+    else
+        @{x = 0.0f, y = 0.0f, w = ~1.0f, h = ~1.0f}
+end
+
+extern fun lt_rect_reset(ox: float): Rect = "ext#lt_rect_reset"
+
+implement lt_rect_reset(ox) = reset_rect(ox)
+
+extern fun lt_rect_tab(ox: float, t: int): Rect = "ext#lt_rect_tab"
+
+implement lt_rect_tab(ox, t) = let
+    val @(ok, k) = ix_try(t, 8)
+in
+    if ok then
+        tab_rect(ox, k)
+    else
+        @{x = 0.0f, y = 0.0f, w = ~1.0f, h = ~1.0f}
+end
+
+extern fun lt_rect_row(ox: float, row: int): Rect = "ext#lt_rect_row"
+
+implement lt_rect_row(ox, row) = let
+    val @(ok, k) = nat_try(row)
+in
+    if ok then
+        brush_row_rect(ox, k)
+    else
+        @{x = 0.0f, y = 0.0f, w = ~1.0f, h = ~1.0f}
+end
+
+extern fun lt_rect_toggle(win_w: float): Rect = "ext#lt_rect_toggle"
+
+implement lt_rect_toggle(win_w) = toggle_rect(win_w)
+
+extern fun lt_rect_panel(ox: float, sw: float, sh: float): Rect = "ext#lt_rect_panel"
+
+implement lt_rect_panel(ox, sw, sh) = brush_panel_rect(ox, sw, sh)
+
+extern fun lt_list_visible(sh: int): int = "ext#lt_list_visible"
+
+implement lt_list_visible(sh) = let
+    val @(ok, h) = screen_extent_try(sh)
+in
+    if ok then list_visible(h) else ~1
+end
+
+extern fun lt_brush_count(g: int): int = "ext#lt_brush_count"
+
+implement lt_brush_count(g) = let
+    val @(ok, grp) = brush_group_try(g)
+in
+    if ok then brush_count(grp) else ~1
+end
+
+// Glif sutunu (ok = false ise ~1).
+extern fun lt_glyph_col(code: int, col: int): int = "ext#lt_glyph_col"
+
+implement lt_glyph_col(code, col) = let
+    val gl = glyph_columns(code)
+in
+    if not(gl.ok) then
+        ~1
+    else if col = 0 then
+        gl.c0
+    else if col = 1 then
+        gl.c1
+    else if col = 2 then
+        gl.c2
+    else if col = 3 then
+        gl.c3
+    else
+        gl.c4
+end

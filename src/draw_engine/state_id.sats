@@ -4,7 +4,7 @@ datatype BrushState =
     | StY
     | StPressure
     | StPartialDabs
-    | StActualRadius
+    | StN4 (* libmypaint STATE_ACTUAL_RADIUS: ham durum dizisinde degil, tipli yuvada (brush.dats g_radius) *)
     | StN5
     | StN6
     | StN7
@@ -45,8 +45,7 @@ datatype BrushState =
     | StDabsPerSecond
     | StN43
 
-// Tag kodlari yalniz bu sinirda: ix = tipli indeks (derleme zamaninda < 44), try = disaridan gelen int icin.
+// Tag kodlari yalniz bu sinirda: ix = tipli indeks (derleme zamaninda < 44). Ham int'ten ayristirici yoktur.
 typedef StateIx = [k:nat | k < 44] int(k)
 
 fun state_ix(id: BrushState): StateIx = "ext#"
-fun state_try(i: int): @(bool, BrushState) = "ext#"

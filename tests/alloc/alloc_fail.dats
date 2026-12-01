@@ -8,7 +8,7 @@
 
 implement main0() = let
     val xs = $list_vt{int}(1, 2, 3)
-    val () = println!("durmadi: ", list_vt_length(xs))
+    val () = println!("durmadi: ", list_vt_is_cons(xs))
 in
     list_vt_free(xs)
 end

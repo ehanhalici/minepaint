@@ -1,0 +1,142 @@
+// src/canvas/tile_pure.dats
+// SAF (M008): tile indeks/karma/yoklama aritmetigi, tile olusturma karari ve tile cizim geometrisi
+// (canvas/tile_pure.sats). Etki kaniti ve GL yoktur; float islem sirasi eski GL kabugundaki ifadelerle aynidir
+// (tests/canvas altin GL izi bayt bayt ayni).
+#define ATS_DYNLOADFLAG 0
+#include "share/atspre_define.hats"
+#include "share/atspre_staload.hats"
+#include "sys/bounded_int.hats"
+#include "sys/airlock.hats"
+#include "sys/arena.hats"
+staload "canvas/layer_box.sats"
+staload "canvas/tile_pure.sats"
+staload "sys/nzfloat.sats"
+
+// --- Tipli indeks hesaplari (carpan sabit: dogrusal, cozucu kanitlar) ---
+implement tile_idx(l, i) = l * MAX_TILES + i
+
+implement tile_newest(l, n, i) = tile_idx(l, n - 1 - i)
+
+fn table_idx(l: LIx, s: SlotIx): Ix(TABLE_ARR) = l * TABLE_SIZE + s
+
+// 2D tile koordinat karmasi. Koordinatlar tipte |t| <= TILE_COORD_MAX oldugundan kaydirilmis degerler
+// [0, 2 * TILE_COORD_MAX] araligindadir ve ux * 1021 + uy < 2^31 (int tasmaz; bounded_int.hats cozucuyle kanitlar);
+// `mod` sonucu tipte [0, TABLE_SIZE) araligindadir. Isaretsiz donusum ve daraltma yoktur.
+fn tile_hash(tx: TileCoord, ty: TileCoord): SlotIx = let
+    val ux = tx + TILE_COORD_MAX
+    val uy = ty + TILE_COORD_MAX
+in
+    (ux * 1021 + uy) mod TABLE_SIZE
+end
+
+// Dogrusal yoklama: (h0 + i) mod TABLE_SIZE; h0, i < TABLE_SIZE oldugundan tek cikarma yeter.
+fn probe_slot(h0: SlotIx, i: SlotIx): SlotIx = let
+    val s = h0 + i
+in
+    if s >= TABLE_SIZE then s - TABLE_SIZE else s
+end
+
+// --- Acik adreslemeli arama: olcu TABLE_SIZE - i ---
+fun probe_find{i:nat | i <= TABLE_SIZE} .<TABLE_SIZE-i>. (
+    table: !arrayptr(Entry, TABLE_ARR),
+    txs: !arrayptr(TileCoord, TILE_ARR),
+    tys: !arrayptr(TileCoord, TILE_ARR),
+    l: LIx,
+    h0: SlotIx,
+    tx: TileCoord,
+    ty: TileCoord,
+    i: int(i)
+): Entry =
+    if i < TABLE_SIZE then let
+        val e = arrayptr_get_at(table, table_idx(l, probe_slot(h0, i)))
+    in
+        if e < 0 then
+            NO_ENTRY
+        else if (arrayptr_get_at(txs, e) = tx) && (arrayptr_get_at(tys, e) = ty) then
+            e
+        else
+            probe_find(table, txs, tys, l, h0, tx, ty, i + 1)
+    end else
+        NO_ENTRY
+
+implement tile_lookup(table, txs, tys, l, tx, ty) = let
+    val e = probe_find(table, txs, tys, l, tile_hash(tx, ty), tx, ty, 0)
+in
+    if e >= 0 then @(true, e) else @(false, 0)
+end
+
+// Ilk bos yuva: @(bulundu_mu, yuva). Olcu TABLE_SIZE - i. Tablo en cok MAX_TILES (< TABLE_SIZE) girdi tutar,
+// yani bos yuva her zaman vardir; yine de bulunamamasi durma degil tipli rettir (tile olusturulmaz).
+fun probe_free{i:nat | i <= TABLE_SIZE} .<TABLE_SIZE-i>. (
+    table: !arrayptr(Entry, TABLE_ARR),
+    l: LIx,
+    h0: SlotIx,
+    i: int(i)
+): @(bool, SlotIx) =
+    if i < TABLE_SIZE then let
+        val s = probe_slot(h0, i)
+    in
+        if arrayptr_get_at(table, table_idx(l, s)) < 0 then
+            @(true, s)
+        else
+            probe_free(table, l, h0, i + 1)
+    end else
+        @(false, 0)
+
+implement tile_create_plan(table, l, n, tx, ty) =
+    if n < MAX_TILES then let
+        val @(found, s) = probe_free(table, l, tile_hash(tx, ty), 0)
+    in
+        @{ok = found, tile = tile_idx(l, n), slot = s, next_count = n + 1}
+    end else
+        @{ok = false, tile = 0, slot = 0, next_count = n}
+
+implement tile_commit_slot(table, l, s, e) = arrayptr_set_at(table, table_idx(l, s), e)
+
+// --- Cizim geometrisi (ifadeler eski layer.dats tile_ortho / tile_bleed_rect / render_tile_quad ile ayni) ---
+implement tile_ortho_of(tx, ty) = let
+    val tx_f = g0int2float_int_float(tx) * 1024.0f
+    val ty_f = g0int2float_int_float(ty) * 1024.0f
+in
+    @{
+        left = g0float2float_float_double(tx_f),
+        right = g0float2float_float_double(tx_f + 1024.0f),
+        bottom = g0float2float_float_double(ty_f + 1024.0f),
+        top = g0float2float_float_double(ty_f)
+    }
+end
+
+// Tile'in dunya dikdortgeni, yarim ekran pikseli (bleed) tasirilmis; du = bleed'in doku payi.
+typedef TileRect = @{
+    x0 = float,
+    y0 = float,
+    x1 = float,
+    y1 = float,
+    du = float
+}
+
+fn tile_bleed_rect(tx: TileCoord, ty: TileCoord, zoom: PosF): TileRect = let
+    val x0 = g0int2float_int_float(tx) * 1024.0f
+    val y0 = g0int2float_int_float(ty) * 1024.0f
+    val bleed = nzf_div(0.5f, zoom)
+in
+    @{
+        x0 = g0float_sub_float(x0, bleed),
+        y0 = g0float_sub_float(y0, bleed),
+        x1 = g0float_add_float(x0 + 1024.0f, bleed),
+        y1 = g0float_add_float(y0 + 1024.0f, bleed),
+        du = nzf_div(bleed, posf_lit(FL_1024()))
+    }
+end
+
+fn rect_visible(r: TileRect, v: ViewRect): bool =
+    (r.x1 >= v.l) && (r.x0 <= v.r) && (r.y1 >= v.t) && (r.y0 <= v.b)
+
+implement tile_draw_plan(tx, ty, zoom, view) = let
+    val r = tile_bleed_rect(tx, ty, zoom)
+in
+    @(
+        rect_visible(r, view),
+        @{x0 = r.x0, y0 = r.y0, x1 = r.x1, y1 = r.y1, u0 = ~(r.du), u1 = 1.0f + r.du}
+    )
+end

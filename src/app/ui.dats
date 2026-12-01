@@ -3,31 +3,43 @@
 #include "share/atspre_staload.hats"
 
 staload "draw_engine/brush_view.sats"
-staload "sys/capability.sats"
 staload "sys/effect_root.sats"
+staload "sys/log_io.sats"
+staload "sys/clock_io.sats"
+staload "sys/fs_io.sats"
+staload "canvas/canvas_id.sats"
 staload "canvas/canvas.sats"
 staload "canvas/canvas_view.sats"
 staload "ui/ui.sats"
 staload "window/window.sats"
 staload "app/app.sats"
 
+// Pencere ve olay dongusu: ortam kanitlari, canvas arenasi ve arayuz durumu cagri boyunca devredilir, geri alinir.
+fn run_window{c,n,nb:nat | c < n}(
+    logio: LOG_IO, clk: CLOCK_IO, fsio: FS_IO | canvas: CanvasId(c),
+    ca: CanvasArena(n, nb)
+): [r:nat | r <= 1] int(r) = let
+    val (logio1, clk1, fsio1 | @(ret, ca1, u1)) =
+        window_create_and_run(logio, clk, fsio | canvas, ca, ui_state_new())
+    val () = ui_state_free(u1)
+    val () = canvas_arena_free(ca1)
+    val () = env_close(logio1, clk1, fsio1 |)
+in
+    ret
+end
+
 // Surec omurlu durumun tek sahibi (G25): ortam kanitlari, firca arenasi (canvas arenasina devredilir) ve canvas
 // arenasi burada kurulur ve normal kapanista (pencere acilamasa da) ters sirada serbest birakilir. env_close canli
-// blok raporunu (MINEPAINT_MEMCHECK) yazar; o noktada ATS yiginda canli blok kalmaz.
+// blok raporunu (MINEPAINT_MEMCHECK) yazar; o noktada ATS yiginda canli blok kalmaz. Tek firca bos firca arenasinda,
+// tek canvas bos canvas arenasinda olusturulur: kapasiteler (0 < BRUSH_CAP, 0 < CANVAS_CAP) ve tutamaclarin
+// gecerliligi (firca 0 < 1, canvas 0 < 1) STATIK olgudur; ret yolu ve calisma zamani denetimi yoktur.
 implement ui_init(argc, argv) = let
     val (logio, clk, fsio | ()) = env_open()
     val ba = brush_arena_new()
-    val (bpf | bidx) = minepaint_brush_new(ba)
-    val () = minepaint_brush_apply_startup(bpf | bidx, ba)
-    val brush = minepaint_brush_stash(bpf | bidx, ba)
+    val brush = minepaint_brush_new(ba)
+    val () = minepaint_brush_apply_startup(brush, ba)
     val ca = canvas_arena_new(ba)
-    val (cpf | cidx) = canvas_state_create(brush, ca)
-    val canvas_state = canvas_stash(cpf | cidx, ca)
-    var u: UiState = ui_state_new()
-    val ret = window_create_and_run(logio, clk, fsio | canvas_state, ca, u)
-    val () = ui_state_free(u)
-    val () = canvas_arena_free(ca)
-    val () = env_close(logio, clk, fsio |)
+    val canvas = canvas_create(brush, ca)
 in
-    ret
+    run_window(logio, clk, fsio | canvas, ca)
 end

@@ -11,19 +11,28 @@ staload "sys/fs_io.sats"
 staload "sys/effect_root.sats"
 staload "sys/mem_io.sats"
 
-// Ortam yetkisi (sys/capability.sats): LOG/CLOCK/FS kanitlarini yalniz bu dosya uretip yakabilir (G03 tek sahip).
-assume CAP_AUTH_ENV = unit_p
+// Ortam etki kanitlari (sys/capability.sats ENV_IO): temsil yalniz bu dosyada acik (G03 tek sahip) ve yerel bir
+// dataview'dur; kanitlari yalniz env_open uretir, env_close tuketir. Tur indeksi dataview'dadir: LOG/CLOCK/FS bu
+// dosyada da birbirinin yerine gecmez.
+// DEGISMEZ: ENV_IO kanitlari surec basina tam bir kez (env_open) uretilir ve env_close'da tuketilir; ortam (stderr,
+// saat, dosya sistemi) surec boyunca kullanilabilir. INDIRGENEMEZ: sahip disinda uretilemezlik ancak temsilin gizli
+// olmasiyla saglanir; ATS'te bunun tek mekanizmasi abstype + assume'dur (bkz. window/window.dats WIN_IO).
+dataview env_eff(int) =
+    | EFF_LOG(0) of ()
+    | EFF_CLOCK(1) of ()
+    | EFF_FS(2) of ()
 
-implement env_open() =
-    (cap_mint(OWN_LOG(), unit_p()), cap_mint(OWN_CLOCK(), unit_p()), cap_mint(OWN_FS(), unit_p()) | ())
+assume ENV_IO(k:int) = env_eff(k)
+
+implement env_open() = (EFF_LOG(), EFF_CLOCK(), EFF_FS() | ())
 
 // Kapanis: kanitlar yakilmadan once G25 ayirici sayaclari (MINEPAINT_MEMCHECK=1|2 ise) LOG_IO ile yazilir.
 // Surecin son tahsis/serbest birakma noktasi burasidir: env_close'tan sonra main yalniz donus kodunu dondurur.
 implement env_close(logio, clk, fsio |) = let
-    val () = mem_live_report(logio, fsio | )
-    prval () = cap_burn(OWN_LOG(), unit_p(), logio)
-    prval () = cap_burn(OWN_CLOCK(), unit_p(), clk)
-    prval () = cap_burn(OWN_FS(), unit_p(), fsio)
+    val () = mem_live_report(logio, fsio |)
+    prval EFF_LOG() = logio
+    prval EFF_CLOCK() = clk
+    prval EFF_FS() = fsio
 in
     ()
 end

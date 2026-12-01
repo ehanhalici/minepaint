@@ -1,0 +1,465 @@
+// src/window/step_pure.dats
+// Olay dongusunun saf adimi (yuz: window/step_pure.sats). Etki kaniti yoktur (M008): X olayi, saat ve bekleyen olay
+// sayisi tipli yanit olarak gelir; GL eylemi, cizim duzeni, uyku, log satiri ve kayit karari plan olarak doner.
+// Yonlendirme ve kip kararlari eski window/events.dats ile birebir aynidir (davranis korunur).
+#define ATS_DYNLOADFLAG 0
+#include "share/atspre_define.hats"
+#include "share/atspre_staload.hats"
+#include "sys/bounded_int.hats"
+staload "effect/need.sats"
+staload "window/input.sats"
+staload "canvas/canvas.sats"
+staload "ui/ui.sats"
+staload "sys/screen_px.sats"
+staload "window/step_pure.sats"
+
+fn i2f(i: int): float = g0int2float_int_float(i)
+
+fn i2d(i: int): double = g0int2float_int_double(i)
+
+implement xinput_blank(k, now) =
+    @{
+        kind = k,
+        x = 0,
+        y = 0,
+        w = 0,
+        h = 0,
+        button = 0,
+        held = HeldNone(),
+        key = KeyOtherName(),
+        key_time = 0UL,
+        client = ClientOtherMsg(),
+        now = now
+    }
+
+// Pencere durumunun baslangic degeri (pencere app_create ile 1000x600 acilir; kenar cubugu 250 piksel).
+implement app_model_init() =
+    @{
+        win_w = 1000,
+        win_h = 600,
+        sidebar_w = 250,
+        phase = PhaseRunning(),
+        space_key = KeyUp(),
+        current_mouse_btn = BtnNone()
+    }
+
+// --- Kare basi ---
+fn drain_count{n:nat}(n: int(n)): [k:nat | k <= MAX_EVENTS_PER_FRAME] int(k) =
+    if n <= MAX_EVENTS_PER_FRAME then
+        n
+    else
+        MAX_EVENTS_PER_FRAME
+
+fn drain_accepted{n:nat}(n: int(n)): DrainPlan = let
+    val c = drain_count(n)
+in
+    @{count = c, verdict = PendingAccepted()}
+end
+
+fn drain_rejected(): DrainPlan = @{count = 0, verdict = PendingRejected()}
+
+implement app_drain_plan(r) = let
+    val @(ok, n) = r.body
+in
+    if ok then drain_accepted(n) else drain_rejected()
+end
+
+// --- Yardimcilar ---
+fn key_is_down(k: KeyState): bool =
+    case+ k of
+    | KeyDown() => true
+    | KeyUp() => false
+
+// Pan modu: orta tus veya basili bosluk (canvas siniri int bayrak ister).
+fn pan_flag_of(btn: MouseBtn, space: KeyState): int =
+    if btn_is_middle(btn) || key_is_down(space) then
+        1
+    else
+        0
+
+// Kenar cubugunun sol kenari: [-SCREEN_PX_MAX, SCREEN_PX_MAX] (iki ScreenExtent farki; tasmasiz).
+typedef SidebarX = [s:int | ~SCREEN_PX_MAX <= s; s <= SCREEN_PX_MAX] int(s)
+
+fn sidebar_x_of(m: &AppModel): SidebarX = m.win_w - m.sidebar_w
+
+// Imlecin kenar cubuguna gore konumu (ScreenPos - SidebarX): |deger| <= 2 * SCREEN_PX_MAX, tasmasiz.
+fn sidebar_local_x(m: &AppModel, bx: ScreenPos): int = bx - sidebar_x_of(m)
+
+fn in_sidebar(m: &AppModel, x: int, u: &UiState): bool =
+    widgets_sidebar_shown(u) && (x >= sidebar_x_of(m))
+
+fn canvas_idle(now: double): CanvasCmd =
+    @{act = CanvasIdle(), x = 0.0f, y = 0.0f, btn = 0, pan = 0, pressure = 0.0f, now = now}
+
+fn plan_of(c: CanvasCmd, f: Follow, ev: XInput): EventPlan =
+    @{canvas = c, follow = f, key_time = ev.key_time, now = ev.now}
+
+fn plan_idle(ev: XInput): EventPlan = plan_of(canvas_idle(ev.now), FollowNone(), ev)
+
+// --- Durum gecisleri ---
+fn on_configure(m: &AppModel, w: ScreenExtent, h: ScreenExtent): void = (m.win_w := w; m.win_h := h)
+
+fn on_client_message(m: &AppModel, c: ClientMsg): void =
+    case+ c of
+    | ClientWmDelete() => m.phase := PhaseQuit()
+    | ClientOtherMsg() => ()
+
+fn on_key_press(m: &AppModel, key: KeyName): void =
+    case+ key of
+    | KeyEscape() => m.phase := PhaseQuit()
+    | KeySpace() => m.space_key := KeyDown()
+    | KeyOtherName() => ()
+
+// Bosluk birakildi: X basili tutulan tus icin ayni zaman damgali KeyRelease + KeyPress cifti uretir; karar kuyruga
+// bakistan sonra (app_on_peek) verilir.
+fn on_key_release(key: KeyName): Follow =
+    case+ key of
+    | KeySpace() => FollowPeekSpace()
+    | KeyEscape() => FollowNone()
+    | KeyOtherName() => FollowNone()
+
+// --- Fare tekerlegi ---
+fn on_wheel{n,nb:int}(
+    m: &AppModel,
+    canvas: CanvasIn(n),
+    bx: ScreenPos,
+    by: ScreenPos,
+    dy: WheelStep,
+    ca: !CanvasArena(n, nb),
+    u: &UiState
+): void =
+    if not(in_sidebar(m, bx, u)) then
+        cv_on_wheel(canvas, bx, by, dy, ca)
+    else if widgets_on_wheel(i2f(sidebar_local_x(m, bx)), i2f(by), dy, u) > 0 then
+        ()
+    else
+        cv_on_wheel(canvas, bx, by, dy, ca)
+
+// X tekerlegi 4/5 numarali tus olarak bildirir: tekerlek adimi ile siradan tus ayri yollardan gider.
+datatype WheelOrButton =
+    | WheelStep
+    | PlainButton
+
+fn wheel_or_button(btn: MouseBtn): WheelOrButton =
+    case+ btn of
+    | BtnWheelUp() => WheelStep()
+    | BtnWheelDown() => WheelStep()
+    | BtnNone() => PlainButton()
+    | BtnLeft() => PlainButton()
+    | BtnMiddle() => PlainButton()
+    | BtnRight() => PlainButton()
+
+// Tekerlek yonu: ~1 yukari, 1 asagi; tekerlek olmayan tus 0 (o yol on_wheel'e hic gelmez).
+fn wheel_direction(btn: MouseBtn): [d:int | d >= ~1; d <= 1] int(d) =
+    case+ btn of
+    | BtnWheelUp() => ~1
+    | BtnWheelDown() => 1
+    | BtnNone() => 0
+    | BtnLeft() => 0
+    | BtnMiddle() => 0
+    | BtnRight() => 0
+
+// --- Tus basma ---
+fn press_in_sidebar{n,nb:int}(
+    m: &AppModel,
+    canvas: CanvasIn(n),
+    btn: MouseBtn,
+    bx: ScreenPos,
+    by: ScreenPos,
+    ca: !CanvasArena(n, nb),
+    u: &UiState
+): void =
+    if btn_is_left(btn) then
+        widgets_on_mouse_down(
+            i2f(sidebar_local_x(m, bx)),
+            i2f(by),
+            mouse_btn_code(btn),
+            canvas,
+            ca,
+            u
+        )
+    else
+        ()
+
+fn floating_toggle_clicked(m: &AppModel, bx: int, by: int, now: double, u: &UiState): bool =
+    if widgets_sidebar_shown(u) then
+        false
+    else
+        widgets_try_click_floating_toggle(i2f(bx), i2f(by), i2f(m.win_w), now, u) > 0
+
+fn press_on_canvas(
+    m: &AppModel,
+    btn: MouseBtn,
+    bx: int,
+    by: int,
+    now: double,
+    inp: !InputState,
+    u: &UiState
+): CanvasCmd =
+    if floating_toggle_clicked(m, bx, by, now, u) then
+        canvas_idle(now)
+    else
+        @{
+            act = CanvasDown(),
+            x = i2f(bx),
+            y = i2f(by),
+            btn = mouse_btn_code(btn),
+            pan = pan_flag_of(btn, m.space_key),
+            pressure = input_get_pressure(now, inp),
+            now = now
+        }
+
+fn press_routed{n,nb:int}(
+    m: &AppModel,
+    canvas: CanvasIn(n),
+    btn: MouseBtn,
+    bx: ScreenPos,
+    by: ScreenPos,
+    now: double,
+    ca: !CanvasArena(n, nb),
+    inp: !InputState,
+    u: &UiState
+): CanvasCmd = let
+    val () = m.current_mouse_btn := btn
+in
+    if in_sidebar(m, bx, u) then (
+        press_in_sidebar(m, canvas, btn, bx, by, ca, u);
+        canvas_idle(now)
+    ) else
+        press_on_canvas(m, btn, bx, by, now, inp, u)
+end
+
+// Ham tus kalem ucuna gore eslenir (silgi ucu sol -> sag), sonra tekerlek ya da basma olarak yonlendirilir.
+fn on_button_press{n,nb:int}(
+    m: &AppModel,
+    ev: XInput,
+    canvas: CanvasIn(n),
+    ca: !CanvasArena(n, nb),
+    inp: !InputState,
+    u: &UiState
+): CanvasCmd = let
+    val now = ev.now
+    val btn = input_remap_button(
+        mouse_btn_of_code(ev.button),
+        m.current_mouse_btn,
+        input_stylus_tip(now, inp)
+    )
+in
+    case+ wheel_or_button(btn) of
+    | WheelStep() =>
+        (on_wheel(m, canvas, ev.x, ev.y, wheel_direction(btn), ca, u); canvas_idle(now))
+    | PlainButton() => press_routed(m, canvas, btn, ev.x, ev.y, now, ca, inp, u)
+end
+
+// --- Tus birakma ---
+fn release_stroke_or_drag{n,nb:int}(
+    m: &AppModel,
+    ev: XInput,
+    raw_btn: MouseBtn,
+    canvas: CanvasIn(n),
+    ca: !CanvasArena(n, nb),
+    u: &UiState
+): CanvasCmd = let
+    val cur_btn = m.current_mouse_btn
+in
+    if widgets_is_dragging(u) > 0 then (
+        widgets_on_mouse_up(canvas, ca, u);
+        canvas_idle(ev.now)
+    ) else if input_should_release_stroke(raw_btn, cur_btn) then
+        @{
+            act = CanvasUp(),
+            x = i2f(ev.x),
+            y = i2f(ev.y),
+            btn = mouse_btn_code(cur_btn),
+            pan = pan_flag_of(cur_btn, m.space_key),
+            pressure = 0.0f,
+            now = ev.now
+        }
+    else
+        canvas_idle(ev.now)
+end
+
+fn on_button_release{n,nb:int}(
+    m: &AppModel,
+    ev: XInput,
+    canvas: CanvasIn(n),
+    ca: !CanvasArena(n, nb),
+    u: &UiState
+): CanvasCmd = let
+    val raw_btn = mouse_btn_of_code(ev.button)
+in
+    case+ wheel_or_button(raw_btn) of
+    | WheelStep() => canvas_idle(ev.now)
+    | PlainButton() => let
+            val cmd = release_stroke_or_drag(m, ev, raw_btn, canvas, ca, u)
+            val () = m.current_mouse_btn := input_release_next_button(raw_btn, m.current_mouse_btn)
+        in
+            cmd
+        end
+end
+
+// --- Fare hareketi ---
+fn motion_drag_widget{n,nb:int}(
+    m: &AppModel,
+    canvas: CanvasIn(n),
+    mx: ScreenPos,
+    my: ScreenPos,
+    ca: !CanvasArena(n, nb),
+    u: &UiState
+): void = widgets_on_mouse_move(i2f(sidebar_local_x(m, mx)), i2f(my), canvas, ca, u)
+
+fn motion_on_canvas(m: &AppModel, ev: XInput, inp: !InputState): CanvasCmd = let
+    val now = ev.now
+    val btn = input_motion_button(ev.held, m.current_mouse_btn)
+    val eff_btn = input_remap_button(btn, btn, input_stylus_tip(now, inp))
+in
+    if btn_is_none(btn) then
+        canvas_idle(now)
+    else
+        @{
+            act = CanvasMove(),
+            x = i2f(ev.x),
+            y = i2f(ev.y),
+            btn = mouse_btn_code(eff_btn),
+            pan = pan_flag_of(btn, m.space_key),
+            pressure = input_get_pressure(now, inp),
+            now = now
+        }
+end
+
+fn on_motion{n,nb:int}(
+    m: &AppModel,
+    ev: XInput,
+    canvas: CanvasIn(n),
+    ca: !CanvasArena(n, nb),
+    inp: !InputState,
+    u: &UiState
+): CanvasCmd = let
+    val () = widgets_on_edge_hover(i2f(ev.x), i2f(ev.y), i2f(m.win_w), ev.now, u)
+in
+    if widgets_is_dragging(u) > 0 then (
+        motion_drag_widget(m, canvas, ev.x, ev.y, ca, u);
+        canvas_idle(ev.now)
+    ) else
+        motion_on_canvas(m, ev, inp)
+end
+
+// --- Olay dagitimi ---
+implement app_on_event(m, r, canvas, ca, inp, u) = let
+    val ev = r.body
+in
+    case+ ev.kind of
+    | XevConfigure() => (on_configure(m, ev.w, ev.h); plan_idle(ev))
+    | XevClient() => (on_client_message(m, ev.client); plan_idle(ev))
+    | XevKeyPress() => (on_key_press(m, ev.key); plan_idle(ev))
+    | XevKeyRelease() => plan_of(canvas_idle(ev.now), on_key_release(ev.key), ev)
+    | XevGeneric() => plan_of(canvas_idle(ev.now), FollowXi2(), ev)
+    | XevButtonPress() => plan_of(on_button_press(m, ev, canvas, ca, inp, u), FollowNone(), ev)
+    | XevButtonRelease() => plan_of(on_button_release(m, ev, canvas, ca, u), FollowNone(), ev)
+    | XevMotion() => plan_of(on_motion(m, ev, canvas, ca, inp, u), FollowNone(), ev)
+    | XevOther() => plan_idle(ev)
+    | XevOutOfRange() => plan_of(canvas_idle(ev.now), FollowRejectInput(), ev)
+end
+
+implement event_reject_line() = "{\"level\":\"warn\",\"event\":\"x_event\",\"status\":\"rejected\",\"reason\":\"coord_out_of_range\",\"fallback\":\"skip_event\"}"
+
+// --- Bosluk otomatik tekrari ---
+fn key_is_space(k: KeyName): bool =
+    case+ k of
+    | KeySpace() => true
+    | KeyEscape() => false
+    | KeyOtherName() => false
+
+// Kuyruktaki olay ayni zaman damgali bir bosluk basmasi mi (X'in otomatik tekrar cifti).
+fn paired_press(release_time: ulint, p: PeekInfo): bool =
+    p.present && p.is_press && (p.key_time = release_time) && key_is_space(p.key)
+
+implement app_on_peek(m, release_time, r) =
+    if paired_press(release_time, r.body) then
+        PeekConsume()
+    else
+        (m.space_key := KeyUp(); PeekKeep())
+
+// --- Kare sonu ---
+// Kenar cubugu acikken tuval kalan genislige cizilir; pencere cubuktan darsa en az 1 piksel (yerlesim politikasi).
+fn canvas_width_beside_sidebar(m: &AppModel): ScreenExtent = let
+    val w = m.win_w
+    val s = m.sidebar_w
+in
+    if w > s then w - s else 1
+end
+
+// Kare hizi: her kare sonunda 10 ms uyku.
+#define FRAME_SLEEP_USEC 10000u
+
+implement app_frame_plan(m, r, u) = let
+    val shown = widgets_sidebar_shown(u)
+in
+    @{
+        mode = (
+            if shown then
+                RenderWithSidebar()
+            else
+                RenderFloatingToggle()
+        ): RenderMode,
+        canvas_w = (
+            if shown then
+                canvas_width_beside_sidebar(m)
+            else
+                m.win_w
+        ): int,
+        canvas_h = m.win_h,
+        win_w = m.win_w,
+        win_h = m.win_h,
+        ortho_w = i2d(m.win_w),
+        ortho_h = i2d(m.win_h),
+        sidebar_x = i2f(sidebar_x_of(m)),
+        sidebar_w = i2f(m.sidebar_w),
+        win_wf = i2f(m.win_w),
+        now = r.body,
+        sleep_usec = FRAME_SLEEP_USEC
+    }
+end
+
+implement app_continues(m) =
+    case+ m.phase of
+    | PhaseRunning() => true
+    | PhaseQuit() => false
+
+// --- Kare retleri ---
+implement frame_reject_due(r, k) =
+    case+ k of
+    | RejectDabLimit() => r.canvas.dab_limit
+    | RejectCanvasInput() => r.canvas_input
+    | RejectSidebarPanel() => r.ui.panel_size
+    | RejectSidebarWheel() => r.ui.wheel_input
+    | RejectSidebarText() => r.ui.text_clip
+
+implement frame_reject_kind_at(k) =
+    case+ k of
+    | 0 => RejectDabLimit()
+    | 1 => RejectCanvasInput()
+    | 2 => RejectSidebarPanel()
+    | 3 => RejectSidebarWheel()
+    | k => RejectSidebarText()
+
+implement frame_reject_line(k) =
+    case+ k of
+    | RejectDabLimit() =>
+        "{\"level\":\"warn\",\"event\":\"dab_limit\",\"status\":\"rejected\",\"reason\":\"max_dabs_per_motion\",\"fallback\":\"truncate_motion\"}"
+    | RejectCanvasInput() =>
+        "{\"level\":\"warn\",\"event\":\"canvas_input\",\"status\":\"rejected\",\"reason\":\"out_of_range\",\"fallback\":\"skip_event\"}"
+    | RejectSidebarPanel() =>
+        "{\"level\":\"warn\",\"event\":\"sidebar_panel\",\"status\":\"rejected\",\"reason\":\"out_of_range\",\"fallback\":\"skip_frame\"}"
+    | RejectSidebarWheel() =>
+        "{\"level\":\"warn\",\"event\":\"sidebar_wheel\",\"status\":\"rejected\",\"reason\":\"out_of_range\",\"fallback\":\"no_scroll\"}"
+    | RejectSidebarText() =>
+        "{\"level\":\"warn\",\"event\":\"sidebar_text\",\"status\":\"rejected\",\"reason\":\"text_too_long\",\"fallback\":\"truncate\"}"
+
+// --- Cikis ---
+// Okuma hatasi ya da tavanda kesilmis dosya varken cikis onceki dosyanin uzerine yazmaz (SavePolicy).
+implement app_quit_save(p) =
+    case+ p of
+    | SaveAllowed() => QuitWriteSession()
+    | SaveSuppressedLoadFailed() => QuitReportSuppressed()
+    | SaveSuppressedLoadTruncated() => QuitReportSuppressed()

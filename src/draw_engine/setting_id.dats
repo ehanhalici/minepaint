@@ -1,13 +1,14 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
+#include "sys/bounded_int.hats"
 staload "draw_engine/setting_id.sats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 
 // Ters tablo (veri): indeks -> varyant. Sira setting_ix ile ayni.
 // Ters tablo (indeks -> varyant) dosya duzeyinde degil yigin dizisidir: tahsis yok (G25), her cagrida kurulur.
-fn setting_tab_at(k: Ix(65)): SettingId = let
-    var tab = @[@{v = SettingId}][65](
+implement setting_at(k) = let
+    var tab = @[@{v = SettingId}][65] (
         @{v = SetOpaque()},
         @{v = SetOpaqueMultiply()},
         @{v = SetOpaqueLinearize()},
@@ -77,21 +78,6 @@ fn setting_tab_at(k: Ix(65)): SettingId = let
     val e = tab[k]
 in
     e.v
-end
-
-implement setting_try(i) = let
-    val @(ok, k) = ix_try(i, 65)
-in
-    @(ok, setting_tab_at(k))
-end
-
-implement setting_of(i) = let
-    val @(ok, v) = setting_try(i)
-in
-    if ok then
-        v
-    else
-        anth_die_box{SettingId}(DieContractViolation())
 end
 
 // Tam kapsamli tablo: varyant basina bir kol (veri tablosu; R17 istisnasi).

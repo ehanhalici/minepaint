@@ -31,7 +31,8 @@ Kurallar (konum yalniz depo icindeki dosyalar icin raporlanir; $PATSHOME prelude
        (src/**.dats|sats|hats) ya da bu aracin birimleri disinda kalan bir dosya okunuyor (include/staload);
        patsopt birimi donusturemedi
   G11  ayni `fun ... and ...` grubundaki cevrim (oz cagri dahil) ve metriksiz uye (D2Elam_met yok); regex
-       R5/G11'in ikinci gorusu. "tek izinli sonsuz dongu" isareti (onceki 4 satir) burada da muaf tutar.
+       R5/G11'in ikinci gorusu. Istisna yoktur: ATS'te sonlanmayan fonksiyon yoktur (olay dongusunun kareleri
+       guvenilen C surucusunde tekrarlanir: src/window/driver.cats).
   G11x AYRI bildirilmis fonksiyonlar arasi ozyineleme: butun agacin cagri grafinda (dugum = f2undec ya da
        D2Cimpdec, konumla tekil; kenar = govdedeki D2Evar -> ayni birimdeki f2undec, D2Ecst -> agactaki ayni adli
        her implement) tek bir `and` grubuna sigmayan guclu bilesen (ya da kendini cagiran `implement`); metriksiz
@@ -80,7 +81,9 @@ import check_rules as cr  # noqa: E402
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 FIXTURES = os.path.join(ROOT, "tests", "ast_fixtures")
-SKIP_DIRS = (os.path.join(ROOT, "tests", "ast_fixtures"), os.path.join(ROOT, "tests", "rule_fixtures"))
+# tests/link_fixtures: bilerek ihlalli baglama-reddi fiksturleri (G03 ikinci assume; scripts/negative_tests.sh).
+SKIP_DIRS = (os.path.join(ROOT, "tests", "ast_fixtures"), os.path.join(ROOT, "tests", "rule_fixtures"),
+             os.path.join(ROOT, "tests", "link_fixtures"))
 ATS_INCLUDE_EXT = (".hats", ".dats", ".sats")
 
 AST_RULE_MODE = {
@@ -468,11 +471,6 @@ def tarjan(nodes, edges):
     return out
 
 
-def exempt_marker(loc):
-    raw = source(loc[0])[0]
-    return "tek izinli sonsuz dongu" in "\n".join(raw[max(0, loc[1] - 5): loc[1] - 1])
-
-
 def tree_checks(us, unit_paths):
     out = []   # (kural, loc, aciklama, via)
     # G02: primplement'siz prfun
@@ -536,7 +534,7 @@ def tree_checks(us, unit_paths):
         names = ", ".join(sorted("%s@%s:%d" % (defs[k]["name"], relp(k[0]), k[1]) for k in comp))
         for k in sorted(comp):
             d = defs[k]
-            if d["metric"] or exempt_marker(d["loc"]):
+            if d["metric"]:
                 continue
             if d["kind"] == "prim":
                 rule = "G11x"

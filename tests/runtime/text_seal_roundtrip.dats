@@ -6,6 +6,7 @@
 // gecici-dizin: evet
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
+#include "sys/bounded_int.hats"
 staload "sys/buf.sats"
 staload "sys/fs_io.sats"
 staload "sys/text_io.sats"
@@ -17,15 +18,15 @@ fn check(ok: bool, what: string): bool = (if not ok then prerrln!("YANLIS: ", wh
 fn write_sample{n:int}(pf: !FS_IO | path: !Text(n)): bool = let
     val content = text_new(16)
     val r = mp_snprintf_i(content, 16, "hello%d\n", 42)
+    val f = file_open(pf | path, "w")
     val ok = (
-        case+ file_open(pf | path, "w") of
-        | ~Some_vt(f) => let
+        if file_is_open(f) then let
             val w = fputs(pf | content, f)
             val c = file_close_ok(pf | f)
         in
             w >= 0 && c
-        end
-        | ~None_vt() => false
+        end else
+            (file_unopened(f); false)
     ): bool
     val () = text_free(content)
 in
@@ -33,9 +34,10 @@ in
 end
 
 // Ham okuyucu (TextRaw) + text_seal; ardindan muhurlu fgets EOF'ta false.
-fn read_back{n:int}(pf: !FS_IO | path: !Text(n)): bool =
-    case+ file_open(pf | path, "r") of
-    | ~Some_vt(f) => let
+fn read_back{n:int}(pf: !FS_IO | path: !Text(n)): bool = let
+    val f = file_open(pf | path, "r")
+in
+    if file_is_open(f) then let
         val line = text_new(32)
         val got = c_fgets_raw(pf | line, 32, f)
         val () = text_seal(line, 32)
@@ -46,13 +48,21 @@ fn read_back{n:int}(pf: !FS_IO | path: !Text(n)): bool =
         val more = fgets(pf | line, 32, f)
         val last2 = text_at(line, 31)
         val () = text_free(line)
-        val () = file_close(pf | f)
+        val closed = file_close_ok(pf | f)
     in
-        check(got, "c_fgets_raw satir okumali") && check(len = 8, "text_len 8 olmali")
-        && check(h = 104, "ilk bayt 'h'") && check(nl = 10, "satir sonu") && check(last = 0, "muhur: son bayt 0")
-        && check(not more, "EOF'ta fgets false") && check(last2 = 0, "EOF sonrasi da muhurlu")
-    end
-    | ~None_vt() => check(false, "yazilan dosya acilamadi")
+        check(got, "c_fgets_raw satir okumali")
+            && check(len = 8, "text_len 8 olmali")
+            && check(h = 104, "ilk bayt 'h'")
+            && check(nl = 10, "satir sonu")
+            && check(last = 0, "muhur: son bayt 0")
+            && check(not more, "EOF'ta fgets false")
+            && check(last2 = 0, "EOF sonrasi da muhurlu")
+            && check(closed, "okuma akisi kapandi")
+    end else (
+        file_unopened(f);
+        check(false, "yazilan dosya acilamadi")
+    )
+end
 
 implement main0() = let
     val (logio, clk, fsio | ()) = env_open()
@@ -63,13 +73,18 @@ implement main0() = let
     // Kirpma: 6 bayt istenir, 3 bayt + NUL sigar; donus >= kapasite.
     val small = text_new(4)
     val tr = mp_snprintf_i(small, 4, "%d", 123456)
-    val ok_trunc = check(tr = 6, "kirpma donusu 6") && check(text_len(small, 4) = 3, "kirpilmis uzunluk 3")
-        && check(text_at(small, 3) = 0, "kirpilmis son bayt 0")
+    val ok_trunc =
+        check(tr = 6, "kirpma donusu 6")
+            && check(text_len(small, 4) = 3, "kirpilmis uzunluk 3")
+            && check(text_at(small, 3) = 0, "kirpilmis son bayt 0")
     val () = text_free(small)
     val ok_write = write_sample(fsio | path)
     val ok_read = read_back(fsio | path)
     val () = text_free(path)
     val () = env_close(logio, clk, fsio |)
 in
-    if ok_path && ok_trunc && ok_write && ok_read then prerrln!("text_seal ok") else exit(1)
+    if ok_path && ok_trunc && ok_write && ok_read then
+        prerrln!("text_seal ok")
+    else
+        exit(1)
 end

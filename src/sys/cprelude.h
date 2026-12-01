@@ -26,15 +26,19 @@
 
 typedef struct timeval mp_timeval;
 
-static inline long mp_ulint_to_lint(unsigned long x) { return (long)x; }
 static inline int mp_ptr_is_null(void *p) { return p == 0; }
 /* Text(n) baytini 0..255 olarak okur; indeks sinirini (0 <= i < n) ATS tipi kanitlar (sys/buf.sats text_at). */
 static inline int mp_text_byte(const void *s, int i) {
   const unsigned char *b = s;
   return b[i];
 }
-static inline void mp_text_store0(char *s, int i) { s[i] = 0; }
+/* Text(n) muhru (sys/libc.dats text_seal): n >= 1 ATS tipindedir; s en az n baytlik bloktur. */
+static inline void mp_text_store_last(char *s, int n) { s[n - 1] = 0; }
 static inline int mp_fgets_ok(char *b, int n, FILE *f) { return fgets(b, n, f) != 0; }
+/* G26 saat (CLOCK_IO, sys/libc.dats get_time_seconds): POSIX gettimeofday "shall return 0 and no value shall be reserved
+   to indicate an error"; Linux yalniz gecersiz isaretcide (EFAULT) hata verir ve tv bu cagrinin yigin degiskenidir,
+   tz NULL. Donus bilgi tasimaz: yalniz bu satirda atilir, ATS tipi void'dir. */
+static inline void mp_gettimeofday(mp_timeval *tv) { gettimeofday(tv, NULL); }
 /* Uyku (CLOCK_IO, sys/libc.dats sleep_usec): usleep >= 1 000 000 us icin EINVAL verebilir; nanosleep'te tv_nsec
    her zaman < 1e9 kurulur, yani tek hata yolu sinyalle erken uyanmadir (EINTR, -1). */
 static inline int mp_sleep_usec(unsigned int usec) {
@@ -78,39 +82,12 @@ static inline int mp_snprintf_two_strings(char *buf, int cap, const char *fmt,
 }
 
 /* Donmeyen fonksiyon isareti: C11 _Noreturn, C99 (-std=gnu99 -pedantic) altinda GNU ozniteligi.
-   anth_die_box / anth_die_flat / anth_die_drop'un ATS tipindeki "deger uretir" iddiasi buna dayanir. */
+   checked_int.cats ve memalloc.c'nin olumcul yollari (exit(70)) bunu kullanir. */
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L
 #define MP_NORETURN _Noreturn
 #else
 #define MP_NORETURN __attribute__((noreturn))
 #endif
-
-/* Deterministic abort: one structured line on stderr, then exit(70). Never returns. */
-static inline const char *anth_event_name(int code) {
-  switch (code) {
-  case 1: return "alloc_failed";
-  case 2: return "contract_violation";
-  default: return code >= 10 && code <= 18 ? "recursion_fuel" : "unknown";
-  }
-}
-static inline const char *anth_site_name(int code) {
-  switch (code) {
-  case 15: return "dab_loop";
-  default: return "";
-  }
-}
-MP_NORETURN static inline void anth_die_c(int code) {
-  fprintf(stderr, "{\"level\":\"fatal\",\"event\":\"%s\",\"site\":\"%s\"}\n",
-          anth_event_name(code), anth_site_name(code));
-  exit(70);
-}
-MP_NORETURN static inline void anth_die_void_c(int code) { anth_die_c(code); }
-MP_NORETURN static inline int anth_die_int_c(int code) { anth_die_c(code); }
-MP_NORETURN static inline double anth_die_dbl_c(int code) { anth_die_c(code); }
-MP_NORETURN static inline void *anth_die_box_c(int code) { anth_die_c(code); }
-/* Tipli olum (anth_die_flat / anth_die_drop): `out` ATS'te `&a? >> a` / `&a >> a?` referansidir;
-   hicbir zaman yazilmaz cunku fonksiyon donmez. */
-MP_NORETURN static inline void anth_die_into(int code, void *out) { (void)out; anth_die_c(code); }
 
 /* G25: ATS_MEMALLOC_USER ayiricisi (tanimlar src/sys/memalloc.c; tek C birimi). Uretilen C bunlari
    pats_ccomp_memalloc_user.h uzerinden ATS_MALLOC/ATS_CALLOC/ATS_REALLOC/ATS_MFREE olarak cagirir; ATS
@@ -123,6 +100,7 @@ void atsruntime_mfree_user(void *ptr);
 void atsruntime_minit_user(void);
 int mp_mem_live_blocks(void);
 long mp_mem_live_bytes(void);
+long mp_mem_alloc_calls_total(void);
 void *mp_mem_first(void);
 void *mp_mem_next(void *h);
 long mp_mem_block_size(void *h);
@@ -130,15 +108,6 @@ long mp_mem_block_site(void *h);
 
 #define MP_AIRLOCK_CAP 2000000
 
-/* airlock_nat: negatif deger sozlesme ihlalidir; sessiz kirpma yok, yapilandirilmis satir + exit(70). */
-MP_NORETURN static inline void anth_airlock_nat_fail(int i) {
-  fprintf(stderr, "{\"level\":\"fatal\",\"event\":\"airlock_nat\",\"status\":\"failed\",\"value\":%d}\n", i);
-  exit(70);
-}
-static inline int airlock_nat(int i) {
-  if (i < 0) anth_airlock_nat_fail(i);
-  return i;
-}
 static inline int airlock_int(int i) { return i; }
 /* airlock_below / airlock_word: yalniz C sinir okuyucularinin (x11/xi2_raw.cats) ic korumasidir;
    ATS tarafinda bildirimleri yoktur. */
@@ -169,5 +138,6 @@ typedef char mp_hintsbuf_cap_check[(sizeof(XSizeHints) <= 256) ? 1 : -1];
 
 #include "x11/event.cats"
 #include "x11/xi2_raw.cats"
+#include "window/driver.cats"
 
 #endif

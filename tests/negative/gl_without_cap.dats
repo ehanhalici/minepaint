@@ -1,6 +1,6 @@
-// G21/G27: gl* cagrisi GL_IO kaniti olmadan yapilamaz (X_IO kaniti da yerine gecmez).
+// G21/G27: gl* cagrisi GL_IO (WIN_IO(1)) kaniti olmadan yapilamaz (X_IO = WIN_IO(0) kaniti da yerine gecmez).
 // modul: gl
-// beklenen: unsolved constraint: .*S2Eeqeq\(S2Eintinf\(11\); S2Eintinf\(10\)\)
+// beklenen: unsolved constraint: .*S2Eeqeq\(S2Eintinf\(0\); S2Eintinf\(1\)\)
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/airlock.hats"
