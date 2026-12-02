@@ -9,7 +9,6 @@ staload "sys/log_io.sats"
 staload "sys/clock_io.sats"
 staload "sys/fs_io.sats"
 staload "sys/effect_root.sats"
-staload "sys/mem_io.sats"
 
 // Ortam etki kanitlari (sys/capability.sats ENV_IO): temsil yalniz bu dosyada acik (G03 tek sahip) ve yerel bir
 // dataview'dur; kanitlari yalniz env_open uretir, env_close tuketir. Tur indeksi dataview'dadir: LOG/CLOCK/FS bu
@@ -26,10 +25,9 @@ assume ENV_IO(k:int) = env_eff(k)
 
 implement env_open() = (EFF_LOG(), EFF_CLOCK(), EFF_FS() | ())
 
-// Kapanis: kanitlar yakilmadan once G25 ayirici sayaclari (MINEPAINT_MEMCHECK=1|2 ise) LOG_IO ile yazilir.
-// Surecin son tahsis/serbest birakma noktasi burasidir: env_close'tan sonra main yalniz donus kodunu dondurur.
+// Kapanis: kanitlar yakilir. Surecin son tahsis/serbest birakma noktasi burasidir: env_close'tan sonra main yalniz
+// donus kodunu dondurur (sizinti denetimi LeakSanitizer'in cikis taramasidir).
 implement env_close(logio, clk, fsio |) = let
-    val () = mem_live_report(logio, fsio |)
     prval EFF_LOG() = logio
     prval EFF_CLOCK() = clk
     prval EFF_FS() = fsio

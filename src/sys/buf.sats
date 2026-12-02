@@ -10,7 +10,7 @@
 //              yalniz bunu odunc alir (`!Text(n)`: gorunum degismeden geri doner).
 // TextRaw(n) : n baytlik `array_v(char, l, n)`; bir C yazicisi (snprintf/fgets/strncpy) icerigi degistirdi, sonlandirici
 //              garantisi YOK; Text bekleyen tuketiciye verilemez (tip hatasi: gorunumler farkli).
-// Her iki tip de `mfree_gc_v(l)` tasir: blok prelude ayiricisindan (ATS_MALLOC = sayan ayirici, sys/memalloc.c) gelir ve
+// Her iki tip de `mfree_gc_v(l)` tasir: blok prelude ayiricisindan (ATS_MALLOC = ATS libc ayiricisi, ATS_MEMALLOC_LIBC) gelir ve
 // tam bir kez text_free ile birakilir (dogrusallik). text_new tum baytlari sifirlar (ATS dongusu) ve son bayti 0 yazar.
 // text_unseal (Text >> TextRaw) yalniz gorunum donusumudur (array_v_extend); text_seal (TextRaw >> Text) son bayta ATS'te
 // 0 yazar (ptr_set) ve gorunumu array_v_unextend ile ayirir: muhur unutulursa `!Text(n)` geri kazanilamaz (derleme hatasi).

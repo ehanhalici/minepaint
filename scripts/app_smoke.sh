@@ -2,9 +2,14 @@
 # Uctan uca duman kapisi: GERCEK minepaint ikilisi Xvfb uzerinde, xdotool ile sentetik girdiyle kosulur.
 #
 # Kullanim:
-#   scripts/app_smoke.sh [--ubsan] <ikili>
+#   scripts/app_smoke.sh [--ubsan] <ikili> [<asan-ikili>]
 #   Ornek (xdotool yalniz nixpkgs'ten gelir; Xvfb /run/current-system/sw/bin'dedir):
-#     nix-shell -p xdotool --run "nix-shell --run 'bash scripts/app_smoke.sh build-verify/minepaint'"
+#     nix-shell -p xdotool --run "nix-shell --run 'bash scripts/app_smoke.sh build-verify/minepaint build-verify-asan/minepaint'"
+#   <asan-ikili>: cmake -DMINEPAINT_SANITIZERS=ON ile (ASan + LeakSanitizer + UBSan) derlenmis ikinci ikili (scripts/verify.sh
+#   onu ayri bir dizinde, birinciden SONRA derler). Sizinti/bellek iddialari (e), (f2), (g) onunla kosar:
+#   LSAN_OPTIONS=suppressions=tests/lsan.supp (yalniz ucuncu taraf kutuphane cerceveleri); sizinti = sureç sifirdan farkli
+#   cikar + stderr'de `LeakSanitizer`. <asan-ikili> verilmezse bu uc senaryo <ikili> ile kosar ve yalniz bellek iddiasi
+#   atlanir (acik mesaj).
 #   UBSan derlemesiyle (her `runtime error:` satiri kosuyu dusurur; bu kip yalniz UBSAN_OPTIONS ekler, denetim her
 #   kipte acik):
 #     nix-shell --run 'cmake -S . -B build-ubsan -DMINEPAINT_UBSAN=ON && cmake --build build-ubsan -j'
@@ -24,34 +29,49 @@
 #      too_many_lines/ignore_rest ve load_truncated_earlier/keep_previous_file birer kez, dosya bayt bayt korunur
 #  (d) yazilamaz yapilandirma dizini: kayit hatasi (`open_tmp_failed`) tam bir kez loglanir, rc=0, onceki dosya
 #      degismedi, `.tmp` kalmadi (root ise atlanir: izinler etkisiz)
-#  (e) MINEPAINT_MEMCHECK=1: `mem_live` satiri tam bir kez yazilir ve hem girdisiz hem yogun girdili kosuda temiz
-#      cikista canli ATS blogu TAM 0'dir (`"blocks":0,"bytes":0`): surec omurlu tablo yoktur, her sahip (canvas/firca/
-#      katman/egri/rng/vurus arenalari, arayuz, girdi ve XI2 durumu) normal kapanista serbest birakilir (G25). Ekransiz
-#      acilisin erken cikisi (f2) da 0 blokla raporlanir. Izinli kalinti kumesi (MEM_RESIDUAL) bostur.
+#  (e) ASan + LeakSanitizer ikilisiyle hem girdisiz hem yogun girdili kosu: rc=0 (LeakSanitizer sizintida sifirdan farkli
+#      cikar), stderr'de sanitizer tanisi yok ve stderr bos. Surec omurlu tablo yoktur, her sahip (canvas/firca/katman/
+#      egri/rng/vurus arenalari, arayuz, girdi ve XI2 durumu) normal kapanista serbest birakilir (G25). Eski
+#      MINEPAINT_MEMCHECK=1 `mem_live 0 0` iddiasinin yerini tutar. (f2) ekransiz acilisin erken cikisi da ayni ikiliyle
+#      sizintisiz olmali.
 #  (f) ekran yok (DISPLAY tanimsiz): yapilandirilmis basarisizlik satiri (JSON `"event":` ya da `event=`, ekran
-#      adini anar) ve rc=1; (f2) ayni erken cikis MINEPAINT_MEMCHECK=1 ile: canli blok tam 0
-#  (g) MINEPAINT_MEMCHECK=3 + kabugun olay yollari (vurus, pan, tekerlek, bosluk, kenar cubugu ac/kapa, yeniden
-#      boyutlandirma; input_loop_shell): oturum yuklemesinden once (load_start), olay dongusunden once (loop_start)
-#      ve sonra (loop_end) ve oturum kaydindan sonra (save_end) yazilan `mem_allocs` satirlari (basarili ATS tahsis
-#      cagrisi sayaci) tam birer kez ve DORDU ESIT: baslangic kurulumundan (olay/oturum tamponlari, dunya kutusu)
-#      sonra yukleme, dongu (ilk kare dahil) ve kayit hicbir ATS tahsisi yapmaz (yalniz bozma serbest birakir); oturum
-#      dosyasi gercekten yuklenir ve yazilir; canli blok yine tam 0. Kenar cubugu icerigi dahil (swatch, ton, renk alani,
-#      kaydirici, sifirla, grup sekmeleri ve firca LISTESI: katalog yuklemesi yigin tablolariyla, tahsissiz)
+#      adini anar) ve rc=1; (f2) ayni erken cikis ASan+LSan ikilisiyle: rc=1 ve sanitizer tanisi yok
+#  (g) kabugun olay yollari (vurus, pan, tekerlek, bosluk, kenar cubugu ac/kapa, yeniden boyutlandirma;
+#      input_loop_shell) ASan + LeakSanitizer ikilisiyle: rc=0, stderr bos, oturum dosyasi yuklenir ve yazilir,
+#      sanitizer tanisi yok. (Eski MINEPAINT_MEMCHECK=3 "yukleme/dongu/kayit tahsis cagrisi esit" iddiasi artik calisma
+#      zamani sayaci DEGIL: scripts/check_tailcall.py T006 app_step/session_load/session_save'in cagri cizgesinde tahsis
+#      eden cagri olmadigini statik kanitlar.) Kenar cubugu icerigi dahil (swatch, ton, renk alani, kaydirici, sifirla,
+#      grup sekmeleri ve firca LISTESI)
 set -u
 
 UBSAN=0
 if [ "${1:-}" = "--ubsan" ]; then UBSAN=1; shift; fi
 BIN="${1:-}"
+ASAN_BIN="${2:-}"
 if [ -z "$BIN" ]; then
-  echo "kullanim: scripts/app_smoke.sh [--ubsan] <ikili>" >&2
+  echo "kullanim: scripts/app_smoke.sh [--ubsan] <ikili> [<asan-ikili>]" >&2
   exit 2
 fi
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=scripts/cflags.sh
+. "$ROOT/scripts/cflags.sh"   # MP_ASAN_ENV_APP: ASAN_OPTIONS + LSAN_OPTIONS (tests/lsan.supp)
 if [ ! -x "$BIN" ]; then
   echo "app_smoke: HATA: ikili yok ya da calistirilamaz: $BIN" >&2
   exit 2
 fi
 BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")"
-
+MEMCHECK_NOTE=""
+if [ -n "$ASAN_BIN" ]; then
+  if [ ! -x "$ASAN_BIN" ]; then
+    echo "app_smoke: HATA: asan ikilisi yok ya da calistirilamaz: $ASAN_BIN" >&2
+    exit 2
+  fi
+  ASAN_BIN="$(cd "$(dirname "$ASAN_BIN")" && pwd)/$(basename "$ASAN_BIN")"
+else
+  ASAN_BIN="$BIN"
+  MEMCHECK_NOTE=" (ASan ikilisi verilmedi: sizinti iddiasi atlandi, yalniz rc/stderr)"
+  echo "app_smoke: UYARI: <asan-ikili> verilmedi; (e), (f2), (g) sizinti denetimi OLMADAN kosar"
+fi
 missing=""
 command -v Xvfb > /dev/null 2>&1 || missing="$missing Xvfb"
 command -v xdotool > /dev/null 2>&1 || missing="$missing xdotool"
@@ -162,9 +182,11 @@ run_app() {
   local tag="$1" home="$2" input="$3"
   shift 3
   local -a extra=("$@")
+  local bin="${APP_BIN:-$BIN}"
   if [ "$UBSAN" -eq 1 ]; then extra+=("UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1"); fi
-  env -u MINEPAINT_MEMCHECK -u MINEPAINT_ALLOC_FAIL_AT DISPLAY="$SMOKE_DISPLAY" HOME="$home" "${extra[@]}" \
-    "$BIN" > "$WORK/$tag.out" 2> "$WORK/$tag.err" &
+  if [ "$bin" = "$ASAN_BIN" ] && [ "$ASAN_BIN" != "$BIN" ]; then extra+=("${MP_ASAN_ENV_APP[@]}"); fi
+  env DISPLAY="$SMOKE_DISPLAY" HOME="$home" "${extra[@]}" \
+    "$bin" > "$WORK/$tag.out" 2> "$WORK/$tag.err" &
   APP_PID=$!
   local w="" i
   for i in $(seq 100); do
@@ -357,14 +379,8 @@ else
 fi
 
 # ---------------------------------------------------------------------------------------------- (e)
-mem_blocks() { # mem_live satiri tam bir kez olmali; "blocks bytes" yazar
-  local n
-  n="$(grep -c '"event":"mem_live"' "$WORK/$1.err")"
-  [ "$n" -eq 1 ] || { echo "x"; return; }
-  sed -n 's/.*"event":"mem_live","blocks":\([0-9][0-9]*\),"bytes":\([0-9][0-9]*\).*/\1 \2/p' "$WORK/$1.err"
-}
-# Temiz cikista izinli canli blok kalintisi: BOS (tam 0 blok, 0 bayt).
-MEM_RESIDUAL="0 0"
+# Bellek iddialari ASan + LeakSanitizer ikilisiyle (APP_BIN): sizinti = surecin sifirdan farkli cikisi + stderr'de
+# `LeakSanitizer`; ucuncu taraf kutuphane sizintilari tests/lsan.supp ile bastirilir (yalniz gozlenen girdiler).
 HE1="$(new_home home_e1)"
 HE2="$(new_home home_e2)"
 if [ -s "$DEFAULTS" ]; then
@@ -372,24 +388,24 @@ if [ -s "$DEFAULTS" ]; then
   cp "$DEFAULTS" "$(conf_of "$HE1")"
   cp "$DEFAULTS" "$(conf_of "$HE2")"
 fi
-run_app e_idle "$HE1" input_none MINEPAINT_MEMCHECK=1
+APP_BIN="$ASAN_BIN"
+run_app e_idle "$HE1" input_none
 rc1=$RUN_RC
-run_app e_heavy "$HE2" input_heavy MINEPAINT_MEMCHECK=1
+run_app e_heavy "$HE2" input_heavy
 rc2=$RUN_RC
-b1="$(mem_blocks e_idle)"
-b2="$(mem_blocks e_heavy)"
-if [ "$rc1" -eq 0 ] && [ "$rc2" -eq 0 ] && [ "$b1" = "$MEM_RESIDUAL" ] && [ "$b2" = "$MEM_RESIDUAL" ] \
+APP_BIN=""
+if [ "$rc1" -eq 0 ] && [ "$rc2" -eq 0 ] && [ ! -s "$WORK/e_idle.err" ] && [ ! -s "$WORK/e_heavy.err" ] \
    && sanitizer_clean e_idle && sanitizer_clean e_heavy; then
-  ok "(e) MINEPAINT_MEMCHECK=1: temiz cikista canli blok/bayt girdisiz=[$b1], yogun girdi=[$b2] (beklenen tam [$MEM_RESIDUAL])"
+  ok "(e) ASan+LSan: girdisiz ve yogun girdili kosu rc=0, stderr bos, sizinti/bellek hatasi yok$MEMCHECK_NOTE"
 else
-  bad "(e) MINEPAINT_MEMCHECK=1: rc=$rc1/$rc2, canli blok/bayt girdisiz=[${b1:-?}] yogun=[${b2:-?}] (beklenen tam [$MEM_RESIDUAL], satir tam bir kez)"
+  bad "(e) ASan+LSan: rc=$rc1/$rc2, stderr $(wc -l < "$WORK/e_idle.err")/$(wc -l < "$WORK/e_heavy.err") satir (beklenen rc=0, bos stderr)"
   show_err e_idle
   show_err e_heavy
 fi
 
 # ---------------------------------------------------------------------------------------------- (f)
 HF="$(new_home home_f)"
-env -u DISPLAY -u WAYLAND_DISPLAY -u MINEPAINT_MEMCHECK HOME="$HF" "$BIN" > "$WORK/f.out" 2> "$WORK/f.err" &
+env -u DISPLAY -u WAYLAND_DISPLAY HOME="$HF" "$BIN" > "$WORK/f.out" 2> "$WORK/f.err" &
 APP_PID=$!
 for _ in $(seq 100); do kill -0 "$APP_PID" 2> /dev/null || break; sleep 0.1; done
 if kill -0 "$APP_PID" 2> /dev/null; then kill -9 "$APP_PID" 2> /dev/null; fi
@@ -413,20 +429,19 @@ else
   show_err f
 fi
 
-# (f2) ekran yok + MINEPAINT_MEMCHECK=1: erken (rc=1) cikis yolunda da sahipler birakilir, kalinti tam bos.
+# (f2) ekran yok + ASan/LSan ikilisi: erken (rc=1) cikis yolunda da sahipler birakilir (sizinti yok).
 HF2="$(new_home home_f2)"
-env -u DISPLAY -u WAYLAND_DISPLAY HOME="$HF2" MINEPAINT_MEMCHECK=1 "$BIN" > "$WORK/f2.out" 2> "$WORK/f2.err" &
+env -u DISPLAY -u WAYLAND_DISPLAY HOME="$HF2" "${MP_ASAN_ENV_APP[@]}" "$ASAN_BIN" > "$WORK/f2.out" 2> "$WORK/f2.err" &
 APP_PID=$!
 for _ in $(seq 100); do kill -0 "$APP_PID" 2> /dev/null || break; sleep 0.1; done
 if kill -0 "$APP_PID" 2> /dev/null; then kill -9 "$APP_PID" 2> /dev/null; fi
 wait "$APP_PID"
 rcf2=$?
 APP_PID=""
-bf2="$(mem_blocks f2)"
-if [ "$rcf2" -eq 1 ] && [ "$bf2" = "$MEM_RESIDUAL" ] && sanitizer_clean f2; then
-  ok "(f2) ekran yok + MINEPAINT_MEMCHECK=1: rc=1, canli blok/bayt [$bf2] (beklenen tam [$MEM_RESIDUAL])"
+if [ "$rcf2" -eq 1 ] && sanitizer_clean f2; then
+  ok "(f2) ekran yok + ASan/LSan ikilisi: rc=1, sizinti/bellek hatasi yok$MEMCHECK_NOTE"
 else
-  bad "(f2) ekran yok + MINEPAINT_MEMCHECK=1: rc=$rcf2, canli blok/bayt [${bf2:-?}] (beklenen rc=1 ve [$MEM_RESIDUAL])"
+  bad "(f2) ekran yok + ASan/LSan ikilisi: rc=$rcf2 (beklenen rc=1, sanitizer tanisi yok)"
   show_err f2
 fi
 
@@ -485,32 +500,20 @@ input_loop_shell() {
   sleep 0.3
   stroke "$w" 300 300 -7 4 25
 }
-alloc_calls() { # mem_allocs PHASE satiri tam bir kez olmali; sayiyi yazar
-  local n
-  n="$(grep -c "\"event\":\"mem_allocs\",\"phase\":\"$2\"" "$WORK/$1.err")"
-  [ "$n" -eq 1 ] || { echo "x"; return; }
-  sed -n "s/.*\"event\":\"mem_allocs\",\"phase\":\"$2\",\"calls\":\([0-9][0-9]*\)}.*/\1/p" "$WORK/$1.err"
-}
 HG="$(new_home home_g)"
 if [ -s "$DEFAULTS" ]; then
   mkdir -p "$HG/.config/minepaint"
   cp "$DEFAULTS" "$(conf_of "$HG")"
 fi
-run_app g "$HG" input_loop_shell MINEPAINT_MEMCHECK=3
-al="$(alloc_calls g load_start)"
-a0="$(alloc_calls g loop_start)"
-a1="$(alloc_calls g loop_end)"
-as="$(alloc_calls g save_end)"
-bg="$(mem_blocks g)"
-nextra="$(grep -v -c '"event":"mem_allocs"\|"event":"mem_live"' "$WORK/g.err")"
+APP_BIN="$ASAN_BIN"
+run_app g "$HG" input_loop_shell
+APP_BIN=""
 saved=0
 [ -s "$(conf_of "$HG")" ] && grep -q '^color ' "$(conf_of "$HG")" && [ ! -e "$(conf_of "$HG").tmp" ] && saved=1
-if [ "$RUN_RC" -eq 0 ] && [ "$al" != "x" ] && [ -n "$al" ] && [ "$al" = "$a0" ] && [ "$a0" = "$a1" ] \
-   && [ "$a1" = "$as" ] && [ "$bg" = "$MEM_RESIDUAL" ] && [ "$nextra" -eq 0 ] && [ "$saved" -eq 1 ] \
-   && sanitizer_clean g; then
-  ok "(g) MINEPAINT_MEMCHECK=3 oturum yukleme + kabuk olay yollari + yeniden boyutlandirma + oturum kaydi: tahsis cagrisi yukleme oncesi/dongu basi/dongu sonu/kayit sonrasi $al/$a0/$a1/$as (esit: baslangic kurulumundan sonra tahsis yok), oturum yazildi, canli blok [$bg]"
+if [ "$RUN_RC" -eq 0 ] && [ ! -s "$WORK/g.err" ] && [ "$saved" -eq 1 ] && sanitizer_clean g; then
+  ok "(g) ASan+LSan: oturum yukleme + kabuk olay yollari + yeniden boyutlandirma + oturum kaydi: rc=0, stderr bos, oturum yazildi, sizinti/bellek hatasi yok$MEMCHECK_NOTE"
 else
-  bad "(g) MINEPAINT_MEMCHECK=3: rc=$RUN_RC, tahsis cagrisi load_start=[${al:-?}] loop_start=[${a0:-?}] loop_end=[${a1:-?}] save_end=[${as:-?}] (esit olmali), oturum yazildi=$saved, canli blok [${bg:-?}], baska satir $nextra"
+  bad "(g) ASan+LSan olay yollari: rc=$RUN_RC, stderr $(wc -l < "$WORK/g.err") satir, oturum yazildi=$saved"
   show_err g
 fi
 

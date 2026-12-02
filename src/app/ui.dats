@@ -29,8 +29,8 @@ in
 end
 
 // Surec omurlu durumun tek sahibi (G25): ortam kanitlari, firca arenasi (canvas arenasina devredilir) ve canvas
-// arenasi burada kurulur ve normal kapanista (pencere acilamasa da) ters sirada serbest birakilir. env_close canli
-// blok raporunu (MINEPAINT_MEMCHECK) yazar; o noktada ATS yiginda canli blok kalmaz. Tek firca bos firca arenasinda,
+// arenasi burada kurulur ve normal kapanista (pencere acilamasa da) ters sirada serbest birakilir. env_close'tan
+// sonra ATS yiginda canli blok kalmaz (LeakSanitizer cikis taramasi bunu sinar). Tek firca bos firca arenasinda,
 // tek canvas bos canvas arenasinda olusturulur: kapasiteler (0 < BRUSH_CAP, 0 < CANVAS_CAP) ve tutamaclarin
 // gecerliligi (firca 0 < 1, canvas 0 < 1) STATIK olgudur; ret yolu ve calisma zamani denetimi yoktur.
 implement ui_init(argc, argv) = let

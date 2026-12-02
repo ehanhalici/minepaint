@@ -11,7 +11,7 @@
  *   2. glif katlamasi: kucuk harf buyuk harfle ayni, 128 ve ustu glifsiz, bilinen glif sutunlari; metin sahnesi
  *      yalniz kurulu bitler icin (x + sutun * olcek, y + satir * olcek) noktasi verir.
  *   3. durum birakildiktan sonra sayan ayiricida 0 canli blok.
- * Son satir: `layout_test ok checks=N live_blocks=0` (hata varsa `layout_test FAIL ...`, cikis 1).
+ * Son satir: `layout_test ok checks=N` (hata varsa `layout_test FAIL ...`, cikis 1).
  */
 #include <math.h>
 #include <stdint.h>
@@ -51,7 +51,6 @@ Rect lt_rect_panel(float ox, float sw, float sh);
 int lt_list_visible(int sh);
 int lt_brush_count(int g);
 int lt_glyph_col(int code, int col);
-int mp_mem_live_blocks(void);
 
 /* --- canvas yuzu: yalniz sayilir (sahne canvas'a dokunmaz; isabet sinamasi uygulamaz) --- */
 static long cv_calls;
@@ -265,7 +264,6 @@ static void glyphs(void) {
 }
 
 int main(void) {
-  int live;
 #define DL(n) n();
 #include "ui_dl.h"
 #undef DL
@@ -273,12 +271,10 @@ int main(void) {
   toggle_vs_render();
   glyphs();
   check(cv_calls == 0, "isabet sinamasi canvas'a dokunmaz", (int)cv_calls, 0);
-  live = mp_mem_live_blocks();
-  check(live == 0, "canli blok 0", live, 0);
   if (fails) {
-    printf("layout_test FAIL checks=%ld fails=%ld live_blocks=%d\n", checks, fails, live);
+    printf("layout_test FAIL checks=%ld fails=%ld\n", checks, fails);
     return 1;
   }
-  printf("layout_test ok checks=%ld live_blocks=%d\n", checks, live);
+  printf("layout_test ok checks=%ld\n", checks);
   return 0;
 }

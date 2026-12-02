@@ -14,8 +14,8 @@ Yontem:
   * uretilen C'yi CMake ile ayni -I/-D/-include bayraklariyla `clang -fsyntax-only -Xclang
     -ast-dump=json` ile cozer (scripts/check_c_bindings.py yaklasimi); govdeli FunctionDecl ->
     CallExpr (dogrudan FunctionDecl'e giden) kenarlarindan cagri cizgesi kurar; Tarjan SCC;
-  * elle yazilmis C de ayni cozucudan gecer: src/**/*.c, src/**/*.cats (pats_ccomp.h sonrasi sonda
-    birimiyle) ve src/sys/cprelude.h (sonda birimi);
+  * src/ altinda elle yazilmis C yoktur (check_rules.py G17: her .c/.cats/.h ihlaldir); yalniz .dats birimleri
+    cozulur. (tests/tailcall_fixtures/*.c oz-sinama fiksturleri ayni cozucudan gecer.)
   * kenarlar birimler arasi birlestirilir: `static` islevler (birim, ad), digerleri yalniz ad ile
     anahtarlanir; birimler arasi karsilikli ozyineleme de yakalanir.
 Sinir: dolayli cagrilar (islev isaretcisi / ATS kapanislari / ATSfunclo) cizgede kenar degildir; onlar
@@ -47,7 +47,23 @@ Kural:
        ASSUME_OWNERS boyuyla aynidir; denetimi kapatan _ATS_CCOMP_ASSUME_CHECK_NONE_ derleme duzeninde (CMakeLists.txt,
        cmake/, scripts/, tests/*/run.sh, src/) tanimlanmaz. Negatif testler: tests/link_fixtures/assume_*.dats.
 
-Kullanim: python3 scripts/check_tailcall.py [--selftest] [--ozet] [-j N]   (nix-shell icinde: PATSHOME)
+  T006 "baslangictan sonra tahsis yok" kaniti (eski MINEPAINT_MEMCHECK=3 sayac testinin yerini tutar): NOALLOC_ROOTS
+       tablosundaki her kokten (kare adimi `app_step`, oturum yukleme/kaydetme `session_load`/`session_save`) uretilen C
+       cagri cizgesinde TAHSIS EDEN bir cagriya (ALLOC_SINKS: ATS_MALLOC/CALLOC/REALLOC'un acildigi
+       atsruntime_*_libc_exn, prelude tahsisleri, malloc/calloc/realloc/strdup/asprintf ...) giden YOL yoktur. Cizge,
+       T001'in kurdugu cizgenin ustune BASLIK islevlerinin (pats_ccomp_*.h, prelude CATS, sistem basliklari: govdeli
+       static inline) kenarlariyla genisletilir; boylece `atspre_array_ptr_alloc` gibi sarmalayicilar adlari sayilmadan
+       da bulunur (govdelerindeki malloc cagrisi yoldur). Ihlal satiri yolu yazar: kok -> ... -> tahsis eden. Kok adi
+       tablodaki `dosya:islev` ile eslesir (uretilen C adinin ATS adi, `..._056_dats__<ad>` ya da `ext#` adi);
+       artik bulunmayan kok da ihlaldir (kapi sessizce bos kalmaz). --ozet satiri kokten erisilen islev sayisini ve
+       DOLAYLI cagri sayisini yazar.
+       SINIRLAR: (1) islev isaretcisi / kapanis (ATSfunclo) cagrilari cizgede kenar DEGILDIR (ozet satirindaki
+       "dolayli" sayisi kokten erisilen islevlerdeki bu cagrilarin sayisidir; sifir degilse kanit o kadar eksiktir);
+       (2) Xlib/GL/libc ve Mesa'nin kendi tahsisleri iddianin disindadir (yalniz bu cagri cizgesindeki ada gore
+       bakilir; ornegin fopen icinde malloc vardir ve burada sayilmaz); (3) bu BIR ADA DAYALI cagri cizgesi
+       kanitidir, calisma zamani olcumu degildir.
+
+Kullanim: python3 scripts/check_tailcall.py [--selftest] [--ozet] [--tahsis-ozet] [-j N]   (nix-shell icinde: PATSHOME)
 Cikis kodu: ihlal varsa 1.
 """
 import json
@@ -101,6 +117,23 @@ FLOAT_DIV_OP = re.compile(r"atspre_g[01]float_div_(?:float|double|ldouble)\(")
 # T005: assume <-> ATSassume (bkz. ust aciklama).
 ATSASSUME_RE = re.compile(r"^ATSassume\((\w+)\)", re.M)
 ASSUME_GUARD = "_ATS_CCOMP_ASSUME_CHECK_NONE_"
+# T006: tahsis yok kokleri ("dosya:islev"; dosya ROOT'a gore, islev ATS adidir) ve tahsis eden cagrilar.
+NOALLOC_ROOTS = (
+    "src/window/events.dats:app_step",        # kare adimi (app_drive donguye cevrilir: tek adim yeterli)
+    "src/window/effects.dats:session_load",   # oturum yukleme (cagiran sahipli tamponlar: SessionBufs)
+    "src/window/effects.dats:session_save",   # oturum kaydetme (ayni tamponlar)
+)
+# Tahsis eden son dugumler (ad regex'i, tam eslesme). Uretilen C'de gercekten gorulen adlar (--tahsis-ozet):
+#   ATS_MALLOC/ATS_CALLOC/ATS_REALLOC makrolari -DATS_MEMALLOC_LIBC ile atsruntime_{malloc,calloc,realloc}_libc_exn
+#   (pats_ccomp_memalloc_libc.h; govdeleri atsruntime_*_libc -> malloc/calloc/realloc), prelude CATS sarmalayicilari
+#   (atspre_array_ptr_alloc, atspre_arrayptr_make_*, atspre_malloc_gc ...) ve libc.
+ALLOC_SINKS = re.compile(
+    r"(?:malloc|calloc|realloc|reallocarray|strdup|strndup|asprintf|vasprintf|posix_memalign|aligned_alloc|memalign|"
+    r"valloc|pvalloc|__builtin_malloc|__builtin_calloc|__builtin_realloc|__builtin_strdup|"
+    r"ATS_MALLOC|ATS_CALLOC|ATS_REALLOC|"
+    r"atsruntime_(?:malloc|calloc|realloc)_\w+|"
+    r"atspre_malloc_gc|atspre_malloc_libc|atspre_calloc_gc|atspre_array_ptr_alloc|atspre_arrayptr_alloc|"
+    r"atspre_matrix_ptr_alloc)")
 EMIT_LOC = re.compile(r"emit_instr: loc0 = (\S+?): \d+\(line=(\d+), offs=(\d+)\)")
 
 
@@ -128,41 +161,6 @@ def scan_intops(cfile, pattern=INT_OP):
     return sorted(set(out))
 
 
-# patsopt ciktisinin ust bilgisi (calisma zamani basliklari + prelude CATS); .cats sondalari bunu onden alir.
-CATS_PREAMBLE = (
-    '#include "pats_ccomp_config.h"' "\n"
-    '#include "pats_ccomp_basics.h"' "\n"
-    '#include "pats_ccomp_typedefs.h"' "\n"
-    '#include "pats_ccomp_instrset.h"' "\n"
-    '#include "pats_ccomp_memalloc.h"' "\n"
-    '#include "pats_ccomp_memalloca.h"' "\n"
-    '#include "pats_ccomp_exception.h"' "\n"
-    '#include "prelude/CATS/basics.cats"' "\n"
-    '#include "prelude/CATS/integer.cats"' "\n"
-    '#include "prelude/CATS/pointer.cats"' "\n"
-    '#include "prelude/CATS/integer_long.cats"' "\n"
-    '#include "prelude/CATS/integer_size.cats"' "\n"
-    '#include "prelude/CATS/integer_short.cats"' "\n"
-    '#include "prelude/CATS/bool.cats"' "\n"
-    '#include "prelude/CATS/char.cats"' "\n"
-    '#include "prelude/CATS/float.cats"' "\n"
-    '#include "prelude/CATS/integer_ptr.cats"' "\n"
-    '#include "prelude/CATS/integer_fixed.cats"' "\n"
-    '#include "prelude/CATS/memory.cats"' "\n"
-    '#include "prelude/CATS/string.cats"' "\n"
-    '#include "prelude/CATS/strptr.cats"' "\n"
-    '#include "prelude/CATS/fprintf.cats"' "\n"
-    '#include "prelude/CATS/filebas.cats"' "\n"
-    '#include "prelude/CATS/list.cats"' "\n"
-    '#include "prelude/CATS/option.cats"' "\n"
-    '#include "prelude/CATS/array.cats"' "\n"
-    '#include "prelude/CATS/arrayptr.cats"' "\n"
-    '#include "prelude/CATS/arrayref.cats"' "\n"
-    '#include "prelude/CATS/matrix.cats"' "\n"
-    '#include "prelude/CATS/matrixptr.cats"' "\n"
-)
-
-
 # ---------------------------------------------------------------- ortam / bayraklar
 
 def patshome():
@@ -175,8 +173,7 @@ def patshome():
 def clang_flags():
     ph = patshome()
     return (["-std=gnu99", "-w", "-I", SRC, "-I", os.path.join(SRC, "draw_engine")] + sysflags() +
-            ["-DATS_MEMALLOC_USER", "-include", os.path.join(SRC, "sys", "cprelude.h"),
-             "-I", ph, "-I", os.path.join(ph, "ccomp", "runtime")])
+            ["-I", ph, "-I", os.path.join(ph, "ccomp", "runtime")])
 
 
 def patsopt_flags():
@@ -199,9 +196,11 @@ def ats_name(cname):
 # ---------------------------------------------------------------- tek birim: C -> kenarlar
 
 def analyze_c(cfile, ours_suffix, label):
-    """cfile'i clang ile cozer. Dondurur (govdeli_islevler, kenarlar):
+    """cfile'i clang ile cozer. Dondurur (govdeli_islevler, kenarlar, ekstra):
     govdeli_islevler: {ad: 'static'|'global'} (yalniz ours_suffix ile biten dosyada tanimli olanlar)
-    kenarlar: {ad: set(callee_ad)}"""
+    kenarlar: {ad: set(callee_ad)}
+    ekstra: {"ind": {ad: dolayli cagri sayisi} (bizim islevler), "hdr": {ad: (set(callee_ad), dolayli sayi)}
+             (baska dosyalarda: baslik/prelude/sistem; govdeli static inline)} -- T006 icin"""
     p = subprocess.run(["clang"] + clang_flags() + ["-fsyntax-only", "-Xclang", "-ast-dump=json", cfile],
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if p.returncode != 0:
@@ -221,6 +220,8 @@ def analyze_c(cfile, ours_suffix, label):
     del p
     defs = {}
     edges = {}
+    ind = {}
+    hdr = {}
     for d in tu.get("inner", []):
         if d.get("kind") != "FunctionDecl" or "name" not in d:
             continue
@@ -233,11 +234,14 @@ def analyze_c(cfile, ours_suffix, label):
         loc = d.get("loc", {})
         loc = loc.get("expansionLoc", loc)
         f = loc.get("_f") or ""
-        if not f.endswith(ours_suffix):
-            continue
         name = d["name"]
-        defs[name] = "static" if d.get("storageClass") == "static" else "global"
-        out = edges.setdefault(name, set())
+        ours = f.endswith(ours_suffix)
+        if ours:
+            defs[name] = "static" if d.get("storageClass") == "static" else "global"
+            out = edges.setdefault(name, set())
+        else:
+            out = set()
+        nind = 0
         stack = [body]
         while stack:
             n = stack.pop()
@@ -245,13 +249,20 @@ def analyze_c(cfile, ours_suffix, label):
                 cal = n["inner"][0]
                 while cal.get("kind") in ("ImplicitCastExpr", "ParenExpr") and cal.get("inner"):
                     cal = cal["inner"][0]
-                if cal.get("kind") == "DeclRefExpr":
-                    rd = cal.get("referencedDecl", {})
-                    if rd.get("kind") == "FunctionDecl":
-                        out.add(rd["name"])
+                rd = cal.get("referencedDecl", {}) if cal.get("kind") == "DeclRefExpr" else {}
+                if rd.get("kind") == "FunctionDecl":
+                    out.add(rd["name"])
+                else:
+                    nind += 1       # islev isaretcisi / kapanis / ifade: kenar degil (T006 siniri)
             for c in n.get("inner", ()):
                 stack.append(c)
-    return defs, edges
+        if ours:
+            ind[name] = nind
+        else:
+            h = hdr.setdefault(name, [set(), 0])
+            h[0] |= out
+            h[1] = max(h[1], nind)
+    return defs, edges, {"ind": ind, "hdr": {k: (v[0], v[1]) for k, v in hdr.items()}}
 
 
 def work(job):
@@ -260,14 +271,13 @@ def work(job):
     try:
         return work1(job)
     except Exception as e:  # noqa: BLE001
-        return job[1], {}, {}, 0.0, str(e).splitlines()[-1][:300] if str(e) else repr(e), []
+        return job[1], {}, {}, 0.0, str(e).splitlines()[-1][:300] if str(e) else repr(e), [], {}
 
 
 def work1(job):
     kind, rel, tmp = job
     t0 = time.time()
     intops = []
-    ph = patshome()
     base = re.sub(r"[^A-Za-z0-9]", "_", rel)
     if kind == "ats":
         cfile = os.path.join(tmp, base + ".c")
@@ -284,21 +294,11 @@ def work1(job):
         if rel.startswith("src/"):
             with open(cfile, errors="replace") as fh:
                 intops += [(rel, "T005:" + m) for m in ATSASSUME_RE.findall(fh.read())]
-    elif kind == "c":
+    else:  # "c": yalniz tests/tailcall_fixtures/*.c oz-sinama fiksturleri
         cfile = os.path.join(ROOT, rel) if not os.path.isabs(rel) else rel
         suffix = os.path.basename(cfile)
-    elif kind == "cats":
-        cfile = os.path.join(tmp, base + "_probe.c")
-        with open(cfile, "w") as fh:
-            fh.write(CATS_PREAMBLE + '#include "%s"\n' % (rel if os.path.isabs(rel) else os.path.join(ROOT, rel)))
-        suffix = os.path.basename(rel)
-    else:  # prelude
-        cfile = os.path.join(tmp, base + "_probe.c")
-        with open(cfile, "w") as fh:
-            fh.write("int mp_tailcall_probe;\n")
-        suffix = os.path.basename(rel)
-    defs, edges = analyze_c(cfile, suffix, rel)
-    return rel, defs, edges, time.time() - t0, None, intops
+    defs, edges, extra = analyze_c(cfile, suffix, rel)
+    return rel, defs, edges, time.time() - t0, None, intops, extra
 
 
 # ---------------------------------------------------------------- cizge + SCC
@@ -345,10 +345,14 @@ def tarjan(nodes, succ):
     return res
 
 
+def key_of(rel, defs, name):
+    """Cizge dugum anahtari: birim-ici static -> (birim, ad); baska her sey (global, baslik, libc) -> (None, ad)."""
+    return (rel, name) if defs.get(name) == "static" else (None, name)
+
+
 def build_and_find(results, allow):
     """results: [(rel, defs, edges)]. Dondurur (ihlaller[(rel, cname, atsname, cevrim)], bayat[str])."""
-    def key(rel, defs, name):
-        return (rel, name) if defs.get(name) == "static" else (None, name)
+    key = key_of
 
     succ = {}
     for rel, defs, edges in results:
@@ -390,12 +394,6 @@ def collect_units():
             p = os.path.relpath(os.path.join(d, f), ROOT)
             if f.endswith(".dats"):
                 units.append(("ats", p))
-            elif f.endswith(".c"):
-                units.append(("c", p))
-            elif f.endswith(".cats"):
-                units.append(("cats", p))
-            elif f == "cprelude.h":
-                units.append(("prelude", p))
     units.sort(key=lambda u: u[1])
     return units
 
@@ -403,15 +401,16 @@ def collect_units():
 def run_units(units, jobs, allow):
     tmp = tempfile.mkdtemp(prefix="check_tailcall_")
     try:
-        results, errors, intops = [], [], []
+        results, errors, intops, extras = [], [], [], {}
         with ProcessPoolExecutor(max_workers=jobs) as ex:
-            for rel, defs, edges, dt, err, ops in ex.map(work, [(k, r, tmp) for k, r in units]):
+            for rel, defs, edges, dt, err, ops, extra in ex.map(work, [(k, r, tmp) for k, r in units]):
                 if err:
                     errors.append((rel, err))
                 else:
                     results.append((rel, defs, edges))
+                    extras[rel] = extra
                 intops += [(rel, w, op) for w, op in ops]
-        return results, errors, intops
+        return results, errors, intops, extras
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -420,6 +419,108 @@ def relsrc(rel):
     """Rapor/izin anahtari icin dosya: ROOT'a gore goreli (src/... ya da tests/...)."""
     return rel
 
+
+
+# ---------------------------------------------------------------- T006: baslangictan sonra tahsis yok
+
+def short_name(cname):
+    """Rapor icin kisa ad: `_057_home_..._056_dats__app_step` -> app_step; ATSLIB_056_prelude__x__3__1 -> prelude:x."""
+    m = re.search(r"_056_dats__(\w+)$", cname)
+    if m:
+        return m.group(1)
+    return ats_name(cname)
+
+
+def root_matches(cname, fn):
+    """NOALLOC_ROOTS islev adi uretilen C adiyla eslesir: `ext#` adi, sayisal son eki atilmis ATS adi ya da patsopt'un
+    yol-bozulmus `<yol>_056_dats__<ad>` adi."""
+    return fn in (cname, ats_name(cname), short_name(cname))
+
+
+def build_full_graph(results, extras):
+    """T006 cizgesi: bizim islevler + baslik/prelude/sistem basliklarindaki govdeli islevler.
+    Dondurur (succ {anahtar: set(anahtar)}, ind {anahtar: dolayli cagri sayisi}, ours {anahtar})."""
+    succ, ind, ours = {}, {}, set()
+    for rel, defs, edges in results:
+        for f, outs in edges.items():
+            k = key_of(rel, defs, f)
+            ours.add(k)
+            succ.setdefault(k, set()).update(key_of(rel, defs, c) for c in outs)
+            ind[k] = max(ind.get(k, 0), extras[rel]["ind"].get(f, 0))
+    for rel, defs, edges in results:
+        for name, (outs, n) in extras[rel]["hdr"].items():
+            k = (None, name)
+            if k in ours:
+                continue
+            succ.setdefault(k, set()).update(key_of(rel, defs, c) for c in outs)
+            ind[k] = max(ind.get(k, 0), n)
+    return succ, ind, ours
+
+
+def check_noalloc(results, extras, roots):
+    """roots: ("dosya:islev", ...). Dondurur (ihlaller[(kok, yol[ad...] )], hatalar[str], istatistik{kok: (erisilen, dolayli_bizim, dolayli_baslik)})."""
+    succ, ind, ours = build_full_graph(results, extras)
+    viol, errs, stats = [], [], {}
+    unit_defs = {rel: defs for rel, defs, _ in results}
+    for root in roots:
+        rel, _, fn = root.rpartition(":")
+        defs = unit_defs.get(rel)
+        starts = [key_of(rel, defs, n) for n in (defs or {}) if root_matches(n, fn)]
+        if not starts:
+            errs.append("%s: kok bulunamadi (birim %s, islev %s); NOALLOC_ROOTS bayat ya da birim uretilemedi" %
+                        (root, rel, fn))
+            continue
+        parent = {k: None for k in starts}
+        queue = list(starts)
+        sinks = []
+        qi = 0
+        while qi < len(queue):
+            u = queue[qi]
+            qi += 1
+            if ALLOC_SINKS.fullmatch(u[1]):
+                sinks.append(u)
+                continue
+            for v in sorted(succ.get(u, ()), key=lambda x: (str(x[0]), x[1])):
+                if v not in parent:
+                    parent[v] = u
+                    queue.append(v)
+        for sk in sinks:
+            path, u = [], sk
+            while u is not None:
+                path.append(short_name(u[1]))
+                u = parent[u]
+            viol.append((root, list(reversed(path))))
+        stats[root] = (len(parent), sum(ind.get(k, 0) for k in parent if k in ours),
+                       sum(ind.get(k, 0) for k in parent if k not in ours))
+    return viol, errs, stats
+
+
+def alloc_survey(results, extras):
+    """--tahsis-ozet: bizim islevlerin dogrudan cagirdigi, (baslik islevleri uzerinden) bir TAHSIS EDEN cagriya ulasan
+    her ad ve onu iceren islevler. Dondurur {callee: [(birim, islev)]}."""
+    succ, _, ours = build_full_graph(results, extras)
+    rev = {}
+    for u, vs in succ.items():
+        if u in ours:
+            continue
+        for v in vs:
+            rev.setdefault(v, set()).add(u)
+    nodes = set(succ) | {v for vs in succ.values() for v in vs}
+    alloc = {n for n in nodes if ALLOC_SINKS.fullmatch(n[1])}
+    queue = list(alloc)
+    while queue:
+        v = queue.pop()
+        for u in rev.get(v, ()):
+            if u not in alloc:
+                alloc.add(u)
+                queue.append(u)
+    found = {}
+    for rel, defs, edges in results:
+        for f, outs in edges.items():
+            for c in outs:
+                if key_of(rel, defs, c) in alloc:
+                    found.setdefault(c, []).append((rel, short_name(f)))
+    return found
 
 # ---------------------------------------------------------------- oz-sinama
 
@@ -432,14 +533,17 @@ def selftest(jobs):
              ("ats", os.path.join("tests", "tailcall_fixtures", "intop_good.dats")),
              ("ats", os.path.join("tests", "tailcall_fixtures", "intop_fdiv_bad.dats")),
              ("ats", os.path.join("tests", "tailcall_fixtures", "intop_fdiv_good.dats")),
-             ("ats", os.path.join("tests", "tailcall_fixtures", "intop_wide_bad.dats"))]
+             ("ats", os.path.join("tests", "tailcall_fixtures", "intop_wide_bad.dats")),
+             ("ats", os.path.join("tests", "tailcall_fixtures", "noalloc_bad.dats")),
+             ("ats", os.path.join("tests", "tailcall_fixtures", "noalloc_good.dats")),
+             ("c", os.path.join("tests", "tailcall_fixtures", "noalloc_indirect.c"))]
     # eski tests/runtime/*_unproved baglama-reddi testlerinin T003/T004 karsiliklari (UNPROVED_FIXTURES)
     units += [("ats", os.path.join("tests", "tailcall_fixtures", f)) for f in sorted(UNPROVED_FIXTURES)]
     # Sonlanmayan ama kuyruk konumunda ozyineleme (src/window/events.dats app_drive kalibi) uretilen C'de goto'dur:
     # cagri cizgesinde cevrim ve T001 yoktur.
     # (tests/ast_fixtures/g11_nonterm.dats: drive_ok / drive_bad, check_ast.py selftest ile ortak fikstur)
     units += [("ats", os.path.join("tests", "ast_fixtures", "g11_nonterm.dats"))]
-    results, errors, intops = run_units(units, jobs, {})
+    results, errors, intops, extras = run_units(units, jobs, {})
     if errors:
         print('selftest: fikstur uretilemedi: %s' % errors)
         return 1
@@ -493,6 +597,31 @@ def selftest(jobs):
     if st != "ok":
         ok = False
     print("selftest T005 dogru=%d ikinci_assume=%d beklenen=(0, 1) %s" % (g0, g1, st))
+    # T006: kok iki cagri seviyesi asagida tahsis eden bir islev cagirir -> yolla bayraklanmali; temiz kok sessiz;
+    # olmayan kok hata.
+    fx = "tests/tailcall_fixtures/"
+    bad_root, good_root = fx + "noalloc_bad.dats:na_root_bad", fx + "noalloc_good.dats:na_root_good"
+    viol6, errs6, st6 = check_noalloc(results, extras, (bad_root, good_root, fx + "noalloc_bad.dats:na_yok"))
+    by_root = {}
+    for r, path in viol6:
+        by_root.setdefault(r, []).append(path)
+    bp = by_root.get(bad_root, [])
+    bad_ok = bool(bp) and all(p[:3] == ["na_root_bad", "na_mid_bad", "na_leaf_bad"] for p in bp) and \
+        all(ALLOC_SINKS.fullmatch(p[-1]) or any(ALLOC_SINKS.fullmatch(x) for x in p) for p in bp)
+    good_ok = good_root not in by_root and st6.get(good_root, (0,))[0] >= 3
+    missing_ok = len(errs6) == 1 and "na_yok" in errs6[0]
+    for lbl, good in (("noalloc_bad (kok -> mid -> leaf -> tahsis)", bad_ok), ("noalloc_good (temiz)", good_ok),
+                      ("olmayan kok (hata)", missing_ok)):
+        if not good:
+            ok = False
+        print("selftest T006 %-44s %s" % (lbl, "ok" if good else "HATA"))
+    ind_fx = extras.get(fx + "noalloc_indirect.c", {}).get("ind", {})
+    ind_ok = ind_fx.get("ind_call") == 1 and ind_fx.get("ind_direct") == 0
+    if not ind_ok:
+        ok = False
+    print("selftest T006 %-44s %s" % ("dolayli cagri sayaci (ind_call=1, ind_direct=0)", "ok" if ind_ok else "HATA %s" % ind_fx))
+    if bp:
+        print("selftest T006 ornek yol: %s" % " -> ".join(bp[0]))
     print("check_tailcall --selftest: %s" % ("OK" if ok else "BASARISIZ"))
     return 0 if ok else 1
 
@@ -539,7 +668,7 @@ def main(argv):
         return selftest(jobs)
     t0 = time.time()
     units = collect_units()
-    results, errors, intops = run_units(units, jobs, BOUNDED_RECURSION)
+    results, errors, intops, extras = run_units(units, jobs, BOUNDED_RECURSION)
     viol, stale, ncyc = build_and_find(results, BOUNDED_RECURSION)
     n = 0
     for rel, err in errors:
@@ -563,6 +692,20 @@ def main(argv):
                   "kurucularindan gecmeli" % (rel, where, op[5:], FLOAT_DIV_OWNER))
             continue
         print("T003 %s: %s (%s) tasmasi tipte kanitlanmamis int islemi; %s islemlerini kullanin" % (rel, where, op, BOUNDED_INT_HATS))
+    viol6, errs6, stats6 = check_noalloc(results, extras, NOALLOC_ROOTS)
+    for e in errs6:
+        n += 1
+        print("T006 %s" % e)
+    for root, path in viol6:
+        n += 1
+        print("T006 %s: kok tahsis eden bir cagriya ulasiyor: %s" % (root, " -> ".join(path)))
+    if "--tahsis-ozet" in argv:
+        for c, who in sorted(alloc_survey(results, extras).items()):
+            cs = sorted({"%s:%s" % (r, f) for r, f in who})
+            print("tahsis eden cagri %s: %d yerde; dogrudan iceren islevler: %s" % (short_name(c), len(who), ", ".join(cs)))
+    if "--ozet" in argv:
+        for root, (nr, ni, nh) in sorted(stats6.items()):
+            print("T006 ozet %s: erisilen islev %d, dolayli cagri (bizim) %d, dolayli cagri (baslik) %d" % (root, nr, ni, nh))
     if "--ozet" in argv:
         nf = sum(len(d) for _, d, _ in results)
         ne = sum(len(o) for _, _, e in results for o in e.values())

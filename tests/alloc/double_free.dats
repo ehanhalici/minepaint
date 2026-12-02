@@ -1,7 +1,6 @@
-// G25: cift serbest birakma sihirli sayi ile yakalanir (free_invalid + exit(70)). ASan derlemesinde ASan
-// once davranir (heap-use-after-free / double-free); iki tani da kabul edilir.
+// Cift serbest birakma: eskiden sayan ayiricinin sihirli sayisi yakaliyordu (exit 70); artik ASan raporlar.
 // beklenen-rc: !0
-// beklenen: "event":"free_invalid","status":"failed","reason":"(bad_magic|counter_underflow)"|AddressSanitizer: (heap-use-after-free|attempting double-free)
+// beklenen: AddressSanitizer: attempting double-free
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 

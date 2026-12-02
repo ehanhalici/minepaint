@@ -134,7 +134,7 @@ RUN_RC=0
 run_app() {
   local tag="$1" home="$2" input="$3"
   shift 3
-  env -u MINEPAINT_MEMCHECK -u MINEPAINT_ALLOC_FAIL_AT -u MP_FAULT -u LD_PRELOAD \
+  env -u MP_FAULT -u LD_PRELOAD \
     DISPLAY="$FT_DISPLAY" HOME="$home" "$@" "$BIN" > "$WORK/$tag.out" 2> "$WORK/$tag.err" &
   APP_PID=$!
   local w="" i

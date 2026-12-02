@@ -31,7 +31,6 @@ staload "effect/need.sats"
 staload "window/effects.sats"
 staload "window/step_pure.sats"
 staload "sys/libc.sats"
-staload "sys/mem_io.sats"
 
 macdef ConfigureNotify = $extval(int, "ConfigureNotify")
 macdef ClientMessage = $extval(int, "ClientMessage")
@@ -415,18 +414,6 @@ end
 // Kutuyu okumaz, kopyalamaz, serbest birakmaz: `!World` odunc alir. Canlilik tiple degil duman testleriyle sinanir.
 fun app_drive{n,nb:int}(w: !World(n, nb)):<!all> void = if app_step(w) then app_drive(w) else ()
 
-// Tahsis sayaci isareti (MINEPAINT_MEMCHECK=3; sys/mem_io.sats): butun baslangic tahsisleri (olay tamponlari, girdi
-// durumu, oturum tamponlari, dunya kutusu) bittikten sonra oturum yuklemesinden once (load_start), surucuden once
-// (loop_start) ve sonra (loop_end), oturum kaydindan sonra (save_end; bozma serbest birakmalarindan once). Dort sayi
-// esitse yukleme, dongu ve kayit tahsis yapmamistir (duman (g)).
-fn alloc_mark{n,nb:int}(w: !World(n, nb), phase: string): void = let
-    val+ @WORLD(gio, xio, logio, clk, fsio | r) = w
-    val () = mem_alloc_mark(logio, fsio | phase)
-    prval () = fold@(w)
-in
-    ()
-end
-
 // Oturum yukleme: dunya kutusunun arayuz durumuna ve canvas'ina uygulanir; kaydetme politikasi kutuya yazilir.
 fn load_session{n,nb:int}(w: !World(n, nb), sb: &SessionBufs): void = let
     val+ @WORLD(gio, xio, logio, clk, fsio | r) = w
@@ -472,15 +459,11 @@ fn run_app{c,n,nb:nat | c < n}(
             policy = SaveAllowed()
         }
     )
-    val () = alloc_mark(w, "load_start")
     val () = load_session(w, sb)
-    val () = alloc_mark(w, "loop_start")
     val () = app_drive(w)
-    val () = alloc_mark(w, "loop_end")
     val+ ~WORLD(gio1, xio1, logio1, clk1, fsio1 | r) = w
     var ui1: UiState = r.ui
     val () = save_session(fsio1, logio1 | r.policy, sb, ui1)
-    val () = mem_alloc_mark(logio1, fsio1 | "save_end")
     val () = session_bufs_free(sb)
     val () = input_state_free(r.inp)
     val () = app_destroy(logio1, gio1, xio1 | r.app)

@@ -1,13 +1,12 @@
-// G25: dengeli tahsis/serbest birakma (datavtype, list_vt, arrayptr, Some_vt, kapanis, prelude dizesi,
-// iki Text: array_ptr_alloc) sonunda canli ATS blok sayisi 0 olmali. Ara sayac da artmis olmali (sayac gercekten sayiyor).
+// Dengeli tahsis/serbest birakma (datavtype, list_vt, arrayptr, Some_vt, kapanis, prelude dizesi, iki Text:
+// array_ptr_alloc) ASan + LeakSanitizer altinda temiz bitmeli (sizinti yok: cikis kodu 0, sanitizer satiri yok).
+// Eskiden sayan ayiricinin `mem_live blocks=0` iddiasiydi; sizinti denetimi artik LeakSanitizer'in cikis taramasidir.
 // beklenen-rc: 0
-// beklenen: "event":"mem_live","blocks":0,"bytes":0\}
-// ortam: MINEPAINT_MEMCHECK=1
+// beklenen: dengeli: tamam
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
 staload "sys/buf.sats"
-staload "sys/mem_io.sats"
 staload "sys/effect_root.sats"
 
 (* agac boyut indeksli: Node(l, x, r) boyutu |l| + |r| + 1; tree_free metrigi boyuttur (G11) *)
@@ -22,7 +21,6 @@ fun tree_free{s:nat} .<s>. (t: tree(s)): void =
 
 implement main0() = let
     val (logio, clk, fsio | ()) = env_open()
-    val b0 = mem_live_blocks()
     val t = Node(Node(Leaf(), 1, Leaf()), 2, Leaf())
     val xs = $list_vt{int}(1, 2, 3)
     val arr = arrayptr_make_elt<int>(i2sz(16), 7)
@@ -35,12 +33,6 @@ implement main0() = let
     val s = string_append("ab", "cd")
     val txt = text_new(32)
     val txt2 = text_new(256)
-    val b1 = mem_live_blocks()
-    val () =
-        if b1 - b0 < 9 then (
-            prerrln!("sayac artmadi: ", b0, " -> ", b1);
-            exit(1)
-        )
     val () = tree_free(t)
     val () = list_vt_free(xs)
     val () = arrayptr_free(arr)
@@ -54,6 +46,7 @@ implement main0() = let
     val () = strptr_free(s)
     val () = text_free(txt)
     val () = text_free(txt2)
+    val () = prerrln!("dengeli: tamam")
 in
     env_close(logio, clk, fsio |)
 end

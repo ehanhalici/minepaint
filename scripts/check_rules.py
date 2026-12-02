@@ -14,7 +14,7 @@ Kurallar (eski, hepsi engelleyici):
   R2 `assume` yalniz izinli sahip modullerde (ASSUME_ALLOWED: dosya -> sayi)
   R3 `praxi` hicbir yerde yok (aksiyom yok; etki kanitlari sahip dosyada yerel dataview'dur, sys/capability.sats);
      `extern prfun` hicbir yerde yok
-  R4 `mp_id_ptr` .dats/.hats icinde adlandirilamaz (yalniz .sats ve cprelude.h)
+  R4 `mp_id_ptr` .dats/.hats icinde adlandirilamaz (yalniz .sats)
   R5 kendini cagiran fun/fnx metrik (.<...>.) tasimali. TEK istisna NONTERM_ALLOWED'deki adlandirilmis `dosya:fonksiyon`
      (bugun `src/window/events.dats:app_drive`, kare dongusunun surucusu): metriksiz olabilir ama basligi `!ntm` (ya da
      `!all`) etkisini acikca tasimali ve ozyineleme kuyruk konumunda olmali (uretilen C goto dongusudur; T001 cevrimsiz).
@@ -22,7 +22,8 @@ Kurallar (eski, hepsi engelleyici):
   R6 fonksiyon govdesi icinde `case-` yok (duz `case` icin G05)
   R8 ptr tabanli sinir hava kilidi ailesi (airlock_*_n, airlock_alloc) yok: tamponlar tipli arrayref + Ix(n)
   R9 `gl*` (GL) bildirimleri yalniz src/gl/gl_io.sats icinde (GL_IO efekt kaniti); glX* yalniz src/gl/glx.sats
-  R10 malloc/free/memset/realloc cagrilari yalniz src/sys/libc.dats (heap_new/heap_free)
+  R10 malloc/free/memset/realloc cagrilari yalniz src/sys/libc.dats (heap_new/heap_free; ayirici arac zincirinin
+      ATS libc ayiricisidir, src/ altinda elle yazilmis ayirici yoktur: G17)
   R11 etki bildirimleri tek yerde: X11 sunucu cagrilari (X*, mp_x_*, c_xi2_query_*/cookie_get|free_data...; salt veri okuyucular serbest) x11/x_io.sats; dosya/ortam (fopen..getenv) sys/fs_io.sats; zaman (gettimeofday, usleep) sys/libc.dats + clock_io.sats
   R13 odunc "gorunum" tipi yok: MpText/MpXEvent/MpSwa/MpHints/MpDisplay/MpVisual/MpXVisual/MpGlCtx yasak (sahipli Text/XEvent degeri/Display + `!`)
   R15 joker kolu yok: `| _ =>` yasak (kapsamli case+; dis dunya tamsayilari tipli tablolarla ayristirilir)
@@ -72,7 +73,8 @@ Kurallar (garanti adli; .agents/skills/ats2-safety-guarantees/SKILL.md G01..G30)
   G15  acik .sats yuzunde ciplak `: int` donen `fun` bildirimi (`= "mac#..."` C baglamalari sayilmaz)
   G16  "mac#..."/"ext#..."/"sta#..." baglama dizeleri yalniz BIND_BOUNDARY dosyalarinda; ATS'te `implement`
        edilip C adiyla disa verilen fonksiyon muaf
-  G17  src altindaki her .cats/.h/.c C_SOURCES listesinde
+  G17  src/ altinda elle yazilmis C YOK: herhangi bir .cats/.h/.c dosyasi ihlaldir (muafiyet listesi yok; ayirici
+       arac zincirinin libc ayiricisidir, cmake/c_sysflags.txt -DATS_MEMALLOC_LIBC)
   G26  sonuc atilamaz: `val _ = ...` ve `val _ad = ...` yasaktir (gerekce yorumu da kabul edilmez). Sonuc tipli
        tuketilir (kapsamli eslesme, bool kosulu); C islevi sonucu (gettimeofday, nanosleep, snprintf, ...) ATS'te
        bagli dogrudan donus degeri olarak dallanilir; test gozlemi icin ayri yuz bildirilir
@@ -97,7 +99,7 @@ Kurallar (garanti adli; .agents/skills/ats2-safety-guarantees/SKILL.md G01..G30)
        gorunur bir adimdir (rapor satiri + inceleme). HEAD'de olmayan tablo bos sayilir.
   G28r ratchet asimi: scripts/rules.toml [ratchet.KURAL] icinde dosyanin gercek sayisi donmus sayiyi asti
   G28s bayat muafiyet: donmus sayi gercekten buyuk / dosyada 0 ihlal; ya da "burada izinli" listesinin
-       (EXT_BOUNDARY, BIND_BOUNDARY, C_SOURCES, CAP_SITES, TEXT_C_ALLOWED, R16_LOOP_ALLOWED,
+       (EXT_BOUNDARY, BIND_BOUNDARY, CAP_SITES, TEXT_C_ALLOWED, R16_LOOP_ALLOWED,
        NONTERM_ALLOWED, G04_ALLOWED, BOUNDED_RECURSION) bir satiri artik hicbir ihlali muaf tutmuyor. ASSUME_OWNERS / ASSUME_ALLOWED zaten tam
        sayi esitligiyle denetlenir (G03, R2). Bayat denetimi yalniz tam agacta (`--src` yokken) kosar.
 
@@ -292,14 +294,14 @@ def check_tokens(s):
         if re.search(r"\bpraxi\b", b):
             report("R3", path, n, "praxi yasak (aksiyom yok; prfun + primplement kullanin)", raw)
         if re.search(r"\bmp_id_ptr\b", b) and path.endswith((".dats", ".hats")):
-            report("R4", path, n, "mp_id_ptr yalniz .sats/cprelude.h", raw)
+            report("R4", path, n, "mp_id_ptr yalniz .sats", raw)
         if re.search(r"\bOption\(|\bSome\(|\bNone\(\)", b):
             report("R7", path, n, "kutulu Option/Some/None yasak (bellek sizintisi)", raw)
         if re.search(r"\bfun\s+gl(?!X)[A-Z]\w*\s*[({]", b) and not path.endswith("gl/gl_io.sats"):
             report("R9", path, n, "GL bildirimi yalniz gl_io.sats", raw)
         if re.search(r"\bfun\s+glX\w*\s*[({]", b) and not path.endswith("gl/glx.sats"):
             report("R9", path, n, "glX bildirimi yalniz glx.sats", raw)
-        if re.search(r"\b(malloc|free|memset|realloc)\(", b) and not path.endswith("sys/libc.dats") and not path.endswith(C_EXT):
+        if re.search(r"\b(malloc|free|memset|realloc)\(", b) and not path.endswith("sys/libc.dats"):
             report("R10", path, n, "ham bellek cagrisi yalniz libc.dats", raw)
         if re.search(r"\bfun\s+(X[A-Z]\w*|mp_x_\w+|mp_XCreateWindow|c_xi2_\w+)\s*[({]", b) and not path.endswith("x11/x_io.sats"):
             report("R11", path, n, "X11 bildirimi yalniz x_io.sats", raw)
@@ -1289,20 +1291,12 @@ def check_bindings(srcs):
                 table_use["BIND_BOUNDARY"][r] += 1
 
 
-# G17: src altindaki C kaynaklari (yalniz bu liste; yeni C dosyasi tasarim karari ister).
-C_SOURCES = (
-    "src/sys/cprelude.h",       # zorla dahil edilen C on eki (-include; sistem basliklari cmake/c_sysflags.txt'te)
-    "src/sys/memalloc.c",       # G25 ATS_MEMALLOC_USER sayan ayirici (tek C birimi)
-)
-
-
+# G17: src/ altinda elle yazilmis C YOKTUR. Muafiyet listesi yoktur: .c/.cats/.h uzantili her dosya ihlaldir
+# (tests/rule_fixtures/g17_hand_c.c bunu oz-sinamada sinar).
 def check_c_sources(srcs):
     for path in srcs:
         if path.endswith(C_EXT):
-            if rel(path) not in C_SOURCES:
-                report("G17", path, 1, "C kaynagi C_SOURCES listesinde degil")
-            else:
-                table_use["C_SOURCES"][rel(path)] += 1
+            report("G17", path, 1, "src/ altinda elle yazilmis C yok (.c/.cats/.h ihlaldir; ayirici ATS libc ayiricisidir)")
 
 
 # --- G28: muafiyet tablolari, ratchet ve HEAD'e gore buyume -----------------------------------------
@@ -1376,7 +1370,6 @@ def exemption_tables():
     return {
         "EXT_BOUNDARY": list(EXT_BOUNDARY),
         "BIND_BOUNDARY": list(BIND_BOUNDARY),
-        "C_SOURCES": list(C_SOURCES),
         "CAP_SITES": list(CAP_SITES),
         "TEXT_C_ALLOWED": list(TEXT_C_ALLOWED),
         "R16_LOOP_ALLOWED": ["%s:%s" % (f, fn) for f, fns in R16_LOOP_ALLOWED.items() for fn in fns],
@@ -1395,7 +1388,7 @@ def check_stale_tables():
 
 
 # G28 buyume denetimi: bu adlarin HEAD'deki (git show HEAD:scripts/check_rules.py) degerine gore buyumesi raporlanir.
-GROWTH_TABLES = ("ASSUME_ALLOWED", "ASSUME_OWNERS", "EXT_BOUNDARY", "BIND_BOUNDARY", "C_SOURCES", "CAP_SITES",
+GROWTH_TABLES = ("ASSUME_ALLOWED", "ASSUME_OWNERS", "EXT_BOUNDARY", "BIND_BOUNDARY", "CAP_SITES",
                  "TEXT_C_ALLOWED", "R16_LOOP_ALLOWED", "NONTERM_ALLOWED", "G04_ALLOWED", "BOUNDED_RECURSION")
 EXEMPTION_TABLES = GROWTH_TABLES + ("RATCHET",)   # check_paranoid.py PX00 bunlari bosaltir
 
@@ -1541,7 +1534,7 @@ def selftest():
     HEAD buyume denetimleri uydurma girdilerle sinanir."""
     global SRC, RATCHET, BOUNDED_RECURSION, EXT_BOUNDARY
     ok = True
-    new_rules = ("G12", "G14b", "G14c", "R3", "R18", "G03d", "G26", "R19", "G31")
+    new_rules = ("G12", "G14b", "G14c", "R3", "R18", "G03d", "G26", "R19", "G31", "G17")
     SRC = FIXTURE_DIR
     srcs = load_srcs()
     want = set()

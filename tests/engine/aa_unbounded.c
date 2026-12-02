@@ -39,7 +39,6 @@ Motion minepaint_brush_motion_begin(int b, float x, float y, float pressure, dou
 int minepaint_brush_motion_pending(Motion m);
 Step minepaint_brush_motion_step(int b, Motion m, void *ba);
 void minepaint_brush_motion_finish(int b, Motion m, void *ba);
-int mp_mem_live_blocks(void);
 
 #define DL(n) void n(void);
 #include "engine_dl.h"
@@ -109,7 +108,6 @@ int main(void) {
   check(n_finite > 0 && n_unbounded == 0, "anti_aliasing 1: ayni vurus DabFinite dab uretir", n_finite);
   check(n_bad_finite == 0, "sonlu dab: yaricap sonlu ve pozitif", n_bad_finite);
   brush_arena_free(ba);
-  check(mp_mem_live_blocks() == 0, "firca arenasi birakilinca canli blok 0", mp_mem_live_blocks());
   printf("aa_unbounded: %d iddia, %d FAIL\n", g_total, g_fail);
   return g_fail ? 1 : 0;
 }

@@ -2,10 +2,10 @@
 # G27 negatif testler.
 #  1) tests/negative/*.dats: her dosya `patsopt -tc` tarafindan REDDEDILMELI ve dosyanin
 #     `// beklenen: <egrep-regex>` satirindaki tani ciktida gorunmeli (baska nedenle dusen derleme gecmez).
-#  2) tests/runtime/*.dats: UYGULAMA ile AYNI ayirici ve bayraklarla derlenir (G25: ATS_MEMALLOC_USER +
-#     src/sys/memalloc.c; -std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O0 -g; cmake/c_sysflags.txt
-#     + cprelude.h -include) ve sys/libc.dats, sys/effect_root.dats,
-#     sys/text_io.dats, sys/nzfloat.dats ile baglanir. MINEPAINT_MEMALLOC_TEST_HOOKS YOKTUR (o yalniz tests/alloc).
+#  2) tests/runtime/*.dats: UYGULAMA ile AYNI bayraklarla derlenir (-std=gnu99 -Wall -Wextra -Wshadow -pedantic
+#     -U_FORTIFY_SOURCE -O0 -g; cmake/c_sysflags.txt: ATS libc ayiricisi) ve sys/libc.dats, sys/effect_root.dats,
+#     sys/text_io.dats, sys/nzfloat.dats ile baglanir. (Bellek hatasi/sizinti testleri ASan + LeakSanitizer ile
+#     tests/alloc/run.sh'tedir; bu bolum ASan'sizdir: RUNTIME_TEST_SANITIZE verilmedikce.)
 #     Dosya basi yonergeler:
 #       // beklenen: <egrep-regex>     stderr'de aranir (zorunlu)
 #       // beklenen-rc: N | !0         cikis kodu (varsayilan `!0`: sifirdan farkli)
@@ -73,7 +73,7 @@ if command -v clang > /dev/null 2>&1; then
   # CMakeLists.txt: CMAKE_C_FLAGS + CMAKE_C_FLAGS_DEBUG + C99 + minepaint hedef tanimlari.
   CFLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O0 -g
           -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
-          "${MP_SYSFLAGS[@]}" -include src/sys/cprelude.h -DATS_MEMALLOC_USER
+          "${MP_SYSFLAGS[@]}"
           "${SAN[@]}")
   COMMON=()
   common_ok=1
@@ -84,12 +84,6 @@ if command -v clang > /dev/null 2>&1; then
     fi
     COMMON+=("$WORK/common_${b}_dats.c")
   done
-  # G30: elle yazilmis C (memalloc.c) -Werror ile ayri derlenir.
-  if [ "$common_ok" -eq 1 ] && ! clang "${CFLAGS[@]}" -Werror -Wconversion -Wsign-conversion -Wfloat-conversion \
-       -c -o "$WORK/memalloc.o" src/sys/memalloc.c > "$WORK/out" 2>&1; then
-    echo "FAIL src/sys/memalloc.c: clang -Werror"; head -n 15 "$WORK/out"; common_ok=0
-  fi
-  COMMON+=("$WORK/memalloc.o")
   is_root=0
   if [ "$(id -u)" = "0" ]; then is_root=1; fi
   for f in tests/runtime/*.dats tests/link_fixtures/*.dats; do
@@ -128,7 +122,7 @@ if command -v clang > /dev/null 2>&1; then
       fail=$((fail + 1)); echo "FAIL $f: clang"; grep -E "error" "$WORK/out" | head -n 15; continue
     fi
     # shellcheck disable=SC2086
-    env -u MINEPAINT_MEMCHECK $env_kv "$WORK/$base" > "$WORK/stdout" 2> "$WORK/stderr"
+    env $env_kv "$WORK/$base" > "$WORK/stdout" 2> "$WORK/stderr"
     rc=$?
     if [ "$want_rc" = "!0" ]; then
       if [ "$rc" -eq 0 ]; then

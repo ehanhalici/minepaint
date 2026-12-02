@@ -57,20 +57,6 @@ check_hats() {
 }
 while IFS= read -r f; do check_hats "$f"; done < <(find src -name '*.hats' | sort)
 
-# G30 elle yazilmis C -Werror (+ -Wconversion -Wsign-conversion -Wfloat-conversion): src/ altinda kalan tek elle yazilmis
-# C memalloc.c'dir (cprelude.h onun bildirimleridir ve -include ile birlikte derlenir), uygulama bayraklariyla.
-if command -v clang > /dev/null 2>&1; then
-  HAND_C_FLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -Werror -Wconversion -Wsign-conversion -Wfloat-conversion
-                -U_FORTIFY_SOURCE -O0 -g -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
-                "${MP_SYSFLAGS[@]}" -include src/sys/cprelude.h -DATS_MEMALLOC_USER)
-  for c in src/sys/memalloc.c; do
-    total=$((total + 1))
-    if ! clang "${HAND_C_FLAGS[@]}" -c -o /dev/null "$c" > "$TC_LOG" 2>&1; then
-      fail=$((fail + 1)); echo "FAIL $c (elle yazilmis C, -Werror)"; head -n 20 "$TC_LOG"
-    fi
-  done
-fi
-
 # Kural kapisi (.agents/skills/ats2-safety-guarantees/SKILL.md G01..G30 + eski R1..R19): yasakli simgeler,
 # assume sahipleri, praxi yeri, metriksiz ozyineleme, kacis yapilari, sinir listeleri. Rapor kipindeki kurallar
 # `[rapor]` ile yazilir ve sonucu etkilemez; VERIFY_STRICT=1 her kapiyi --strict ile kosar.
@@ -101,19 +87,20 @@ fi
 
 # G27 negatif tip testleri + G13/G20 calisma zamani durma testleri.
 run_gate "negatif testler (scripts/negative_tests.sh)" bash scripts/negative_tests.sh
-# G25 ayirici testleri: uygulama ile ayni ayirici ve bayraklarla (ATS_MEMALLOC_USER).
-run_gate "ayirici testleri (tests/alloc/run.sh)" bash tests/alloc/run.sh
+# Bellek testleri: uygulama ile ayni bayraklar (ATS libc ayiricisi) + ASan/LeakSanitizer: dengeli program temiz, sizinti
+# raporlanir, cift/gecersiz serbest birakma ASan'da, tasan calloc arac zincirinin libc ayiricisinda durur.
+run_gate "bellek testleri (tests/alloc/run.sh)" bash tests/alloc/run.sh
 # Firca motoru altin testi: saf motor + katalog + sys, GL/X11 kutuphanesiz kaydedici surucu; dab izi altin SHA-256
-# ile bayt bayt ayni, firca arenasi birakilinca 0 canli blok.
+# ile bayt bayt ayni; ASan + LeakSanitizer ile derlenir ve sizinti bulunursa basarisiz olur.
 run_gate "motor altin testi (tests/engine/run.sh)" bash tests/engine/run.sh
 # Canvas GL iz testi: gercek canvas (saf dosyalar + GL kabugu) + motor, kaydedici GL (libGL yok); GL izi altin SHA-256
-# ile bayt bayt ayni, 0 canli blok; hareket basina dab tavani (MAX_DABS_PER_MOTION) kesme spesifikasyonu.
+# ile bayt bayt ayni, LeakSanitizer temiz; hareket basina dab tavani (MAX_DABS_PER_MOTION) kesme spesifikasyonu.
 run_gate "canvas GL iz testi (tests/canvas/run.sh)" bash tests/canvas/run.sh
 # ui testleri: kenar cubugu GL izi (tum ui birimleri + ortak kaydedici GL, libGL/canvas yok; refactor oncesi agacin
-# iziyle bayt bayt ayni altin SHA-256, 0 canli blok) ve GL'siz yerlesim testi (yorumlayici baglanmaz; isabet <-> cizim).
+# iziyle bayt bayt ayni altin SHA-256, LeakSanitizer temiz) ve GL'siz yerlesim testi (yorumlayici baglanmaz; isabet <-> cizim).
 run_gate "ui testleri (tests/ui/run.sh)" bash tests/ui/run.sh
 # Olay dongusunun saf adimi: basliksiz altin test (X/GL/canvas/yorumlayici baglanmaz; cozulmus olay ve yanit dizisi
-# -> plan izi tests/app/golden.txt ile bayt bayt ayni, 0 canli blok).
+# -> plan izi tests/app/golden.txt ile bayt bayt ayni, LeakSanitizer temiz).
 run_gate "uygulama adimi testi (tests/app/run.sh)" bash tests/app/run.sh
 # XI2 kalem yolu: gercek xi2/xi2_axis/input + sahte libX11/libXi (X sunucusu gerekmez).
 run_gate "XI2 kosum takimi (scripts/xi2_tests.sh)" bash scripts/xi2_tests.sh
@@ -160,8 +147,16 @@ BUILD_DIR="${BUILD_DIR:-build-verify}"
 cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Debug > /dev/null || exit 1
 # Bellek: paralel derleme tavani (MP_BUILD_JOBS, varsayilan 8).
 cmake --build "$BUILD_DIR" -j"${MP_BUILD_JOBS:-8}" || exit 1
+# Ikinci ikili: ASan + LeakSanitizer (+ UBSan) derlemesi, AYRI dizinde ve birincinin derlemesi BITTIKTEN SONRA (ardisik;
+# ayni anda iki derleme bellegi ikiye katlar). src/ altinda elle yazilmis ayirici yoktur: sizinti denetimi bu ikilinin
+# LeakSanitizer cikis taramasidir (app_smoke.sh (e), (f2), (g)); "kare dongusunde tahsis yok" ise statik kanittir
+# (scripts/check_tailcall.py T006).
+ASAN_DIR="${ASAN_BUILD_DIR:-build-verify-asan}"
+cmake -S . -B "$ASAN_DIR" -DCMAKE_BUILD_TYPE=Debug -DMINEPAINT_SANITIZERS=ON > /dev/null || exit 1
+cmake --build "$ASAN_DIR" -j"${MP_BUILD_JOBS:-8}" || exit 1
 # Uctan uca duman testi (bassiz X): Xvfb ve xdotool PATH'te ise kosar, yoksa betik kendisi atlar.
-bash scripts/app_smoke.sh "$BUILD_DIR/minepaint" || exit 1
-# Oturum G/C hata enjeksiyonu (LD_PRELOAD shim, gercek ikili; Xvfb/xdotool yoksa atlar).
+bash scripts/app_smoke.sh "$BUILD_DIR/minepaint" "$ASAN_DIR/minepaint" || exit 1
+# Oturum G/C hata enjeksiyonu (LD_PRELOAD shim, gercek ikili; Xvfb/xdotool yoksa atlar). Normal (ASan'siz) ikili: shim libc
+# islevlerini araya girer.
 bash scripts/fault_tests.sh "$BUILD_DIR/minepaint" || exit 1
 echo "verify: OK"

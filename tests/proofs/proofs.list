@@ -32,24 +32,6 @@ int.mul|checked_int.c|p_mul||| mp_proved_mul_int: INT_MIN<=x*y<=INT_MAX iken tas
 int.neg|checked_int.c|p_neg||| mp_proved_neg_int: INT_MIN<=-x<=INT_MAX iken tasma yok, sonuc -x
 int.div|checked_int.c|p_div||| mp_proved_div_int: x>=0, y>0 iken sifira bolme/tasma yok, sonuc floor(x/y)
 int.nmod|checked_int.c|p_nmod||| mp_proved_nmod_int: x>=0, y>0 iken sifira bolme yok, sonuc [0,y) (imzadaki iddia)
-# --- sys/memalloc.c: sayan ayirici (kaynak), libc tahsisi belirlenimsiz basarisiz ---
-mem.ops|memalloc.c|p_ops||--malloc-may-fail --malloc-fail-null --unwind 6 --object-bits 12| ayirici: her <=4 islemlik dizi (2 yuva; malloc/calloc/realloc/free + _undef, NULL free, her boyut, libc hatasi): bellek guvenli, NULL donmez, yazilabilir boyut, calloc sifir, realloc icerik, sayaclar == canli kume, liste tutarli; hata/NULL free yalniz exit(70) [SINIRLI: 4 islem, 2 yuva]
-mem.step_alloc|memalloc.c|p_step_alloc||--malloc-may-fail --malloc-fail-null| ayirici malloc adimi: sayaclar her negatif olmayan degerdeyken tasma yok, sayaclar tam artar (tumevarimsal)
-mem.step_realloc|memalloc.c|p_step_realloc||--malloc-may-fail --malloc-fail-null| ayirici realloc adimi: her sayac degerinde tasma yok, blok sayisi korunur (tumevarimsal)
-mem.step_free|memalloc.c|p_step_free||--malloc-may-fail --malloc-fail-null| ayirici free adimi: her sayac degerinde alt tasma yok (exit(70)), sayaclar tam azalir (tumevarimsal)
-mem.block_site|memalloc.c|p_block_site||--malloc-may-fail --malloc-fail-null -no:--conversion-check -no:--unsigned-overflow-check| mp_mem_block_site: canli baslik okumasi bellek guvenli (isaretsiz fark modulo 2^64 tanimli, uintptr->long uygulama tanimli; ikisi de UB degil)
-mem.live_blocks_sat|memalloc.c|p_live_blocks_sat||| mp_mem_live_blocks: her blok sayisinda donusum tanimli, doyurmali [0, INT_MAX]
-# --- sys/cprelude.h: C yardimcilari (kaynak); libc islevleri sozlesme modeliyle (cprelude.c) ---
-cpre.text_byte|cprelude.c|p_text_byte||| mp_text_byte: 0<=i<n, blok n bayt iken sinir icinde okur, sonuc [0,255] [SINIR: n<=64]
-cpre.text_store_last|cprelude.c|p_text_store_last||| mp_text_store_last: n>=1, blok n bayt iken yalniz s[n-1] yazilir [SINIR: n<=64]
-cpre.fgets_ok|cprelude.c|p_fgets_ok||| mp_fgets_ok: fgets sozlesmesi (n>0, n bayt tampon) saglanir, sonuc 0/1 [SINIR: n<=64]
-cpre.gettimeofday|cprelude.c|p_gettimeofday||| mp_gettimeofday: gettimeofday sozlesmesi (gecerli tv, tz NULL)
-cpre.sleep_usec|cprelude.c|p_sleep_usec||| mp_sleep_usec: her unsigned usec icin aritmetik tasmasiz, nanosleep'e 0<=tv_nsec<1e9 ve tv_sec>=0
-cpre.getenv_or_empty|cprelude.c|p_getenv_or_empty||| mp_getenv_or_empty: NULL donmez
-cpre.snprintf|cprelude.c|p_snprintf_adaptors||| mp_snprintf_* (5 adaptor): her cap icin cap<=0 -> -1, cap>0 -> snprintf'e cap bayt tampon (sozlesme), donus >= -1 (FmtLen) [SINIR: cap<=64]
-cpre.airlock_small|cprelude.c|p_airlock_small||| airlock_int kimlik, airlock_below <-> 0<=i<n, mp_ptr_is_null
-cpre.airlock_word|cprelude.c|p_airlock_word||| airlock_word: p NULL ya da n bayt iken her i icin sinir icinde, sonuc [0,255] [SINIR: n<=64]
-cpre.airlock_cstr_len|cprelude.c|p_airlock_cstr_len||--unwind 10| airlock_cstr_len: NUL ile biten dize nesnesi icinde okur, sonuc [0,CAP] ve dize boyu [SINIR: nesne <= 8 bayt]
 # --- x11/event.cats, x11/xi2_raw.cats, window/driver.cats (kaynak; Xlib govdesiz, X sozlesmesi MP_ASSUME_EXTERNAL) ---
 x11.event_readers|x11.c|p_event_readers||| event.cats okuyuculari: 256 baytlik XEvBuf'ta sinir icinde, deger alanin kendisi; buton (CARD8) ve atom (CARD32) daraltmalari deger koruyan
 x11.event_adapters|x11.c|p_event_adapters||| event.cats void adaptorleri ve ekran okuyuculari: UB yok, DefaultScreen gecerli ekran indeksi (Xlib Display temsili, nscreens<=2)

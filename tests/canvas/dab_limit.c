@@ -37,7 +37,6 @@ typedef struct {
   int dab_limit; /* ATS bool = int */
 } CanvasRejects;
 CanvasRejects cv_take_rejects(void *ca);
-int mp_mem_live_blocks(void);
 
 #define DL(n) void n(void);
 #include "canvas_dl.h"
@@ -146,7 +145,6 @@ int main(void) {
   check(gl_record_bad_translates == 0, "sinirsiz dab sonrasi tum otelemeler sonlu", gl_record_bad_translates);
 
   canvas_arena_free(g_ca);
-  check(mp_mem_live_blocks() == 0, "arenalar birakilinca canli blok 0", mp_mem_live_blocks());
   printf("dab_limit: %d iddia, %d FAIL\n", g_total, g_fail);
   return g_fail ? 1 : 0;
 }

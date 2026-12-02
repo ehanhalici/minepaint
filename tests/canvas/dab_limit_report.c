@@ -26,7 +26,6 @@ void cv_on_mouse_move(int raw, float mx, float my, int btn, int is_pan, float pr
 void cv_on_mouse_up(int raw, float mx, float my, int btn, int is_pan, void *ca);
 void cv_set_brush_setting(int raw, int id, float v, void *ca);
 void limit_report_frame(void *ca);
-int mp_mem_live_blocks(void);
 
 #define DL(n) void n(void);
 #include "limit_dl.h"
@@ -109,7 +108,6 @@ int main(void) {
   check(g_lines == 0, "normal boyamada kare raporu bos", g_lines);
 
   canvas_arena_free(ca);
-  check(mp_mem_live_blocks() == 0, "arenalar birakilinca canli blok 0", mp_mem_live_blocks());
   printf("dab_limit_report: %d iddia, %d FAIL\n", g_total, g_fail);
   return g_fail ? 1 : 0;
 }

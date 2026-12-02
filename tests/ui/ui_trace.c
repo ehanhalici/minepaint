@@ -11,8 +11,8 @@
  * cesitli pencere/panel boyutlari, tum kaydirici degerleri (uclar, aralik disi, NaN, sonsuz, uzun bicim), ton/SV
  * imleci, renk ornegi secimleri, 8 sekmenin tum firca listesi (her firca adi en az bir kez cizilir: uygulamanin
  * cizebilecegi her glif), gizli kenar cubugu ve yuzen dugme solmasi, tiklama/surukleme/tekerlek olay dizileri ve
- * kenar cubugu uzerinde isabet taramasi. Son satir (stderr): `ui_trace lines=N gl_calls=G live_blocks=K` (N = senaryo/cv_* satiri, K = durum
- * birakildiktan sonra sayan ayiricinin canli blok sayisi; 0 olmali).
+ * kenar cubugu uzerinde isabet taramasi. Son satir (stderr): `ui_trace lines=N gl_calls=G` (N = senaryo/cv_* satiri; sizinti denetimi surec
+ * sonunda LeakSanitizer'dir).
  */
 #include <math.h>
 #include <stdint.h>
@@ -85,7 +85,6 @@ void uibox_set_shown(void *b, int shown);
 int uibox_scroll(void *b);
 float uibox_hsv_bits(void *b, int k);
 int uibox_brush_count(int g);
-int mp_mem_live_blocks(void);
 
 #define CR 7
 #define CA ((void *)0)
@@ -301,7 +300,6 @@ static void sweep(void *b) {
 
 int main(void) {
   void *b;
-  int live;
 #define DL(n) n();
 #include "ui_dl.h"
 #undef DL
@@ -315,8 +313,7 @@ int main(void) {
   events(b);
   sweep(b);
   uibox_free(b);
-  live = mp_mem_live_blocks();
   fflush(stdout);
-  fprintf(stderr, "ui_trace lines=%ld gl_calls=%ld live_blocks=%d\n", nlines, gl_record_calls, live);
-  return live == 0 ? 0 : 1;
+  fprintf(stderr, "ui_trace lines=%ld gl_calls=%ld\n", nlines, gl_record_calls);
+  return 0;
 }

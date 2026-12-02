@@ -3,8 +3,8 @@
 sayisi, tip sinifi (tamsayi / kayan / isaretci / yapi / void) ve tamsayi/kayan genisligi clang'in gordugu C
 bildirimiyle ayni olmalidir.
 
-Yontem: cmake/c_sysflags.txt bayraklarini (sistem basliklari; CMake ile ayni liste) ve src/sys/cprelude.h'i (CMake ile ayni
--include, -I ve -D bayraklariyla; src/ altinda .cats yoktur) ve uretilen birimlerin onekini
+Yontem: cmake/c_sysflags.txt bayraklarini (sistem basliklari ve -DATS_MEMALLOC_LIBC; CMake ile ayni liste; src/ altinda
+elle yazilmis C yoktur) ve uretilen birimlerin onekini
 (ATS calisma zamani + prelude CATS; kanitli int/kayan ilkeller prelude'un kendi atspre_g0int_*_int32 / atspre_g0float_div_*
 islevleridir) iceren bir sonda birimi
 `clang -Xclang -ast-dump=json -fsyntax-only` ile cozulur; ust duzey FunctionDecl dugumlerinin parametre
@@ -459,8 +459,7 @@ def check_extype_structs(decls, tmpdir, extra=()):
 def clang_flags():
     ph = os.environ.get("PATSHOME", "")
     f = ["-std=gnu99", "-Wno-unused-command-line-argument", "-I", os.path.join(ROOT, "src"),
-         "-I", os.path.join(ROOT, "src/draw_engine")] + sysflags() + ["-DATS_MEMALLOC_USER",
-         "-include", os.path.join(ROOT, "src/sys/cprelude.h")]
+         "-I", os.path.join(ROOT, "src/draw_engine")] + sysflags()
     if ph:
         f += ["-I", ph, "-I", os.path.join(ph, "ccomp/runtime")]
     return f
@@ -512,7 +511,7 @@ def check_int_width(tmpdir, extra=()):
 def c_side(tmpdir):
     probe = os.path.join(tmpdir, "c_bindings_probe.c")
     with open(probe, "w") as fh:
-        fh.write("/* G18 sonda birimi: cmake/c_sysflags.txt + cprelude.h (zorla dahil) + ATS calisma zamani/prelude */\n")
+        fh.write("/* G18 sonda birimi: cmake/c_sysflags.txt + ATS calisma zamani/prelude */\n")
         write_prelude_includes(fh)
         fh.write("int mp_c_bindings_probe;\n")
     cc = os.environ.get("CC_PROBE", "clang")

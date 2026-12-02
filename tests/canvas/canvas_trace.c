@@ -13,8 +13,7 @@
  * Iz satirlari: GL cagrilari (gl_record.c bicimi) ve `# <olay> ...` isaretleri (hangi API cagrisinin hangi GL
  * cagrilarini urettigi). Ayrinti degismeden kalmali: izin satir sayisi ve SHA-256'si tests/canvas/golden.txt ile
  * ayni olmali (altin deger, canvas'in saf cekirdek / GL kabugu ayrimindan ONCEKI agactan uretilmistir).
- * Son satir (stderr): `canvas_trace gl_calls=N live_blocks=K` (K: arenalar birakildiktan sonra sayan ayiricinin
- * canli blok sayisi; 0 olmali).
+ * Son satir (stderr): `canvas_trace gl_calls=N` (sizinti denetimi surec sonunda LeakSanitizer'dir).
  */
 #include <math.h>
 #include <stdint.h>
@@ -42,7 +41,6 @@ void cv_set_brush_setting(int raw, int id, float v, void *ca);
 void cv_apply_startup(int raw, void *ca);
 void cv_apply_catalog_brush(int raw, void *g, int i, void *ca);
 float cv_get_brush_setting(int raw, int id, void *ca);
-int mp_mem_live_blocks(void);
 
 #define DL(n) void n(void);
 #include "canvas_dl.h"
@@ -266,6 +264,6 @@ int main(void) {
 
   canvas_arena_free(g_ca);
   fflush(stdout);
-  fprintf(stderr, "canvas_trace gl_calls=%ld live_blocks=%d\n", gl_record_calls, mp_mem_live_blocks());
+  fprintf(stderr, "canvas_trace gl_calls=%ld\n", gl_record_calls);
   return 0;
 }

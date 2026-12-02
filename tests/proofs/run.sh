@@ -3,8 +3,8 @@
 #
 # ATS tip denetleyicisi kayan nokta degerlerini ve elle yazilmis C'yi bilmez; bu kapi o olgulari CBMC ile (IEEE-754
 # binary32/binary64 bit-kesin, en yakina yuvarlama; C anlami) ispatlar. Her ispat:
-#   * patsopt'un URETTIGI C uzerindedir (uygulamanin derlemesiyle ayni patsopt bayraklari, ayni `-include
-#     src/sys/cprelude.h` ve `_ATS_CCOMP_PRELUDE_USER_="sys/checked_int.cats"`); elle yazilmis C kaynagin kendisidir.
+#   * patsopt'un URETTIGI C uzerindedir (uygulamanin derlemesiyle ayni patsopt bayraklari, ayni
+#     `_ATS_CCOMP_PRELUDE_USER_="sys/checked_int.cats"`); elle yazilmis C kaynagin kendisidir.
 #     Ayna (elle yeniden yazilmis kopya) yoktur.
 #   * girdiler CBMC'nin belirlenimsiz degerleridir (tum bit desenleri); yalniz ATS tipinin degismezi (MP_ASSUME_TYPE)
 #     ve adi konmus dis sozlesme (MP_ASSUME_EXTERNAL) varsayilir;
@@ -61,7 +61,7 @@ gen_unit() {
   if ! patsopt --debug --debug2 "${INCLUDES[@]}" -o "$WORK/${b}_dats.c" -d "$d" > "$WORK/$b.patsopt" 2>&1; then
     echo "FAIL $d: patsopt"; head -n 15 "$WORK/$b.patsopt"; return 1
   fi
-  printf '#include "sys/cprelude.h"\n#include "%s_dats.c"\n' "$b" > "$WORK/u_${b}.c"
+  printf '#include "%s_dats.c"\n' "$b" > "$WORK/u_${b}.c"
 }
 for u in "${UNITS[@]}"; do
   while [ "$(jobs -rp | wc -l)" -ge "${PROOF_JOBS:-2}" ]; do wait -n 2> /dev/null || true; done
@@ -74,7 +74,7 @@ python3 "$PD/gen_names.py" "$WORK" "$ROOT" "${UNITS[@]}" || { echo "proofs: tota
 
 # Uygulamanin C on islemcisi bayraklari (CMakeLists.txt / scripts/check_tailcall.py ile ayni -I/-D).
 CPP=(-I "$WORK" -I "$PD" -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
-     -D GL_GLEXT_PROTOTYPES -D ATS_MEMALLOC_USER "-D_ATS_CCOMP_PRELUDE_USER_=\"sys/checked_int.cats\"")
+     -D GL_GLEXT_PROTOTYPES -D ATS_MEMALLOC_LIBC "-D_ATS_CCOMP_PRELUDE_USER_=\"sys/checked_int.cats\"")
 # Varsayilan denetimler (her ispatta; manifestte `-no:<bayrak>` ile gerekceli kaldirilabilir, --unwinding-assertions
 # kaldirilamaz). --float-overflow-check / --nan-check varsayilan degildir: IEEE +-inf/NaN tanimli davranistir ve
 # NzF siniflari NaN'i kabul eder; float ozellikleri ACIK iddialarla yazilir.

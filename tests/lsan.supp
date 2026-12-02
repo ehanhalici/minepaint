@@ -1,0 +1,6 @@
+# tests/lsan.supp: LeakSanitizer bastirma dosyasi (LSAN_OPTIONS=suppressions=...; yalniz scripts/app_smoke.sh'nin
+# ASan+LSan ikilisi ve tests/alloc/leak_reported kullanir).
+# KURAL: yalniz UCUNCU TARAF kutuphane (libX11, libGL, libxcb, Mesa/llvmpipe, ...) cerceveleri bastirilir; her giris
+# GOZLENEN bir sizintinin yigininin en ustteki kutuphane cercevesini yorumda gosterir. Bizim kodumuzun (ATS'ten
+# uretilen C: src/*.dats) hicbir cercevesi bastirilmaz: tests/alloc/leak_reported bu dosya ACIKKEN sizintinin hala
+# raporlandigini sinar.

@@ -9,7 +9,7 @@
  * fare/tekerlek/orta tus pan, bosluk tusu ve otomatik tekrar cifti, tablet basinci (kalem/silgi ucu, zaman asimi),
  * bekleyen olay sayisi (tavan ve negatif sayi), canvas retlerinin log satirlari, XI2 yuva durum makinesi (yeniden tarama
  * sinirlamasi), basinc normalizasyonu ve aralik disi X olayi (XevOutOfRange -> FollowRejectInput + ret satiri).
- * Son satir (stderr): `app_trace lines=N live_blocks=K` (K = durum birakildiktan sonra sayan ayiricinin canli bloklari).
+ * Son satir (stderr): `app_trace lines=N` (sizinti denetimi surec sonunda LeakSanitizer'dir).
  */
 #include <stdio.h>
 #include <stdint.h>
@@ -32,7 +32,6 @@ int apptest_rescan_unknown(int s);
 int apptest_slot_after_clear(int s, int fresh);
 int apptest_slot_with_pressure(int s);
 float apptest_pressure(int evtype, double raw_val, double min_v, double max_v);
-int mp_mem_live_blocks(void);
 
 #define DL(n) void n(void);
 #include "app_dl.h"
@@ -334,6 +333,6 @@ int main(void) {
   g_b = NULL;
 
   fflush(stdout);
-  fprintf(stderr, "app_trace lines=%ld live_blocks=%d\n", g_lines, mp_mem_live_blocks());
+  fprintf(stderr, "app_trace lines=%ld\n", g_lines);
   return 0;
 }

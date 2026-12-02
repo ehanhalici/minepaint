@@ -2,14 +2,15 @@
 # XI2 kalem yolu kosum takimi (X sunucusu ve donanim GEREKMEZ; her zaman kosar).
 #
 # GERCEK src/x11/xi2.dats + src/x11/xi2_pure.dats + src/x11/xi2_axis.dats + src/x11/xlib_copy.dats + src/window/input.dats
-# (ve sys/libc, effect_root, airlock, text_io, memalloc.c) uygulamanin bayraklariyla derlenir; XI2 icin elle yazilmis C
+# (ve sys/libc, effect_root, airlock, text_io) uygulamanin bayraklariyla derlenir; XI2 icin elle yazilmis C
 # yoktur (Xlib/XI2 ATS'ten dogrudan baglanir). libX11/libXi BAGLANMAZ: ATS'in cagirdigi X/XI2 islevleri (XIQueryDevice,
 # XGetEventData, ...) tests/x11/xi2_harness.c'de sahte tablolarla tanimlidir (baglama zamani ikamesi). Ayrinti: o
 # dosyanin basi.
 #
 # Kullanim (nix-shell icinde; PATSHOME gerekir):
 #   bash scripts/xi2_tests.sh            normal derleme (uygulamanin -O0 -g bayraklari)
-#   bash scripts/xi2_tests.sh --san      ASan + UBSan (-fno-sanitize-recover=all; CMake MINEPAINT_SANITIZERS ile ayni)
+#   bash scripts/xi2_tests.sh --san      ASan + LeakSanitizer + UBSan (-fno-sanitize-recover=all; CMake MINEPAINT_SANITIZERS ile ayni):
+#                                        surec sonunda sizinti bulunursa kosum BASARISIZ (eski canli-blok iddialarinin yerini tutar)
 #   XI2_TEST_SANITIZE="..." ya da RUNTIME_TEST_SANITIZE="..." ek derleme/baglama bayraklari (CMake xi2_tests hedefi).
 # clang yoksa ATLANIR (acik mesaj, cikis 0). Sanitizer tanisi her kipte hatadir.
 set -u
@@ -38,7 +39,7 @@ SAN=($SAN_FLAGS)
 INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/share")
 CFLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O0 -g
         -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
-        "${MP_SYSFLAGS[@]}" -include src/sys/cprelude.h -DATS_MEMALLOC_USER
+        "${MP_SYSFLAGS[@]}"
         "${SAN[@]}")
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-xi2.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
@@ -68,19 +69,13 @@ if ! clang "${CFLAGS[@]}" -Werror -c -o "$WORK/harness.o" tests/x11/xi2_harness.
   echo "FAIL tests/x11/xi2_harness.c: clang"; head -n 30 "$WORK/out"; exit 1
 fi
 # -lX11/-lXi YOK: tanimsiz X simgesi baglamada hata verir (sahte tam olmali).
-# Elle yazilmis C (memalloc.c) -Werror ile ayri derlenir (G30); uretilen C -w ile baglanir.
-if ! clang "${CFLAGS[@]}" -Werror -Wconversion -Wsign-conversion -Wfloat-conversion -c -o "$WORK/memalloc.o" \
-     src/sys/memalloc.c > "$WORK/out" 2>&1; then
-  echo "FAIL src/sys/memalloc.c: clang -Werror"; head -n 30 "$WORK/out"; exit 1
-fi
-if ! clang "${CFLAGS[@]}" -w -o "$WORK/xi2_harness" "$WORK/harness.o" "${CS[@]}" "$WORK/memalloc.o" -lm \
+if ! clang "${CFLAGS[@]}" -w -o "$WORK/xi2_harness" "$WORK/harness.o" "${CS[@]}" -lm \
      > "$WORK/out" 2>&1; then
   echo "FAIL baglama"; grep -E "error|undefined" "$WORK/out" | head -n 20; exit 1
 fi
 
 echo "xi2_tests: sanitizer=${SAN_FLAGS:-yok}"
-env -u MINEPAINT_MEMCHECK -u MINEPAINT_ALLOC_FAIL_AT \
-  ASAN_OPTIONS="detect_leaks=1:abort_on_error=0" UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1" \
+env "${MP_ASAN_ENV[@]}" \
   "$WORK/xi2_harness" > "$WORK/stdout" 2> "$WORK/stderr"
 rc=$?
 cat "$WORK/stdout"

@@ -2,7 +2,7 @@
  * XI2 kalem yolu deterministik kosum takimi (scripts/xi2_tests.sh derler ve kosar).
  *
  * GERCEK birimler baglanir: src/x11/xi2.dats, src/x11/xi2_axis.dats, src/x11/xlib_copy.dats (tek memcpy okuma
- * baglamasi), src/window/input.dats (+ sys/libc, effect_root, airlock, text_io, memalloc.c). src/ altinda XI2 icin elle
+ * baglamasi), src/window/input.dats (+ sys/libc, effect_root, airlock, text_io). src/ altinda XI2 icin elle
  * yazilmis C yoktur: Xlib/XI2 islevleri ATS'ten dogrudan baglanir. Sahte olan YALNIZ X kutuphanesidir: libX11/libXi
  * BAGLANMAZ; ATS'in cagirdigi XQueryExtension, XIQueryVersion, XISelectEvents, XDefaultRootWindow, XIQueryDevice,
  * XIFreeDeviceInfo, XGetAtomName, XFree, XGetEventData, XFreeEventData bu dosyada tanimlidir (baglama zamani ikamesi).
@@ -459,12 +459,10 @@ static int main_scan_log_ok(const char *log, int times) {
 int main(void) {
   const char *log;
   void *r;
-  int b0, b1, q0, i, ok;
+  int q0, i, ok;
 
   MP_CAT(XI2_DL_INPUT, _dynload)();
   MP_CAT(XI2_DL_XI2, _dynload)();
-  b0 = mp_mem_live_blocks();
-  check(b0 == 0, "(d0) dynload ATS ayiricisinda blok birakmadi (canli blok %d; XI2/girdi tablolari global degil)", b0);
   g_xs = xi2_state_new();
   g_inp = input_state_new();
   fake_display_init();
@@ -494,10 +492,8 @@ int main(void) {
 
   /* ---------------------------------------------------------------- (s) aygit taramasi */
   fx_reset_ok(); fx.ver22_ok = 0; /* 2.2 yok, 2.0 var -> yine etkin */
-  b0 = mp_mem_live_blocks();
   q0 = cnt.query_devices;
   cap_begin(); r = xi2_init(g_dpy, g_xs); log = cap_end();
-  b1 = mp_mem_live_blocks();
   check((intptr_t)r == 0, "(s1) 2.0 sunucu: xi2_init=%ld (0=Xi2Active)", (long)(intptr_t)r);
   ok = main_scan_log_ok(log, 1);
   check(ok, "(s2) tarama retleri tam birer kez: device_id_out_of_range/device_ignored (id 200), "
@@ -509,7 +505,6 @@ int main(void) {
         cnt.query_devices, cnt.free_devices);
   check(cnt.atom_get == cnt.xfree && cnt.atom_get > 0,
         "(s4) etiket atom adlari dengede (XGetAtomName=%d, XFree=%d)", cnt.atom_get, cnt.xfree);
-  check(b1 == b0, "(s5) tarama ATS ayiricisinda iz birakmadi (canli blok %d -> %d)", b0, b1);
 
   /* ---------------------------------------------------------------- (e) ham olaylar */
   cap_begin();
@@ -803,15 +798,12 @@ int main(void) {
   /* ---------------------------------------------------------------- (m) bellek ve RAW_LIVE dengesi */
   use_devs(MAIN_DEVS, NMAIN);
   send_event(OPCODE, XI_HierarchyChanged); /* retler loglanir; stdout'a gitmesin */
-  b0 = mp_mem_live_blocks();
   cap_begin();
   for (i = 0; i < 1000; i++) {
     motion_p(8, (double)(i % 100) * 655.35);
     if (i % 100 == 0) send_event(OPCODE, XI_DeviceChanged);
   }
   log = cap_end();
-  b1 = mp_mem_live_blocks();
-  check(b1 == b0, "(m1) 1000 ham olay + 10 yeniden tarama: canli blok %d -> %d (buyume yok)", b0, b1);
   check(count_lines(log) == 0, "(m2) 10 XI_DeviceChanged taramasi, liste degismedi: retler tekrar yazilmadi (%d satir)",
         count_lines(log));
   check(g_free_mismatch == 0 && cnt.live_raw == 0 && cnt.get_data_ok == cnt.free_data,
@@ -823,8 +815,7 @@ int main(void) {
 
   xi2_state_free(g_xs);
   input_state_free(g_inp);
-  b1 = mp_mem_live_blocks();
-  check(b1 == 0, "(m5) XI2 ve girdi durumu serbest birakildi: canli blok %d (beklenen 0)", b1);
+  /* Sizinti denetimi (eski (d0)/(s5)/(m1)/(m5) canli-blok iddialari): surec sonunda LeakSanitizer (xi2_tests.sh --san). */
 
   printf("xi2_harness: total=%d fail=%d\n", g_total, g_fail);
   return g_fail ? 1 : 0;

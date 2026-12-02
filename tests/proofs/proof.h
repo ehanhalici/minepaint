@@ -1,5 +1,5 @@
 /* tests/proofs/proof.h
-   Ortak ispat basligi: uygulamanin derlemesiyle ayni on ek (CMake `-include src/sys/cprelude.h`; checked_int.cats
+   Ortak ispat basligi: uygulamanin derlemesiyle ayni on ek (checked_int.cats
    `_ATS_CCOMP_PRELUDE_USER_` ile uretilen C'ye girer, run.sh ayni -D'yi verir), uretilen ad makrolari (mp_names.h) ve
    FLit tablosu (flit_table.h; ikisi de run.sh/gen_names.py ciktisi). Girdiler CBMC'nin belirlenimsiz degerleridir
    (`nondet_*` govdesiz islevler): her bit deseni (NaN, +-inf, alt normal, +-0 dahil). Bir kisit yalniz ATS tipinin
@@ -7,7 +7,6 @@
 #ifndef MP_PROOF_H
 #define MP_PROOF_H
 
-#include "sys/cprelude.h"
 #include <stdint.h>
 #include <limits.h>
 #include "mp_names.h"

@@ -4,7 +4,7 @@
 // olumcul durus (anth_die_*) ve calisma zamani daraltmasi (airlock_nat) yoktur: her eski durus yolu tipli rete ya da
 // statik kanita cevrildi. Calisma zamani indeks kapilari (`airlock_below`/`airlock_span`/`airlock_word`/
 // `airlock_cstr_at`) ATS tarafinda yoktur: indeks `Ix(n)` ile kanitlanir. Kalan olumcul satirlar yalniz C
-// sinirindadir: ayirici hatasi (sys/memalloc.c). Tamsayi tasmasi tipte kanitlanir (sys/bounded_int.hats); kanitsiz
+// sinirindadir: ayirici hatasi (ATS libc ayiricisi: exit(1)). Tamsayi tasmasi tipte kanitlanir (sys/bounded_int.hats); kanitsiz
 // int islemi uretilen C'de bulunamaz (scripts/check_tailcall.py T003), calisma zamani tasma durusu yoktur.
 // `airlock_int` ve `airlock_cstr_len` bos argumanli sablondur (`fun{}`): bildirimleri burada (tek sabit; staload edilen
 // sablon govdeleri baska birimde orneklenirken ayni sabiti gormeli), govdeleri sys/airlock.hats'ta; kullanan birim hats'i

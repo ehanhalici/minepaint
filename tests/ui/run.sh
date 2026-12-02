@@ -2,7 +2,7 @@
 # ui testleri (X sunucusu ve libGL GEREKMEZ; her zaman kosar).
 #
 # 1. GL izi (tests/ui/ui_trace.c + ui_trace.dats): ui birimlerinin TAMAMI (src/ui/*.dats) + saf moduller
-#    (draw_engine, brushes, effect) + sys birimleri, uygulama ile ayni ayirici ve bayraklarla derlenir ve ortak
+#    (draw_engine, brushes, effect) + sys birimleri, uygulama ile ayni bayraklarla ve ASan + LeakSanitizer ile derlenir ve ortak
 #    kaydedici GL'e (tests/canvas/gl_record.c) ve kaydedici canvas yuzune baglanir: -lGL yoktur, canvas birimi
 #    derlenmez. Senaryo her GL cagrisini tam
 #    float bitleriyle yazar; izin satir sayisi ve SHA-256'si tests/ui/golden.txt ile ayni olmali. Altin deger,
@@ -28,11 +28,11 @@ if [ -z "${PATSHOME:-}" ]; then
 fi
 
 # shellcheck disable=SC2206
-SAN=(${UI_TEST_SANITIZE:-${RUNTIME_TEST_SANITIZE:-}})
+SAN=("${MP_ASAN_FLAGS[@]}" ${UI_TEST_SANITIZE:-${RUNTIME_TEST_SANITIZE:-}})
 INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/share")
 CFLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O0 -g
         -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
-        "${MP_SYSFLAGS[@]}" -include src/sys/cprelude.h -DATS_MEMALLOC_USER
+        "${MP_SYSFLAGS[@]}"
         "${SAN[@]}")
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-ui.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
@@ -97,12 +97,11 @@ if ! clang "${CFLAGS[@]}" -Werror -I tests/canvas -c -o "$WORK/gl_record.o" test
   echo "FAIL tests/canvas/gl_record.c: clang"; head -n 30 "$WORK/out"; exit 1
 fi
 # -lGL/-lX11 YOK: ui bir GL/X simgesi isteseydi (kaydedicide olmayan) baglama burada basarisiz olurdu.
-if ! clang "${CFLAGS[@]}" -w -o "$WORK/ui_trace" "$WORK/ui_trace.o" "$WORK/gl_record.o" "${CS[@]}" src/sys/memalloc.c -lm \
+if ! clang "${CFLAGS[@]}" -w -o "$WORK/ui_trace" "$WORK/ui_trace.o" "$WORK/gl_record.o" "${CS[@]}" -lm \
      > "$WORK/out" 2>&1; then
   echo "FAIL ui_trace baglama"; grep -E "error|undefined" "$WORK/out" | head -n 20; exit 1
 fi
-env -u MINEPAINT_MEMCHECK -u MINEPAINT_ALLOC_FAIL_AT \
-  ASAN_OPTIONS="detect_leaks=1:abort_on_error=0" UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1" \
+env "${MP_ASAN_ENV[@]}" \
   "$WORK/ui_trace" > "$WORK/trace.txt" 2> "$WORK/stderr"
 rc=$?
 [ -n "${UI_TRACE_OUT:-}" ] && cp "$WORK/trace.txt" "$UI_TRACE_OUT"
@@ -116,8 +115,8 @@ if [ "${1:-}" = "--print" ]; then
   exit "$rc"
 fi
 if [ "$rc" -ne 0 ]; then fail=1; echo "FAIL ui_trace rc=$rc"; head -n 5 "$WORK/stderr"; fi
-if ! echo "$summary" | grep -Eq '^ui_trace lines=[0-9]+ gl_calls=[0-9]+ live_blocks=0$'; then
-  fail=1; echo "FAIL ui_trace ozet satiri (canli blok 0 bekleniyor): $summary"
+if ! echo "$summary" | grep -Eq '^ui_trace lines=[0-9]+ gl_calls=[0-9]+$'; then
+  fail=1; echo "FAIL ui_trace ozet satiri: $summary"
 fi
 if [ "$(wc -l < "$WORK/stderr")" -ne 1 ]; then
   fail=1; echo "FAIL ui_trace beklenmeyen stderr satirlari:"; head -n 5 "$WORK/stderr"
@@ -146,14 +145,14 @@ if [ -f tests/ui/layout_test.dats ]; then
     echo "FAIL tests/ui/layout_main.c: clang"; head -n 30 "$WORK/out"; exit 1
   fi
   # GL kaydedicisi de -lGL de YOK: saf ui birimlerinden biri gl* isteseydi baglama basarisiz olurdu.
-  if ! clang "${CFLAGS[@]}" -w -o "$WORK/layout_test" "$WORK/layout_main.o" "${CS[@]}" src/sys/memalloc.c -lm \
+  if ! clang "${CFLAGS[@]}" -w -o "$WORK/layout_test" "$WORK/layout_main.o" "${CS[@]}" -lm \
        > "$WORK/out" 2>&1; then
     fail=1; echo "FAIL layout_test baglama (saf ui birimi GL/canvas simgesi istiyor olabilir)"
     grep -E "error|undefined" "$WORK/out" | head -n 20
   else
-    env -u MINEPAINT_MEMCHECK -u MINEPAINT_ALLOC_FAIL_AT "$WORK/layout_test" > "$WORK/layout.txt" 2>&1
+    env "${MP_ASAN_ENV[@]}" "$WORK/layout_test" > "$WORK/layout.txt" 2>&1
     lrc=$?
-    if [ "$lrc" -ne 0 ] || ! tail -n 1 "$WORK/layout.txt" | grep -Eq '^layout_test ok checks=[0-9]+ live_blocks=0$'; then
+    if [ "$lrc" -ne 0 ] || ! tail -n 1 "$WORK/layout.txt" | grep -Eq '^layout_test ok checks=[0-9]+$'; then
       fail=1; echo "FAIL layout_test rc=$lrc"; grep -v '^ok ' "$WORK/layout.txt" | head -n 20
     else
       echo "ok   $(tail -n 1 "$WORK/layout.txt" | sed "s/^layout_test ok /layout_test: /")"

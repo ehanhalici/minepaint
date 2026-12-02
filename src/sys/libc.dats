@@ -6,7 +6,6 @@ staload "sys/fs_io.sats"
 staload "sys/buf.sats"
 staload "sys/clock_io.sats"
 staload "sys/log_io.sats"
-staload "sys/mem_io.sats"
 staload "sys/nzfloat.sats"
 #include "sys/airlock.hats"
 #include "sys/bounded_int.hats"
@@ -68,13 +67,14 @@ in
 end
 
 // --- Bellek sinirinin tek yeri (kural R10): ham tahsis/serbest birakma yalniz bu dosyada cagrilir. ---
-// G25: heap_new/heap_free ATS_MALLOC/ATS_MFREE ile AYNI ayiricidir (src/sys/memalloc.c, ATS_MEMALLOC_USER);
-// sayaclar (sys/mem_io.sats) her ikisini de gorur. Ayirici NULL dondurmez: hata yapilandirilmis satir + exit(70).
-// GUVENILEN C SOZLESMESI (agz): sayan ayirici NULL dondurmez; tahsis hatasinda `"event":"alloc_failed"` + exit(70)
-// (src/sys/memalloc.c mp_mem_alloc_site; tests/alloc/alloc_fail.dats bunu calisma zamaninda sinar). Denetim ATS'te
-// yapilmaz: olumcul yardimci libc.dats'i baska birime baglardi (tests/alloc ortak birimleri yalniz libc + effect_root).
-extern fun c_mem_calloc(n: size_t, sz: size_t): [l:agz] ptr(l) = "mac#atsruntime_calloc_user"
-extern fun c_mem_free(p: ptr): void = "mac#atsruntime_mfree_user"
+// Ayirici ATS calisma zamaninin libc ayiricisidir (cmake/c_sysflags.txt -DATS_MEMALLOC_LIBC ->
+// $PATSHOME/ccomp/runtime/pats_ccomp_memalloc_libc.h): ATS_MALLOC/ATS_CALLOC/ATS_REALLOC bu baslikta tanimli
+// atsruntime_*_libc_exn islevleridir ve heap_new/heap_free AYNI ayiriciya baglanir. Elle yazilmis ayirici YOKTUR.
+// GUVENILEN ARAC ZINCIRI SOZLESMESI (agz): *_libc_exn islevleri NULL dondurmez; malloc/calloc/realloc NULL
+// dondururse stderr'e `exit(ATS): atsruntime_<op>_libc_exn: [<op>] failed.` yazar ve exit(1) cagirir (bizim kodumuz
+// degil, arac zinciri: pats_ccomp_memalloc_libc.h). Sizinti denetimi LeakSanitizer'dir (tests/lsan.supp, tests/alloc).
+extern fun c_mem_calloc(n: size_t, sz: size_t): [l:agz] ptr(l) = "mac#atsruntime_calloc_libc_exn"
+extern fun c_mem_free(p: ptr): void = "mac#atsruntime_mfree_libc"
 
 // heap_new sifirlanmis bellek dondurur (calloc). NULL olmamasi tiptedir (`agz`), dayanagi c_mem_calloc sozlesmesi.
 extern fun heap_new(sz: size_t): [l:agz] ptr(l) = "ext#heap_new"
@@ -84,75 +84,6 @@ implement heap_new(sz) = c_mem_calloc(g0int2uint_int_size(1), sz)
 extern fun heap_free(p: ptr): void = "ext#heap_free"
 
 implement heap_free(p) = c_mem_free(p)
-
-// --- Ayirici sayaclari (sys/mem_io.sats) ---
-// Sayac C'de long'dur ve INT_MAX'a doyurularak int dondurulur (memalloc.c): sonuc [0, INT_MAX].
-extern fun c_mem_live_blocks(): [n:nat | n <= INT_MAX] int(n) = "mac#mp_mem_live_blocks"
-extern fun c_mem_live_bytes(): [n:nat] lint(n) = "mac#mp_mem_live_bytes"
-extern fun c_mem_first(): ptr = "mac#mp_mem_first"
-extern fun c_mem_next(h: ptr): ptr = "mac#mp_mem_next"
-extern fun c_mem_block_size(h: ptr): lint = "mac#mp_mem_block_size"
-extern fun c_mem_block_site(h: ptr): lint = "mac#mp_mem_block_site"
-
-implement mem_live_blocks() = c_mem_live_blocks()
-
-// Canli blok dokumu: olcu k = kalan canli blok sayisi (liste uzunlugu sayaca esittir). k bir C int'idir
-// (mp_mem_live_blocks INT_MAX'a doyurur): ust sinir tipte, `k - 1` tasmasiz.
-fun mem_dump_blocks{k:nat | k <= INT_MAX} .<k>. (pfl: !LOG_IO | h: ptr, k: int(k)): void =
-    if k > 0 then (
-        if h > the_null_ptr then let
-            val () =
-                fprint!(stderr_ref, "{\"level\":\"info\",\"event\":\"mem_live_block\",\"bytes\":")
-            val () = fprint!(
-                stderr_ref,
-                c_mem_block_size(h),
-                ",\"site_offset\":",
-                c_mem_block_site(h),
-                "}"
-            )
-            val () = fprint_newline(stderr_ref)
-        in
-            mem_dump_blocks(pfl | c_mem_next(h), k - 1)
-        end else
-            ()
-    ) else
-        ()
-
-fn mem_summary_line(pfl: !LOG_IO | ): void = let
-    val () = fprint!(
-        stderr_ref,
-        "{\"level\":\"info\",\"event\":\"mem_live\",\"blocks\":",
-        c_mem_live_blocks()
-    )
-    val () = fprint!(stderr_ref, ",\"bytes\":", c_mem_live_bytes(), "}")
-in
-    fprint_newline(stderr_ref)
-end
-
-extern fun c_mem_alloc_calls(): lint = "mac#mp_mem_alloc_calls_total"
-
-implement mem_alloc_mark(pfl, pff | phase) =
-    if getenv_or_empty(pff | "MINEPAINT_MEMCHECK") = "3" then let
-        val () =
-            fprint!(stderr_ref, "{\"level\":\"info\",\"event\":\"mem_allocs\",\"phase\":\"", phase)
-        val () = fprint!(stderr_ref, "\",\"calls\":", c_mem_alloc_calls(), "}")
-    in
-        fprint_newline(stderr_ref)
-    end else
-        ()
-
-implement mem_live_report(pfl, pff |) = let
-    val mode = getenv_or_empty(pff | "MINEPAINT_MEMCHECK")
-in
-    if (mode = "1") || (mode = "3") then
-        mem_summary_line(pfl | )
-    else if mode = "2" then let
-        val () = mem_dump_blocks(pfl | c_mem_first(), c_mem_live_blocks())
-    in
-        mem_summary_line(pfl | )
-    end else
-        ()
-end
 
 // --- Dosya sahipligi (sys/fs_io.sats FileP(l); assume YOK) ---
 // FileP(l) soyut, adres indeksli C tutamacidir: kurucu fopen(3) baglamasi `[l:agez]` verir (fs_io.sats file_open),
@@ -180,7 +111,7 @@ extern fun c_unlink{n:int}(path: !Text(n)): int = "mac#unlink"
 implement file_remove{n}(pf | path) = c_unlink(path) = 0
 
 // --- Metin tamponlari (sys/buf.sats): saydam gorunumlu tipler, assume YOK ---
-// Blok prelude ayiricisindan (array_ptr_alloc -> ATS_MALLOC -> sayan ayirici) alinir; mfree_gc_v(l) onu tasir.
+// Blok prelude ayiricisindan (array_ptr_alloc -> ATS_MALLOC -> libc ayiricisi) alinir; mfree_gc_v(l) onu tasir.
 // text_fill: [0, n) baytlarini 0 yapar; sifirlanmis onek (pfa) buyur, kalan (pfb) kuculur. Kuyruk ozyinelemeli
 // (olcu n - i): uretilen C'de goto dongusudur (T001).
 fun text_fill{l:addr}{i,n:nat | i <= n} .<n-i>. (

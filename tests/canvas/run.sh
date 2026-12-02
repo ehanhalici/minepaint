@@ -2,12 +2,11 @@
 # Canvas GL iz testi (X sunucusu ve libGL GEREKMEZ; her zaman kosar).
 #
 # GERCEK canvas birimleri (src/canvas/*.dats: GL kabugu ve saf dosyalari) + gl/gl.dats + firca motoru + katalog + sys
-# birimleri uygulama ile AYNI ayirici ve bayraklarla (ATS_MEMALLOC_USER, cmake/c_sysflags.txt + cprelude.h -include,
-# src/sys/memalloc.c) derlenir ve kaydedici GL'e (tests/canvas/gl_record.c) baglanir: -lGL/-lX11 YOKTUR, canvas
+# birimleri uygulama ile AYNI bayraklarla (cmake/c_sysflags.txt: ATS libc ayiricisi) ve ASan + LeakSanitizer ile derlenir ve kaydedici GL'e (tests/canvas/gl_record.c) baglanir: -lGL/-lX11 YOKTUR, canvas
 # kaydedicide olmayan bir GL simgesi isteseydi baglama basarisiz olurdu. Surucu (tests/canvas/canvas_trace.c)
 # yalniz canvas'in acik yuzunu kullanan deterministik bir senaryo kosar; her GL cagrisi tam arguman bitleriyle
-# yazilir. Izin satir sayisi ve SHA-256'si tests/canvas/golden.txt ile ayni olmali; arenalar birakildiktan sonra
-# canli blok 0 olmali.
+# yazilir. Izin satir sayisi ve SHA-256'si tests/canvas/golden.txt ile ayni olmali; surec sonunda LeakSanitizer
+# sizinti bulmamali.
 #
 # Ikinci surucu (tests/canvas/dab_limit.c): hareket basina dab tavaninin (MAX_DABS_PER_MOTION) spesifikasyonu:
 # tavani asan hareket tam MAX_DABS_PER_MOTION dab cizip kesilir, ret verisi (cv_take_dab_limit) bir kez doner ve
@@ -37,11 +36,11 @@ if [ -z "${PATSHOME:-}" ]; then
 fi
 
 # shellcheck disable=SC2206
-SAN=(${CANVAS_TEST_SANITIZE:-${RUNTIME_TEST_SANITIZE:-}})
+SAN=("${MP_ASAN_FLAGS[@]}" ${CANVAS_TEST_SANITIZE:-${RUNTIME_TEST_SANITIZE:-}})
 INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/share")
 CFLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O0 -g
         -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
-        "${MP_SYSFLAGS[@]}" -include src/sys/cprelude.h -DATS_MEMALLOC_USER
+        "${MP_SYSFLAGS[@]}"
         "${SAN[@]}")
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-canvas.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
@@ -114,7 +113,7 @@ done
 for f in "${DRIVERS[@]}"; do
   extra=()
   [ "$f" = dab_limit_report ] && extra=("${CS_EXTRA[@]}")
-  if ! clang "${CFLAGS[@]}" -w -o "$WORK/$f" "$WORK/$f.o" "$WORK/gl_record.o" "${CS[@]}" "${extra[@]}" src/sys/memalloc.c -lm \
+  if ! clang "${CFLAGS[@]}" -w -o "$WORK/$f" "$WORK/$f.o" "$WORK/gl_record.o" "${CS[@]}" "${extra[@]}" -lm \
        > "$WORK/out" 2>&1; then
     echo "FAIL baglama ($f; canvas kaydedici disi GL/X11/kabuk simgesi istiyor olabilir)"
     grep -E "error|undefined" "$WORK/out" | head -n 20
@@ -123,8 +122,7 @@ for f in "${DRIVERS[@]}"; do
 done
 
 run_env() {
-  env -u MINEPAINT_MEMCHECK -u MINEPAINT_ALLOC_FAIL_AT \
-    ASAN_OPTIONS="detect_leaks=1:abort_on_error=0" UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1" "$@"
+  env "${MP_ASAN_ENV[@]}" "$@"
 }
 
 run_env "$WORK/canvas_trace" > "$WORK/trace" 2> "$WORK/stderr"
@@ -143,8 +141,8 @@ fi
 
 fail=0
 if [ "$rc" -ne 0 ]; then fail=1; echo "FAIL canvas_trace rc=$rc"; head -n 5 "$WORK/stderr"; fi
-if ! echo "$summary" | grep -Eq '^canvas_trace gl_calls=[0-9]+ live_blocks=0$'; then
-  fail=1; echo "FAIL ozet satiri (canli blok 0 bekleniyor): $summary"
+if ! echo "$summary" | grep -Eq '^canvas_trace gl_calls=[0-9]+$'; then
+  fail=1; echo "FAIL ozet satiri: $summary"
 fi
 if [ "$(wc -l < "$WORK/stderr")" -ne 1 ]; then
   fail=1; echo "FAIL beklenmeyen stderr satirlari:"; head -n 5 "$WORK/stderr"

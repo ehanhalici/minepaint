@@ -15,8 +15,8 @@
  *   apply <grup> <i> -> <ok>                     katalog fircasi yuklendi
  * Satir bicimi ve senaryo, refactor oncesi agacin (HEAD 1aa5340, motor dab'i kendisi cizerken) draw_dab_on
  * saplamasiyla uretilen izle bayt bayt aynidir; altin deger o izin SHA-256'sidir.
- * Son satir (stderr): `engine_trace dabs=N live_blocks=K truncated=T` (K, firca arenasi birakildiktan sonra sayan
- * ayiricinin canli blok sayisidir; 0 olmali. T, MAX_DABS_PER_MOTION tavaninda kesilen hareket sayisidir; bu senaryoda
+ * Son satir (stderr): `engine_trace dabs=N truncated=T` (sizinti denetimi surec sonunda LeakSanitizer'dir.
+ * T, MAX_DABS_PER_MOTION tavaninda kesilen hareket sayisidir; bu senaryoda
  * 0 olmali: altin iz yalniz tavana ulasmayan hareketleri sabitler. Tavanin kendisi tests/canvas/dab_limit.c'de
  * gercek kabukla sinanir).
  * ENGINE_DL_LIST: dynload onekleri (betik uretilen C'den okur ve engine_dl.h olarak verir).
@@ -57,7 +57,6 @@ Motion minepaint_brush_motion_begin(int b, float x, float y, float pressure, dou
 int minepaint_brush_motion_pending(Motion m);
 Step minepaint_brush_motion_step(int b, Motion m, void *ba);
 void minepaint_brush_motion_finish(int b, Motion m, void *ba);
-int mp_mem_live_blocks(void);
 
 #define STROKE_RESTART ((void *)0)
 /* Uygulamadaki hareket basina dab tavani (canvas/dab_driver.sats MAX_DABS_PER_MOTION; spesifikasyon, yakit degil). */
@@ -176,6 +175,6 @@ int main(void) {
   stroke(b, 50, 10.0f, 10.0f, 0, ba);
   brush_arena_free(ba);
   fflush(stdout);
-  fprintf(stderr, "engine_trace dabs=%ld live_blocks=%d truncated=%ld\n", ndabs, mp_mem_live_blocks(), truncated);
+  fprintf(stderr, "engine_trace dabs=%ld truncated=%ld\n", ndabs, truncated);
   return truncated ? 2 : 0;
 }

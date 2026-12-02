@@ -2,7 +2,7 @@
 // Oturum yorumlayicisi (G22): cekirdegin (ui) ihtiyacini dosya sistemi ve gunluk kanitlariyla yerine getirir ve
 // tipli DUZ yanitlar verir (effect/need.sats Reply). Oturum dosyasi: ~/.config/minepaint/session.conf.
 // Tamponlar cagiranindir (SessionBufs: tek satir tamponu, iki 512 baytlik yol tamponu, satir retleri tamponu) ve
-// baslangicta bir kez ayrilir: okuma ve yazma satir/istek basina tahsis yapmaz (MINEPAINT_MEMCHECK=3, duman (g)).
+// baslangicta bir kez ayrilir: okuma ve yazma satir/istek basina tahsis yapmaz (scripts/check_tailcall.py T006 bunu cagri cizgesinde kanitlar).
 // Okuma: satirlar tek tampona birer birer okunur ve her biri hemen cekirdege verilir (ui/session.dats
 // session_load_line); en cok 4096 satir (tavanda hala satir varsa LoadTruncated); dosya yoksa (ilk calisma) ret
 // degildir. fgets false dondugunde dosya sonu ile okuma hatasi ayrilir (file_read_stop): hata LoadFailed'dir, cekirdek

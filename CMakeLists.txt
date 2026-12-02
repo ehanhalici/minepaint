@@ -8,12 +8,12 @@ find_program(MINEPAINT_CLANG clang REQUIRED)
 set(CMAKE_C_COMPILER "${MINEPAINT_CLANG}" CACHE FILEPATH "clang" FORCE)
 set(CMAKE_EXE_LINKER_FLAGS "" CACHE STRING "" FORCE)
 # Sistem basliklari ve ozellik makrolari (_GNU_SOURCE, GL_GLEXT_PROTOTYPES, -include <baslik>): TEK liste
-# cmake/c_sysflags.txt (scripts/cflags.sh ve cflags.py de onu okur); cprelude.h'den ONCE -include edilir.
+# cmake/c_sysflags.txt (scripts/cflags.sh ve cflags.py de onu okur; -DATS_MEMALLOC_LIBC dahil).
 file(STRINGS "${CMAKE_SOURCE_DIR}/cmake/c_sysflags.txt" MINEPAINT_SYSFLAGS_LIST REGEX "^[^#]")
 list(FILTER MINEPAINT_SYSFLAGS_LIST EXCLUDE REGEX "^[ \t]*$")
 string(REPLACE ";" " " MINEPAINT_SYSFLAGS "${MINEPAINT_SYSFLAGS_LIST}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/cmake/c_sysflags.txt")
-set(CMAKE_C_FLAGS "-Wall -Wextra -Wshadow -pedantic -I${CMAKE_SOURCE_DIR}/src ${MINEPAINT_SYSFLAGS} -include ${CMAKE_SOURCE_DIR}/src/sys/cprelude.h -U_FORTIFY_SOURCE" CACHE STRING "" FORCE)
+set(CMAKE_C_FLAGS "-Wall -Wextra -Wshadow -pedantic -I${CMAKE_SOURCE_DIR}/src ${MINEPAINT_SYSFLAGS} -U_FORTIFY_SOURCE" CACHE STRING "" FORCE)
 set(CMAKE_C_FLAGS_DEBUG "-O0 -g" CACHE STRING "" FORCE)
 set(CMAKE_C_FLAGS_RELEASE "-O3 -flto=thin -march=native -funroll-loops -fomit-frame-pointer -fvectorize -fslp-vectorize -DNDEBUG" CACHE STRING "" FORCE)
 
@@ -66,7 +66,7 @@ file(GLOB_RECURSE ATS_SOURCES CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.dats"
 list(SORT ATS_SOURCES)
 file(GLOB_RECURSE ATS_SATS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.sats")
 list(SORT ATS_SATS)
-file(GLOB_RECURSE ATS_HEADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.sats" "${CMAKE_SOURCE_DIR}/src/*.hats" "${CMAKE_SOURCE_DIR}/src/*.cats" "${CMAKE_SOURCE_DIR}/src/sys/cprelude.h")
+file(GLOB_RECURSE ATS_HEADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.sats" "${CMAKE_SOURCE_DIR}/src/*.hats" "${CMAKE_SOURCE_DIR}/src/*.cats")
 if(NOT ATS_SOURCES)
   message(FATAL_ERROR "src altında .dats bulunamadı")
 endif()
@@ -88,30 +88,27 @@ foreach(ATS_FILE ${ATS_SOURCES})
   list(APPEND GENERATED_C_SOURCES ${C_OUT})
 endforeach()
 
-# G25: ATS_MEMALLOC_USER. ATS_MALLOC/ATS_CALLOC/ATS_REALLOC/ATS_MFREE ve sys/libc.dats heap_new/heap_free
-# tek sayan ayiriciya gider: src/sys/memalloc.c (tek C birimi; bildirimler cprelude.h). X11/GL tahsisleri
-# bu ayiricinin disindadir. MINEPAINT_MEMCHECK=1 kapanista canli blok/bayt satirini yazar (sys/mem_io.sats).
-set(MINEPAINT_ALLOC_C_SOURCES "${CMAKE_SOURCE_DIR}/src/sys/memalloc.c")
-
-add_executable(minepaint ${GENERATED_C_SOURCES} ${MINEPAINT_ALLOC_C_SOURCES})
-target_compile_definitions(minepaint PRIVATE ATS_MEMALLOC_USER)
+# Ayirici: ATS calisma zamaninin libc ayiricisi (cmake/c_sysflags.txt -DATS_MEMALLOC_LIBC;
+# $PATSHOME/ccomp/runtime/pats_ccomp_memalloc_libc.h). src/ altinda elle yazilmis C YOKTUR: yalniz patsopt ciktisi
+# derlenir. Sizinti denetimi LeakSanitizer'dir (MINEPAINT_LSAN, asagida); "dongude tahsis yok" ise
+# scripts/check_tailcall.py T006'nin cagri cizgesi kanitidir.
+add_executable(minepaint ${GENERATED_C_SOURCES})
 # G20: kanitli int ilkelleri (sys/bounded_int.hats) prelude'un atspre_g0int_*_int32 C islevlerine, kanitli kayan bolme
 # (sys/nzfloat.dats) atspre_g0float_div_*'a dogrudan baglanir; baglama kapisi YOKTUR. Kanitsiz prelude int/kayan
 # bolme islemi uretilen C'de bulunmamali: tek kapi scripts/check_tailcall.py T003/T004'tur.
-# (-I src, cmake/c_sysflags.txt ve -include src/sys/cprelude.h CMAKE_C_FLAGS'tedir; MP_NORETURN oradan gelir.)
+# (-I src ve cmake/c_sysflags.txt CMAKE_C_FLAGS'tedir.)
 
-# G30 -Werror: ELLE YAZILMIS C uyarisizdir ve uyari hatadir. src/ altinda kalan tek elle yazilmis C memalloc.c'dir
-# (cprelude.h yalniz onun bildirimlerini tasir ve -include ile onunla birlikte derlenir; .cats yoktur). Ayrica
-# -Wconversion -Wsign-conversion -Wfloat-conversion: elle yazilmis C'de ortuk daraltma ve float->int donusumu yoktur. Uretilen C (patsopt ciktisi)
-# -Werror ALMAZ: patsopt'un kod bicimi -Wunused-label, -Wstrict-prototypes, -Wunused-parameter, -Wunused-function,
-# -Wpedantic (ayni tipe yapi cast'i) ve prelude CATS -Wunused-but-set-variable/-Wzero-length-array uyarilari uretir.
-set(MINEPAINT_HAND_C_WERROR -Werror -Wconversion -Wsign-conversion -Wfloat-conversion)
-set_source_files_properties(${MINEPAINT_ALLOC_C_SOURCES} PROPERTIES COMPILE_OPTIONS "${MINEPAINT_HAND_C_WERROR}")
+# G30: uretilen C (patsopt ciktisi) -Werror ALMAZ: patsopt'un kod bicimi -Wunused-label, -Wstrict-prototypes,
+# -Wunused-parameter, -Wunused-function, -Wpedantic (ayni tipe yapi cast'i) ve prelude CATS
+# -Wunused-but-set-variable/-Wzero-length-array uyarilari uretir. src/ altinda elle yazilmis C kalmadigi icin -Werror'lu
+# birim yoktur.
 
 # G30 sanitizer yapilandirmalari (varsayilan KAPALI).
-#  MINEPAINT_SANITIZERS=ON: ASan + UBSan, -fno-sanitize-recover=all. ASan altinda GLX sifir fbconfig dondurur,
-#    yani uygulama pencere acamaz (`app_create` reddi). Bu yapilandirma bagimsiz testler (tests/alloc,
-#    tests/runtime: `cmake --build <dizin> --target alloc_tests`) ve GL'siz kod yollari icindir.
+#  MINEPAINT_SANITIZERS=ON: ASan (LeakSanitizer dahil) + UBSan, -fno-sanitize-recover=all. Bu arac zincirinde ve Mesa
+#    surucusuyle ikili Xvfb uzerinde pencere acar (scripts/verify.sh onu build-verify-asan'a derler ve
+#    scripts/app_smoke.sh (e), (f2), (g) sizinti denetimini onunla yapar; ucuncu taraf kutuphane sizintilari
+#    tests/lsan.supp). Bagimsiz testler (tests/alloc: `cmake --build <dizin> --target alloc_tests`) ve GL'siz kod
+#    yollari icin de kullanilir.
 #  MINEPAINT_UBSAN=ON: yalniz UBSan, -fno-sanitize-recover=all; gercek uygulamayla (GLX) calisir.
 #    Ilk tanimsiz davranista surec durur; UBSAN_OPTIONS=print_stacktrace=1 yigin izi verir.
 option(MINEPAINT_SANITIZERS "ASan+UBSan (yalniz bagimsiz testler / GL'siz yollar)" OFF)
@@ -131,8 +128,8 @@ if(MINEPAINT_SANITIZE_FLAGS)
   target_link_options(minepaint PRIVATE ${MINEPAINT_SANITIZE_FLAGS})
 endif()
 
-# G25 ayirici testleri (tests/alloc/run.sh): ayni bayraklar + secili sanitizer. verify.sh'e baglanmadi
-# (scripts/ bu dosyanin sahibi degil); elle: `cmake --build <dizin> --target alloc_tests`.
+# Bellek testleri (tests/alloc/run.sh): ayni bayraklar + ASan/LeakSanitizer (+ secili ek sanitizer). verify.sh de kosar;
+# elle: `cmake --build <dizin> --target alloc_tests`.
 string(REPLACE ";" " " _alloc_test_san "${MINEPAINT_SANITIZE_FLAGS}")
 add_custom_target(alloc_tests
   COMMAND ${CMAKE_COMMAND} -E env "ALLOC_TEST_SANITIZE=${_alloc_test_san}" bash ${CMAKE_SOURCE_DIR}/tests/alloc/run.sh
@@ -140,7 +137,7 @@ add_custom_target(alloc_tests
   USES_TERMINAL
   VERBATIM)
 # G27 calisma zamani durma/sinir testleri (tests/runtime, scripts/negative_tests.sh --runtime): uygulama ile ayni
-# ayirici (ATS_MEMALLOC_USER + memalloc.c) ve bayraklar + secili sanitizer. Elle:
+# bayraklar (ATS libc ayiricisi) + secili sanitizer. Elle:
 # `cmake -B build-san -DMINEPAINT_SANITIZERS=ON && cmake --build build-san --target runtime_tests`.
 add_custom_target(runtime_tests
   COMMAND ${CMAKE_COMMAND} -E env "RUNTIME_TEST_SANITIZE=${_alloc_test_san}" bash ${CMAKE_SOURCE_DIR}/scripts/negative_tests.sh --runtime
