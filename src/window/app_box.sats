@@ -27,23 +27,31 @@ fun app_create{w,h:pos}(
     logio: !LOG_IO | w: int(w),
     h: int(h),
     title: string
-): [ok:bool] (option_v(@(GL_IO, X_IO), ok) | option_vt(MpApp, ok)) = "ext#app_create"
+):<!exn,!ref,!wrt> [ok:bool] (option_v(@(GL_IO, X_IO), ok) | option_vt(MpApp, ok)) = "ext#app_create"
 // GL baglaminin birakilmasi (glXMakeCurrent(dpy, None, NULL)) basarisizsa tek satir loglanir; baglam yine yikilir.
-fun app_destroy(logio: !LOG_IO, gio: GL_IO, xio: X_IO | app: MpApp): void = "ext#app_destroy"
-fun app_wm_delete(app: !MpApp): ulint = "ext#app_wm_delete"
+fun app_destroy(
+    logio: !LOG_IO, gio: GL_IO, xio: X_IO | app: MpApp
+):<!exn,!ref,!wrt> void = "ext#app_destroy"
+fun app_wm_delete(app: !MpApp):<!wrt> ulint = "ext#app_wm_delete"
 
 // Bekleyen olay sayisi (XPending) dis veridir: sinirda bir kez dogal sayiya ayristirilir. @(false, 0) = negatif
 // sayi reddedildi; cagiran (events.dats) loglar ve o karede olay bosaltmaz.
 typedef PendingRead = @(bool, [n:nat] int(n))
 
-fun app_pending(xio: !X_IO | app: !MpApp): PendingRead = "ext#app_pending"
+fun app_pending(xio: !X_IO | app: !MpApp):<!exn,!ref,!wrt> PendingRead = "ext#app_pending"
 // Siradaki olay cagiranin XEvent degiskenine okunur (XNextEvent; dunya kutusundaki alan: tahsis yok). XNextEvent'in
 // bilgi tasimayan donusu (0) XlibRet olarak doner: beklenmeyen deger kabukta (events.dats) tek satir loglanir.
-fun app_next_event(xio: !X_IO | app: !MpApp, ev: &XEvent? >> XEvent): XlibRet = "ext#app_next_event"
-fun app_swap(pf: !GL_IO | app: !MpApp): void = "ext#app_swap"
-fun app_peek_event(xio: !X_IO | app: !MpApp, ev: &XEvent? >> XEvent): XlibRet = "ext#app_peek_event"
+fun app_next_event(
+    xio: !X_IO | app: !MpApp,
+    ev: &XEvent? >> XEvent
+):<!exn,!ref,!wrt> XlibRet = "ext#app_next_event"
+fun app_swap(pf: !GL_IO | app: !MpApp):<!exn,!ref,!wrt> void = "ext#app_swap"
+fun app_peek_event(
+    xio: !X_IO | app: !MpApp,
+    ev: &XEvent? >> XEvent
+):<!exn,!ref,!wrt> XlibRet = "ext#app_peek_event"
 // Kuyrukta (mode: XEventsQueued kipi) en az bir olay var mi.
-fun app_has_queued(xio: !X_IO | app: !MpApp, mode: int): bool = "ext#app_has_queued"
+fun app_has_queued(xio: !X_IO | app: !MpApp, mode: int):<!exn,!ref,!wrt> bool = "ext#app_has_queued"
 // XI2 ham olayi islenir (x11/x_io.sats xi2_handle_raw_event: yabanci/verisiz olay yok sayilir); aygit verisi retleri
 // LOG_IO ile loglanir. Kalem basinci girdi durumuna (window/input.sats InputState) yazilir; XI2 durumu uygulama
 // kutusundadir.
@@ -52,4 +60,4 @@ fun app_process_raw(
     ev: &XEvent,
     now: double,
     inp: !InputState
-): void = "ext#app_process_raw"
+):<!exn,!ref,!wrt> void = "ext#app_process_raw"

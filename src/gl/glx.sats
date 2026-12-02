@@ -18,30 +18,33 @@ fun glXChooseVisual{ld:agz}(
     dpy: !DisplayAt(ld),
     screen: int,
     attrib: ptr
-): [l:agez] VisAt(l) = "mac#glXChooseVisual"
+):<!exn,!ref,!wrt> [l:agez] VisAt(l) = "mac#glXChooseVisual"
 fun glXCreateContext{ld:agz}{lv:agz}(
     dpy: !DisplayAt(ld),
     vi: !VisAt(lv),
     share: ptr(null),
     direct: int
-): [l:agez] GlCtxAt(l) = "mac#glXCreateContext"
-fun glctx_isnot_null{l:addr}(c: !GlCtxAt(l)): bool(l > null) = "mac#atspre_ptr_isnot_null"
+):<!exn,!ref,!wrt> [l:agez] GlCtxAt(l) = "mac#glXCreateContext"
+fun glctx_isnot_null{l:addr}(c: !GlCtxAt(l)):<> bool(l > null) = "mac#atspre_ptr_isnot_null"
 // NULL baglam kaynak degildir: prelude'un yan etkisiz C testiyle tuketilir (x11/x_io.sats display_drop_null ile ayni).
-fun glctx_drop_null{l:addr | l <= null}(c: GlCtxAt(l)): bool(l <= null) = "mac#atspre_ptr_is_null"
+fun glctx_drop_null{l:addr | l <= null}(c: GlCtxAt(l)):<> bool(l <= null) = "mac#atspre_ptr_is_null"
 // Basarida True (sifirdan farkli), basarisizlikta False; sonuc window.dats'ta denetlenir.
 fun glXMakeCurrent{ld:agz}{lc:agz}(
     dpy: !DisplayAt(ld),
     drawable: ulint,
     ctx: !GlCtxAt(lc)
-): int = "mac#glXMakeCurrent"
+):<!exn,!ref,!wrt> int = "mac#glXMakeCurrent"
 // glXMakeCurrent(dpy, None, NULL): baglami birakir (ayni C islevi; baglam NULL tipte, drawable cagiranda 0).
 fun glXMakeCurrentNone{ld:agz}(
     dpy: !DisplayAt(ld),
     drawable: ulint,
     ctx: ptr(null)
-): int = "mac#glXMakeCurrent"
-fun glXSwapBuffers{ld:agz}(dpy: !DisplayAt(ld), drawable: ulint): void = "mac#glXSwapBuffers"
+):<!exn,!ref,!wrt> int = "mac#glXMakeCurrent"
+fun glXSwapBuffers{ld:agz}(
+    dpy: !DisplayAt(ld),
+    drawable: ulint
+):<!exn,!ref,!wrt> void = "mac#glXSwapBuffers"
 fun glXDestroyContext{ld:agz}{l:agz}(
     dpy: !DisplayAt(ld),
     ctx: GlCtxAt(l)
-): void = "mac#glXDestroyContext"
+):<!exn,!ref,!wrt> void = "mac#glXDestroyContext"

@@ -18,7 +18,7 @@ staload "app/app.sats"
 fn run_window{c,n,nb:nat | c < n}(
     logio: LOG_IO, clk: CLOCK_IO, fsio: FS_IO | canvas: CanvasId(c),
     ca: CanvasArena(n, nb)
-): [r:nat | r <= 1] int(r) = let
+):<!ntm,!exn,!ref,!wrt> [r:nat | r <= 1] int(r) = let
     val (logio1, clk1, fsio1 | @(ret, ca1, u1)) =
         window_create_and_run(logio, clk, fsio | canvas, ca, ui_state_new())
     val () = ui_state_free(u1)

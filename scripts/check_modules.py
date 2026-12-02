@@ -107,8 +107,8 @@ OPENERS_ONLY_IN = {"display_open": "src/window/window.dats", "glctx_create": "sr
 # M007: saf cekirdek modulleri, ice alamayacaklari moduller ve etki yuzleri, yasak kanit adi kalibi.
 PURE_MODULES = ("draw_engine", "brushes", "effect")
 SHELL_FACE_MODULES = ("gl", "x11", "window", "canvas", "ui", "app")
-# E01 (scripts/check_ast.py, etki annotasyonu; politika src/sys/EFFECTS.md): PURE_MODULES altindaki her dosya ve
-# asagidaki saf src/sys dosyalari. Buralardaki her fun/fn/fnx bildirimi ve tanimi (extern, sablon, yerel dahil; prfun/
+# E01 (scripts/check_ast.py, etki annotasyonu; politika src/sys/EFFECTS.md): src/ altindaki her ATS dosyasi effect_class ile
+# siniflanir (None yok). PURE_MODULES altindaki her dosya ve asagidaki saf src/sys dosyalari saftir. Buralardaki her fun/fn/fnx bildirimi ve tanimi (extern, sablon, yerel dahil; prfun/
 # prfn haric) EFFECT_ALLOWED'den acik bir etki annotasyonu tasir; tip denetleyicisi cagri uyumunu denetler.
 PURE_SYS_FILES = ("src/sys/airlock.sats", "src/sys/airlock.hats", "src/sys/arena.hats", "src/sys/bounded_int.sats",
                   "src/sys/bounded_int.hats", "src/sys/buf.sats", "src/sys/libc.sats", "src/sys/nzfloat.sats",
@@ -116,11 +116,21 @@ PURE_SYS_FILES = ("src/sys/airlock.sats", "src/sys/airlock.hats", "src/sys/arena
 EFFECT_ALLOWED = ("<>", "<!wrt>")
 # Kabuk dosyalari (canvas'in `*_pure` / saf veri yuzu disindakiler, ui/render_gl.dats + ui/ui.sats, GL baglamalari
 # gl/gl_io.sats + gl/gl.dats) EFFECT_ALLOWED'e ek olarak G/C kumesini tasiyabilir: `!GL_IO` tutan fonksiyonlar.
-# `ntm` ve annotasyonsuz fonksiyon (tum etkiler) kabukta da yoktur.
+# `ntm` ve annotasyonsuz fonksiyon (tum etkiler) kabukta da yoktur; tek istisna NTM_CHAIN'dir (asagida).
 EFFECT_IO = "<!exn,!ref,!wrt>"
 EFFECT_ALLOWED_SHELL = EFFECT_ALLOWED + (EFFECT_IO,)
+# NTM_CHAIN: ATS `ntm` etkisini her cagirana tasir (cagiranin kumesi `ntm` icermiyorsa tip hatasi; `$effmask*` yasak). Tek
+# sonlanmayan fonksiyon check_rules.NONTERM_ALLOWED'daki `app_drive`'dir; asagidaki girdiler tam olarak onun cagri zinciridir
+# (app_drive -> run_app -> window_create_and_run -> ui_init -> main; `main` bir `implement main`'dir, fun/fn basligi yok).
+# E01 bu `dosya:fonksiyon` girdileri icin ayrica tam olarak EFFECT_NTM kumesini kabul eder; baska her yerde `ntm` ihlaldir.
+EFFECT_NTM = "<!ntm,!exn,!ref,!wrt>"
+NTM_CHAIN = ("src/window/events.dats:app_drive", "src/window/events.dats:run_app",
+             "src/window/window.sats:window_create_and_run", "src/app/app.sats:ui_init",
+             "src/app/ui.dats:run_window")
 # Canvas'in saf dosyalari: `*_pure.*` + PURE_DATA_FACES + tutamac yuzu; ui'de GL kabugu yalniz asagidakilerdir.
 CANVAS_PURE_EXTRA = ("src/canvas/canvas_id.sats",)
+# window/input.{sats,dats}: yalniz `:<>`/`:<!wrt>` (kanitsiz girdi durumu yuzu) -> saf sinif; `*_pure.*` window/x11/app'te de saf.
+OUTER_PURE_FACES = ("src/window/input.sats", "src/window/input.dats")
 SHELL_EFFECT_FILES = ("src/gl/gl_io.sats", "src/gl/gl.dats", "src/ui/render_gl.dats", "src/ui/ui.sats")
 # ui/scene.{sats,dats} siradan saf ui dosyalaridir (izinli {:<>, :<!wrt>}): sahne kabugun cektigi bir imlectir
 # (scene_next); GL cagrisi yalniz render_gl.dats'in cekme dongusundedir (src/sys/EFFECTS.md).
@@ -134,10 +144,16 @@ def effect_class(r):
         return "shell"
     if r.startswith("src/ui/"):
         return "pure"
+    if PURE_FILE_RE.search(r) and r.split("/")[1] in ("window", "x11", "app"):
+        return "pure"
+    if r in OUTER_PURE_FACES:
+        return "pure"
     if r.startswith("src/canvas/"):
         if PURE_FILE_RE.search(r) or r in PURE_DATA_FACES or r in CANVAS_PURE_EXTRA:
             return "pure"
         return "shell"
+    if r.startswith("src/") and r.endswith((".sats", ".dats", ".hats")):
+        return "shell"      # kalan window/x11/app/gl/main/sys: kabuk
     return None
 
 
@@ -146,8 +162,11 @@ def effect_annotated(r):
     return effect_class(r) is not None
 
 
-def effect_allowed(r):
-    return EFFECT_ALLOWED_SHELL if effect_class(r) == "shell" else EFFECT_ALLOWED
+def effect_allowed(r, name=None):
+    base = EFFECT_ALLOWED_SHELL if effect_class(r) == "shell" else EFFECT_ALLOWED
+    if name is not None and "%s:%s" % (r, name) in NTM_CHAIN:
+        return base + (EFFECT_NTM,)
+    return base
 
 
 EFFECT_FACES = ("src/sys/fs_io.sats", "src/sys/clock_io.sats", "src/sys/log_io.sats", "src/sys/effect_root.sats",

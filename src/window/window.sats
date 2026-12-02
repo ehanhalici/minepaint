@@ -16,4 +16,4 @@ fun window_create_and_run{c,n,nb:nat | c < n}(
     logio: LOG_IO, clk: CLOCK_IO, fsio: FS_IO | canvas: CanvasId(c),
     ca: CanvasArena(n, nb),
     u: UiState
-): (LOG_IO, CLOCK_IO, FS_IO | WindowRun(n, nb)) = "ext#window_create_and_run"
+):<!ntm,!exn,!ref,!wrt>(LOG_IO, CLOCK_IO, FS_IO | WindowRun(n, nb)) = "ext#window_create_and_run"

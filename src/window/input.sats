@@ -40,44 +40,44 @@ typedef InputRec = @{
 datavtype InputState =
     INPUT_STATE of (InputRec)
 
-fun input_state_new(): InputState = "ext#input_state_new"
-fun input_state_free(is: InputState): void = "ext#input_state_free"
+fun input_state_new():<!wrt> InputState = "ext#input_state_new"
+fun input_state_free(is: InputState):<!wrt> void = "ext#input_state_free"
 
-fun mouse_btn_of_code(code: int): MouseBtn = "ext#mouse_btn_of_code"
+fun mouse_btn_of_code(code: int):<> MouseBtn = "ext#mouse_btn_of_code"
 // X11 buton numarasi (0 = tus yok, 1..5); canvas/ui sinirina int olarak verilir.
-fun mouse_btn_code(b: MouseBtn): [c:nat | c <= 5] int(c) = "ext#mouse_btn_code"
-fun input_get_default_pressure(): float = "ext#input_get_default_pressure"
+fun mouse_btn_code(b: MouseBtn):<> [c:nat | c <= 5] int(c) = "ext#mouse_btn_code"
+fun input_get_default_pressure():<> float = "ext#input_get_default_pressure"
 fun input_set_stylus_pressure(
     p: float,
     now: double,
     is: !InputState
-): void = "ext#input_set_stylus_pressure"
+):<!wrt> void = "ext#input_set_stylus_pressure"
 fun input_set_eraser_pressure(
     p: float,
     now: double,
     is: !InputState
-): void = "ext#input_set_eraser_pressure"
-fun input_is_stylus_active(now: double, is: !InputState): bool = "ext#input_is_stylus_active"
-fun input_is_eraser_active(now: double, is: !InputState): bool = "ext#input_is_eraser_active"
-fun input_stylus_tip(now: double, is: !InputState): StylusTip = "ext#input_stylus_tip"
-fun input_get_pressure(now: double, is: !InputState): float = "ext#input_get_pressure"
-fun btn_is_none(b: MouseBtn): bool = "ext#btn_is_none"
-fun btn_is_middle(b: MouseBtn): bool = "ext#btn_is_middle"
-fun btn_is_left(b: MouseBtn): bool = "ext#btn_is_left"
+):<!wrt> void = "ext#input_set_eraser_pressure"
+fun input_is_stylus_active(now: double, is: !InputState):<> bool = "ext#input_is_stylus_active"
+fun input_is_eraser_active(now: double, is: !InputState):<> bool = "ext#input_is_eraser_active"
+fun input_stylus_tip(now: double, is: !InputState):<> StylusTip = "ext#input_stylus_tip"
+fun input_get_pressure(now: double, is: !InputState):<> float = "ext#input_get_pressure"
+fun btn_is_none(b: MouseBtn):<> bool = "ext#btn_is_none"
+fun btn_is_middle(b: MouseBtn):<> bool = "ext#btn_is_middle"
+fun btn_is_left(b: MouseBtn):<> bool = "ext#btn_is_left"
 fun input_remap_button(
     raw_btn: MouseBtn,
     active_btn: MouseBtn,
     tip: StylusTip
-): MouseBtn = "ext#input_remap_button"
+):<> MouseBtn = "ext#input_remap_button"
 fun input_motion_button(
     held: HeldButton,
     active_btn: MouseBtn
-): MouseBtn = "ext#input_motion_button"
+):<> MouseBtn = "ext#input_motion_button"
 fun input_release_next_button(
     released_raw_btn: MouseBtn,
     active_btn: MouseBtn
-): MouseBtn = "ext#input_release_next_button"
+):<> MouseBtn = "ext#input_release_next_button"
 fun input_should_release_stroke(
     released_raw_btn: MouseBtn,
     active_btn: MouseBtn
-): bool = "ext#input_should_release_stroke"
+):<> bool = "ext#input_should_release_stroke"

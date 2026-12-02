@@ -15,18 +15,20 @@ maskelenemez.
 
 - Saf dosyalarda (asagida) yalniz `:<>` ve `:<!wrt>` vardir; `ntm`, `exn`, `ref` ve annotasyonsuz fonksiyon yoktur.
   G/C kumesi `wrt` disinda `exn` ve `ref` tasir: saf cekirdek kaniti elinde tutsa bile G/C islevini cagiramaz.
-- G/C kumesinde de `ntm` yoktur: ozyineleme metrikli kalir; kabuk annotasyonlandiginda ayni kume kullanilir.
+- G/C kumesinde de `ntm` yoktur: ozyineleme metrikli kalir. Tek istisna `NTM_CHAIN`'dir (asagida): sonlanmayan
+  `app_drive` ve tip denetleyicisinin `ntm`'yi zorladigi cagiran zinciri.
 - `prfun`/`prfn` calisma zamani etkisi tasimaz, annotasyon istemez; `implement` bildirimin kumesine gore denetlenir.
 
 ## Zorlama
 
 - `patsopt -tc`: cagri uyumu (yukaridaki hata), `implement` govdeleri, yerel `fn`/`fun` ve sablon bildirimleri.
-- `scripts/check_ast.py` E01 (engelleyici, `--selftest` fiksturu `tests/ast_fixtures/e01_effect.dats`): saf
-  dosyalarda her `fun`/`fn`/`fnx` bildirimi ve tanimi (extern, sablon, yerel dahil) `:<>` ya da `:<!wrt>` tasir.
-  Saf dosyalar: `check_modules.effect_annotated` = `PURE_MODULES` (`src/draw_engine`, `src/brushes`,
-  `src/effect`) + `PURE_SYS_FILES` (`sys/airlock.{sats,hats}`, `sys/arena.hats`, `sys/bounded_int.{sats,hats}`,
-  `sys/buf.sats`, `sys/libc.sats`, `sys/nzfloat.{sats,dats}`, `sys/screen_px.sats`, `sys/text_io.{sats,dats}`).
-- Negatif testler: `tests/negative/effect_pure_*.dats`, `effect_wrt_reads_ref.dats`.
+- `scripts/check_ast.py` E01 (engelleyici, `--selftest` fiksturleri `tests/ast_fixtures/e01_{effect,shell,ntm}.dats`):
+  `src/` altindaki HER dosyada her `fun`/`fn`/`fnx` bildirimi ve tanimi (extern, sablon, yerel dahil) dosyanin
+  sinifinin (`check_modules.effect_class`: saf / kabuk, asagidaki tablolar) izin verdigi acik bir kumeyi tasir;
+  `ntm` yalniz `NTM_CHAIN` girdilerinde. Saf `src/sys` dosyalari `PURE_SYS_FILES` (`sys/airlock.{sats,hats}`,
+  `sys/arena.hats`, `sys/bounded_int.{sats,hats}`, `sys/buf.sats`, `sys/libc.sats`, `sys/nzfloat.{sats,dats}`,
+  `sys/screen_px.sats`, `sys/text_io.{sats,dats}`); kalan `src/sys` kabuktur.
+- Negatif testler: `tests/negative/effect_*.dats` (saf cekirdek, sahne, ui, `step_pure`, `ntm` sizmasi).
 
 ## C baglamalarinin etkisi (GUVENILEN iddia)
 
@@ -56,16 +58,31 @@ Bir `mac#`/`ext#` C baglamasinin annotasyonu denetlenmez; C govdesi hakkinda bir
 
 ## canvas, ui ve GL baglamalari (saf/kabuk siniflari)
 
-`check_modules.effect_class` her dosyayi siniflar; E01 sinifa gore izinli kumeyi denetler (`ntm` ve annotasyonsuz
-fonksiyon hicbir sinifta yoktur):
+`check_modules.effect_class` src/ altindaki HER ATS dosyasini siniflar (None yok); E01 sinifa gore izinli kumeyi denetler
+(annotasyonsuz fonksiyon hicbir sinifta yoktur; `ntm` yalniz `NTM_CHAIN` girdilerinde, asagida):
 
 | Sinif | Dosyalar | Izinli |
 |---|---|---|
-| saf | canvas `*_pure.*`, `layer_box.sats`, `surface_target.sats`, `canvas_id.sats`; ui'nin kabuk disindaki tum dosyalari (sahne `ui/scene.{sats,dats}` dahil) | `:<>`, `:<!wrt>` |
-| kabuk | canvas'in kalani (`canvas`, `layer`, `gl_surface`, `stroke_queue`, `dab_driver` ve yuzleri, `canvas_view.sats`, `layer_view.sats`), `ui/render_gl.dats`, `ui/ui.sats`, `gl/gl_io.sats`, `gl/gl.dats` | `:<>`, `:<!wrt>`, `:<!exn,!ref,!wrt>` |
+| saf | canvas/window/x11/app `*_pure.*` (`window/step_pure.*`, `x11/xi2_pure.*`), `window/input.{sats,dats}`, `layer_box.sats`, `surface_target.sats`, `canvas_id.sats`; ui'nin kabuk disindaki tum dosyalari (sahne `ui/scene.{sats,dats}` dahil) | `:<>`, `:<!wrt>` |
+| kabuk | window/x11/app'in kalani (`window/{events,window,effects}.dats`, `window/{app_box,effects,window}.sats`, `x11/x_io.sats`, `x11/xi2*.dats`, `app/*`), `gl/glx.sats`, `src/main.dats`, `src/sys`'in saf listesi disindakiler; canvas'in kalani (`canvas`, `layer`, `gl_surface`, `stroke_queue`, `dab_driver` ve yuzleri, `canvas_view.sats`, `layer_view.sats`), `ui/render_gl.dats`, `ui/ui.sats`, `gl/gl_io.sats`, `gl/gl.dats` | `:<>`, `:<!wrt>`, `:<!exn,!ref,!wrt>` |
 
-Kabukta `!GL_IO` tutan fonksiyon G/C kumesini, kanit tutmayan fonksiyon (`cput`, `commit_tile`, `after_motion`, ...)
-saf kumeleri tasir. `gl/glx.sats` (pencere/baglam yasam dongusu) bu adimda annotasyonsuzdur (window modulu ile birlikte).
+Kabukta etki kaniti (`!GL_IO`, `!X_IO`, `!LOG_IO`, ...) tutan fonksiyon G/C kumesini tasir; ayni kural window/x11/app icin de gecerlidir. Kabukta `!GL_IO` tutan fonksiyon G/C kumesini, kanit tutmayan fonksiyon (`cput`, `commit_tile`, `after_motion`, ...)
+saf kumeleri tasir. `gl/glx.sats` (pencere/baglam yasam dongusu) kabuk sinifindadir: `glX*` baglamalari G/C kumesi, `glctx_isnot_null`/`glctx_drop_null` `:<>`.
+
+## window, x11, app, glx, main ve NTM_CHAIN
+
+- Saf: `window/step_pure.*` (olay dongusunun karari; yalniz `:<>`/`:<!wrt>`), `x11/xi2_pure.*`, `window/input.*` (kanitsiz girdi durumu).
+  `step_pure` saf adimi bir G/C islevi cagiramaz (`tests/negative/effect_step_pure_calls_xio.dats`: `[exn, ref, wrt]`).
+- Kabuk: kalan window/x11/app dosyalari, `gl/glx.sats`, `main.dats`. Etki kaniti (`!X_IO`, `!GL_IO`, `!LOG_IO`, `!CLOCK_IO`, `!FS_IO`, `!WIN_IO`)
+  tutan ya da dis kaynaga dokunan baglamalar `:<!exn,!ref,!wrt>`; kanitsizlar `:<>`/`:<!wrt>`.
+- `NTM_CHAIN` (`check_modules.py`): ATS `ntm` etkisini her cagirana tasir (cagiranin kumesi `ntm` icermiyorsa
+  `disallowed effects may be incurred: [ntm]`; `$effmask*` yasak). Uygulamanin TEK sonlanmayan fonksiyonu `app_drive`'dir
+  (`window/events.dats`; `check_rules.NONTERM_ALLOWED` hala tek girdidir: sonlanmama izni yalniz ona verilir). Tip denetleyicisi
+  `ntm`'yi ondan `main`'e kadar zincirdeki her cagirana zorlar; E01 bu zinciri acik bir listeyle sinirlar:
+  `events.dats:app_drive` -> `events.dats:run_app` -> `window.sats:window_create_and_run` -> `app.sats:ui_init` ->
+  `app/ui.dats:run_window` -> `main` (`implement main`: fun/fn basligi degil, taranmaz). Bu girdilere E01 tam olarak
+  `:<!ntm,!exn,!ref,!wrt>` izni verir; baska her yerde `ntm` ihlaldir. Kare adimi `app_step` ntm tasimaz
+  (`tests/negative/effect_app_step_calls_drive.dats`: `[ntm]`). Fiksturu: `tests/ast_fixtures/e01_ntm.dats`.
 
 ### Sahne: kabugun cektigi saf imlec
 

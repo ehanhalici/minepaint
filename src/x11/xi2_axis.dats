@@ -13,7 +13,7 @@ staload "x11/xi2_pure.sats"
 staload "x11/xlib_copy.sats"
 
 // 2^r (r <= 8; r < 8 bayt ici bit konumu), sonuc pozitiftir (bolen olarak guvenli). Tablo: aritmetik yok.
-fn pow2{r:nat | r <= 8}(r: int(r)): [p:pos | p <= 256] int(p) =
+fn pow2{r:nat | r <= 8}(r: int(r)):<> [p:pos | p <= 256] int(p) =
     if r = 0 then
         1
     else if r = 1 then
@@ -38,7 +38,7 @@ fn mask_byte{n,j:nat | n <= XI2_MASK_LEN_MAX}(
     pf: !RAW_LIVE | raw: &XIRawEvent,
     len: int(n),
     j: int(j)
-): @([b:nat | b <= 255] int(b), CopyRet) = let
+):<!wrt> @([b:nat | b <= 255] int(b), CopyRet) = let
     val m = raw.valuators.mask
 in
     if (j < len) * ptr_isnot_null(m) then let
@@ -62,7 +62,7 @@ fn bit_set{n,k:nat | n <= XI2_MASK_LEN_MAX}(
     pf: !RAW_LIVE | raw: &XIRawEvent,
     len: int(n),
     k: int(k)
-): @(bool, CopyRet) = let
+):<!wrt> @(bool, CopyRet) = let
     val @(byte, cr) = mask_byte(pf | raw, len, k / 8)
     val b = k mod 8
 in
@@ -84,7 +84,7 @@ fun count_set
     rem: int(r),
     acc: int(c),
     cr: CopyRet
-): @([m:nat] int(m), CopyRet) =
+):<!wrt> @([m:nat] int(m), CopyRet) =
     if rem <= 0 then
         @(acc, cr)
     else let
@@ -101,11 +101,15 @@ fn count_below{n:nat | n <= XI2_MASK_LEN_MAX}{k:nat | k <= XI2_MASK_BITS_MAX}(
     pf: !RAW_LIVE | raw: &XIRawEvent,
     len: int(n),
     k: int(k)
-): @([m:nat] int(m), CopyRet) = count_set(pf | raw, len, k, k, 0, CopyOk())
+):<!wrt> @([m:nat] int(m), CopyRet) = count_set(pf | raw, len, k, k, 0, CopyOk())
 
 // Deger dizisinin idx. elemani: dizi NULL degilse ve idx < nval (nval = maskedeki kurulu bit sayisi: XI2'nin dizi
 // uzunlugu) ise Xlib'den kopya; aksi 0.0 (eski C okuyucusuyla ayni).
-fn value_at{i,m:nat}(pf: !RAW_LIVE | vals: Ptr0, idx: int(i), nval: int(m)): @(double, CopyRet) =
+fn value_at{i,m:nat}(
+    pf: !RAW_LIVE | vals: Ptr0,
+    idx: int(i),
+    nval: int(m)
+):<!wrt> @(double, CopyRet) =
     if (idx < nval) * ptr_isnot_null(vals) then let
         var d: double
         val cr = xcopy_double_at(d, vals, idx, nval)
@@ -115,7 +119,7 @@ fn value_at{i,m:nat}(pf: !RAW_LIVE | vals: Ptr0, idx: int(i), nval: int(m)): @(d
         @(0.0, CopyOk())
 
 // Kullanilabilir deger yoksa v, sonra ham deger, yoksa 0.0 (v <= 0 yolu).
-fn fallback_value(has_v: bool, has_r: bool, in_range: bool, v: double, r: double): double =
+fn fallback_value(has_v: bool, has_r: bool, in_range: bool, v: double, r: double):<> double =
     if has_v * in_range then
         v
     else if has_r * in_range then
@@ -127,7 +131,7 @@ fn axis_value{i,m:nat}(
     pf: !RAW_LIVE | raw: &XIRawEvent,
     idx: int(i),
     nval: int(m)
-): @(double, CopyRet) = let
+):<!wrt> @(double, CopyRet) = let
     val @(v, cr1) = value_at(pf | raw.valuators.values, idx, nval)
     val @(r, cr2) = value_at(pf | raw.raw_values, idx, nval)
     val cr = copy_ret_both(cr1, cr2)
@@ -165,7 +169,7 @@ fn axis_read_in{a:nat | a <= XI2_CARD16_MAX}{n:nat | n <= XI2_MASK_LEN_MAX}(
     pf: !RAW_LIVE | raw: &XIRawEvent,
     axis: int(a),
     len: int(n)
-): @(AxisSample, double, CopyRet) = let
+):<!wrt> @(AxisSample, double, CopyRet) = let
     val @(present, cr0) = bit_set(pf | raw, len, axis)
 in
     if present then let
@@ -183,7 +187,7 @@ end
 extern fun xi2_axis_sample{a:nat | a <= XI2_CARD16_MAX}(
     pf: !RAW_LIVE | raw: &XIRawEvent,
     axis: int(a)
-): @(AxisSample, double, CopyRet) = "ext#xi2_axis_sample"
+):<!wrt> @(AxisSample, double, CopyRet) = "ext#xi2_axis_sample"
 
 implement xi2_axis_sample(pf | raw, axis) = let
     // NULL maske 0 bayttir (eski C okuyucusuyla ayni): eksen yok sayilir (AxisAbsent), ret degildir.

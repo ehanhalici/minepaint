@@ -14,7 +14,7 @@ staload "x11/xi2_pure.sats"
 #define XI2_RAW_BUTTON_PRESS 15
 #define XI2_RAW_BUTTON_RELEASE 16
 
-fn slot_keep_ignored(s: DevSlot): DevSlot =
+fn slot_keep_ignored(s: DevSlot):<> DevSlot =
     case+ s of
     | DevIgnored() => DevIgnored()
     | DevUnknown() => DevUnknown()

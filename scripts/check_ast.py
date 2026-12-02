@@ -40,13 +40,15 @@ Kurallar (konum yalniz depo icindeki dosyalar icin raporlanir; $PATSHOME prelude
        her implement) tek bir `and` grubuna sigmayan guclu bilesen (ya da kendini cagiran `implement`); metriksiz
        her uye raporlanir. ATS2 `extern fun` / `implement` uzerine metrik yazdirmaz, yani duzeltme cevrimi tek bir
        metrikli `fun ... and ...` grubuna (ya da metrikli yerel `loop`'a) toplamaktir.
-  E01  etki annotasyonu (politika: src/sys/EFFECTS.md): check_modules.effect_annotated dosyalarinda (saf: PURE_MODULES +
-       PURE_SYS_FILES + canvas `*_pure`/saf veri yuzleri + ui'nin kabuk disi dosyalari; kabuk: canvas'in kalani,
-       ui/render_gl.dats, ui/ui.sats, gl/gl_io.sats, gl/gl.dats; sahne ui/scene.* saftir) her `fun`/`fn`/`fnx` bildirimi (D2Cdcstdecs DCKfun/DCKfn/DCKfnx: .sats, extern, sablon) ve
-       tanimi (D2Cfundecs FK_fn/FK_fnx/FK_fun: yerel dahil) check_modules.effect_allowed(dosya)'dan acik bir etki
-       tasir (saf: `:<>`, `:<!wrt>`; kabuk: ek olarak G/C `:<!exn,!ref,!wrt>`; `ntm`
-       ve annotasyonsuz hicbir yerde yok); prfun/prfn ve implement disarida. jsonize-2 etki kumesini YAZMAZ (S2Efun ve D2Eann_seff bos):
-       konum AST'den, annotasyon o konumdaki baslik metninden okunur. Cagri uyumunu (saf fonksiyon etkili olani
+  E01  etki annotasyonu (politika: src/sys/EFFECTS.md): src/ altindaki HER ATS dosyasi check_modules.effect_class ile siniflanir
+       (saf: PURE_MODULES + PURE_SYS_FILES + `*_pure.*` + canvas saf veri yuzleri + ui'nin kabuk disi dosyalari +
+       window/input.*; kabuk: geri kalan canvas/ui/gl/window/x11/app, main.dats ve src/sys); her `fun`/`fn`/`fnx` bildirimi
+       (D2Cdcstdecs DCKfun/DCKfn/DCKfnx: .sats, extern, sablon) ve tanimi (D2Cfundecs FK_fn/FK_fnx/FK_fun: yerel dahil)
+       check_modules.effect_allowed(dosya, ad)'dan acik bir etki tasir (saf: `:<>`, `:<!wrt>`; kabuk: ek olarak G/C
+       `:<!exn,!ref,!wrt>`; annotasyonsuz hicbir yerde yok). `ntm` yalniz check_modules.NTM_CHAIN girdilerinde (`dosya:ad`;
+       app_drive ve main'e kadar cagri zinciri) ve tam olarak `:<!ntm,!exn,!ref,!wrt>` olarak izinlidir. `implement main`
+       fun/fn basligi degildir, taranmaz. prfun/prfn ve implement disarida. jsonize-2 etki kumesini YAZMAZ (S2Efun ve
+       D2Eann_seff bos): konum AST'den, annotasyon o konumdaki baslik metninden okunur. Cagri uyumunu (saf fonksiyon etkili olani
        cagiramaz) patsopt -tc denetler; E01 annotasyonun unutulmadigini (varsayilan = tum etkiler) denetler.
 
 Her bulgu `gate=seen|MISSED` etiketi tasir: regex kapisi (check_rules.py, yalniz src/) ayni dosyanin bulgu
@@ -510,7 +512,7 @@ def effect_findings(u):
             span = span_text(loc)
             starts = [start + m.end() for m in HDR_KW_RE.finditer(span)]
             starts = [_skip_ws(text, s) for s in starts]
-        allowed = cm.effect_allowed(r)
+        allowed = cm.effect_allowed(r, name)
         for s0 in starts:
             eff = header_effect(text, s0)
             if eff is None:
@@ -747,16 +749,19 @@ def selftest(jobs):
                     want[(rule, relp(p), n)] = tag or None
     # g11_nonterm.dats: `drive_ok` selftest icin NONTERM_ALLOWED'e (gecici) eklenir ve bulgu vermemeli; ayni dosyadaki
     # `drive_bad` (metriksiz ikinci fonksiyon) G11 verir. G04_ALLOWED icin de ayni: g04_allowed.hats gecici izinli.
+    # E01: e01_ntm.dats: e01n_chain gecici NTM_CHAIN girdisidir (bulgu yok), ayni kumeli e01n_other ihlaldir.
     # E01: e01_effect.dats gecici olarak etki annotasyonu zorunlu dosyalara eklenir (diger fiksturler degil).
-    saved = (cr.NONTERM_ALLOWED, cr.G04_ALLOWED, cm.PURE_SYS_FILES, cm.SHELL_EFFECT_FILES)
+    saved = (cr.NONTERM_ALLOWED, cr.G04_ALLOWED, cm.PURE_SYS_FILES, cm.SHELL_EFFECT_FILES, cm.NTM_CHAIN)
     cr.NONTERM_ALLOWED = saved[0] + ("tests/ast_fixtures/g11_nonterm.dats:drive_ok",)
     cr.G04_ALLOWED = saved[1] + ("tests/ast_fixtures/g04_allowed.dats",)
     cm.PURE_SYS_FILES = saved[2] + ("tests/ast_fixtures/e01_effect.dats",)
-    cm.SHELL_EFFECT_FILES = saved[3] + ("tests/ast_fixtures/e01_shell.dats",)
+    cm.SHELL_EFFECT_FILES = saved[3] + ("tests/ast_fixtures/e01_shell.dats",
+                             "tests/ast_fixtures/e01_ntm.dats")
+    cm.NTM_CHAIN = saved[4] + ("tests/ast_fixtures/e01_ntm.dats:e01n_chain",)
     try:
         rows, nunits, unpaired = run([FIXTURES], jobs, gate_src=FIXTURES)
     finally:
-        cr.NONTERM_ALLOWED, cr.G04_ALLOWED, cm.PURE_SYS_FILES, cm.SHELL_EFFECT_FILES = saved
+        cr.NONTERM_ALLOWED, cr.G04_ALLOWED, cm.PURE_SYS_FILES, cm.SHELL_EFFECT_FILES, cm.NTM_CHAIN = saved
     got = {(r, p, n): tag for r, p, n, tag, _, _, _ in rows}
     ok = True
     for k in sorted(set(want) - set(got)):

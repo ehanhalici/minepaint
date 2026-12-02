@@ -59,7 +59,7 @@ typedef XInput = @{
     now = double
 }
 
-fun xinput_blank(k: XevKind, now: double): XInput = "ext#xinput_blank"
+fun xinput_blank(k: XevKind, now: double):<> XInput = "ext#xinput_blank"
 
 // Kuyruktaki siradaki olaya tuketmeden bakis (bosluk tusu otomatik tekrari): present = kuyrukta en az bir olay vardi;
 // is_press / key / key_time yalniz present iken anlamlidir.
@@ -91,7 +91,7 @@ typedef AppModel = @{
     current_mouse_btn = MouseBtn
 }
 
-fun app_model_init(): AppModel = "ext#app_model_init"
+fun app_model_init():<> AppModel = "ext#app_model_init"
 
 // --- Kare basi: kac olay bosaltilacak (spesifikasyon) ---
 // Bir karede en cok MAX_EVENTS_PER_FRAME olay islenir; sayi kare basindaki XPending ile sinirlidir. Kalan olaylar X
@@ -107,7 +107,7 @@ typedef DrainPlan = [n:nat | n <= MAX_EVENTS_PER_FRAME] @{
     verdict = PendingVerdict
 }
 
-fun app_drain_plan(r: Reply(nk_pending, PendingCount)): DrainPlan = "ext#app_drain_plan"
+fun app_drain_plan(r: Reply(nk_pending, PendingCount)):<> DrainPlan = "ext#app_drain_plan"
 
 // --- Olay ---
 // Canvas'a GL ile cizen eylem (kabuk GL_IO ile yapar): koordinatlar float pencere koordinati, btn X tus numarasi,
@@ -145,7 +145,7 @@ typedef EventPlan = @{
 
 // Tek olayin saf adimi: model, arayuz ve canvas'in kanitsiz durumu guncellenir; GL eylemi plan olarak doner.
 // Aralik disi X olayinin (XevOutOfRange) tam log satiri (kabuk LOG_IO ile yazar; olay basina bir satir).
-fun event_reject_line(): string = "ext#app_event_reject_line"
+fun event_reject_line():<> string = "ext#app_event_reject_line"
 
 fun app_on_event{n,nb:int}(
     m: &AppModel,
@@ -154,7 +154,7 @@ fun app_on_event{n,nb:int}(
     ca: !CanvasArena(n, nb),
     inp: !InputState,
     u: &UiState
-): EventPlan = "ext#app_on_event"
+):<!wrt> EventPlan = "ext#app_on_event"
 
 // Bosluk birakildiktan sonra kuyruga bakis: kuyruktaki siradaki olay ayni zaman damgali bir bosluk KeyPress'i ise
 // (X'in otomatik tekrar cifti) PeekConsume: kabuk o olayi tuketir ve bosluk basili kalir; degilse bosluk kalkar.
@@ -166,7 +166,7 @@ fun app_on_peek(
     m: &AppModel,
     release_time: ulint,
     r: Reply(nk_peek, PeekInfo)
-): PeekOutcome = "ext#app_on_peek"
+):<!wrt> PeekOutcome = "ext#app_on_peek"
 
 // --- Kare sonu: cizim, uyku, cikis ---
 datatype RenderMode =
@@ -195,10 +195,10 @@ fun app_frame_plan(
     m: &AppModel,
     r: Reply(nk_clock, double),
     u: &UiState
-): FramePlan = "ext#app_frame_plan"
+):<> FramePlan = "ext#app_frame_plan"
 
 // Kare sonrasi karar (C surucusune donen deger): Running = devam, Quit = dongu biter.
-fun app_continues(m: &AppModel): bool = "ext#app_continues"
+fun app_continues(m: &AppModel):<> bool = "ext#app_continues"
 
 // --- Kare retleri (kare cizildikten sonra kabuk okur ve loglar) ---
 // canvas ve ui LOG_IO tutmaz; retleri veri olarak biriktirir. Kabuk kare sonunda kanitsiz okuyucularla toplar
@@ -217,20 +217,20 @@ datatype RejectKind =
     | RejectSidebarWheel
     | RejectSidebarText
 
-fun frame_reject_due(r: FrameRejects, k: RejectKind): bool = "ext#frame_reject_due"
+fun frame_reject_due(r: FrameRejects, k: RejectKind):<> bool = "ext#frame_reject_due"
 // Rapor sirasi: k. tur (0 dab_limit, 1 canvas_input, 2 sidebar_panel, 3 sidebar_wheel, 4 sidebar_text). Kabuk
 // (window/events.dats report_frame_rejects) ve kare reti uctan uca testi (tests/canvas/limit_report.dats) ayni sirayi
 // buradan alir.
 #define FRAME_REJECT_KINDS 5
 fun frame_reject_kind_at{k:nat | k < FRAME_REJECT_KINDS}(
     k: int(k)
-): RejectKind = "ext#frame_reject_kind_at"
+):<> RejectKind = "ext#frame_reject_kind_at"
 // Tam log satiri (yapilandirilmis JSON; kabuk LOG_IO ile yazar).
-fun frame_reject_line(k: RejectKind): string = "ext#frame_reject_line"
+fun frame_reject_line(k: RejectKind):<> string = "ext#frame_reject_line"
 
 // --- Cikis: oturum kaydi karari (yuklemeden gelen SavePolicy) ---
 datatype QuitSave =
     | QuitWriteSession
     | QuitReportSuppressed
 
-fun app_quit_save(p: SavePolicy): QuitSave = "ext#app_quit_save"
+fun app_quit_save(p: SavePolicy):<> QuitSave = "ext#app_quit_save"

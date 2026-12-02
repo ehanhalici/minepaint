@@ -15,46 +15,46 @@ datatype CopyRet =
     | CopyOk
     | CopyOdd
 
-fun copy_ret_both(a: CopyRet, b: CopyRet): CopyRet = "ext#mp_copy_ret_both"
+fun copy_ret_both(a: CopyRet, b: CopyRet):<> CopyRet = "ext#mp_copy_ret_both"
 
 fun xcopy_visual_info{l:agz}(
     dst: &XVisualInfo? >> XVisualInfo,
     src: ptr(l)
-): CopyRet = "ext#mp_xcopy_visual_info"
+):<!wrt> CopyRet = "ext#mp_xcopy_visual_info"
 fun xcopy_raw_event{l:agz}(
     dst: &XIRawEvent? >> XIRawEvent,
     src: ptr(l)
-): CopyRet = "ext#mp_xcopy_raw_event"
+):<!wrt> CopyRet = "ext#mp_xcopy_raw_event"
 fun xcopy_any_class{l:agz}(
     dst: &XIAnyClassInfo? >> XIAnyClassInfo,
     src: ptr(l)
-): CopyRet = "ext#mp_xcopy_any_class"
+):<!wrt> CopyRet = "ext#mp_xcopy_any_class"
 fun xcopy_valuator_class{l:agz}(
     dst: &XIValuatorClassInfo? >> XIValuatorClassInfo,
     src: ptr(l)
-): CopyRet = "ext#mp_xcopy_valuator_class"
+):<!wrt> CopyRet = "ext#mp_xcopy_valuator_class"
 // Dizi elemanlari: base[i], i < n (n C yapisinin sayac alani).
 fun xcopy_device_at{l:agz}{n:int}{i:nat | i < n}(
     dst: &XIDeviceInfo? >> XIDeviceInfo,
     base: ptr(l),
     i: int(i),
     n: int(n)
-): CopyRet = "ext#mp_xcopy_device_at"
+):<!wrt> CopyRet = "ext#mp_xcopy_device_at"
 fun xcopy_ptr_at{l:agz}{n:int}{i:nat | i < n}(
     dst: &Ptr0? >> Ptr0,
     base: ptr(l),
     i: int(i),
     n: int(n)
-): CopyRet = "ext#mp_xcopy_ptr_at"
+):<!wrt> CopyRet = "ext#mp_xcopy_ptr_at"
 fun xcopy_uchar_at{l:agz}{n:int}{i:nat | i < n}(
     dst: &uchar? >> uchar,
     base: ptr(l),
     i: int(i),
     n: int(n)
-): CopyRet = "ext#mp_xcopy_uchar_at"
+):<!wrt> CopyRet = "ext#mp_xcopy_uchar_at"
 fun xcopy_double_at{l:agz}{n:int}{i:nat | i < n}(
     dst: &double? >> double,
     base: ptr(l),
     i: int(i),
     n: int(n)
-): CopyRet = "ext#mp_xcopy_double_at"
+):<!wrt> CopyRet = "ext#mp_xcopy_double_at"

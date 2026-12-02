@@ -13,9 +13,9 @@ staload "ui/ui.sats"
 staload "sys/screen_px.sats"
 staload "window/step_pure.sats"
 
-fn i2f(i: int): float = g0int2float_int_float(i)
+fn i2f(i: int):<> float = g0int2float_int_float(i)
 
-fn i2d(i: int): double = g0int2float_int_double(i)
+fn i2d(i: int):<> double = g0int2float_int_double(i)
 
 implement xinput_blank(k, now) =
     @{
@@ -44,19 +44,19 @@ implement app_model_init() =
     }
 
 // --- Kare basi ---
-fn drain_count{n:nat}(n: int(n)): [k:nat | k <= MAX_EVENTS_PER_FRAME] int(k) =
+fn drain_count{n:nat}(n: int(n)):<> [k:nat | k <= MAX_EVENTS_PER_FRAME] int(k) =
     if n <= MAX_EVENTS_PER_FRAME then
         n
     else
         MAX_EVENTS_PER_FRAME
 
-fn drain_accepted{n:nat}(n: int(n)): DrainPlan = let
+fn drain_accepted{n:nat}(n: int(n)):<> DrainPlan = let
     val c = drain_count(n)
 in
     @{count = c, verdict = PendingAccepted()}
 end
 
-fn drain_rejected(): DrainPlan = @{count = 0, verdict = PendingRejected()}
+fn drain_rejected():<> DrainPlan = @{count = 0, verdict = PendingRejected()}
 
 implement app_drain_plan(r) = let
     val @(ok, n) = r.body
@@ -65,13 +65,13 @@ in
 end
 
 // --- Yardimcilar ---
-fn key_is_down(k: KeyState): bool =
+fn key_is_down(k: KeyState):<> bool =
     case+ k of
     | KeyDown() => true
     | KeyUp() => false
 
 // Pan modu: orta tus veya basili bosluk (canvas siniri int bayrak ister).
-fn pan_flag_of(btn: MouseBtn, space: KeyState): int =
+fn pan_flag_of(btn: MouseBtn, space: KeyState):<> int =
     if btn_is_middle(btn) || key_is_down(space) then
         1
     else
@@ -80,31 +80,32 @@ fn pan_flag_of(btn: MouseBtn, space: KeyState): int =
 // Kenar cubugunun sol kenari: [-SCREEN_PX_MAX, SCREEN_PX_MAX] (iki ScreenExtent farki; tasmasiz).
 typedef SidebarX = [s:int | ~SCREEN_PX_MAX <= s; s <= SCREEN_PX_MAX] int(s)
 
-fn sidebar_x_of(m: &AppModel): SidebarX = m.win_w - m.sidebar_w
+fn sidebar_x_of(m: &AppModel):<> SidebarX = m.win_w - m.sidebar_w
 
 // Imlecin kenar cubuguna gore konumu (ScreenPos - SidebarX): |deger| <= 2 * SCREEN_PX_MAX, tasmasiz.
-fn sidebar_local_x(m: &AppModel, bx: ScreenPos): int = bx - sidebar_x_of(m)
+fn sidebar_local_x(m: &AppModel, bx: ScreenPos):<> int = bx - sidebar_x_of(m)
 
-fn in_sidebar(m: &AppModel, x: int, u: &UiState): bool =
+fn in_sidebar(m: &AppModel, x: int, u: &UiState):<> bool =
     widgets_sidebar_shown(u) && (x >= sidebar_x_of(m))
 
-fn canvas_idle(now: double): CanvasCmd =
+fn canvas_idle(now: double):<> CanvasCmd =
     @{act = CanvasIdle(), x = 0.0f, y = 0.0f, btn = 0, pan = 0, pressure = 0.0f, now = now}
 
-fn plan_of(c: CanvasCmd, f: Follow, ev: XInput): EventPlan =
+fn plan_of(c: CanvasCmd, f: Follow, ev: XInput):<> EventPlan =
     @{canvas = c, follow = f, key_time = ev.key_time, now = ev.now}
 
-fn plan_idle(ev: XInput): EventPlan = plan_of(canvas_idle(ev.now), FollowNone(), ev)
+fn plan_idle(ev: XInput):<> EventPlan = plan_of(canvas_idle(ev.now), FollowNone(), ev)
 
 // --- Durum gecisleri ---
-fn on_configure(m: &AppModel, w: ScreenExtent, h: ScreenExtent): void = (m.win_w := w; m.win_h := h)
+fn on_configure(m: &AppModel, w: ScreenExtent, h: ScreenExtent):<!wrt> void =
+    (m.win_w := w; m.win_h := h)
 
-fn on_client_message(m: &AppModel, c: ClientMsg): void =
+fn on_client_message(m: &AppModel, c: ClientMsg):<!wrt> void =
     case+ c of
     | ClientWmDelete() => m.phase := PhaseQuit()
     | ClientOtherMsg() => ()
 
-fn on_key_press(m: &AppModel, key: KeyName): void =
+fn on_key_press(m: &AppModel, key: KeyName):<!wrt> void =
     case+ key of
     | KeyEscape() => m.phase := PhaseQuit()
     | KeySpace() => m.space_key := KeyDown()
@@ -112,7 +113,7 @@ fn on_key_press(m: &AppModel, key: KeyName): void =
 
 // Bosluk birakildi: X basili tutulan tus icin ayni zaman damgali KeyRelease + KeyPress cifti uretir; karar kuyruga
 // bakistan sonra (app_on_peek) verilir.
-fn on_key_release(key: KeyName): Follow =
+fn on_key_release(key: KeyName):<> Follow =
     case+ key of
     | KeySpace() => FollowPeekSpace()
     | KeyEscape() => FollowNone()
@@ -127,7 +128,7 @@ fn on_wheel{n,nb:int}(
     dy: WheelStep,
     ca: !CanvasArena(n, nb),
     u: &UiState
-): void =
+):<!wrt> void =
     if not(in_sidebar(m, bx, u)) then
         cv_on_wheel(canvas, bx, by, dy, ca)
     else if widgets_on_wheel(i2f(sidebar_local_x(m, bx)), i2f(by), dy, u) > 0 then
@@ -140,7 +141,7 @@ datatype WheelOrButton =
     | WheelStep
     | PlainButton
 
-fn wheel_or_button(btn: MouseBtn): WheelOrButton =
+fn wheel_or_button(btn: MouseBtn):<> WheelOrButton =
     case+ btn of
     | BtnWheelUp() => WheelStep()
     | BtnWheelDown() => WheelStep()
@@ -150,7 +151,7 @@ fn wheel_or_button(btn: MouseBtn): WheelOrButton =
     | BtnRight() => PlainButton()
 
 // Tekerlek yonu: ~1 yukari, 1 asagi; tekerlek olmayan tus 0 (o yol on_wheel'e hic gelmez).
-fn wheel_direction(btn: MouseBtn): [d:int | d >= ~1; d <= 1] int(d) =
+fn wheel_direction(btn: MouseBtn):<> [d:int | d >= ~1; d <= 1] int(d) =
     case+ btn of
     | BtnWheelUp() => ~1
     | BtnWheelDown() => 1
@@ -168,7 +169,7 @@ fn press_in_sidebar{n,nb:int}(
     by: ScreenPos,
     ca: !CanvasArena(n, nb),
     u: &UiState
-): void =
+):<!wrt> void =
     if btn_is_left(btn) then
         widgets_on_mouse_down(
             i2f(sidebar_local_x(m, bx)),
@@ -181,7 +182,7 @@ fn press_in_sidebar{n,nb:int}(
     else
         ()
 
-fn floating_toggle_clicked(m: &AppModel, bx: int, by: int, now: double, u: &UiState): bool =
+fn floating_toggle_clicked(m: &AppModel, bx: int, by: int, now: double, u: &UiState):<!wrt> bool =
     if widgets_sidebar_shown(u) then
         false
     else
@@ -195,7 +196,7 @@ fn press_on_canvas(
     now: double,
     inp: !InputState,
     u: &UiState
-): CanvasCmd =
+):<!wrt> CanvasCmd =
     if floating_toggle_clicked(m, bx, by, now, u) then
         canvas_idle(now)
     else
@@ -219,7 +220,7 @@ fn press_routed{n,nb:int}(
     ca: !CanvasArena(n, nb),
     inp: !InputState,
     u: &UiState
-): CanvasCmd = let
+):<!wrt> CanvasCmd = let
     val () = m.current_mouse_btn := btn
 in
     if in_sidebar(m, bx, u) then (
@@ -237,7 +238,7 @@ fn on_button_press{n,nb:int}(
     ca: !CanvasArena(n, nb),
     inp: !InputState,
     u: &UiState
-): CanvasCmd = let
+):<!wrt> CanvasCmd = let
     val now = ev.now
     val btn = input_remap_button(
         mouse_btn_of_code(ev.button),
@@ -259,7 +260,7 @@ fn release_stroke_or_drag{n,nb:int}(
     canvas: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
-): CanvasCmd = let
+):<!wrt> CanvasCmd = let
     val cur_btn = m.current_mouse_btn
 in
     if widgets_is_dragging(u) > 0 then (
@@ -285,7 +286,7 @@ fn on_button_release{n,nb:int}(
     canvas: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
-): CanvasCmd = let
+):<!wrt> CanvasCmd = let
     val raw_btn = mouse_btn_of_code(ev.button)
 in
     case+ wheel_or_button(raw_btn) of
@@ -306,9 +307,9 @@ fn motion_drag_widget{n,nb:int}(
     my: ScreenPos,
     ca: !CanvasArena(n, nb),
     u: &UiState
-): void = widgets_on_mouse_move(i2f(sidebar_local_x(m, mx)), i2f(my), canvas, ca, u)
+):<!wrt> void = widgets_on_mouse_move(i2f(sidebar_local_x(m, mx)), i2f(my), canvas, ca, u)
 
-fn motion_on_canvas(m: &AppModel, ev: XInput, inp: !InputState): CanvasCmd = let
+fn motion_on_canvas(m: &AppModel, ev: XInput, inp: !InputState):<> CanvasCmd = let
     val now = ev.now
     val btn = input_motion_button(ev.held, m.current_mouse_btn)
     val eff_btn = input_remap_button(btn, btn, input_stylus_tip(now, inp))
@@ -334,7 +335,7 @@ fn on_motion{n,nb:int}(
     ca: !CanvasArena(n, nb),
     inp: !InputState,
     u: &UiState
-): CanvasCmd = let
+):<!wrt> CanvasCmd = let
     val () = widgets_on_edge_hover(i2f(ev.x), i2f(ev.y), i2f(m.win_w), ev.now, u)
 in
     if widgets_is_dragging(u) > 0 then (
@@ -364,14 +365,14 @@ end
 implement event_reject_line() = "{\"level\":\"warn\",\"event\":\"x_event\",\"status\":\"rejected\",\"reason\":\"coord_out_of_range\",\"fallback\":\"skip_event\"}"
 
 // --- Bosluk otomatik tekrari ---
-fn key_is_space(k: KeyName): bool =
+fn key_is_space(k: KeyName):<> bool =
     case+ k of
     | KeySpace() => true
     | KeyEscape() => false
     | KeyOtherName() => false
 
 // Kuyruktaki olay ayni zaman damgali bir bosluk basmasi mi (X'in otomatik tekrar cifti).
-fn paired_press(release_time: ulint, p: PeekInfo): bool =
+fn paired_press(release_time: ulint, p: PeekInfo):<> bool =
     p.present && p.is_press && (p.key_time = release_time) && key_is_space(p.key)
 
 implement app_on_peek(m, release_time, r) =
@@ -382,7 +383,7 @@ implement app_on_peek(m, release_time, r) =
 
 // --- Kare sonu ---
 // Kenar cubugu acikken tuval kalan genislige cizilir; pencere cubuktan darsa en az 1 piksel (yerlesim politikasi).
-fn canvas_width_beside_sidebar(m: &AppModel): ScreenExtent = let
+fn canvas_width_beside_sidebar(m: &AppModel):<> ScreenExtent = let
     val w = m.win_w
     val s = m.sidebar_w
 in

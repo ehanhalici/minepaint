@@ -32,30 +32,30 @@ extern fun c_strncpy{l:addr}{n:pos}(
     dst: !TextRawAt(l, n),
     src: ptr,
     n: size_t(n)
-): ptr = "mac#strncpy"
+):<!wrt> ptr = "mac#strncpy"
 
 // POSIX string search helper (no pointer crawling required)
-extern fun strcasestr(haystack: string, needle: string): ptr = "mac#strcasestr"
+extern fun strcasestr(haystack: string, needle: string):<> ptr = "mac#strcasestr"
 
 // --- Sabitler ---
 #define XI2_MAX_DEVICES 128
 
 #define XI2_LABEL_CAP 128
 
-extern fun strcasestr_buf{n:int}(haystack: !Text(n), needle: string): ptr = "mac#strcasestr"
+extern fun strcasestr_buf{n:int}(haystack: !Text(n), needle: string):<> ptr = "mac#strcasestr"
 
-fn buf_has_substr_ci{n:int}(haystack: !Text(n), needle: string): bool =
+fn buf_has_substr_ci{n:int}(haystack: !Text(n), needle: string):<> bool =
     strcasestr_buf(haystack, needle) != the_null_ptr
 
-fn str_has_substr_ci(haystack: string, needle: string): bool =
+fn str_has_substr_ci(haystack: string, needle: string):<> bool =
     strcasestr(haystack, needle) != the_null_ptr
 
 // --- Cihaz Adı Ayrıştırma ---
-fn xi2_is_mouse_name(name: string): bool = str_has_substr_ci(name, "mouse")
+fn xi2_is_mouse_name(name: string):<> bool = str_has_substr_ci(name, "mouse")
 
-fn xi2_is_eraser_name(name: string): bool = str_has_substr_ci(name, "eraser")
+fn xi2_is_eraser_name(name: string):<> bool = str_has_substr_ci(name, "eraser")
 
-fn xi2_is_stylus_keyword(name: string): bool =
+fn xi2_is_stylus_keyword(name: string):<> bool =
     str_has_substr_ci(name, "pen")
         || str_has_substr_ci(name, "stylus")
         || str_has_substr_ci(name, "wacom")
@@ -67,7 +67,7 @@ fn xi2_is_stylus_keyword(name: string): bool =
         || str_has_substr_ci(name, "gaomon")
         || str_has_substr_ci(name, "digitizer")
 
-fn xi2_is_stylus_name(name: string): bool =
+fn xi2_is_stylus_name(name: string):<> bool =
     not(xi2_is_mouse_name(name)) && xi2_is_stylus_keyword(name)
 
 // --- Aygıt Bilgisi Veri Yapısı ---
@@ -147,7 +147,7 @@ datavtype Xi2Box =
 // uydurabilirdi. ATS'te kurucusu gizli tip yalniz abstype + assume ile kurulur.
 assume Xi2State = Xi2Box
 
-fn new_dev_info(): XI2DevInfo =
+fn new_dev_info():<> XI2DevInfo =
     @{
         slot = DevUnknown(),
         pressure_axis = ~1,
@@ -180,20 +180,20 @@ in
 end
 
 // Yuva erisimcileri (aygit kaydi tabloda duz deger olarak tutulur; okuma kopya, yazma alan bazli).
-fn dev_get(st: &Xi2Rec, d: DIx): XI2DevInfo = arrayptr_get_at(st.devs, d)
+fn dev_get(st: &Xi2Rec, d: DIx):<> XI2DevInfo = arrayptr_get_at(st.devs, d)
 
-fn dev_put(st: &Xi2Rec, d: DIx, v: XI2DevInfo): void = arrayptr_set_at(st.devs, d, v)
+fn dev_put(st: &Xi2Rec, d: DIx, v: XI2DevInfo):<!wrt> void = arrayptr_set_at(st.devs, d, v)
 
-fn dev_slot(st: &Xi2Rec, d: DIx): DevSlot = (dev_get(st, d)).slot
+fn dev_slot(st: &Xi2Rec, d: DIx):<> DevSlot = (dev_get(st, d)).slot
 
-fn dev_set_slot(st: &Xi2Rec, d: DIx, s: DevSlot): void = let
+fn dev_set_slot(st: &Xi2Rec, d: DIx, s: DevSlot):<!wrt> void = let
     var x: XI2DevInfo = dev_get(st, d)
     val () = x.slot := s
 in
     dev_put(st, d, x)
 end
 
-fn xi2_clear_device(st: &Xi2Rec, d: DIx, cause: ScanCause): void = let
+fn xi2_clear_device(st: &Xi2Rec, d: DIx, cause: ScanCause):<!wrt> void = let
     val old = dev_get(st, d)
 in
     dev_put(
@@ -209,8 +209,11 @@ in
     )
 end
 
-fn xi2_clear_all_devices(st: &Xi2Rec, cause: ScanCause): void = let
-    fun loop{i:nat | i <= XI2_MAX_DEVICES} .<XI2_MAX_DEVICES-i>. (st: &Xi2Rec, i: int(i)): void =
+fn xi2_clear_all_devices(st: &Xi2Rec, cause: ScanCause):<!wrt> void = let
+    fun loop{i:nat | i <= XI2_MAX_DEVICES} .<XI2_MAX_DEVICES-i>. (
+        st: &Xi2Rec,
+        i: int(i)
+    ):<!wrt> void =
         if i < XI2_MAX_DEVICES then
             (xi2_clear_device(st, i, cause); loop(st, i + 1))
         else
@@ -220,7 +223,7 @@ in
 end
 
 // --- Ret raporu ---
-fn scan_reject_code(r: ScanReject): [c:nat | c <= 8] int(c) =
+fn scan_reject_code(r: ScanReject):<> [c:nat | c <= 8] int(c) =
     case+ r of
     | RejQueryFailed() => 0
     | RejDeviceCount() => 1
@@ -232,7 +235,7 @@ fn scan_reject_code(r: ScanReject): [c:nat | c <= 8] int(c) =
     | RejAxisNumberRange() => 7
     | RejXlibReturn() => 8
 
-fn scan_reject_line(r: ScanReject): string =
+fn scan_reject_line(r: ScanReject):<> string =
     case+ r of
     | RejQueryFailed() =>
         "{\"level\":\"warn\",\"event\":\"xi2_query_devices\",\"status\":\"rejected\",\"reason\":\"query_failed\",\"fallback\":\"no_devices\"}"
@@ -253,13 +256,13 @@ fn scan_reject_line(r: ScanReject): string =
     | RejXlibReturn() =>
         "{\"level\":\"warn\",\"event\":\"xi2_scan\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
 
-fn rej_why(e: RejEntry): ScanReject = e.why
+fn rej_why(e: RejEntry):<> ScanReject = e.why
 
-fn rej_entry_is(e: RejEntry, why: ScanReject, dev: int): bool =
+fn rej_entry_is(e: RejEntry, why: ScanReject, dev: int):<> bool =
     (scan_reject_code(e.why) = scan_reject_code(why)) && (e.dev = dev)
 
 // Onceki rapor bu konumda bitmisse kayit farklidir.
-fn rej_matches_prev(st: &Xi2Rec, k: Ix(XI2_REJ_CAP), why: ScanReject, dev: int): bool =
+fn rej_matches_prev(st: &Xi2Rec, k: Ix(XI2_REJ_CAP), why: ScanReject, dev: int):<!wrt> bool =
     if k < st.rej_prev_n then
         rej_entry_is(arrayptr_get_at(st.rejs, k), why, dev)
     else
@@ -267,7 +270,7 @@ fn rej_matches_prev(st: &Xi2Rec, k: Ix(XI2_REJ_CAP), why: ScanReject, dev: int):
 
 // Tarama basi: bu taramanin raporu bos baslar, onceki rapor karsilastirma icin saklanir (tablo kayitlari yerinde:
 // k. kayit ancak karsilastirildiktan sonra uzerine yazilir).
-fn rej_begin(st: &Xi2Rec): void = let
+fn rej_begin(st: &Xi2Rec):<!wrt> void = let
     val () = st.rej_prev_n := st.rej_n
     val () = st.rej_prev_over := st.rej_over
     val () = st.rej_n := 0
@@ -277,13 +280,13 @@ in
 end
 
 // Kurulum: onceki rapor unutulur (ilk taramanin retleri her zaman loglanir).
-fn rej_forget(st: &Xi2Rec): void = let
+fn rej_forget(st: &Xi2Rec):<!wrt> void = let
     val () = st.rej_n := 0
 in
     st.rej_over := false
 end
 
-fn rej_note(st: &Xi2Rec, why: ScanReject, dev: int): void = let
+fn rej_note(st: &Xi2Rec, why: ScanReject, dev: int):<!wrt> void = let
     val k = st.rej_n
 in
     if k < XI2_REJ_CAP then let
@@ -300,14 +303,14 @@ fun rej_log_from{n:nat | n <= XI2_REJ_CAP}{i:nat | i <= n} .<n-i>. (
     logio: !LOG_IO | tab: !arrayptr(RejEntry, XI2_REJ_CAP),
     n: int(n),
     i: int(i)
-): void =
+):<!exn,!ref,!wrt> void =
     if i < n then (
         log_error(logio | scan_reject_line(rej_why(arrayptr_get_at(tab, i))));
         rej_log_from(logio | tab, n, i + 1)
     ) else
         ()
 
-fn rej_log(logio: !LOG_IO | st: &Xi2Rec): void = let
+fn rej_log(logio: !LOG_IO | st: &Xi2Rec):<!exn,!ref,!wrt> void = let
     val () = rej_log_from(logio | st.rejs, st.rej_n, 0)
 in
     if st.rej_over then
@@ -320,20 +323,20 @@ in
 end
 
 // Tarama sonu: rapor oncekiyle ayniysa (ayni sirada ayni retler, ayni tasma) hicbir sey yazilmaz.
-fn rej_end(logio: !LOG_IO | st: &Xi2Rec): void = let
+fn rej_end(logio: !LOG_IO | st: &Xi2Rec):<!exn,!ref,!wrt> void = let
     val same = st.rej_same && (st.rej_n = st.rej_prev_n) && (st.rej_over = st.rej_prev_over)
 in
     if same then () else rej_log(logio | st)
 end
 
 // Taramadaki bilgi tasimayan C donusleri: beklenmedik deger ret raporuna yazilir (rej_end loglar).
-fn note_copy(st: &Xi2Rec, cr: CopyRet, did: int): void =
+fn note_copy(st: &Xi2Rec, cr: CopyRet, did: int):<!wrt> void =
     case+ cr of
     | CopyOk() => ()
     | CopyOdd() => rej_note(st, RejXlibReturn(), did)
 
 // ok cagiranin karsilastirdigi C donusudur (strncpy hedefi / XFree 1): yanlissa ret raporuna yazilir.
-fn note_ret(st: &Xi2Rec, ok: bool, did: int): void =
+fn note_ret(st: &Xi2Rec, ok: bool, did: int):<!wrt> void =
     if ok then
         ()
     else
@@ -347,7 +350,7 @@ fn xi2_label_is_pressure{ld:agz}(
     st: &Xi2Rec,
     atom: ulint,
     did: int
-): bool =
+):<!exn,!ref,!wrt> bool =
     if atom = 0UL then
         false
     else let
@@ -369,7 +372,11 @@ fn xi2_label_is_pressure{ld:agz}(
 // Eksen numarasi dis veridir: [0, XI2_CARD16_MAX] araligina bir kez ayristirilir. Negatif ya da CARD16 ustu numara
 // reddedilir; aygit basinc eksensiz kalir (fallback=default_pressure: xi2_process_stylus_event varsayilan basinci
 // kullanir).
-fn xi2_set_pressure_axis(st: &Xi2Rec, v: &XIValuatorClassInfo, did: Ix(XI2_MAX_DEVICES)): void = let
+fn xi2_set_pressure_axis(
+    st: &Xi2Rec,
+    v: &XIValuatorClassInfo,
+    did: Ix(XI2_MAX_DEVICES)
+):<!wrt> void = let
     val @(verdict, axis) = xi2_card16_try(v.number)
 in
     case+ verdict of
@@ -395,7 +402,7 @@ fn xi2_inspect_class{ld:agz}{lc:agz}(
     st: &Xi2Rec,
     cls: ptr(lc),
     did: Ix(XI2_MAX_DEVICES)
-): void = let
+):<!exn,!ref,!wrt> void = let
     var any: XIAnyClassInfo
     val () = note_copy(st, xcopy_any_class(any, cls), did)
 in
@@ -420,7 +427,7 @@ fun xi2_inspect_class_loop{ld:agz}{lb:agz}{m:nat | m <= XI2_CARD16_MAX}{c:nat | 
     did: Ix(XI2_MAX_DEVICES),
     ncls: int(m),
     c: int(c)
-): void =
+):<!exn,!ref,!wrt> void =
     if c < ncls then let
         var cp: Ptr0
         val () = note_copy(st, xcopy_ptr_at(cp, classes, c, ncls), did)
@@ -443,7 +450,7 @@ fn xi2_inspect_device_classes{ld:agz}(
     st: &Xi2Rec,
     info: &XIDeviceInfo,
     did: Ix(XI2_MAX_DEVICES)
-): void = let
+):<!exn,!ref,!wrt> void = let
     val @(v, ncls) = xi2_card16_try(info.num_classes)
     val classes = info.classes
 in
@@ -458,7 +465,7 @@ in
 end
 
 // Ada gore siniflandirma: silgi ucu silgidir, kalem anahtar sozcugu (ve "mouse" yok) kalemdir, digeri fare.
-fn slot_of_name(name: string): DevSlot =
+fn slot_of_name(name: string):<> DevSlot =
     if xi2_is_eraser_name(name) then
         DevEraser()
     else if xi2_is_stylus_name(name) then
@@ -467,7 +474,7 @@ fn slot_of_name(name: string): DevSlot =
         DevMouse()
 
 // Aygit adi (NULL ise bos ad; Xlib'in dizesi, kopyalanmaz).
-fn device_name(info: &XIDeviceInfo): string = let
+fn device_name(info: &XIDeviceInfo):<> string = let
     val nm = info.name
 in
     // NULL ad bos addir (eski C okuyucusu "" donduruyordu): ad yalniz siniflandirmada aranir, ret anlami yoktur.
@@ -480,7 +487,7 @@ fn xi2_inspect_slave_device{ld:agz}(
     st: &Xi2Rec,
     info: &XIDeviceInfo,
     did: Ix(XI2_MAX_DEVICES)
-): void = let
+):<!exn,!ref,!wrt> void = let
     val () = dev_set_slot(st, did, slot_of_name(device_name(info)))
 in
     xi2_inspect_device_classes(xio | dpy, st, info, did)
@@ -493,7 +500,7 @@ fn xi2_inspect_single_device{ld:agz}(
     xio: !X_IO | dpy: !DisplayAt(ld),
     st: &Xi2Rec,
     info: &XIDeviceInfo
-): void = let
+):<!exn,!ref,!wrt> void = let
     val raw_id = info.deviceid
     val @(ok, did) = ix_try(raw_id, XI2_MAX_DEVICES)
     val master = (info.use = XIMasterPointer) || (info.use = XIMasterKeyboard)
@@ -514,7 +521,7 @@ fun xi2_inspect_devs_loop{ld:agz}{l:agz}{m:nat | m <= XI2_CARD16_MAX}{i:nat | i 
     devs: !DevListAt(l),
     n: int(m),
     i: int(i)
-): void =
+):<!exn,!ref,!wrt> void =
     if i < n then let
         var info: XIDeviceInfo
         val cr = xcopy_device_at(info, devlist_addr(devs, i2sz(0)), i, n)
@@ -532,7 +539,7 @@ fn xi2_inspect_device_list{ld:agz}{l:agz}(
     st: &Xi2Rec,
     devs: DevListAt(l),
     ndevs: int
-): void = let
+):<!exn,!ref,!wrt> void = let
     val @(v, n) = xi2_card16_try(ndevs)
     val () =
         case+ v of
@@ -549,7 +556,7 @@ fn xi2_refresh_devices{ld:agz}(
     xio: !X_IO, logio: !LOG_IO | dpy: !DisplayAt(ld),
     st: &Xi2Rec,
     cause: ScanCause
-): void = let
+):<!exn,!ref,!wrt> void = let
     val () = xi2_clear_all_devices(st, cause)
     val () = rej_begin(st)
     var ndevs: int = 0
@@ -566,20 +573,24 @@ in
 end
 
 // --- XInput2 Başlatma ---
-fn xi2_deactivate(st: &Xi2Rec, why: Xi2Init): Xi2Init = (st.active := 0; why)
+fn xi2_deactivate(st: &Xi2Rec, why: Xi2Init):<!wrt> Xi2Init = (st.active := 0; why)
 
-fn xi2_query_version{ld:agz}(xio: !X_IO | dpy: !DisplayAt(ld), major: int, minor: int): bool = let
+fn xi2_query_version{ld:agz}(
+    xio: !X_IO | dpy: !DisplayAt(ld),
+    major: int,
+    minor: int
+):<!exn,!ref,!wrt> bool = let
     var maj: int = major
     var min: int = minor
 in
     XIQueryVersion(xio | dpy, maj, min) = XSuccess
 end
 
-fn xi2_version_ok{ld:agz}(xio: !X_IO | dpy: !DisplayAt(ld)): bool =
+fn xi2_version_ok{ld:agz}(xio: !X_IO | dpy: !DisplayAt(ld)):<!exn,!ref,!wrt> bool =
     xi2_query_version(xio | dpy, 2, 2) || xi2_query_version(xio | dpy, 2, 0)
 
 // Olay maskesinin b. biti (bayt b/8, bit b mod 8): b tipte maske uzunlugunun icinde (b < 8 * n).
-fn{} mask_set{n:pos}{b:nat | b < 8 * n}(m: &(@[uchar][n]), b: int(b)): void = let
+fn{} mask_set{n:pos}{b:nat | b < 8 * n}(m: &(@[uchar][n]), b: int(b)):<!wrt> void = let
     val i = b / 8
     val old = uchar2uint0(m[i])
     val bit = g0uint_lsl_uint(1U, b mod 8)
@@ -595,7 +606,7 @@ fn xi2_select_mask{ld:agz}{n:pos | 17 < 8 * n}(
     xio: !X_IO | dpy: !DisplayAt(ld),
     m: &(@[uchar][n]),
     len: int(n)
-): bool = let
+):<!exn,!ref,!wrt> bool = let
     val () = mask_set(m, XI_RAW_MOTION_C)
     val () = mask_set(m, XI_RAW_BUTTON_PRESS_C)
     val () = mask_set(m, XI_RAW_BUTTON_RELEASE_C)
@@ -609,7 +620,7 @@ in
     XISelectEvents(xio | dpy, XDefaultRootWindow(dpy), em, 1) = XSuccess
 end
 
-fn xi2_select_root_events{ld:agz}(xio: !X_IO | dpy: !DisplayAt(ld)): bool = let
+fn xi2_select_root_events{ld:agz}(xio: !X_IO | dpy: !DisplayAt(ld)):<!exn,!ref,!wrt> bool = let
     // sifir maske (0 her tipte ayni deger; daraltma yok), XIMaskLen(XI_LASTEVENT) bayt (B007 ile sabit).
     var m = @[uchar][XI2_EVMASK_LEN] (int2uchar0(0))
 in
@@ -620,7 +631,7 @@ fn xi2_activate{ld:agz}(
     xio: !X_IO, logio: !LOG_IO | dpy: !DisplayAt(ld),
     st: &Xi2Rec,
     opcode: int
-): Xi2Init = let
+):<!exn,!ref,!wrt> Xi2Init = let
     val () = st.opcode := opcode
     val () = rej_forget(st)
     val () = xi2_refresh_devices(xio, logio | dpy, st, ScanFresh())
@@ -634,7 +645,7 @@ end
 fn xi2_init_rec{ld:agz}(
     xio: !X_IO, logio: !LOG_IO | dpy: !DisplayAt(ld),
     st: &Xi2Rec
-): Xi2Init = let
+):<!exn,!ref,!wrt> Xi2Init = let
     var opcode: int = 0
     var first_event: int = 0
     var first_error: int = 0
@@ -658,7 +669,7 @@ end
 
 // --- Ham Olay İşleme ---
 // Gozlenen ham degerle eksen araligini genislet (bazi suruculer bildirdigi araligin disina cikar).
-fn xi2_track_range(st: &Xi2Rec, did: DIx, raw_val: double): void = let
+fn xi2_track_range(st: &Xi2Rec, did: DIx, raw_val: double):<!wrt> void = let
     var x: XI2DevInfo = dev_get(st, did)
     (* clamp: kirpma degil, aralik genisletme: eksen sinirlari gozlenen ham degeri kapsayacak kadar acilir (eski davranis) *)
     val () =
@@ -676,7 +687,7 @@ in
     dev_put(st, did, x)
 end
 
-fn xi2_axis_present(st: &Xi2Rec, did: DIx, raw_val: double): float = let
+fn xi2_axis_present(st: &Xi2Rec, did: DIx, raw_val: double):<!wrt> float = let
     val () = xi2_track_range(st, did, raw_val)
     var x: XI2DevInfo = dev_get(st, did)
     val p = pressure_normalize(raw_val, x.pressure_min, x.pressure_max)
@@ -693,7 +704,7 @@ fn xi2_axis_pressure{a:nat | a <= XI2_CARD16_MAX}(
     st: &Xi2Rec,
     did: DIx,
     axis: int(a)
-): @(float, CopyRet) = let
+):<!wrt> @(float, CopyRet) = let
     val @(smp, raw_val, cr) = xi2_axis_sample(pf | raw, axis)
 in
     case+ smp of
@@ -702,7 +713,7 @@ in
     | AxisMaskRejected() => @(g0float2float_double_float((dev_get(st, did)).last_pressure), cr)
 end
 
-fn xi2_set_tool_pressure(tip: StylusTip, p: float, now: double, inp: !InputState): void =
+fn xi2_set_tool_pressure(tip: StylusTip, p: float, now: double, inp: !InputState):<!wrt> void =
     case+ tip of
     | TipNib() => input_set_stylus_pressure(p, now, inp)
     | TipEraser() => input_set_eraser_pressure(p, now, inp)
@@ -716,7 +727,7 @@ fn xi2_process_stylus_event(
     k: Xi2EvKind,
     now: double,
     inp: !InputState
-): CopyRet = let
+):<!wrt> CopyRet = let
     val axis = (dev_get(st, did)).pressure_axis
 in
     if axis >= 0 then let
@@ -739,7 +750,7 @@ fn xi2_rescan_for_unknown{ld:agz}(
     xio: !X_IO, logio: !LOG_IO | dpy: !DisplayAt(ld),
     st: &Xi2Rec,
     did: DIx
-): SlotRoute = let
+):<!exn,!ref,!wrt> SlotRoute = let
     val () = xi2_refresh_devices(xio, logio | dpy, st, ScanKeepIgnored())
 in
     case+ rescan_verdict(dev_slot(st, did)) of
@@ -759,7 +770,7 @@ fn xi2_resolve_route{ld:agz}(
     xio: !X_IO, logio: !LOG_IO | dpy: !DisplayAt(ld),
     st: &Xi2Rec,
     did: DIx
-): SlotRoute =
+):<!exn,!ref,!wrt> SlotRoute =
     case+ slot_route(dev_slot(st, did)) of
     | RouteRescan() => xi2_rescan_for_unknown(xio, logio | dpy, st, did)
     | RouteStylus() => RouteStylus()
@@ -775,7 +786,7 @@ fn xi2_handle_device_event{ld:agz}(
     k: Xi2EvKind,
     now: double,
     inp: !InputState
-): CopyRet =
+):<!exn,!ref,!wrt> CopyRet =
     case+ xi2_resolve_route(xio, logio | dpy, st, did) of
     | RouteStylus() => xi2_process_stylus_event(pf | raw, st, did, TipNib(), k, now, inp)
     | RouteEraser() => xi2_process_stylus_event(pf | raw, st, did, TipEraser(), k, now, inp)
@@ -792,7 +803,7 @@ fn xi2_handle_motion_event{ld:agz}(
     k: Xi2EvKind,
     now: double,
     inp: !InputState
-): CopyRet =
+):<!exn,!ref,!wrt> CopyRet =
     if ptr_isnot_null(data) then let
         var raw: XIRawEvent
         val cr = xcopy_raw_event(raw, data)
@@ -817,7 +828,7 @@ fn xi2_dispatch_event_type{ld:agz}(
     k: Xi2EvKind,
     now: double,
     inp: !InputState
-): CopyRet =
+):<!exn,!ref,!wrt> CopyRet =
     case+ k of
     | Xi2EvHierarchy() => (xi2_refresh_devices(xio, logio | dpy, st, ScanFresh()); CopyOk())
     | Xi2EvDeviceChanged() =>
@@ -827,7 +838,7 @@ fn xi2_dispatch_event_type{ld:agz}(
     | Xi2EvOther() => CopyOk()
 
 // Ham olay verisinin Xlib kopyalari beklenmedik donus verdiyse (ISO C'de olmaz) tek satir.
-fn report_raw_copy(logio: !LOG_IO | cr: CopyRet): void =
+fn report_raw_copy(logio: !LOG_IO | cr: CopyRet):<!exn,!ref,!wrt> void =
     case+ cr of
     | CopyOk() => ()
     | CopyOdd() => log_error(
@@ -841,7 +852,7 @@ fn xi2_process_raw_rec{ld:agz}(
     now: double,
     st: &Xi2Rec,
     inp: !InputState
-): Xi2RawOutcome =
+):<!exn,!ref,!wrt> Xi2RawOutcome =
     if p_xev.xcookie.extension != st.opcode then
         RawForeign()
     else let
@@ -869,7 +880,7 @@ fn xi2_process_raw_box{ld:agz}(
     now: double,
     xs: !Xi2State,
     inp: !InputState
-): Xi2RawOutcome = let
+):<!exn,!ref,!wrt> Xi2RawOutcome = let
     val+ @XI2_BOX(st) = xs
     val r = xi2_process_raw_rec(xio, logio | dpy, p_xev, now, st, inp)
     prval () = fold@(xs)

@@ -18,7 +18,7 @@ implement copy_ret_both(a, b) =
     | CopyOdd() => CopyOdd()
 
 // src ham C adresidir (guvenilen sinir: sozlesme yukarida); yalniz bu dosyanin sarmalayicilari verir.
-fn{a:t0p} copy_one(dst: &a? >> a, src: ptr): CopyRet = let
+fn{a:t0p} copy_one(dst: &a? >> a, src: ptr):<!wrt> CopyRet = let
     val q = c_memcpy{a}(dst, src, sizeof<a>)
 in
     if q = addr@(dst) then CopyOk() else CopyOdd()
@@ -30,7 +30,7 @@ fn{a:t0p} copy_at{l:agz}{n:int}{i:nat | i < n}(
     base: ptr(l),
     i: int(i),
     n: int(n)
-): CopyRet = copy_one<a>(dst, ptr_add<a>(base, g1int2uint_int_size(i)))
+):<!wrt> CopyRet = copy_one<a>(dst, ptr_add<a>(base, g1int2uint_int_size(i)))
 
 implement xcopy_visual_info(dst, src) = copy_one<XVisualInfo>(dst, src)
 

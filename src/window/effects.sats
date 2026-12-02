@@ -17,8 +17,8 @@ vtypedef SessionBufs = @{
     rejects = RejectBuf
 }
 
-fun session_bufs_new(): SessionBufs = "ext#session_bufs_new"
-fun session_bufs_free(b: SessionBufs): void = "ext#session_bufs_free"
+fun session_bufs_new():<!wrt> SessionBufs = "ext#session_bufs_new"
+fun session_bufs_free(b: SessionBufs):<!wrt> void = "ext#session_bufs_free"
 
 // ~/.config/minepaint/session.conf'u satir satir okur, her satiri cekirdege verir; okuma hatasi ve retler tek satir
 // olarak loglanir. Donus: cikistaki kaydetme politikasi.
@@ -27,14 +27,16 @@ fun session_load{n,nb:int}(
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
-): SavePolicy = "ext#session_load"
+):<!exn,!ref,!wrt> SavePolicy = "ext#session_load"
 
 // Oturumu atomik olarak yazar (gecici dosya + fflush + fsync + denetimli fclose + rename); basarisizlik tek satir.
 fun session_save(
     fsio: !FS_IO, logio: !LOG_IO | b: &SessionBufs,
     u: &UiState
-): void = "ext#session_save"
+):<!exn,!ref,!wrt> void = "ext#session_save"
 
 // Kaydetme bastirildiginda (SavePolicy != SaveAllowed) nedeni tek satir olarak kaydeder; SaveAllowed satir yazmaz.
 // Oturum log metinlerinin tamami effects.dats icindedir.
-fun report_save_suppressed(logio: !LOG_IO | p: SavePolicy): void = "ext#report_save_suppressed"
+fun report_save_suppressed(
+    logio: !LOG_IO | p: SavePolicy
+):<!exn,!ref,!wrt> void = "ext#report_save_suppressed"

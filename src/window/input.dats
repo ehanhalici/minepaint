@@ -40,7 +40,7 @@ in
     ()
 end
 
-fn input_snapshot(is: !InputState): InputRec = let
+fn input_snapshot(is: !InputState):<> InputRec = let
     val+ INPUT_STATE(r) = is
 in
     r
@@ -49,7 +49,7 @@ end
 // --- Basınç Değeri Yardımcıları ---
 implement input_get_default_pressure() = INPUT_DEFAULT_PRESSURE
 
-fn input_clamp_pressure(p: float): float =
+fn input_clamp_pressure(p: float):<> float =
     if p < 0.01f then
         0.01f
     else if p > 1.0f then
@@ -58,7 +58,12 @@ fn input_clamp_pressure(p: float): float =
         p
 
 // --- Kalem ve Silgi Durumu Güncelleme ---
-fn input_set_tool_pressure(tool: InputTool, p: float, now: double, is: !InputState): void = let
+fn input_set_tool_pressure(
+    tool: InputTool,
+    p: float,
+    now: double,
+    is: !InputState
+):<!wrt> void = let
     val+ @INPUT_STATE(r) = is
     val () = r := @{tool = tool, pressure = input_clamp_pressure(p), last_time = now}
     prval () = fold@(is)
@@ -71,13 +76,13 @@ implement input_set_stylus_pressure(p, now, is) = input_set_tool_pressure(ToolSt
 implement input_set_eraser_pressure(p, now, is) = input_set_tool_pressure(ToolEraser(), p, now, is)
 
 // --- Araç ve Basınç Sorgulama ---
-fn tool_is_mouse(t: InputTool): bool =
+fn tool_is_mouse(t: InputTool):<> bool =
     case+ t of
     | ToolMouse() => true
     | ToolStylus() => false
     | ToolEraser() => false
 
-fn tool_is_eraser(t: InputTool): bool =
+fn tool_is_eraser(t: InputTool):<> bool =
     case+ t of
     | ToolMouse() => false
     | ToolStylus() => false
@@ -114,7 +119,7 @@ end
 
 // --- Buton Eşleme ve Ayrıştırma (Pan / Silgi Önceliği) ---
 
-fn btn_is_pan_hold(b: MouseBtn): bool =
+fn btn_is_pan_hold(b: MouseBtn):<> bool =
     case+ b of
     | BtnMiddle() => true
     | BtnRight() => true
@@ -141,7 +146,7 @@ implement btn_is_middle(b) =
     | BtnWheelUp() => false
     | BtnWheelDown() => false
 
-fn btn_is_right(b: MouseBtn): bool =
+fn btn_is_right(b: MouseBtn):<> bool =
     case+ b of
     | BtnRight() => true
     | BtnNone() => false
@@ -159,7 +164,7 @@ implement btn_is_left(b) =
     | BtnWheelUp() => false
     | BtnWheelDown() => false
 
-fn remap_left(active_btn: MouseBtn, tip: StylusTip): MouseBtn =
+fn remap_left(active_btn: MouseBtn, tip: StylusTip):<> MouseBtn =
     case+ tip of
     | TipEraser() => BtnRight()
     | TipNib() =>
@@ -175,7 +180,7 @@ implement input_remap_button(raw_btn, active_btn, tip) =
     else
         raw_btn
 
-fn motion_held_left(active_btn: MouseBtn): MouseBtn =
+fn motion_held_left(active_btn: MouseBtn):<> MouseBtn =
     if btn_is_none(active_btn) then
         BtnLeft()
     else

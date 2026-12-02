@@ -45,7 +45,7 @@ assume WIN_IO(k:int) = win_eff(k)
 
 macdef XC_CROSSHAIR = $extval(uint, "XC_crosshair")
 
-fn event_mask(): lint =
+fn event_mask():<> lint =
     $extval(
         lint,
         "(ExposureMask | KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | StructureNotifyMask)"
@@ -54,26 +54,26 @@ fn event_mask(): lint =
 // Bilgi tasimayan Xlib donusleri (x11/x_io.sats XlibRet): beklenen deger devam, baska deger tipli sonuc; kabuk tek
 // satir loglar. XStoreName/XFree/XFreeCursor/XMapWindow/XDefineCursor/XDestroyWindow/XPeekEvent 1, XNextEvent ve
 // XCloseDisplay 0 dondurur (libX11 kaynagi).
-fn xlib_ret_one(r: int): XlibRet =
+fn xlib_ret_one(r: int):<> XlibRet =
     if r = 1 then
         XlibRetExpected()
     else
         XlibRetUnexpected()
 
 // r bir C donus degeridir (bayrak degil): beklenen 0 ile karsilastirilip tipli sonuca cevrilir.
-fn xlib_ret_zero(r: int): XlibRet =
+fn xlib_ret_zero(r: int):<> XlibRet =
     if r = 0 then
         XlibRetExpected()
     else
         XlibRetUnexpected()
 
-fn report_xlib_ret(logio: !LOG_IO | f: XlibRet, line: string): void =
+fn report_xlib_ret(logio: !LOG_IO | f: XlibRet, line: string):<!exn,!ref,!wrt> void =
     case+ f of
     | XlibRetExpected() => ()
     | XlibRetUnexpected() => log_error(logio | line)
 
 // x11/xlib_copy.sats: memcpy donusu hedef degilse (ISO C'de olmaz) tek satir.
-fn report_copy(logio: !LOG_IO | f: CopyRet): void =
+fn report_copy(logio: !LOG_IO | f: CopyRet):<!exn,!ref,!wrt> void =
     case+ f of
     | CopyOk() => ()
     | CopyOdd() => log_error(
@@ -90,7 +90,7 @@ fn create_window{w,h:pos}(
     vi: !Vis,
     w: int(w),
     h: int(h)
-): ulint = let
+):<!exn,!ref,!wrt> ulint = let
     var info: XVisualInfo
     val () = report_copy(logio | xcopy_visual_info(info, vis_addr(vi, i2sz(0))))
     val cmap = XCreateColormap(xio | dpy, root, info.visual, $extval(int, "AllocNone"))
@@ -115,7 +115,7 @@ in
 end
 
 // Boyut ipuclari: yalniz en kucuk boyut (PMinSize); XSetWMNormalHints tum alanlari mulke kopyaladigi icin digerleri 0.
-fn set_size_hints(xio: !X_IO | dpy: !Display, win: ulint): void = let
+fn set_size_hints(xio: !X_IO | dpy: !Display, win: ulint):<!exn,!ref,!wrt> void = let
     var hints: XSizeHints
     val () = hints.flags := $extval(lint, "PMinSize")
     val () = hints.x := 0
@@ -147,7 +147,7 @@ fn create_window_with_hints{w,h:pos}(
     w: int(w),
     h: int(h),
     title: string
-): ulint = let
+):<!exn,!ref,!wrt> ulint = let
     val win = create_window(logio, xio | dpy, root, vi, w, h)
     val () = set_size_hints(xio | dpy, win)
     val () = report_xlib_ret(
@@ -164,7 +164,10 @@ end
 
 // WM_DELETE_WINDOW kaydi: basarisizsa pencere yoneticisi kapatma dugmesi baglantiyi keser (oturum kaydi
 // atlanir); bu bir ret degil kurulum uyarisidir, Escape ile cikis calismaya devam eder.
-fn setup_wm_protocols(logio: !LOG_IO, xio: !X_IO | dpy: !Display, win: ulint): ulint = let
+fn setup_wm_protocols(
+    logio: !LOG_IO, xio: !X_IO | dpy: !Display,
+    win: ulint
+):<!exn,!ref,!wrt> ulint = let
     val wm = XInternAtom(xio | dpy, "WM_DELETE_WINDOW", 0)
     var proto: ulint = wm
     val ok = XSetWMProtocols(xio | dpy, win, addr@ proto, 1)
@@ -182,7 +185,7 @@ end
 
 // Claim: X_IO kaniti yalniz ekran gercekten acildiginda uretilir; display_close kaniti tuketir. Acilamayan ekranin NULL
 // tutamaci display_drop_null ile tuketilir (kaynak degildir).
-fn display_open(): [ok:bool] (option_v(X_IO, ok) | option_vt(Display, ok)) = let
+fn display_open():<!exn,!ref,!wrt> [ok:bool] (option_v(X_IO, ok) | option_vt(Display, ok)) = let
     val d = XOpenDisplay(the_null_ptr)
 in
     if display_isnot_null(d) then
@@ -193,7 +196,7 @@ in
         (None_v() | None_vt())
 end
 
-fn display_close(logio: !LOG_IO, xio: X_IO | d: Display): void = let
+fn display_close(logio: !LOG_IO, xio: X_IO | d: Display):<!exn,!ref,!wrt> void = let
     val r = XCloseDisplay(xio | d)
     prval EFF_X() = xio
 in
@@ -203,7 +206,7 @@ in
     )
 end
 
-fn vis_choose(d: !Display, screen: int): Option_vt(Vis) = let
+fn vis_choose(d: !Display, screen: int):<!exn,!ref,!wrt> Option_vt(Vis) = let
     var att = @[int][5] (GLX_RGBA, GLX_DEPTH_SIZE, 16, GLX_DOUBLEBUFFER, 0)
     val vi = glXChooseVisual(d, screen, addr@ att)
 in
@@ -215,14 +218,17 @@ in
         None_vt()
 end
 
-fn vis_release(logio: !LOG_IO, xio: !X_IO | v: Vis): void =
+fn vis_release(logio: !LOG_IO, xio: !X_IO | v: Vis):<!exn,!ref,!wrt> void =
     report_xlib_ret(
         logio | xlib_ret_one(vis_free(xio | v)),
         "{\"level\":\"warn\",\"event\":\"x_free\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
     )
 
 // Claim: GL_IO kaniti yalniz baglam gercekten olusturuldugunda uretilir; glctx_destroy kaniti tuketir.
-fn glctx_create(d: !Display, v: !Vis): [ok:bool] (option_v(GL_IO, ok) | option_vt(GlCtx, ok)) = let
+fn glctx_create(
+    d: !Display,
+    v: !Vis
+):<!exn,!ref,!wrt> [ok:bool] (option_v(GL_IO, ok) | option_vt(GlCtx, ok)) = let
     val c = glXCreateContext(d, v, the_null_ptr, GL_TRUE)
 in
     if glctx_isnot_null(c) then
@@ -233,20 +239,20 @@ in
         (None_v() | None_vt())
 end
 
-fn glctx_destroy(gio: GL_IO | d: !Display, c: GlCtx): void = let
+fn glctx_destroy(gio: GL_IO | d: !Display, c: GlCtx):<!exn,!ref,!wrt> void = let
     val () = glXDestroyContext(d, c)
     prval EFF_GL() = gio
 in
     ()
 end
 
-fn destroy_window(logio: !LOG_IO, xio: !X_IO | d: !Display, win: ulint): void =
+fn destroy_window(logio: !LOG_IO, xio: !X_IO | d: !Display, win: ulint):<!exn,!ref,!wrt> void =
     report_xlib_ret(
         logio | xlib_ret_one(XDestroyWindow(xio | d, win)),
         "{\"level\":\"warn\",\"event\":\"x_destroy_window\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
     )
 
-fn init_cursor(logio: !LOG_IO, xio: !X_IO | dpy: !Display, win: ulint): ulint = let
+fn init_cursor(logio: !LOG_IO, xio: !X_IO | dpy: !Display, win: ulint):<!exn,!ref,!wrt> ulint = let
     val cursor = XCreateFontCursor(xio | dpy, XC_CROSSHAIR)
     val () = report_xlib_ret(
         logio | xlib_ret_one(XDefineCursor(xio | dpy, win, cursor)),
@@ -258,7 +264,7 @@ end
 
 // XInput2 kurulumu: basarisizlik olumcul degildir; uygulama cekirdek isaretci olaylari ve varsayilan basincla
 // calisir (fallback=core_pointer). Neden tek satirda loglanir.
-fn xi2_report(logio: !LOG_IO | r: Xi2Init): void =
+fn xi2_report(logio: !LOG_IO | r: Xi2Init):<!exn,!ref,!wrt> void =
     case+ r of
     | Xi2Active() => ()
     | Xi2NoExtension() => log_error(
@@ -277,13 +283,18 @@ fn xi2_report(logio: !LOG_IO | r: Xi2Init): void =
 vtypedef AppResult = [ok:bool] (option_v(@(GL_IO, X_IO), ok) | option_vt(MpApp, ok))
 
 // --- app_create hata yollari: her yol o ana kadar edinilen kaynaklari ters sirada birakir ---
-fn app_fail(logio: !LOG_IO | xio: X_IO, d: Display): AppResult = let
+fn app_fail(logio: !LOG_IO | xio: X_IO, d: Display):<!exn,!ref,!wrt> AppResult = let
     val () = display_close(logio, xio | d)
 in
     (None_v() | None_vt())
 end
 
-fn app_fail_ctx(logio: !LOG_IO | xio: X_IO, d: Display, vi: Vis, win: ulint): AppResult = let
+fn app_fail_ctx(
+    logio: !LOG_IO | xio: X_IO,
+    d: Display,
+    vi: Vis,
+    win: ulint
+):<!exn,!ref,!wrt> AppResult = let
     val () = log_error(
         logio |
         "{\"level\":\"error\",\"event\":\"glx_context\",\"status\":\"failed\",\"reason\":\"create_failed\",\"fallback\":\"app_create_aborted\"}"
@@ -301,7 +312,7 @@ fn app_fail_current(
     d: Display,
     c: GlCtx,
     win: ulint
-): AppResult = let
+):<!exn,!ref,!wrt> AppResult = let
     val () = log_error(
         logio |
         "{\"level\":\"error\",\"event\":\"glx_make_current\",\"status\":\"failed\",\"reason\":\"make_current_failed\",\"fallback\":\"app_create_aborted\"}"
@@ -320,7 +331,7 @@ fn app_assemble(
     c: GlCtx,
     win: ulint,
     wm: ulint
-): AppResult = let
+):<!exn,!ref,!wrt> AppResult = let
     val cursor = init_cursor(logio, xio | d, win)
     val xs = xi2_state_new()
     val () = xi2_report(logio | xi2_init(xio, logio | d, xs))
@@ -337,7 +348,7 @@ fn app_finish(
     vi: Vis,
     win: ulint,
     wm: ulint
-): AppResult = let
+):<!exn,!ref,!wrt> AppResult = let
     val current = glXMakeCurrent(d, win, c) != 0
     val () = vis_release(logio, xio | vi)
 in
@@ -355,7 +366,7 @@ fn app_with_visual{w,h:pos}(
     w: int(w),
     h: int(h),
     title: string
-): AppResult = let
+):<!exn,!ref,!wrt> AppResult = let
     val win = create_window_with_hints(logio, xio | d, root, vi, w, h, title)
     val wm = setup_wm_protocols(logio, xio | d, win)
     val (pf | r) = glctx_create(d, vi)
@@ -379,7 +390,7 @@ fn app_with_display{w,h:pos}(
     w: int(w),
     h: int(h),
     title: string
-): AppResult = let
+):<!exn,!ref,!wrt> AppResult = let
     val screen = XDefaultScreen(d)
     val root = XRootWindow(d, screen)
 in

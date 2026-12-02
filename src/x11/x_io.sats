@@ -18,33 +18,33 @@ stadef X_IO = WIN_IO(0)
 // `p != 0`) soyut tipte baglanir ve `bool(l > null)` kanitlar; yikici `{l:agz}` tuketir. NULL tutamac (l <= null) bir
 // kaynak degildir: *_drop_null onu prelude'un C testiyle (atspre_ptr_is_null, `p == 0`; yan etkisiz satir ici islev)
 // tuketir ve sonucu `bool(l <= null)` (tipte dogru) cagiranda dallanarak tuketilir. Hicbir C cagrisi bellek birakmaz.
-fun XOpenDisplay(name: ptr(null)): [l:agez] DisplayAt(l) = "mac#XOpenDisplay"
-fun display_isnot_null{l:addr}(d: !DisplayAt(l)): bool(l > null) = "mac#atspre_ptr_isnot_null"
+fun XOpenDisplay(name: ptr(null)):<!exn,!ref,!wrt> [l:agez] DisplayAt(l) = "mac#XOpenDisplay"
+fun display_isnot_null{l:addr}(d: !DisplayAt(l)):<> bool(l > null) = "mac#atspre_ptr_isnot_null"
 fun display_drop_null{l:addr | l <= null}(
     d: DisplayAt(l)
-): bool(l <= null) = "mac#atspre_ptr_is_null"
+):<> bool(l <= null) = "mac#atspre_ptr_is_null"
 // XCloseDisplay 0 dondurur (libX11 ClDisplay.c): XlibRet ile tuketilir.
-fun XCloseDisplay{l:agz}(pf: !X_IO | d: DisplayAt(l)): int = "mac#XCloseDisplay"
+fun XCloseDisplay{l:agz}(pf: !X_IO | d: DisplayAt(l)):<!exn,!ref,!wrt> int = "mac#XCloseDisplay"
 // Makro bicimleri (DefaultScreen, RootWindow) yerine Xlib'in islev bicimleri (libX11 Macros.c; B002 makroya baglamaz).
 // Istemci tarafi okumadir (sunucuya gitmez): kanitsiz.
-fun XDefaultScreen{ld:agz}(d: !DisplayAt(ld)): int = "mac#XDefaultScreen"
-fun XRootWindow{ld:agz}(d: !DisplayAt(ld), screen: int): ulint = "mac#XRootWindow"
-fun XDefaultRootWindow{ld:agz}(d: !DisplayAt(ld)): ulint = "mac#XDefaultRootWindow"
+fun XDefaultScreen{ld:agz}(d: !DisplayAt(ld)):<> int = "mac#XDefaultScreen"
+fun XRootWindow{ld:agz}(d: !DisplayAt(ld), screen: int):<> ulint = "mac#XRootWindow"
+fun XDefaultRootWindow{ld:agz}(d: !DisplayAt(ld)):<> ulint = "mac#XDefaultRootWindow"
 
-fun vis_isnot_null{l:addr}(v: !VisAt(l)): bool(l > null) = "mac#atspre_ptr_isnot_null"
-fun vis_drop_null{l:addr | l <= null}(v: VisAt(l)): bool(l <= null) = "mac#atspre_ptr_is_null"
+fun vis_isnot_null{l:addr}(v: !VisAt(l)):<> bool(l > null) = "mac#atspre_ptr_isnot_null"
+fun vis_drop_null{l:addr | l <= null}(v: VisAt(l)):<> bool(l <= null) = "mac#atspre_ptr_is_null"
 // Tutamacin adresi: prelude'un satir ici `(char *)p + ofs` islevi, ofs tipte 0: deger p'nin kendisidir (adres
 // x11/xlib_copy.sats okumalarina kaynak olarak verilir; tutamac dogrusal kalir).
-fun vis_addr{l:addr}(v: !VisAt(l), zero: size_t(0)): ptr(l) = "mac#atspre_add_ptr_bsz"
+fun vis_addr{l:addr}(v: !VisAt(l), zero: size_t(0)):<> ptr(l) = "mac#atspre_add_ptr_bsz"
 // XFree(XVisualInfo *) 1 dondurur (libX11 XFree.c): XlibRet ile tuketilir.
-fun vis_free{l:agz}(pf: !X_IO | v: VisAt(l)): int = "mac#XFree"
+fun vis_free{l:agz}(pf: !X_IO | v: VisAt(l)):<!exn,!ref,!wrt> int = "mac#XFree"
 
 fun XCreateColormap{ld:agz}(
     pf: !X_IO | dpy: !DisplayAt(ld),
     w: ulint,
     visual: ptr,
     alloc: int
-): ulint = "mac#XCreateColormap"
+):<!exn,!ref,!wrt> ulint = "mac#XCreateColormap"
 fun XCreateWindow{ld:agz}(
     pf: !X_IO | dpy: !DisplayAt(ld),
     parent: ulint,
@@ -58,7 +58,7 @@ fun XCreateWindow{ld:agz}(
     visual: ptr,
     valuemask: ulint,
     attributes: &XSetWindowAttributes
-): ulint = "mac#XCreateWindow"
+):<!exn,!ref,!wrt> ulint = "mac#XCreateWindow"
 
 // Bilgi tasimayan Xlib donusleri (XStoreName, XFreeCursor, XFree ve XPeekEvent 1, XNextEvent 0 dondurur; libX11
 // StName.c, FreeCurs.c, XFree.c, PeekEvent.c, NextEvent.c): gercek C donus tipiyle baglanir ve ATS'te dallanarak
@@ -71,46 +71,58 @@ fun XStoreName{ld:agz}(
     pf: !X_IO | dpy: !DisplayAt(ld),
     w: ulint,
     name: string
-): int = "mac#XStoreName"
+):<!exn,!ref,!wrt> int = "mac#XStoreName"
 fun XInternAtom{ld:agz}(
     pf: !X_IO | dpy: !DisplayAt(ld),
     name: string,
     only_if_exists: int
-): ulint = "mac#"
+):<!exn,!ref,!wrt> ulint = "mac#"
 fun XSetWMProtocols{ld:agz}(
     pf: !X_IO | dpy: !DisplayAt(ld),
     w: ulint,
     atoms: ptr,
     n: int
-): int = "mac#"
+):<!exn,!ref,!wrt> int = "mac#"
 fun XSetWMNormalHints{ld:agz}(
     pf: !X_IO | dpy: !DisplayAt(ld),
     w: ulint,
     hints: &XSizeHints
-): void = "mac#"
-fun XCreateFontCursor{ld:agz}(pf: !X_IO | dpy: !DisplayAt(ld), shape: uint): ulint = "mac#"
-fun XFreeCursor{ld:agz}(pf: !X_IO | dpy: !DisplayAt(ld), cursor: ulint): int = "mac#XFreeCursor"
-fun XPending{ld:agz}(pf: !X_IO | dpy: !DisplayAt(ld)): int = "mac#"
+):<!exn,!ref,!wrt> void = "mac#"
+fun XCreateFontCursor{ld:agz}(
+    pf: !X_IO | dpy: !DisplayAt(ld),
+    shape: uint
+):<!exn,!ref,!wrt> ulint = "mac#"
+fun XFreeCursor{ld:agz}(
+    pf: !X_IO | dpy: !DisplayAt(ld),
+    cursor: ulint
+):<!exn,!ref,!wrt> int = "mac#XFreeCursor"
+fun XPending{ld:agz}(pf: !X_IO | dpy: !DisplayAt(ld)):<!exn,!ref,!wrt> int = "mac#"
 fun XNextEvent{ld:agz}(
     pf: !X_IO | dpy: !DisplayAt(ld),
     ev: &XEvent? >> XEvent
-): int = "mac#XNextEvent"
+):<!exn,!ref,!wrt> int = "mac#XNextEvent"
 fun XPeekEvent{ld:agz}(
     pf: !X_IO | dpy: !DisplayAt(ld),
     ev: &XEvent? >> XEvent
-): int = "mac#XPeekEvent"
+):<!exn,!ref,!wrt> int = "mac#XPeekEvent"
 // Tus olayinin keysym'i (index 0): Xlib'in istemci tarafindaki klavye tablosundan okunur (kanitsiz, eski davranis).
-fun XLookupKeysym(ev: &XKeyEvent, index: int): ulint = "mac#XLookupKeysym"
-fun XEventsQueued{ld:agz}(pf: !X_IO | dpy: !DisplayAt(ld), mode: int): int = "mac#"
-fun XFree(pf: !X_IO | p: ptr): int = "mac#XFree"
+fun XLookupKeysym(ev: &XKeyEvent, index: int):<!exn,!ref,!wrt> ulint = "mac#XLookupKeysym"
+fun XEventsQueued{ld:agz}(pf: !X_IO | dpy: !DisplayAt(ld), mode: int):<!exn,!ref,!wrt> int = "mac#"
+fun XFree(pf: !X_IO | p: ptr):<!exn,!ref,!wrt> int = "mac#XFree"
 // XMapWindow, XDefineCursor, XDestroyWindow 1 dondurur (libX11 MapWindow.c, DefCursor.c, DestWind.c): XlibRet.
-fun XMapWindow{ld:agz}(pf: !X_IO | d: !DisplayAt(ld), w: ulint): int = "mac#XMapWindow"
+fun XMapWindow{ld:agz}(
+    pf: !X_IO | d: !DisplayAt(ld),
+    w: ulint
+):<!exn,!ref,!wrt> int = "mac#XMapWindow"
 fun XDefineCursor{ld:agz}(
     pf: !X_IO | d: !DisplayAt(ld),
     w: ulint,
     c: ulint
-): int = "mac#XDefineCursor"
-fun XDestroyWindow{ld:agz}(pf: !X_IO | d: !DisplayAt(ld), w: ulint): int = "mac#XDestroyWindow"
+):<!exn,!ref,!wrt> int = "mac#XDefineCursor"
+fun XDestroyWindow{ld:agz}(
+    pf: !X_IO | d: !DisplayAt(ld),
+    w: ulint
+):<!exn,!ref,!wrt> int = "mac#XDestroyWindow"
 
 // XI2 / Xlib sabitleri (nesne makrolari; deger baglamasi).
 val XIAllDevices: int = "mac#XIAllDevices"
@@ -124,14 +136,14 @@ fun XIQueryDevice{ld:agz}(
     pf: !X_IO | dpy: !DisplayAt(ld),
     deviceid: int,
     ndev: &int >> int
-): [l:agez] DevListAt(l) = "mac#XIQueryDevice"
-fun devlist_isnot_null{l:addr}(d: !DevListAt(l)): bool(l > null) = "mac#atspre_ptr_isnot_null"
+):<!exn,!ref,!wrt> [l:agez] DevListAt(l) = "mac#XIQueryDevice"
+fun devlist_isnot_null{l:addr}(d: !DevListAt(l)):<> bool(l > null) = "mac#atspre_ptr_isnot_null"
 fun devlist_drop_null{l:addr | l <= null}(
     d: DevListAt(l)
-): bool(l <= null) = "mac#atspre_ptr_is_null"
-fun devlist_addr{l:addr}(d: !DevListAt(l), zero: size_t(0)): ptr(l) = "mac#atspre_add_ptr_bsz"
+):<> bool(l <= null) = "mac#atspre_ptr_is_null"
+fun devlist_addr{l:addr}(d: !DevListAt(l), zero: size_t(0)):<> ptr(l) = "mac#atspre_add_ptr_bsz"
 // XIFreeDeviceInfo istemci tarafi serbest birakmadir (void; sunucuya gitmez).
-fun XIFreeDeviceInfo{l:agz}(d: DevListAt(l)): void = "mac#XIFreeDeviceInfo"
+fun XIFreeDeviceInfo{l:agz}(d: DevListAt(l)):<!wrt> void = "mac#XIFreeDeviceInfo"
 // XI2 kurulumu: XQueryExtension Bool (0 = yok), XIQueryVersion/XISelectEvents Status (Success = basari).
 fun XQueryExtension{ld:agz}(
     pf: !X_IO | dpy: !DisplayAt(ld),
@@ -139,30 +151,33 @@ fun XQueryExtension{ld:agz}(
     major_opcode: &int >> int,
     first_event: &int >> int,
     first_error: &int >> int
-): int = "mac#XQueryExtension"
+):<!exn,!ref,!wrt> int = "mac#XQueryExtension"
 fun XIQueryVersion{ld:agz}(
     pf: !X_IO | dpy: !DisplayAt(ld),
     major: &int >> int,
     minor: &int >> int
-): int = "mac#XIQueryVersion"
+):<!exn,!ref,!wrt> int = "mac#XIQueryVersion"
 fun XISelectEvents{ld:agz}(
     pf: !X_IO | dpy: !DisplayAt(ld),
     win: ulint,
     masks: &XIEventMask,
     num_masks: int
-): int = "mac#XISelectEvents"
+):<!exn,!ref,!wrt> int = "mac#XISelectEvents"
 // Atom adi: Xlib'in ayirdigi `char *` (NULL = ad yok); XFree ile birakilir.
-fun XGetAtomName{ld:agz}(pf: !X_IO | dpy: !DisplayAt(ld), atom: ulint): Ptr0 = "mac#XGetAtomName"
+fun XGetAtomName{ld:agz}(
+    pf: !X_IO | dpy: !DisplayAt(ld),
+    atom: ulint
+):<!exn,!ref,!wrt> Ptr0 = "mac#XGetAtomName"
 // XI2 cerez verisi: True kolunda RAW_LIVE yetkisi (x11/raw_box.sats; bellek gorunumu degil), XFreeEventData tuketir.
 // Veri `cookie.data`'dadir ve yalniz x11/xlib_copy.sats ile `!RAW_LIVE` altinda okunur.
 fun XGetEventData{ld:agz}(
     pf: !X_IO | dpy: !DisplayAt(ld),
     cookie: &XGenericEventCookie
-): [ok:bool] (option_v(RAW_LIVE, ok) | bool(ok)) = "mac#XGetEventData"
+):<!exn,!ref,!wrt> [ok:bool] (option_v(RAW_LIVE, ok) | bool(ok)) = "mac#XGetEventData"
 fun XFreeEventData{ld:agz}(
     pf: !X_IO, raw: RAW_LIVE | dpy: !DisplayAt(ld),
     cookie: &XGenericEventCookie
-): void = "mac#XFreeEventData"
+):<!exn,!ref,!wrt> void = "mac#XFreeEventData"
 
 // XInput2 kurulum sonucu: kalem basinci yalniz Xi2Active iken okunur; digerlerinde uygulama cekirdek isaretci
 // olaylariyla (varsayilan basinc) calisir. Cagiran (window.dats) basarisizligi loglar.
@@ -179,12 +194,12 @@ datatype Xi2Init =
 // Temsili yalniz x11/xi2.dats'ta acik.
 absvtype Xi2State = ptr
 
-fun xi2_state_new(): Xi2State = "ext#xi2_state_new"
-fun xi2_state_free(xs: Xi2State): void = "ext#xi2_state_free"
+fun xi2_state_new():<!wrt> Xi2State = "ext#xi2_state_new"
+fun xi2_state_free(xs: Xi2State):<!wrt> void = "ext#xi2_state_free"
 fun xi2_init{ld:agz}(
     pf: !X_IO, logio: !LOG_IO | dpy: !DisplayAt(ld),
     xs: !Xi2State
-): Xi2Init = "ext#xi2_init"
+):<!exn,!ref,!wrt> Xi2Init = "ext#xi2_init"
 
 // Ham XI2 olayinin sonucu: RawHandled (XI2 cerezi, verisi alindi ve islendi), RawForeign (baska uzanti ya da
 // GenericEvent disi: XI2'ye ait degil), RawNoData (XI2 cerezi ama XGetEventData veri vermedi).
@@ -201,7 +216,7 @@ fun xi2_handle_raw_event{ld:agz}(
     now: double,
     xs: !Xi2State,
     inp: !InputState
-): void = "ext#xi2_handle_raw_event"
+):<!exn,!ref,!wrt> void = "ext#xi2_handle_raw_event"
 // Test yuzu (tests/x11/xi2_harness.c): ayni isleme, sonuc gozlenebilir: true = RawHandled.
 fun xi2_process_raw_event{ld:agz}(
     pf: !X_IO, logio: !LOG_IO | dpy: !DisplayAt(ld),
@@ -209,4 +224,4 @@ fun xi2_process_raw_event{ld:agz}(
     now: double,
     xs: !Xi2State,
     inp: !InputState
-): bool = "ext#xi2_process_raw_event"
+):<!exn,!ref,!wrt> bool = "ext#xi2_process_raw_event"

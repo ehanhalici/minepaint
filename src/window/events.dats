@@ -49,7 +49,7 @@ macdef QueuedAfterReading = $extval(int, "QueuedAfterReading")
 
 // --- Cozme: ham XEvent alanlari -> XInput (kanitsiz salt okurlar; X sabitleri yalniz burada) ---
 // X olay turu sinirda BIR kez tipli ture cozulur.
-fn xev_kind_of(t: int): XevKind =
+fn xev_kind_of(t: int):<> XevKind =
     if t = ConfigureNotify then
         XevConfigure()
     else if t = ClientMessage then
@@ -69,7 +69,7 @@ fn xev_kind_of(t: int): XevKind =
     else
         XevOther()
 
-fn key_name_of(ks: ulint): KeyName =
+fn key_name_of(ks: ulint):<> KeyName =
     if ks = XK_Escape then
         KeyEscape()
     else if ks = XK_space then
@@ -78,7 +78,7 @@ fn key_name_of(ks: ulint): KeyName =
         KeyOtherName()
 
 // Hareketteki basili tus (oncelik: orta > sag > sol).
-fn held_button_of_mask(mask: uint): HeldButton =
+fn held_button_of_mask(mask: uint):<> HeldButton =
     if g0uint_land_uint(mask, Button2Mask) != 0U then
         HeldMiddle()
     else if g0uint_land_uint(mask, Button3Mask) != 0U then
@@ -88,7 +88,7 @@ fn held_button_of_mask(mask: uint): HeldButton =
     else
         HeldNone()
 
-fn client_msg_of(atom: ulint, wm: ulint): ClientMsg =
+fn client_msg_of(atom: ulint, wm: ulint):<> ClientMsg =
     if atom = wm then
         ClientWmDelete()
     else
@@ -97,7 +97,7 @@ fn client_msg_of(atom: ulint, wm: ulint): ClientMsg =
 // Pencere boyutu ve imlec konumu (X'ten gelen C int'leri) burada BIR kez aralik tiplerine ayristirilir
 // (sys/bounded_int.hats screen_extent_try / screen_pos_try). Aralik disi deger sessizce kirpilmaz: olay XevOutOfRange
 // olur, saf adim onu uygulamaz ve FollowRejectInput ile tek satir loglanir (window/step_pure.sats XInput).
-fn decode_size(rw: int, rh: int, r: &XInput): void = let
+fn decode_size(rw: int, rh: int, r: &XInput):<!wrt> void = let
     val @(okw, w) = screen_extent_try(rw)
     val @(okh, h) = screen_extent_try(rh)
 in
@@ -107,7 +107,7 @@ in
         r.kind := XevOutOfRange()
 end
 
-fn decode_pos(rx: int, ry: int, r: &XInput): void = let
+fn decode_pos(rx: int, ry: int, r: &XInput):<!wrt> void = let
     val @(okx, x) = screen_pos_try(rx)
     val @(oky, y) = screen_pos_try(ry)
 in
@@ -119,13 +119,13 @@ end
 
 // ClientMessage data.l[0] (long) X protokolu atomunu (CARD32) tasir: unsigned long olarak okunur (eski C okuyucusuyla
 // ayni donusum: (unsigned long) l[0]).
-fn client_atom(ev: &XEvent): ulint = g0int2uint_lint_ulint(ev.xclient.data.l.[0])
+fn client_atom(ev: &XEvent):<> ulint = g0int2uint_lint_ulint(ev.xclient.data.l.[0])
 
 // X buton numarasi (1..5 ve ustu) kucuk bir isaretsiz sayidir (CARD8); saf adim int olarak ayristirir (input.dats).
-fn button_number(ev: &XEvent): int = g0uint2int_uint_int(ev.xbutton.button)
+fn button_number(ev: &XEvent):<> int = g0uint2int_uint_int(ev.xbutton.button)
 
 // Her tur yalniz kendi alanlarini okur (diger alanlar xinput_blank varsayilanidir).
-fn decode_xevent(ev: &XEvent, wm: ulint, now: double): XInput = let
+fn decode_xevent(ev: &XEvent, wm: ulint, now: double):<!exn,!ref,!wrt> XInput = let
     val k = xev_kind_of(ev.type)
     var r: XInput = xinput_blank(k, now)
     val () =
@@ -152,11 +152,11 @@ in
     r
 end
 
-fn peek_absent(): PeekInfo =
+fn peek_absent():<> PeekInfo =
     @{present = false, is_press = false, key = KeyOtherName(), key_time = 0UL}
 
 // Bakilan olay: tus alanlari yalniz KeyPress ise okunur.
-fn decode_peek(ev: &XEvent): PeekInfo =
+fn decode_peek(ev: &XEvent):<!exn,!ref,!wrt> PeekInfo =
     if ev.type = KeyPress then
         @{
             present = true,
@@ -168,11 +168,11 @@ fn decode_peek(ev: &XEvent): PeekInfo =
         @{present = true, is_press = false, key = KeyOtherName(), key_time = 0UL}
 
 // --- Yanit ureticiler (her biri kendi etki kanitiyla; yanitin tur indeksi isteginkiyle aynidir) ---
-fn perform_pending(xio: !X_IO | app: !MpApp): Reply(nk_pending, PendingCount) =
+fn perform_pending(xio: !X_IO | app: !MpApp):<!exn,!ref,!wrt> Reply(nk_pending, PendingCount) =
     @{kind = 3, body = app_pending(xio | app)}
 
 // Saat okunamazsa (gettimeofday hata dondurdu: pratikte hic) tipli ret: tek satir loglanir, zaman 0.0 olur.
-fn read_clock(logio: !LOG_IO, clk: !CLOCK_IO |): double = let
+fn read_clock(logio: !LOG_IO, clk: !CLOCK_IO |):<!exn,!ref,!wrt> double = let
     val @(ok, t) = get_time_seconds(clk | )
 in
     if ok then
@@ -187,16 +187,19 @@ in
     end
 end
 
-fn perform_clock(logio: !LOG_IO, clk: !CLOCK_IO |): Reply(nk_clock, double) =
+fn perform_clock(logio: !LOG_IO, clk: !CLOCK_IO |):<!exn,!ref,!wrt> Reply(nk_clock, double) =
     @{kind = 6, body = read_clock(logio, clk |)}
 
 // Bilgi tasimayan Xlib donusu (x11/x_io.sats XlibRet): beklenmeyen deger tek satir; normal kosuda hic yazilmaz.
-fn report_xlib_ret(logio: !LOG_IO | f: XlibRet, line: string): void =
+fn report_xlib_ret(logio: !LOG_IO | f: XlibRet, line: string):<!exn,!ref,!wrt> void =
     case+ f of
     | XlibRetExpected() => ()
     | XlibRetUnexpected() => log_error(logio | line)
 
-fn next_event(xio: !X_IO, logio: !LOG_IO | app: !MpApp, ev: &XEvent? >> XEvent): void =
+fn next_event(
+    xio: !X_IO, logio: !LOG_IO | app: !MpApp,
+    ev: &XEvent? >> XEvent
+):<!exn,!ref,!wrt> void =
     report_xlib_ret(
         logio | app_next_event(xio | app, ev),
         "{\"level\":\"warn\",\"event\":\"x_next_event\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
@@ -205,7 +208,7 @@ fn next_event(xio: !X_IO, logio: !LOG_IO | app: !MpApp, ev: &XEvent? >> XEvent):
 fn perform_read(
     xio: !X_IO, clk: !CLOCK_IO, logio: !LOG_IO | app: !MpApp,
     ev: &XEvent? >> XEvent
-): Reply(nk_xevent, XInput) = let
+):<!exn,!ref,!wrt> Reply(nk_xevent, XInput) = let
     val () = next_event(xio, logio | app, ev)
     val now = read_clock(logio, clk |)
 in
@@ -216,7 +219,7 @@ end
 fn perform_peek(
     xio: !X_IO, logio: !LOG_IO | app: !MpApp,
     nev: &XEvent? >> XEvent?
-): Reply(nk_peek, PeekInfo) =
+):<!exn,!ref,!wrt> Reply(nk_peek, PeekInfo) =
     if app_has_queued(xio | app, QueuedAfterReading) then let
         val () = report_xlib_ret(
             logio | app_peek_event(xio | app, nev),
@@ -254,7 +257,7 @@ fn perform_canvas{n,nb:int}(
     gio: !GL_IO | canvas: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     c: CanvasCmd
-): void =
+):<!exn,!ref,!wrt> void =
     case+ c.act of
     | CanvasIdle() => ()
     | CanvasDown() => cv_on_mouse_down(gio | canvas, c.x, c.y, c.btn, c.pan, c.pressure, c.now, ca)
@@ -266,7 +269,7 @@ fn perform_peek_space(
     model: &AppModel,
     peek: &XEvent? >> XEvent?,
     release_time: ulint
-): void =
+):<!exn,!ref,!wrt> void =
     case+ app_on_peek(model, release_time, perform_peek(xio, logio | app, peek)) of
     | PeekConsume() => next_event(xio, logio | app, peek)
     | PeekKeep() => ()
@@ -279,7 +282,7 @@ fn perform_follow(
     model: &AppModel,
     inp: !InputState,
     p: EventPlan
-): void =
+):<!exn,!ref,!wrt> void =
     case+ p.follow of
     | FollowNone() => ()
     | FollowXi2() => app_process_raw(xio, logio | app, ev, p.now, inp)
@@ -288,7 +291,7 @@ fn perform_follow(
 
 fn handle_event{n,nb:int}(
     gio: !GL_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | r: &WorldRec(n, nb)
-): void = let
+):<!exn,!ref,!wrt> void = let
     val p = app_on_event(
         r.model,
         perform_read(xio, clk, logio | r.app, r.ev),
@@ -308,14 +311,14 @@ fun drain{n,nb:int}{k:nat | k <= MAX_EVENTS_PER_FRAME}{i:nat | i <= k} .<k-i>. (
     gio: !GL_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | i: int(i),
     k: int(k),
     r: &WorldRec(n, nb)
-): void =
+):<!exn,!ref,!wrt> void =
     if i < k then (
         handle_event(gio, clk, xio, logio | r);
         drain(gio, clk, xio, logio | i + 1, k, r)
     ) else
         ()
 
-fn report_drain(logio: !LOG_IO | v: PendingVerdict): void =
+fn report_drain(logio: !LOG_IO | v: PendingVerdict):<!exn,!ref,!wrt> void =
     case+ v of
     | PendingRejected() => log_error(
             logio |
@@ -324,7 +327,7 @@ fn report_drain(logio: !LOG_IO | v: PendingVerdict): void =
     | PendingAccepted() => ()
 
 // Kare sonu uykusu sinyalle erken bittiyse (EINTR) kare kisa kalir: tek satir (kare basina en cok bir).
-fn report_sleep(logio: !LOG_IO | f: SleepFate): void =
+fn report_sleep(logio: !LOG_IO | f: SleepFate):<!exn,!ref,!wrt> void =
     case+ f of
     | SleepFull() => ()
     | SleepInterrupted() => log_error(
@@ -332,7 +335,7 @@ fn report_sleep(logio: !LOG_IO | f: SleepFate): void =
             "{\"level\":\"warn\",\"event\":\"frame_sleep\",\"status\":\"rejected\",\"reason\":\"interrupted\",\"fallback\":\"short_frame\"}"
         )
 
-fn setup_screen_projection(gio: !GL_IO | p: FramePlan): void = let
+fn setup_screen_projection(gio: !GL_IO | p: FramePlan):<!exn,!ref,!wrt> void = let
     val () = glViewport(gio | 0, 0, p.win_w, p.win_h)
     val () = glMatrixMode(gio | GL_PROJECTION)
     val () = glLoadIdentity(gio | )
@@ -342,13 +345,13 @@ in
     glLoadIdentity(gio | )
 end
 
-fn render_overlay(gio: !GL_IO | p: FramePlan, u: &UiState): void =
+fn render_overlay(gio: !GL_IO | p: FramePlan, u: &UiState):<!exn,!ref,!wrt> void =
     case+ p.mode of
     | RenderWithSidebar() => widgets_render(gio | p.sidebar_x, 0.0f, p.sidebar_w, p.win_h, u)
     | RenderFloatingToggle() => widgets_render_floating_toggle(gio | p.win_wf, p.now, u)
 
 // Cizim: canvas, ekran izdusumu, kenar cubugu ya da yuzen dugme, takas.
-fn present{n,nb:int}(gio: !GL_IO | r: &WorldRec(n, nb), p: FramePlan): void = let
+fn present{n,nb:int}(gio: !GL_IO | r: &WorldRec(n, nb), p: FramePlan):<!exn,!ref,!wrt> void = let
     val () = cv_render(gio | r.canvas, p.canvas_w, p.canvas_h, r.ca)
     val () = setup_screen_projection(gio | p)
     val () = render_overlay(gio | p, r.ui)
@@ -356,7 +359,7 @@ in
     app_swap(gio | r.app)
 end
 
-fn report_reject(logio: !LOG_IO | rj: FrameRejects, k: RejectKind): void =
+fn report_reject(logio: !LOG_IO | rj: FrameRejects, k: RejectKind):<!exn,!ref,!wrt> void =
     if frame_reject_due(rj, k) then
         log_error(logio | frame_reject_line(k))
     else
@@ -367,7 +370,7 @@ fn report_reject(logio: !LOG_IO | rj: FrameRejects, k: RejectKind): void =
 fun report_frame_rejects{k:nat | k <= FRAME_REJECT_KINDS} .<FRAME_REJECT_KINDS-k>. (
     logio: !LOG_IO | rj: FrameRejects,
     k: int(k)
-): void =
+):<!exn,!ref,!wrt> void =
     if k < FRAME_REJECT_KINDS then (
         report_reject(logio | rj, frame_reject_kind_at(k));
         report_frame_rejects(logio | rj, k + 1)
@@ -375,7 +378,7 @@ fun report_frame_rejects{k:nat | k <= FRAME_REJECT_KINDS} .<FRAME_REJECT_KINDS-k
         ()
 
 // Kanitsiz okuyucular (okuma bayraklari temizler).
-fn take_frame_rejects{n,nb:int}(r: &WorldRec(n, nb)): FrameRejects =
+fn take_frame_rejects{n,nb:int}(r: &WorldRec(n, nb)):<!wrt> FrameRejects =
     @{
         canvas = cv_take_rejects(r.ca),
         canvas_input = cv_take_input_reject(r.ca),
@@ -385,7 +388,7 @@ fn take_frame_rejects{n,nb:int}(r: &WorldRec(n, nb)): FrameRejects =
 // Tek kare: olaylari bosalt, ciz, retleri raporla, kare hizini sabitle. Toplam adim; donus devam/cik.
 fn step_frame{n,nb:int}(
     gio: !GL_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | r: &WorldRec(n, nb)
-): bool = let
+):<!exn,!ref,!wrt> bool = let
     val d = app_drain_plan(perform_pending(xio | r.app))
     val () = report_drain(logio | d.verdict)
     val () = drain(gio, clk, xio, logio | 0, d.count, r)
@@ -398,7 +401,7 @@ in
 end
 
 // Tek kare adimi (toplam): kutuyu odunc alir, bir kare isler, kutuyu geri verir; devam (true) ya da cik (false).
-extern fun app_step{n,nb:int}(w: !World(n, nb)): bool
+extern fun app_step{n,nb:int}(w: !World(n, nb)):<!exn,!ref,!wrt> bool
 
 implement app_step(w) = let
     val+ @WORLD(gio, xio, logio, clk, fsio | r) = w
@@ -412,10 +415,11 @@ end
 // kare adimini kullanici cikis isteyene kadar tekrarlar. Etkisi `!ntm` icerir ve metrigi yoktur; ozyineleme kuyruk
 // konumundadir, uretilen C bir `goto` dongusudur (scripts/check_tailcall.py T001 cagri cizgesinde cevrim gormez).
 // Kutuyu okumaz, kopyalamaz, serbest birakmaz: `!World` odunc alir. Canlilik tiple degil duman testleriyle sinanir.
-fun app_drive{n,nb:int}(w: !World(n, nb)):<!all> void = if app_step(w) then app_drive(w) else ()
+fun app_drive{n,nb:int}(w: !World(n, nb)):<!ntm,!exn,!ref,!wrt> void =
+    if app_step(w) then app_drive(w) else ()
 
 // Oturum yukleme: dunya kutusunun arayuz durumuna ve canvas'ina uygulanir; kaydetme politikasi kutuya yazilir.
-fn load_session{n,nb:int}(w: !World(n, nb), sb: &SessionBufs): void = let
+fn load_session{n,nb:int}(w: !World(n, nb), sb: &SessionBufs):<!exn,!ref,!wrt> void = let
     val+ @WORLD(gio, xio, logio, clk, fsio | r) = w
     val () = r.policy := session_load(fsio, logio | sb, r.canvas, r.ca, r.ui)
     prval () = fold@(w)
@@ -429,7 +433,7 @@ fn save_session(
     fsio: !FS_IO, logio: !LOG_IO | policy: SavePolicy,
     sb: &SessionBufs,
     u: &UiState
-): void =
+):<!exn,!ref,!wrt> void =
     case+ app_quit_save(policy) of
     | QuitWriteSession() => session_save(fsio, logio | sb, u)
     | QuitReportSuppressed() => report_save_suppressed(logio | policy)
@@ -442,7 +446,7 @@ fn run_app{c,n,nb:nat | c < n}(
     canvas_ptr: CanvasId(c),
     ca: CanvasArena(n, nb),
     u: UiState
-): (LOG_IO, CLOCK_IO, FS_IO | WindowRun(n, nb)) = let
+):<!ntm,!exn,!ref,!wrt>(LOG_IO, CLOCK_IO, FS_IO | WindowRun(n, nb)) = let
     var sb: SessionBufs = session_bufs_new()
     // Olay degerleri kutunun icinde, tanimsiz baslar (XEvent?): ilk okuma XNextEvent/XPeekEvent'tir.
     var ev0: XEvent?
