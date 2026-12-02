@@ -7,6 +7,7 @@ staload "sys/buf.sats"
 
 staload "sys/libc.sats"
 staload "sys/log_io.sats"
+staload "sys/ret.sats"
 staload "window/input.sats"
 staload "x11/xi2_pure.sats"
 staload "x11/event.sats"
@@ -324,7 +325,7 @@ end
 
 // Tarama sonu: rapor oncekiyle ayniysa (ayni sirada ayni retler, ayni tasma) hicbir sey yazilmaz.
 fn rej_end(logio: !LOG_IO | st: &Xi2Rec):<!exn,!ref,!wrt> void = let
-    val same = st.rej_same && (st.rej_n = st.rej_prev_n) && (st.rej_over = st.rej_prev_over)
+    val same = rej_unchanged(st.rej_same, st.rej_n, st.rej_prev_n, st.rej_over, st.rej_prev_over)
 in
     if same then () else rej_log(logio | st)
 end
@@ -351,7 +352,7 @@ fn xi2_label_is_pressure{ld:agz}(
     atom: ulint,
     did: int
 ):<!exn,!ref,!wrt> bool =
-    if atom = 0UL then
+    if ulint_is_zero(atom) then
         false
     else let
         val name = XGetAtomName(xio | dpy, atom)
@@ -359,10 +360,10 @@ fn xi2_label_is_pressure{ld:agz}(
         if ptr_isnot_null(name) then let
             val () = text_unseal(st.label)
             val r = c_strncpy(st.label, name, i2sz(XI2_LABEL_CAP))
-            val copied = r = text_raw_addr(st.label)
+            val copied = ptr_same(r, text_raw_addr(st.label))
             val () = text_seal(st.label, XI2_LABEL_CAP)
             val () = note_ret(st, copied, did)
-            val () = note_ret(st, XFree(xio | name) = 1, did)
+            val () = note_ret(st, ret_eq(XFree(xio | name), 1), did)
         in
             buf_has_substr_ci(st.label, "pressure")
         end else
@@ -406,7 +407,7 @@ fn xi2_inspect_class{ld:agz}{lc:agz}(
     var any: XIAnyClassInfo
     val () = note_copy(st, xcopy_any_class(any, cls), did)
 in
-    if any.type != XIValuatorClass then
+    if ret_ne(any.type, XIValuatorClass) then
         ()
     else let
         var v: XIValuatorClassInfo
@@ -503,7 +504,7 @@ fn xi2_inspect_single_device{ld:agz}(
 ):<!exn,!ref,!wrt> void = let
     val raw_id = info.deviceid
     val @(ok, did) = ix_try(raw_id, XI2_MAX_DEVICES)
-    val master = (info.use = XIMasterPointer) || (info.use = XIMasterKeyboard)
+    val master = ret_eq_either(info.use, XIMasterPointer, XIMasterKeyboard)
 in
     if not(ok) then
         rej_note(st, RejDeviceId(), raw_id)
@@ -583,11 +584,14 @@ fn xi2_query_version{ld:agz}(
     var maj: int = major
     var min: int = minor
 in
-    XIQueryVersion(xio | dpy, maj, min) = XSuccess
+    ret_eq(XIQueryVersion(xio | dpy, maj, min), XSuccess)
 end
 
 fn xi2_version_ok{ld:agz}(xio: !X_IO | dpy: !DisplayAt(ld)):<!exn,!ref,!wrt> bool =
-    xi2_query_version(xio | dpy, 2, 2) || xi2_query_version(xio | dpy, 2, 0)
+    if xi2_query_version(xio | dpy, 2, 2) then
+        true
+    else
+        xi2_query_version(xio | dpy, 2, 0)
 
 // Olay maskesinin b. biti (bayt b/8, bit b mod 8): b tipte maske uzunlugunun icinde (b < 8 * n).
 fn{} mask_set{n:pos}{b:nat | b < 8 * n}(m: &(@[uchar][n]), b: int(b)):<!wrt> void = let
@@ -617,7 +621,7 @@ fn xi2_select_mask{ld:agz}{n:pos | 17 < 8 * n}(
     val () = em.mask_len := len
     val () = em.mask := addr@(m)
 in
-    XISelectEvents(xio | dpy, XDefaultRootWindow(dpy), em, 1) = XSuccess
+    ret_eq(XISelectEvents(xio | dpy, XDefaultRootWindow(dpy), em, 1), XSuccess)
 end
 
 fn xi2_select_root_events{ld:agz}(xio: !X_IO | dpy: !DisplayAt(ld)):<!exn,!ref,!wrt> bool = let
@@ -651,7 +655,7 @@ fn xi2_init_rec{ld:agz}(
     var first_error: int = 0
     val ok_ext = XQueryExtension(xio | dpy, "XInputExtension", opcode, first_event, first_error)
 in
-    if ok_ext = 0 then
+    if ret_zero(ok_ext) then
         xi2_deactivate(st, Xi2NoExtension())
     else if xi2_version_ok(xio | dpy) then
         xi2_activate(xio, logio | dpy, st, opcode)
@@ -853,7 +857,7 @@ fn xi2_process_raw_rec{ld:agz}(
     st: &Xi2Rec,
     inp: !InputState
 ):<!exn,!ref,!wrt> Xi2RawOutcome =
-    if p_xev.xcookie.extension != st.opcode then
+    if ret_ne(p_xev.xcookie.extension, st.opcode) then
         RawForeign()
     else let
         val (pf | ok) = XGetEventData(xio | dpy, p_xev.xcookie)

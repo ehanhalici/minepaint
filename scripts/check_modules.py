@@ -112,7 +112,7 @@ SHELL_FACE_MODULES = ("gl", "x11", "window", "canvas", "ui", "app")
 # prfn haric) EFFECT_ALLOWED'den acik bir etki annotasyonu tasir; tip denetleyicisi cagri uyumunu denetler.
 PURE_SYS_FILES = ("src/sys/airlock.sats", "src/sys/airlock.hats", "src/sys/arena.hats", "src/sys/bounded_int.sats",
                   "src/sys/bounded_int.hats", "src/sys/buf.sats", "src/sys/libc.sats", "src/sys/nzfloat.sats",
-                  "src/sys/nzfloat.dats", "src/sys/screen_px.sats", "src/sys/text_io.sats", "src/sys/text_io.dats")
+                  "src/sys/nzfloat.dats", "src/sys/ret.sats", "src/sys/ret.dats", "src/sys/screen_px.sats", "src/sys/text_io.sats", "src/sys/text_io.dats")
 EFFECT_ALLOWED = ("<>", "<!wrt>")
 # Kabuk dosyalari (canvas'in `*_pure` / saf veri yuzu disindakiler, ui/render_gl.dats + ui/ui.sats, GL baglamalari
 # gl/gl_io.sats + gl/gl.dats) EFFECT_ALLOWED'e ek olarak G/C kumesini tasiyabilir: `!GL_IO` tutan fonksiyonlar.
@@ -207,7 +207,9 @@ RAW_FACE_IMPORTERS = {
 # --- M005 tablosu sonu ---
 
 RULE_MODE = {"M001": "block", "M002": "block", "M003": "block", "M004": "block", "M005": "block", "M006": "block",
-             "M007": "block", "M008": "block"}
+             "M007": "block", "M008": "block",
+             # M009 (kabuk fonksiyonu yalniz yorumlar) ve M008s (src/sys kabuk dosyalarinda M008 hesap yasagi): engelleyici
+             "M008s": "block", "M009": "block"}
 STRICT = False
 
 IMPORT_RE = re.compile(r'^[ \t]*(?:staload|dynload|#include)\b[^"\n]*"([^"]+)"', re.M)
@@ -444,6 +446,115 @@ def shell_violations(name, body):
     return sorted(found)
 
 
+# M009: kanit tutan kabuk fonksiyonu yalniz yorumlar; karar (karsilastirma/mantik islecleri) saf siniflayicidadir.
+IO_SET_RE = re.compile(r":<(?:!ntm,)?!exn,!ref,!wrt>")
+M009_BINDERS = frozenset(("val", "var", "and", "fun", "fn", "fnx", "implement", "prval", "prfun", "prfn", "typedef",
+                          "vtypedef", "viewtypedef", "stadef", "sortdef", "macdef", "assume", "praxi", "castfn"))
+M009_TOKEN_RE = re.compile(r"<=|>=|!=|<>|&&|\|\||<|>|=|\bandalso\b|\borelse\b")
+M009_PREFIX_RE = re.compile(r"[()\[\]{}]|=>|[;=|]|\b\w+\b")
+M009_OPERAND = r"(?:[A-Za-z_]\w*(?:\s*[+-]\s*\d+)?|\d+)"
+M009_ATOM_RE = re.compile(r"\s*\(*\s*" + M009_OPERAND + r"\s*(?:<=|>=|!=|<>|<|>|=)\s*" + M009_OPERAND + r"\s*\)*\s*$")
+M009_SPLIT_RE = re.compile(r"&&|\|\||\bandalso\b|\borelse\b")
+
+
+def m009_header_proof(header):
+    pm = SHELL_PROOF_RE.search(header)
+    if pm:
+        return "!" + pm.group(0)
+    sm = IO_SET_RE.search(re.sub(r"\s+", "", header))
+    return sm.group(0) if sm else None
+
+
+def m009_is_binder(text, i):
+    """text[i] bir `=`: onceki belirteclere geri bakarak baglayici mi (val/var/and/fun/implement ... `=`)? Parantez gruplari atlanir."""
+    toks = list(M009_PREFIX_RE.finditer(text, 0, i))
+    skip = 0
+    for m in reversed(toks):
+        t = m.group(0)
+        if t in ")]}":
+            skip += 1
+        elif t in "([{":
+            if skip == 0:
+                return False
+            skip -= 1
+        elif skip:
+            continue
+        elif t in M009_BINDERS:
+            return True
+        elif t in ("=", ";", "=>", "|") or t in ("let", "in", "then", "else", "of", "do", "end", "begin", "if", "while",
+                                                  "when", "andalso", "orelse", "case", "where", "for"):
+            return False
+    return False
+
+
+def m009_branch_end(text, a):
+    """`then` sonrasi dal: ayni grubun kapanisina (eslesmeyen `)` ya da `end`) kadar."""
+    depth = 0
+    for m in re.finditer(r"[()]|\b(?:let|begin|local|end)\b", text[a:]):
+        t = m.group(0)
+        if t in ("(", "let", "begin", "local"):
+            depth += 1
+        else:
+            depth -= 1
+            if depth < 0:
+                return a + m.start()
+    return len(text)
+
+
+def m009_guards(name, text):
+    """Izinli (metrik bekcisi) `if ... then` kosul araliklari: kosul yalniz tanimlayici/tamsayi (`ad +/- n`) karsilastirmalari
+    ve dallarindan biri fonksiyonun kendi adini cagirir."""
+    spans = []
+    stack = []
+    for m in re.finditer(r"\b(if|then)\b", text):
+        if m.group(1) == "if":
+            stack.append(m.end())
+        elif stack:
+            ca, cb = stack.pop(), m.start()
+            atoms = [x for x in M009_SPLIT_RE.split(text[ca:cb])]
+            if not all(M009_ATOM_RE.match(x) for x in atoms):
+                continue
+            branch = text[m.end():m009_branch_end(text, m.end())]
+            if re.search(r"\b%s\s*\(" % re.escape(name), branch):
+                spans.append((ca, cb))
+    return spans
+
+
+def m009_violations(name, body):
+    """Kabuk govdesinde karar: (goreli_konum, simge) listesi."""
+    text = body
+    for opener, closer, skip, only in (("{", "}", "@", STATIC_BRACE_RE), (".<", ">.", None, None), ("[", "]", None, None)):
+        text = blank_balanced(text, opener, closer, skip, only)
+    text = re.sub(r"[:=-]<[^<>=]*>|==>|=>|->|:=", lambda m: " " * len(m.group(0)), text)
+    # sablon argumani: tanimlayiciya bitisik `<T>(` / `<T>`
+    text = re.sub(r"(?<=[\w$])<[^\s<>=&|;]*(?:<[^\s<>]*>[^\s<>=&|;]*)*>",
+                  lambda m: " " * len(m.group(0)), text)
+    # kayit alani `@{a = b}`
+    for m in re.finditer(r"@\{", text):
+        depth, j = 0, m.end() - 1
+        while j < len(text):
+            if text[j] == "{":
+                depth += 1
+            elif text[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        seg = text[m.end():j]
+        seg = re.sub(r"(?<![\w=<>!])((?:^|(?<=[,{]))\s*\w+\s*)=(?![=>])", lambda x: x.group(1) + " ", seg)
+        text = text[:m.end()] + seg + text[j:]
+    guards = m009_guards(name, text)
+    found = []
+    for m in M009_TOKEN_RE.finditer(text):
+        tok = m.group(0)
+        if tok == "=" and m009_is_binder(text, m.start()):
+            continue
+        if any(a <= m.start() < b for a, b in guards):
+            continue
+        found.append((m.start(), tok))
+    return found
+
+
 def raw_face_pairs(srcs):
     """M005: sahip ve kabuk disindan ham yuz ice alan (dosya, yuz) -> satir."""
     pairs = {}
@@ -569,6 +680,31 @@ def main(argv):
                     seen.add(line)
                     add("M008", r, line, "kabuk %s (`!%s`) govdesinde hesap: `%s`; aritmetik/matematik saf dosyaya "
                         "(*_pure) tasinmali" % (name, proof, tok))
+        # M009 (src/ tamami, saf sinif haric): kanit/IO etki kumesi tutan fonksiyon yalniz yorumlar; M008s: src/sys
+        # kabuk dosyalarinda M008 hesap yasagi (rapor)
+        if r.endswith((".dats", ".hats")) and effect_class(r) != "pure":
+            for name, kind, a, hb, b in shell_defs(bare):
+                header = bare[a:hb]
+                proof = m009_header_proof(header)
+                if proof is None and kind == "implement" and name in gl_names:
+                    proof = "*_IO"
+                if proof is None:
+                    continue
+                seen = set()
+                for off, tok in m009_violations(name, bare[hb:b]):
+                    line = bare.count("\n", 0, hb + off) + 1
+                    if line not in seen:
+                        seen.add(line)
+                        add("M009", r, line, "kabuk %s (`%s`) govdesinde karar: `%s`; karar saf bir siniflayiciya (*_pure) "
+                            "tasinmali" % (name, proof, tok))
+                if module_of(r) == "sys":
+                    seen = set()
+                    for off, tok in shell_violations(name, bare[hb:b]):
+                        line = bare.count("\n", 0, hb + off) + 1
+                        if line not in seen:
+                            seen.add(line)
+                            add("M008s", r, line, "kabuk %s (`%s`) govdesinde hesap: `%s`; aritmetik/matematik saf dosyaya "
+                                "(*_pure) tasinmali" % (name, proof, tok))
         if is_root:
             continue
         # M002
@@ -743,6 +879,32 @@ def selftest():
             "fn s5(logio: !LOG_IO | xs: list_vt(int, 1)): void = case+ xs of | ~list_vt_cons(x, r) => free(r)\n"
         ),
         "src/sys/clock_io.sats": "absview CLOCK_IO\n",
+        # M009: ates etmeli 1 (`r = 0`, !X_IO), 4 (`&&`, !LOG_IO), 5 (`>=`, yalniz IO kumesi); M008s: sys kabuk hesabi (satir 10)
+        "src/window/m009_bad.dats": (
+            "fn b1(xio: !X_IO | r: int): void = if r = 0 then ()\n"
+            "fn b2(r: int): void = ()\n"
+            "fn b3(logio: !LOG_IO | a: bool, b: bool): bool =\n"
+            "    a && b\n"
+            "fn b4(x: int):<!exn,!ref,!wrt> bool = x >= 0\n"
+        ),
+        # ates etmemeli: metrik bekcisi, baglayici `=`, kayit, etki/statik `<`, desen; saf dosya; kanitsiz
+        "src/window/m009_ok.dats": (
+            "fun loop{i,n:nat | i <= n} .<n-i>. (pf: !X_IO | i: int(i), n: int(n)): void =\n"
+            "    if i < n then (draw(pf | i); loop(pf | i + 1, n))\n"
+            "fn o2{n:nat | n >= 0}(pf: !X_IO | y: int(n), p: @{a = int}):<!wrt> void = let\n"
+            "    val x = f(pf | y)\n"
+            "    var z: int = 0\n"
+            "    val q = @{a = 1, b = 2}\n"
+            "in\n"
+            "    case+ r of\n"
+            "    | A() => ()\n"
+            "    | B(k) => g<int>(k)\n"
+            "end\n"
+            "fn o3(x: int): bool = x >= 0 && x < 9\n"
+            "implement h(pf | x) = let val () = k(pf | x) in () end\n"
+        ),
+        "src/ui/m009_pure.dats": "fn p1(x: int):<!wrt> bool = x >= 0 && x < 9\n",
+        "src/sys/m009_sys.dats": "fn s1(l: !LOG_IO | x: int): int = x * 2\n",
     }
     want = {
         ("M007", "src/draw_engine/bad.dats", 1), ("M007", "src/draw_engine/bad.dats", 2),
@@ -756,6 +918,8 @@ def selftest():
         ("M008", "src/window/step_pure.dats", 1), ("M008", "src/window/step_pure.dats", 2),
         ("M008", "src/window/step_pure.dats", 5), ("M008", "src/window/shell.dats", 2),
         ("M008", "src/window/shell.dats", 4),
+        ("M009", "src/window/m009_bad.dats", 1), ("M009", "src/window/m009_bad.dats", 4),
+        ("M009", "src/window/m009_bad.dats", 5), ("M008s", "src/sys/m009_sys.dats", 1),
     }
     try:
         for r, text in files.items():
@@ -768,8 +932,9 @@ def selftest():
             main(["--root", tmp])
         got = set()
         for l in buf.getvalue().splitlines():
-            m = re.match(r"^(M00[78]) (\S+):(\d+) ", l)
-            if m:
+            m = re.match(r"^(?:\[rapor\] )?(M008s|M00[789]) (\S+):(\d+) ", l)
+            # M009 yalniz m009_* dosyalarinda karsilastirilir (diger deneme dosyalari kasitli karar icerebilir)
+            if m and (m.group(1) != "M009" or "/m009_" in m.group(2)):
                 got.add((m.group(1), m.group(2), int(m.group(3))))
     finally:
         ROOT = saved
@@ -779,7 +944,7 @@ def selftest():
         print("selftest FAIL %s ates etmedi: %s:%d" % miss)
     for extra in sorted(got - want):
         print("selftest FAIL %s yanlis alarm: %s:%d" % extra)
-    print("check_modules --selftest: %s (M007/M008 %d/%d)" % ("ok" if ok else "FAIL", len(got & want), len(want)))
+    print("check_modules --selftest: %s (M007/M008/M009 %d/%d)" % ("ok" if ok else "FAIL", len(got & want), len(want)))
     return 0 if ok else 1
 
 

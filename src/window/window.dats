@@ -5,6 +5,7 @@
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 
+staload "sys/ret.sats"
 staload "x11/event.sats"
 staload "x11/display_box.sats"
 staload "window/app_box.sats"
@@ -172,7 +173,7 @@ fn setup_wm_protocols(
     var proto: ulint = wm
     val ok = XSetWMProtocols(xio | dpy, win, addr@ proto, 1)
     val () =
-        if ok = 0 then
+        if ret_zero(ok) then
             log_error(
                 logio |
                 "{\"level\":\"warn\",\"event\":\"wm_protocols\",\"status\":\"failed\",\"reason\":\"set_protocols_failed\",\"fallback\":\"escape_key_only\"}"
@@ -349,7 +350,7 @@ fn app_finish(
     win: ulint,
     wm: ulint
 ):<!exn,!ref,!wrt> AppResult = let
-    val current = glXMakeCurrent(d, win, c) != 0
+    val current = ret_nonzero(glXMakeCurrent(d, win, c))
     val () = vis_release(logio, xio | vi)
 in
     if current then
@@ -435,7 +436,7 @@ implement app_destroy(logio, gio, xio | app) = let
     )
     // glXMakeCurrent(dpy, None, NULL) basarisizligi (Bool False: baglanti/surucu hatasi) gorunur ret olarak loglanir;
     // geri donus yolu yoktur, baglam yine yikilir (glXDestroyContext baglami gecerli olmayinca erteler).
-    val released = glXMakeCurrentNone(d, 0UL, the_null_ptr) != 0
+    val released = ret_nonzero(glXMakeCurrentNone(d, 0UL, the_null_ptr))
     val () =
         if released then
             ()
@@ -488,7 +489,7 @@ implement app_has_queued(xio | app, mode) = let
     val n = XEventsQueued(xio | d, mode)
     prval () = fold@(app)
 in
-    n > 0
+    ret_pos(n)
 end
 
 implement app_process_raw(xio, logio | app, ev, now, inp) = let

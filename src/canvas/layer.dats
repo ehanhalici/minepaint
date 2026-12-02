@@ -6,6 +6,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
+staload "sys/ret.sats"
 staload "gl/gl_io.sats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
@@ -251,7 +252,7 @@ implement layer_draw_tiles(gio | c, view, zoom, la) = let
     val+ @LAYER_BOX(ls) = la
     val n = arrayptr_get_at(ls.g_lcount, l)
     val r = (
-        if n > 0 then let
+        if ret_pos(n) then let
             val () = glEnable(gio | GL_TEXTURE_2D)
             val () = glEnable(gio | GL_BLEND)
             val () = glBlendFunc(gio | GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)

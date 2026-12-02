@@ -22,6 +22,9 @@ fn slot_keep_ignored(s: DevSlot):<> DevSlot =
     | DevStylus() => DevUnknown()
     | DevEraser() => DevUnknown()
 
+implement rej_unchanged(same, n, prev_n, over, prev_over) =
+    same && (n = prev_n) && (over = prev_over)
+
 implement slot_after_clear(s, cause) =
     case+ cause of
     | ScanFresh() => DevUnknown()

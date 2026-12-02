@@ -20,6 +20,7 @@
 staload "sys/buf.sats"
 staload "sys/fs_io.sats"
 staload "sys/log_io.sats"
+staload "sys/ret.sats"
 staload "sys/text_io.sats"
 staload "effect/need.sats"
 staload "canvas/canvas.sats"
@@ -39,6 +40,9 @@ in
 end
 
 // --- Yol ---
+// HOME tanimli ve bos degil mi (saf siniflayici; M009: kanit tutan islev yalniz yorumlar).
+fn home_is_set(s: string):<> bool = airlock_cstr_len(s) > 0
+
 // HOME + suffix yolunu tampona yazar; HOME bossa ya da yol kapasiteye sigmazsa false (yol kullanilmaz).
 fn build_session_path{n:pos}(
     fsio: !FS_IO | buf: !Text(n),
@@ -47,10 +51,10 @@ fn build_session_path{n:pos}(
 ):<!exn,!ref,!wrt> bool = let
     val home_str = getenv_or_empty(fsio | "HOME")
 in
-    if airlock_cstr_len(home_str) > 0 then let
+    if home_is_set(home_str) then let
         val r = mp_format_path(buf, cap, home_str, suffix)
     in
-        (r >= 0) && (r < cap)
+        ret_fits(r, cap)
     end else
         false
 end
@@ -59,7 +63,7 @@ end
 // karar gecici dosyanin fopen'idir (effect/need.sats DirFate).
 fn ensure_dir(fsio: !FS_IO | buf: !Text(512), suffix: string):<!exn,!ref,!wrt> bool =
     if build_session_path(fsio | buf, 512, suffix) then
-        mkdir(fsio | buf, 493u) = 0
+        ret_zero(mkdir(fsio | buf, 493u))
     else
         false
 
@@ -67,7 +71,10 @@ fn ensure_dirs(fsio: !FS_IO | buf: !Text(512)):<!exn,!ref,!wrt> DirFate = let
     val a = ensure_dir(fsio | buf, "/.config")
     val b = ensure_dir(fsio | buf, "/.config/minepaint")
 in
-    if a && b then DirsReady() else DirsNotCreated()
+    if ret_both(a, b) then
+        DirsReady()
+    else
+        DirsNotCreated()
 end
 
 // --- Okuma ---
@@ -172,13 +179,16 @@ fun put_lines{l:agz}{i:nat | i <= session_write_lines} .<session_write_lines-i>.
         SaveOk()
     else if not(fmt_line(b, i, u)) then
         SaveFormatOverflow()
-    else if fputs(fsio | b.line, f) >= 0 then
+    else if ret_nonneg(fputs(fsio | b.line, f)) then
         put_lines(fsio | f, i + 1, b, u)
     else
         SaveWriteFailed()
 
 fn sync_to_disk{l:agz}(fsio: !FS_IO | f: !FileP(l)):<!exn,!ref,!wrt> bool =
-    (fflush(fsio | f) = 0) andalso (fsync(fsio | fileno(fsio | f)) = 0)
+    if ret_zero(fflush(fsio | f)) then
+        ret_zero(fsync(fsio | fileno(fsio | f)))
+    else
+        false
 
 fn save_is_ok(fate: SaveFate):<> bool =
     case+ fate of
@@ -245,7 +255,7 @@ fn save_atomically(
     val fate =
         if not(save_is_ok(written)) then
             written
-        else if rename(fsio | b.tmp, b.path) = 0 then
+        else if ret_zero(rename(fsio | b.tmp, b.path)) then
             SaveOk()
         else
             SaveRenameFailed()
@@ -266,7 +276,7 @@ fn save_lines(fsio: !FS_IO | b: &SessionBufs, u: &UiState):<!exn,!ref,!wrt> Save
         val ok_path = build_session_path(fsio | b.path, 512, "/.config/minepaint/session.conf")
         val ok_tmp = build_session_path(fsio | b.tmp, 512, "/.config/minepaint/session.conf.tmp")
     in
-        if ok_path andalso ok_tmp then let
+        if ret_both(ok_path, ok_tmp) then let
             val @(fate, tmp) = save_atomically(fsio | b, u)
         in
             @{fate = fate, dirs = dirs, tmp = tmp}

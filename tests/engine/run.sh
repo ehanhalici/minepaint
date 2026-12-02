@@ -45,7 +45,7 @@ UNITS=(src/draw_engine/brush.dats src/draw_engine/draw_engine.dats src/draw_engi
        src/brushes/catalog.dats src/brushes/classic.dats src/brushes/deevad.dats src/brushes/dieterle.dats
        src/brushes/experimental.dats src/brushes/favorites.dats src/brushes/ramon.dats src/brushes/tanda.dats
        src/brushes/kaerhon.dats
-       src/sys/libc.dats src/sys/text_io.dats src/sys/nzfloat.dats)
+       src/sys/libc.dats src/sys/ret.dats src/sys/text_io.dats src/sys/nzfloat.dats)
 for u in "${UNITS[@]}"; do
   case "$u" in src/draw_engine/*|src/brushes/*|src/sys/*) ;; *) echo "FAIL birim listesi motor disi: $u"; exit 1 ;; esac
 done

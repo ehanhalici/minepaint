@@ -45,6 +45,15 @@ datatype RescanVerdict =
 
 fun rescan_verdict(s: DevSlot):<> RescanVerdict = "ext#xi2_rescan_verdict"
 
+// Tarama sonu raporu oncekiyle ayni mi: ayni sirada ayni retler (same), ayni sayi ve ayni tasma bayragi.
+fun rej_unchanged(
+    same: bool,
+    n: int,
+    prev_n: int,
+    over: bool,
+    prev_over: bool
+):<> bool = "ext#xi2_rej_unchanged"
+
 // --- Basinc ---
 // Ham degerin [min, max] araligina gore [0, 1] normalizasyonu (aralik bos/ters ise 1 genislik; kirpma ret degil,
 // olcek politikasidir).

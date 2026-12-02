@@ -155,17 +155,27 @@ end
 fn peek_absent():<> PeekInfo =
     @{present = false, is_press = false, key = KeyOtherName(), key_time = 0UL}
 
+fn peek_other():<> PeekInfo =
+    @{present = true, is_press = false, key = KeyOtherName(), key_time = 0UL}
+
 // Bakilan olay: tus alanlari yalniz KeyPress ise okunur.
 fn decode_peek(ev: &XEvent):<!exn,!ref,!wrt> PeekInfo =
-    if ev.type = KeyPress then
-        @{
+    case+ xev_kind_of(ev.type) of
+    | XevKeyPress() => @{
             present = true,
             is_press = true,
             key = key_name_of(XLookupKeysym(ev.xkey, 0)),
             key_time = ev.xkey.time
         }
-    else
-        @{present = true, is_press = false, key = KeyOtherName(), key_time = 0UL}
+    | XevConfigure() => peek_other()
+    | XevClient() => peek_other()
+    | XevKeyRelease() => peek_other()
+    | XevGeneric() => peek_other()
+    | XevButtonPress() => peek_other()
+    | XevButtonRelease() => peek_other()
+    | XevMotion() => peek_other()
+    | XevOther() => peek_other()
+    | XevOutOfRange() => peek_other()
 
 // --- Yanit ureticiler (her biri kendi etki kanitiyla; yanitin tur indeksi isteginkiyle aynidir) ---
 fn perform_pending(xio: !X_IO | app: !MpApp):<!exn,!ref,!wrt> Reply(nk_pending, PendingCount) =

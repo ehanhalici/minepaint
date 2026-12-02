@@ -6,6 +6,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
+staload "sys/ret.sats"
 staload "gl/gl_io.sats"
 
 #include "sys/airlock.hats"
@@ -217,7 +218,7 @@ implement cv_render(gio | h, canvas_w, canvas_h, ca) = let
     val @(ok_w, w) = screen_extent_try(canvas_w)
     val @(ok_h, hh) = screen_extent_try(canvas_h)
     val r =
-        if ok_w && ok_h then
+        if ret_both(ok_w, ok_h) then
             render_canvas(gio | h, w, hh, cs)
         else
             note_input_reject(cs)
@@ -340,7 +341,7 @@ in
 end
 
 // Fare dugmesi cv_* sinirinda BIR kez ButtonCode'a ayristirilir (aralik disi: olay islenmez, tipli ret); pan bayragi
-// `is_pan > 0` ile bool olur.
+// `ret_pos(is_pan)` ile bool olur.
 fn mouse_down_at{n,nb:int}(
     gio: !GL_IO | h: CIx,
     mx: float,
@@ -361,7 +362,7 @@ implement cv_on_mouse_down(gio | h, mx, my, btn, is_pan, pressure, now, ca) = le
     val @(ok, b) = button_code_try(btn)
     val r =
         if ok then
-            mouse_down_at(gio | h, mx, my, b, is_pan > 0, pressure, now, cs)
+            mouse_down_at(gio | h, mx, my, b, ret_pos(is_pan), pressure, now, cs)
         else
             note_input_reject(cs)
     prval () = fold@(ca)
@@ -452,7 +453,7 @@ implement cv_on_mouse_move(gio | h, mx, my, btn, is_pan, pressure, now, ca) = le
     val @(ok, b) = button_code_try(btn)
     val r =
         if ok then
-            mouse_move_at(gio | h, mx, my, b, is_pan > 0, pressure, now, cs)
+            mouse_move_at(gio | h, mx, my, b, ret_pos(is_pan), pressure, now, cs)
         else
             note_input_reject(cs)
     prval () = fold@(ca)
@@ -494,7 +495,7 @@ implement cv_on_mouse_up(gio | h, mx, my, btn, is_pan, ca) = let
     val @(ok, b) = button_code_try(btn)
     val r =
         if ok then
-            mouse_up_at(h, b, is_pan > 0, cs)
+            mouse_up_at(h, b, ret_pos(is_pan), cs)
         else
             note_input_reject(cs)
     prval () = fold@(ca)

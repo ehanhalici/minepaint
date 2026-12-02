@@ -7,6 +7,7 @@ staload "sys/buf.sats"
 staload "sys/clock_io.sats"
 staload "sys/log_io.sats"
 staload "sys/nzfloat.sats"
+staload "sys/ret.sats"
 #include "sys/airlock.hats"
 #include "sys/bounded_int.hats"
 
@@ -34,12 +35,9 @@ implement get_time_seconds(pf | ) = let
     val () = tv.tv_usec := 0L
     val r = c_gettimeofday(tv, the_null_ptr)
 in
-    if r = 0 then let
-        val sec = g0int2float_lint_double(tv.tv_sec)
-        val usec = g0int2float_lint_double(tv.tv_usec)
-    in
-        @(true, g0float_add_double(sec, dlit_div(usec, FL_1000000())))
-    end else
+    if ret_zero(r) then
+        @(true, timeval_seconds(tv.tv_sec, tv.tv_usec))
+    else
         @(false, 0.0)
 end
 
@@ -69,11 +67,10 @@ end
 // tv_nsec < 1e9 uint'e sigar), yani EINVAL yoktur; tek hata yolu sinyalle erken uyanmadir (EINTR, -1).
 implement sleep_usec(pf | usec) = let
     var ts: mp_timespec
-    val () = ts.tv_sec := g0uint2int_uint_lint(g0uint_div_uint(usec, 1000000u))
-    val () =
-        ts.tv_nsec := g0uint2int_uint_lint(g0uint_mul_uint(g0uint_mod_uint(usec, 1000000u), 1000u))
+    val () = ts.tv_sec := usec_to_sec(usec)
+    val () = ts.tv_nsec := usec_to_nsec(usec)
 in
-    if c_nanosleep(ts, the_null_ptr) = 0 then
+    if ret_zero(c_nanosleep(ts, the_null_ptr)) then
         SleepFull()
     else
         SleepInterrupted()
@@ -114,17 +111,17 @@ extern fun c_ferror{l:agz}(f: !FileP(l)):<!exn,!ref,!wrt> int = "mac#ferror"
 
 implement file_unopened(f) = if c_file_drop_null(f) then () else ()
 
-implement file_close_ok(pf | f) = c_fclose(f) = 0
+implement file_close_ok(pf | f) = ret_zero(c_fclose(f))
 
 implement file_read_stop(pf | f) =
-    if c_ferror(f) = 0 then
+    if ret_zero(c_ferror(f)) then
         ReadStopEof()
     else
         ReadStopError()
 
 extern fun c_unlink{n:int}(path: !Text(n)):<!exn,!ref,!wrt> int = "mac#unlink"
 
-implement file_remove{n}(pf | path) = c_unlink(path) = 0
+implement file_remove{n}(pf | path) = ret_zero(c_unlink(path))
 
 // --- Metin tamponlari (sys/buf.sats): saydam gorunumlu tipler, assume YOK ---
 // Blok prelude ayiricisindan (array_ptr_alloc -> ATS_MALLOC -> libc ayiricisi) alinir; mfree_gc_v(l) onu tasir.

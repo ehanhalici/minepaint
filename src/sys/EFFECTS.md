@@ -27,7 +27,7 @@ maskelenemez.
   sinifinin (`check_modules.effect_class`: saf / kabuk, asagidaki tablolar) izin verdigi acik bir kumeyi tasir;
   `ntm` yalniz `NTM_CHAIN` girdilerinde. Saf `src/sys` dosyalari `PURE_SYS_FILES` (`sys/airlock.{sats,hats}`,
   `sys/arena.hats`, `sys/bounded_int.{sats,hats}`, `sys/buf.sats`, `sys/libc.sats`, `sys/nzfloat.{sats,dats}`,
-  `sys/screen_px.sats`, `sys/text_io.{sats,dats}`); kalan `src/sys` kabuktur.
+  `sys/ret.{sats,dats}`, `sys/screen_px.sats`, `sys/text_io.{sats,dats}`); kalan `src/sys` kabuktur.
 - Negatif testler: `tests/negative/effect_*.dats` (saf cekirdek, sahne, ui, `step_pure`, `ntm` sizmasi).
 
 ## C baglamalarinin etkisi (GUVENILEN iddia)
@@ -68,6 +68,30 @@ Bir `mac#`/`ext#` C baglamasinin annotasyonu denetlenmez; C govdesi hakkinda bir
 
 Kabukta etki kaniti (`!GL_IO`, `!X_IO`, `!LOG_IO`, ...) tutan fonksiyon G/C kumesini tasir; ayni kural window/x11/app icin de gecerlidir. Kabukta `!GL_IO` tutan fonksiyon G/C kumesini, kanit tutmayan fonksiyon (`cput`, `commit_tile`, `after_motion`, ...)
 saf kumeleri tasir. `gl/glx.sats` (pencere/baglam yasam dongusu) kabuk sinifindadir: `glX*` baglamalari G/C kumesi, `glctx_isnot_null`/`glctx_drop_null` `:<>`.
+
+## Kabuk yorumlayicidir (M009)
+
+Kural (`scripts/check_modules.py` M009, engelleyici): etki kaniti tutan kabuk fonksiyonu (basliginda `!X_IO`, `!LOG_IO`,
+`!FS_IO`, `!CLOCK_IO`, `!GL_IO`, ... ya da `:<!exn,!ref,!wrt>` G/C kumesi) YALNIZ YORUMLAR. Govdesinde su ogeler vardir:
+saf plan/yanit uzerinde `case+`, baglama cagrilari, saf islev cagrilari, kanit tasima (kanit parametreleri cagrilara
+gecirilir) ve metrik bekcili kendi ozyinelemesi. `if`/`case+` yalniz bir islev cagrisinin sonucu, bir kayit alani ya da
+bir degisken uzerinde olur (`if ret_zero(fflush(..)) then ..`, `if file_is_open(f) then ..`, `not(..)` serbest).
+Karsilastirma (`= != <> < <= > >=`) ve mantik (`&& || andalso orelse`) islecleri YASAKTIR: karar saf bir siniflayiciya
+(`:<>`/`:<!wrt>`, saf dosyada ya da `:<>` yerel `fn` olarak) tasinir. Kisa devre gerekiyorsa `andalso` yerine
+`if a then b else false` yazilir (cagri sirasi ve kisa devre ayni kalir).
+
+- Istisna (metrik bekcisi): kosulu yalniz tanimlayici/tamsayi (`ad +/- n`) karsilastirmalarindan olusan ve bir dali
+  fonksiyonun KENDI adini cagiran `if i < n then ... self(i + 1)`; sayac ilerletmek karar degil siralamadir.
+- M008s: `src/sys` kabuk dosyalarinda (saf olmayan: `libc.dats`, ...) kanit tutan fonksiyonlar M008'in hesap yasagina da
+  tabidir (aritmetik, `g0int_*`/`g0uint_*`/`g0float_*` yardimcilari); zaman/boyut donusumu saf yuze tasinir
+  (`timeval_seconds`, `usec_to_sec`, `usec_to_nsec`).
+- `sys/ret.{sats,dats}` (PURE_SYS_FILES, saf): C donus degeri siniflayicilari. `ret_zero`, `ret_nonneg`, `ret_pos`,
+  `ret_nonzero`, `ret_eq`, `ret_ne`, `ret_eq_either` (X sabitleri ikinci arguman olarak kabuktan gelir),
+  `ret_fits(r, cap)`, `ret_both(a, b)` (iki taraf onceden degerlendirilmistir; kisa devre YOKTUR), `ulint_is_zero`,
+  `ptr_same`. Modullerin saf dosyalari ham X yuzu ice alamadigi icin sabit kabukta kalir ve deger olarak gecirilir.
+- Sinirlar: tarayici yalniz 0. sutundaki tanimlari (`fn/fun/implement ...`) gorur; ic ice/girintili yerel tanimlar
+  taranmaz. Bir `bool` degiskeni ya da baglama sonucu uzerinde cipla `if` (`if ok then`, `if file_is_open(f) then`)
+  tasarim geregi serbesttir: karar baglamanin dondurdugu tipli degerdedir, kabuk onu yeniden hesaplamaz.
 
 ## window, x11, app, glx, main ve NTM_CHAIN
 
