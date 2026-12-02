@@ -3,8 +3,9 @@
 #
 # ATS tip denetleyicisi kayan nokta degerlerini ve elle yazilmis C'yi bilmez; bu kapi o olgulari CBMC ile (IEEE-754
 # binary32/binary64 bit-kesin, en yakina yuvarlama; C anlami) ispatlar. Her ispat:
-#   * patsopt'un URETTIGI C uzerindedir (uygulamanin derlemesiyle ayni patsopt bayraklari, ayni
-#     `_ATS_CCOMP_PRELUDE_USER_="sys/checked_int.cats"`); elle yazilmis C kaynagin kendisidir.
+#   * patsopt'un URETTIGI C uzerindedir (uygulamanin derlemesiyle ayni patsopt bayraklari
+#     `--debug --debug2`, ayni C sistem bayraklari cmake/c_sysflags.txt; ozel C on eki YOKTUR: imzali int islemleri
+#     bounded_int.hats uzerinden prelude `atspre_g0int_*_int32` olur). src/ altinda elle yazilmis C yoktur.
 #     Ayna (elle yeniden yazilmis kopya) yoktur.
 #   * girdiler CBMC'nin belirlenimsiz degerleridir (tum bit desenleri); yalniz ATS tipinin degismezi (MP_ASSUME_TYPE)
 #     ve adi konmus dis sozlesme (MP_ASSUME_EXTERNAL) varsayilir;
@@ -22,6 +23,8 @@ set -u
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT" || exit 1
+# shellcheck source=scripts/cflags.sh
+. "$ROOT/scripts/cflags.sh"   # MP_SYSFLAGS: cmake/c_sysflags.txt (tek liste; -D... ve `-include X` ciftleri)
 PD="$ROOT/tests/proofs"
 
 if [ -z "${PATSHOME:-}" ]; then
@@ -46,7 +49,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-proofs.XXXXXX")"
+WORK="$(mktemp -d "${PROOF_TMP:-${TMPDIR:-/tmp}}/minepaint-proofs.XXXXXX")"
 if [ "$KEEP" -eq 1 ]; then echo "proofs: calisma dizini $WORK (silinmez)"; else trap 'rm -rf "$WORK"' EXIT; fi
 T0=$(date +%s)
 
@@ -61,7 +64,7 @@ gen_unit() {
   if ! patsopt --debug --debug2 "${INCLUDES[@]}" -o "$WORK/${b}_dats.c" -d "$d" > "$WORK/$b.patsopt" 2>&1; then
     echo "FAIL $d: patsopt"; head -n 15 "$WORK/$b.patsopt"; return 1
   fi
-  printf '#include "%s_dats.c"\n' "$b" > "$WORK/u_${b}.c"
+  printf '#include "mp_sys.h"\n#include "%s_dats.c"\n' "$b" > "$WORK/u_${b}.c"
 }
 for u in "${UNITS[@]}"; do
   while [ "$(jobs -rp | wc -l)" -ge "${PROOF_JOBS:-2}" ]; do wait -n 2> /dev/null || true; done
@@ -73,8 +76,24 @@ for j in $(jobs -p); do wait "$j" || gen_fail=1; done
 python3 "$PD/gen_names.py" "$WORK" "$ROOT" "${UNITS[@]}" || { echo "proofs: total=0 fail=1 (ad tablosu)"; exit 1; }
 
 # Uygulamanin C on islemcisi bayraklari (CMakeLists.txt / scripts/check_tailcall.py ile ayni -I/-D).
+# CBMC 6.9 `-include/--include X` bayragini calistirmaz (dosya yolu sayar): cmake/c_sysflags.txt'nin `-include X`
+# ciftleri $WORK/mp_sys.h icinde `#include <X>` olur; proof.h ve uretilen birim sarmalayicilari (u_*.c) onu ilk satirda
+# alir (uygulamadaki `-include` ile ayni sira/etki). -D'ler aynen gecer.
+# X11/GL baslik dizinleri derleyici sarmalayicisinin -isystem listesinden (X11/ ya da GL/ altdizini olanlar) alinir.
+: > "$WORK/mp_sys.h"
+MP_SYSFLAGS_CBMC=()
+for ((i = 0; i < ${#MP_SYSFLAGS[@]}; i++)); do
+  if [ "${MP_SYSFLAGS[$i]}" = "-include" ]; then
+    i=$((i + 1)); printf '#include <%s>\n' "${MP_SYSFLAGS[$i]}" >> "$WORK/mp_sys.h"
+  else
+    MP_SYSFLAGS_CBMC+=("${MP_SYSFLAGS[$i]}")
+  fi
+done
+for d in $(printf '%s\n' ${NIX_CFLAGS_COMPILE:-} | sed -n '/^\/nix\/store/p' | sort -u); do
+  if [ -d "$d/X11" ] || [ -d "$d/GL" ]; then MP_SYSFLAGS_CBMC+=(-I "$d"); fi
+done
 CPP=(-I "$WORK" -I "$PD" -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
-     -D GL_GLEXT_PROTOTYPES -D ATS_MEMALLOC_LIBC "-D_ATS_CCOMP_PRELUDE_USER_=\"sys/checked_int.cats\"")
+     "${MP_SYSFLAGS_CBMC[@]}")
 # Varsayilan denetimler (her ispatta; manifestte `-no:<bayrak>` ile gerekceli kaldirilabilir, --unwinding-assertions
 # kaldirilamaz). --float-overflow-check / --nan-check varsayilan degildir: IEEE +-inf/NaN tanimli davranistir ve
 # NzF siniflari NaN'i kabul eder; float ozellikleri ACIK iddialarla yazilir.

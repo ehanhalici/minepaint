@@ -1,13 +1,16 @@
 /* tests/proofs/proof.h
-   Ortak ispat basligi: uygulamanin derlemesiyle ayni on ek (checked_int.cats
-   `_ATS_CCOMP_PRELUDE_USER_` ile uretilen C'ye girer, run.sh ayni -D'yi verir), uretilen ad makrolari (mp_names.h) ve
+   Ortak ispat basligi: uygulamanin derlemesiyle ayni sistem bayraklari (cmake/c_sysflags.txt; run.sh verir), uretilen
+   ad makrolari (mp_names.h) ve
    FLit tablosu (flit_table.h; ikisi de run.sh/gen_names.py ciktisi). Girdiler CBMC'nin belirlenimsiz degerleridir
    (`nondet_*` govdesiz islevler): her bit deseni (NaN, +-inf, alt normal, +-0 dahil). Bir kisit yalniz ATS tipinin
    degismeziyse `MP_ASSUME_TYPE` ile yazilir (ispatin varsaydigi tam olarak budur). */
 #ifndef MP_PROOF_H
 #define MP_PROOF_H
 
+#include "mp_sys.h" /* cmake/c_sysflags.txt `-include` ciftleri (run.sh uretir) */
 #include <stdint.h>
+#include <stddef.h>
+#include <string.h>
 #include <limits.h>
 #include "mp_names.h"
 #include "flit_table.h"
