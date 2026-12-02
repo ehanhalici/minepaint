@@ -1,0 +1,26 @@
+# Kanitlarin dayandigi varsayimlar (tests/proofs)
+
+Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanmaz. Sinirlar (`[SINIR: ...]`) her kanitin
+`proofs.list` satirindadir. Tip degismezleri (`MP_ASSUME_TYPE`) ATS imzasindan gelir, bu listede degildir.
+
+| Ad | Varsayim | Kullanan |
+|---|---|---|
+| ARAC | CBMC'nin C/IEEE-754 modeli, patsopt'un C uretimi; `memcpy`/`strncpy` CBMC modeli | hepsi |
+| MALLOC | Harness'in `malloc`'u NULL donmez (`__CPROVER_assume(p != NULL)`) | `x11.*` |
+| SSCANF | Donus -1 ya da 0..k (k = bicimdeki donusum); yalniz ilk n cikti yazilir; k <= 4, bicim <= 31 bayt | `p3.session_*` |
+| X-BUTTON | `xbutton.button` CARD8 (<= 255) | `x11.event_readers` |
+| X-ATOM | ClientMessage `data.l[0]` CARD32 ([0, 2^32-1]) | `x11.event_readers` |
+| X-KEYSYM | `XLookupKeysym` yalniz sonuc dondurur, olayi degistirmez | `x11.event_readers` |
+| X-VALUATOR | `mask` `mask_len` bayt; `values`/`raw_values` NULL ya da popcount(maske) double | `x11.xi2_raw` |
+| X-WINDOW | Xlib/GLX pencere kurulum islevleri belgelenmis sozlesmeleriyle (`x11_window.c` modelleri) | `x11.event_adapters` |
+| XI2-SETUP | Uzanti ve surum sorgusu basarili, `XIQueryDevice` NULL (`x11.c` modelleri) | `x11.xi2_setup` |
+
+`session.c`'deki `n < k` / `n == k` varsayimlari dis sozlesme degil alan bolmesidir (bes parca birlikte butun alani orter).
+`x11.event_readers` `--conversion-check` olmadan kosar.
+
+## Kanitlanmayanlar (BEKLIYOR)
+- `eval_segment` aralik siniri ve `catmull(1)` K ulp siniri: kanitli olan yalniz "NaN degil" ve "sonlu, fark <= 64 M".
+- `x11.xi2_devices`, `x11.xi2_label`: XI2 aygit taramasi, etiket tamponu NUL'u, listenin tek kez birakilmasi (CBMC bellek asimi).
+- `x11.xi2_raw` yalniz `mask_len = 1`; 0 ve [2, 262140] kanitsiz.
+- `x11.driver`: `app_step` govdesi ve dongunun sonlanmasi.
+- Eski `DefaultScreen` ozelligi: `XDefaultScreen`/`XRootWindow` ciplak Xlib baglamasi.

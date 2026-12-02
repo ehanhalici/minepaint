@@ -1,0 +1,95 @@
+/* tests/proofs/x11_event.c: window/events.dats olay cozucusu (decode_xevent, decode_peek, client_atom, button_number),
+   patsopt'un URETTIGI C uzerinde (window_events_dats.c; window/step_pure.dats xinput_blank icin ayri birim). Eski
+   event.cats okuyuculari (mp_xevent_*) artik ATS alan erisimidir (`ev.xbutton.x`, x11/event.sats $extype_struct).
+   GUVENILEN TABAN: Xlib. XLookupKeysym C sembol duzeyinde belgelenmis sozlesmesiyle modellenir (olay okunabilir, index 0;
+   sonuc belirlenimsiz). XEvent'in icerigi KEYFI bayt desenidir (CBMC belirlenimsiz yerel birlik); yalniz X protokolunun
+   iki alan genisligi sozlesmesi varsayilir (her biri tek MP_ASSUME_EXTERNAL satiri): buton numarasi CARD8
+   (xbutton.button = u.u.detail) ve ClientMessage atomu CARD32 (data.l[0] long'a sifir genisletilir). Beklenen sonuc
+   (kehanet) ham alanlardan bagimsiz bir C zinciriyle hesaplanir; kurucu etiketleri bildirim sirasidir (TAG). */
+#include "proof.h"
+#include <X11/Xlib.h>
+#include <X11/keysym.h>
+
+static KeySym g_ks;
+static int g_ks_calls;
+KeySym XLookupKeysym(XKeyEvent *ev, int idx) {
+  MP_CHECK(__CPROVER_r_ok(ev, sizeof *ev) && idx == 0, "XLookupKeysym: olay okunabilir, index 0");
+  g_ks = nondet_ulong();
+  g_ks_calls++;
+  return g_ks;
+}
+
+#include "window_events_dats.c"
+
+/* step_pure.sats / input.sats kurucu sirasi */
+enum { XK_CONF, XK_CLIENT, XK_KPRESS, XK_KREL, XK_GEN, XK_BPRESS, XK_BREL, XK_MOTION, XK_OTHER, XK_OOR };
+enum { KN_ESC, KN_SPACE, KN_OTHER };
+enum { CM_DELETE, CM_OTHER };
+enum { HB_NONE, HB_LEFT, HB_MIDDLE, HB_RIGHT };
+
+static int kname(unsigned long ks) { return ks == XK_Escape ? KN_ESC : ks == XK_space ? KN_SPACE : KN_OTHER; }
+static int in_ext(int v) { return v >= 0 && v <= 65535; }
+static int in_pos(int v) { return v >= -65535 && v <= 65535; }
+
+void p_event_readers(void) {
+  XEvent ev;
+  unsigned long wm = nondet_ulong();
+  double now = nondet_double();
+  if (ev.type == ClientMessage) MP_ASSUME_EXTERNAL(ev.xclient.data.l[0] >= 0 && ev.xclient.data.l[0] <= 0xffffffffL);
+  if (ev.type == ButtonPress || ev.type == ButtonRelease) MP_ASSUME_EXTERNAL(ev.xbutton.button <= 255u);
+  int t = ev.type;
+  g_ks_calls = 0;
+  __typeof__(L_window_events__decode_xevent(&ev, wm, now)) r = L_window_events__decode_xevent(&ev, wm, now);
+
+  int kind, w = 0, h = 0, x = 0, y = 0, button = 0, held = HB_NONE, key = KN_OTHER, client = CM_OTHER;
+  unsigned long ktime = 0;
+  int keyed = 0;
+  if (t == ConfigureNotify) {
+    kind = XK_CONF;
+    if (in_ext(ev.xconfigure.width) && in_ext(ev.xconfigure.height)) w = ev.xconfigure.width, h = ev.xconfigure.height;
+    else kind = XK_OOR;
+  } else if (t == ClientMessage) {
+    kind = XK_CLIENT;
+    client = ((unsigned long)ev.xclient.data.l[0] == wm) ? CM_DELETE : CM_OTHER;
+  } else if (t == KeyPress || t == KeyRelease) {
+    kind = t == KeyPress ? XK_KPRESS : XK_KREL;
+    keyed = 1;
+    key = kname(g_ks);
+    ktime = ev.xkey.time;
+  } else if (t == GenericEvent) {
+    kind = XK_GEN;
+  } else if (t == ButtonPress || t == ButtonRelease) {
+    kind = t == ButtonPress ? XK_BPRESS : XK_BREL;
+    button = (int)ev.xbutton.button;
+    if (in_pos(ev.xbutton.x) && in_pos(ev.xbutton.y)) x = ev.xbutton.x, y = ev.xbutton.y;
+    else kind = XK_OOR;
+  } else if (t == MotionNotify) {
+    kind = XK_MOTION;
+    unsigned st = ev.xmotion.state;
+    held = (st & Button2Mask) ? HB_MIDDLE : (st & Button3Mask) ? HB_RIGHT : (st & Button1Mask) ? HB_LEFT : HB_NONE;
+    if (in_pos(ev.xmotion.x) && in_pos(ev.xmotion.y)) x = ev.xmotion.x, y = ev.xmotion.y;
+    else kind = XK_OOR;
+  } else {
+    kind = XK_OTHER;
+  }
+  MP_CHECK(r.atslab__kind == TAG(kind), "cozulen tur = olay turu (aralik disi boyut/konum XevOutOfRange)");
+  MP_CHECK(r.atslab__w == w && r.atslab__h == h && r.atslab__x == x && r.atslab__y == y,
+           "w/h/x/y: yalniz ilgili alan ve aralikta ise, yoksa 0");
+  MP_CHECK(r.atslab__button == button && r.atslab__button >= 0 && r.atslab__button <= 255, "buton: deger koruyan [0, 255]");
+  MP_CHECK(r.atslab__held == TAG(held) && r.atslab__key == TAG(key) && r.atslab__client == TAG(client),
+           "held/key/client kehanetle ayni");
+  MP_CHECK(r.atslab__key_time == ktime, "key_time = xkey.time (yalniz tus olayi)");
+  MP_CHECK(g_ks_calls == keyed, "XLookupKeysym yalniz tus olayinda ve bir kez");
+  MP_CHECK(d_bits(r.atslab__now) == d_bits(now), "now degismeden tasinir");
+
+  /* decode_peek: yalniz KeyPress tus alanlarini okur; digerleri present=true, is_press=false */
+  g_ks_calls = 0;
+  __typeof__(L_window_events__decode_peek(&ev)) p = L_window_events__decode_peek(&ev);
+  int press = (t == KeyPress);
+  MP_CHECK(p.atslab__present, "peek: olay var");
+  MP_CHECK((p.atslab__is_press ? 1 : 0) == press, "peek: is_press <-> KeyPress");
+  MP_CHECK(p.atslab__key == TAG(press ? kname(g_ks) : KN_OTHER), "peek: key");
+  MP_CHECK(p.atslab__key_time == (press ? (unsigned long)ev.xkey.time : 0UL), "peek: key_time");
+  MP_CHECK(g_ks_calls == press, "peek: XLookupKeysym yalniz KeyPress'te");
+  MP_END();
+}

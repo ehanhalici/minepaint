@@ -57,7 +57,9 @@ T0=$(date +%s)
 UNITS=(src/sys/nzfloat.dats src/draw_engine/color.dats src/draw_engine/mapping.dats src/draw_engine/brush.dats
        src/canvas/dab_pure.dats src/canvas/view_pure.dats src/canvas/stroke_pure.dats src/x11/xi2_pure.dats
        src/ui/layout.dats src/canvas/canvas.dats src/ui/session.dats src/ui/state.dats src/ui/palette.dats
-       src/ui/slider_id.dats src/ui/sidebar_state.dats src/brushes/catalog.dats src/effect/need.dats)
+       src/ui/slider_id.dats src/ui/sidebar_state.dats src/brushes/catalog.dats src/effect/need.dats
+       src/x11/xi2.dats src/x11/xi2_axis.dats src/x11/xlib_copy.dats src/sys/ret.dats src/sys/libc.dats
+       src/window/events.dats src/window/step_pure.dats src/window/window.dats)
 INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/share")
 gen_unit() {
   local d="$1" b
