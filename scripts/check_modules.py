@@ -94,7 +94,7 @@ RAW_FACES = {
     "src/sys/clock_io.sats": "sys",      # saat okuma, uyuma (CLOCK_IO)
     "src/x11/x_io.sats": "x11",          # X sunucusu cagrilari (X_IO)
     "src/x11/event.sats": "x11",         # XEvent C yapisinin ham alan okuyuculari (dis veri)
-    "src/x11/raw_box.sats": "x11",       # XI2 ham cerez verisi (MpRaw = ptr, RAW_LIVE)
+    "src/x11/raw_box.sats": "x11",       # XI2 ham cerez verisi yetkisi (RAW_LIVE)
     "src/gl/glx.sats": "gl",             # glX* (ekran/baglam yasam dongusu)
 }
 

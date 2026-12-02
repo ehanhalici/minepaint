@@ -195,7 +195,8 @@ fn{v:view} scene_text{n:pos | n <= UI_TEXT_CAP}(
         cur_x: float
     ): void =
         if i < n then let
-            val () = glyph_pixels<v>(pf | cur_x, y, scale, glyph_columns(text_at(str, i)))
+            val () =
+                glyph_pixels<v>(pf | cur_x, y, scale, glyph_columns(char2u2int0(text_at(str, i))))
         in
             loop(pf | str, i + 1, cur_x + char_advance)
         end else

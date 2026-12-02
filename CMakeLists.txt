@@ -100,18 +100,13 @@ target_compile_definitions(minepaint PRIVATE ATS_MEMALLOC_USER)
 # bolme islemi uretilen C'de bulunmamali: tek kapi scripts/check_tailcall.py T003/T004'tur.
 # (-I src, cmake/c_sysflags.txt ve -include src/sys/cprelude.h CMAKE_C_FLAGS'tedir; MP_NORETURN oradan gelir.)
 
-# G30 -Werror: ELLE YAZILMIS C uyarisizdir ve uyari hatadir. memalloc.c dogrudan; uretilen birimlere giren elle
-# yazilmis basliklar (cprelude.h, x11/*.cats) cmake/hand_c_probe.c sondasiyla
-# (ATS calisma zamani/prelude basliklari orada susturulur). Ikisinde de ayrica -Wconversion -Wsign-conversion
-# -Wfloat-conversion: elle yazilmis C'de ortuk daraltma ve float->int donusumu yoktur. Uretilen C (patsopt ciktisi)
+# G30 -Werror: ELLE YAZILMIS C uyarisizdir ve uyari hatadir. src/ altinda kalan tek elle yazilmis C memalloc.c'dir
+# (cprelude.h yalniz onun bildirimlerini tasir ve -include ile onunla birlikte derlenir; .cats yoktur). Ayrica
+# -Wconversion -Wsign-conversion -Wfloat-conversion: elle yazilmis C'de ortuk daraltma ve float->int donusumu yoktur. Uretilen C (patsopt ciktisi)
 # -Werror ALMAZ: patsopt'un kod bicimi -Wunused-label, -Wstrict-prototypes, -Wunused-parameter, -Wunused-function,
 # -Wpedantic (ayni tipe yapi cast'i) ve prelude CATS -Wunused-but-set-variable/-Wzero-length-array uyarilari uretir.
 set(MINEPAINT_HAND_C_WERROR -Werror -Wconversion -Wsign-conversion -Wfloat-conversion)
 set_source_files_properties(${MINEPAINT_ALLOC_C_SOURCES} PROPERTIES COMPILE_OPTIONS "${MINEPAINT_HAND_C_WERROR}")
-add_library(minepaint_hand_c_probe OBJECT "${CMAKE_SOURCE_DIR}/cmake/hand_c_probe.c")
-target_compile_definitions(minepaint_hand_c_probe PRIVATE ATS_MEMALLOC_USER)
-target_compile_options(minepaint_hand_c_probe PRIVATE ${MINEPAINT_HAND_C_WERROR})
-add_dependencies(minepaint minepaint_hand_c_probe)
 
 # G30 sanitizer yapilandirmalari (varsayilan KAPALI).
 #  MINEPAINT_SANITIZERS=ON: ASan + UBSan, -fno-sanitize-recover=all. ASan altinda GLX sifir fbconfig dondurur,

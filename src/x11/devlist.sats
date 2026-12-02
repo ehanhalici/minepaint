@@ -1,3 +1,6 @@
-// Cihaz listesi sahipli (dogrusal) tutamactir: sorgu tuketilecek bir liste verir, xi2_free_devices tuketir.
-// Tek `assume` xi2.dats icindedir.
-absvtype DevList = ptr
+// src/x11/devlist.sats
+// XI2 cihaz listesi (`XIDeviceInfo *` dizisi) sahipli C tutamacidir: XIQueryDevice uretir (`[l:agez]`),
+// XIFreeDeviceInfo tuketir (`{l:agz}`); NULL tutamac devlist_drop_null ile dusurulur (x11/x_io.sats). `assume` YOKTUR.
+// Elemanlar x11/xlib_copy.sats ile, sayisi XIQueryDevice'in bildirdigi n iken tipte `i < n` indeksle kopyalanir.
+absvtype DevListAt(l:addr) = ptr(l)
+vtypedef DevList = [l:agz] DevListAt(l)

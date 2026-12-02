@@ -7,7 +7,7 @@
 #include "sys/arena.hats"
 staload "sys/buf.sats"
 
-fn bad(): int = let
+fn bad(): char = let
     val t = text_new(16)
     val () = text_free(t)
 in

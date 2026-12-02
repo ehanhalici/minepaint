@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # XI2 kalem yolu kosum takimi (X sunucusu ve donanim GEREKMEZ; her zaman kosar).
 #
-# GERCEK src/x11/xi2.dats + src/x11/xi2_pure.dats + src/x11/xi2_axis.dats + src/window/input.dats (ve sys/libc, effect_root, airlock,
-# text_io, memalloc.c) uygulamanin bayraklariyla derlenir; GERCEK C okuyuculari (src/x11/xi2_raw.cats) cprelude.h
-# ile gelir. libX11/libXi BAGLANMAZ: okuyucularin cagirdigi X/XI2 islevleri (XIQueryDevice, XGetEventData, ...)
-# tests/x11/xi2_harness.c'de sahte tablolarla tanimlidir (baglama zamani ikamesi). Ayrinti: o dosyanin basi.
+# GERCEK src/x11/xi2.dats + src/x11/xi2_pure.dats + src/x11/xi2_axis.dats + src/x11/xlib_copy.dats + src/window/input.dats
+# (ve sys/libc, effect_root, airlock, text_io, memalloc.c) uygulamanin bayraklariyla derlenir; XI2 icin elle yazilmis C
+# yoktur (Xlib/XI2 ATS'ten dogrudan baglanir). libX11/libXi BAGLANMAZ: ATS'in cagirdigi X/XI2 islevleri (XIQueryDevice,
+# XGetEventData, ...) tests/x11/xi2_harness.c'de sahte tablolarla tanimlidir (baglama zamani ikamesi). Ayrinti: o
+# dosyanin basi.
 #
 # Kullanim (nix-shell icinde; PATSHOME gerekir):
 #   bash scripts/xi2_tests.sh            normal derleme (uygulamanin -O0 -g bayraklari)
@@ -42,7 +43,7 @@ CFLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O0 -g
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-xi2.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
-UNITS=(src/x11/xi2.dats src/x11/xi2_pure.dats src/x11/xi2_axis.dats src/window/input.dats
+UNITS=(src/x11/xi2.dats src/x11/xi2_pure.dats src/x11/xi2_axis.dats src/x11/xlib_copy.dats src/window/input.dats
        src/sys/libc.dats src/sys/effect_root.dats src/sys/text_io.dats src/sys/nzfloat.dats)
 CS=()
 for d in "${UNITS[@]}"; do

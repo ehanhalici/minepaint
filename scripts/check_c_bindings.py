@@ -4,7 +4,7 @@ sayisi, tip sinifi (tamsayi / kayan / isaretci / yapi / void) ve tamsayi/kayan g
 bildirimiyle ayni olmalidir.
 
 Yontem: cmake/c_sysflags.txt bayraklarini (sistem basliklari; CMake ile ayni liste) ve src/sys/cprelude.h'i (CMake ile ayni
--include, -I ve -D bayraklariyla; x11/event.cats ve x11/xi2_raw.cats onun icinden gelir) ve uretilen birimlerin onekini
+-include, -I ve -D bayraklariyla; src/ altinda .cats yoktur) ve uretilen birimlerin onekini
 (ATS calisma zamani + prelude CATS; kanitli int/kayan ilkeller prelude'un kendi atspre_g0int_*_int32 / atspre_g0float_div_*
 islevleridir) iceren bir sonda birimi
 `clang -Xclang -ast-dump=json -fsyntax-only` ile cozulur; ust duzey FunctionDecl dugumlerinin parametre
@@ -21,6 +21,13 @@ Kurallar:
   B004 tip sinifi farkli (tamsayi/kayan/isaretci/yapi/void)
   B005 genislik farkli (ayni sinif)
   B006 ATS tipi cozulemedi (siniflandirilamadi)
+  B008 `typedef T = $extype_struct "C tipi" of { alan = ATS tipi, ... }`: her alan C tipinde ayni adla var olmali ve
+       sinifi uymali (derleme zamani _Static_assert, ayni sonda bayraklariyla): tamsayi (int/uint/lint/ulint/llint/
+       ullint/sint/usint/char/schar/uchar/size_t/ssize_t) -> C tamsayisi, ayni genislik ve isaret; float/double -> C
+       kayan, ayni genislik; ptr/string/Stropt0 -> C isaretcisi (dizi degil); `@[T][N]` -> N elemanli C dizisi, eleman
+       T kuralina gore; baska bir `$extype_struct` typedef'i -> adlandirilmis C tipiyle uyumlu (adsiz struct/union
+       dizgesi icin ayni boyutlu record/union; alanlari kendi typedef'inde denetlenir). Siniflandirilamayan alan B008.
+  B007 `$extval(int(N), "C ifadesi")`: deger tam N olmali (statik boyut/bit sabitleme).
   B007 `$extval(T, "C ifadesi")` sabiti: ifade C'de (ayni sonda biriminde) tamsayi sabit ifadesi degil ya da degeri
        ATS tamsayi tipi T'nin araligina sigmiyor (derleme zamani _Static_assert ile denetlenir); T tamsayi degilse B006.
        Ayrica ATS `int` / bounded_int.hats'in `atspre_g0int_*_int32` baglamalari icin sizeof(int) == 4 ve
@@ -46,7 +53,7 @@ SRC = os.path.join(ROOT, "src")
 
 # Tum kurallar engelleyicidir (ihlal 0). Yeni kural ihlalliyken eklenecekse "report" ile baslar.
 RULE_MODE = {"B001": "block", "B002": "block", "B003": "block", "B004": "block", "B005": "block", "B006": "block",
-             "B007": "block"}
+             "B007": "block", "B008": "block"}
 
 # Fonksiyon-benzeri makroya bilincli baglamalar: C adi -> gerekce. Artik makro olmayan satir hatadir.
 C_MACRO_BINDINGS = {
@@ -294,7 +301,10 @@ def collect_bindings(srcs):
     return res
 
 
-EXTVAL_RE = re.compile(r'\$extval\s*\(\s*(\w+)\s*,\s*"([^"]*)"\s*\)', re.S)
+EXTVAL_RE = re.compile(r'\$extval\s*\(\s*(\w+(?:\(\s*~?\d+\s*\))?)\s*,\s*"([^"]*)"\s*\)', re.S)
+# `$extval(int(N), "E")`: ATS tipi tekil tamsayidir; C ifadesinin degeri tam N olmali (statik dizi uzunlugu / bit konumu
+# sabitlemesi, x11/event.sats XI2 maske sabitleri).
+EXTVAL_EXACT_RE = re.compile(r"^int\(\s*(~?\d+)\s*\)$")
 # ATS tamsayi tipi -> (alt, ust) C sinir ifadeleri (B007)
 EXTVAL_RANGE = {
     "int": ("INT_MIN", "INT_MAX"), "uint": ("0", "UINT_MAX"), "lint": ("LONG_MIN", "LONG_MAX"),
@@ -320,6 +330,13 @@ def check_extvals(extvals, tmpdir):
              "#define MP_FITS(E, LO, HI) ((E) < 0 ? ((long long)(E) >= (LO)) : ((unsigned long long)(E) <= (HI)))"]
     idx = {}
     for k, (r, line, t, expr) in enumerate(extvals):
+        em = EXTVAL_EXACT_RE.match(re.sub(r"\s+", "", t))
+        if em:
+            want = em.group(1).replace("~", "-")
+            idx[k] = (r, line, t, expr)
+            lines.append("#line %d \"mp_extval_%d\"" % (1, k))
+            lines.append("_Static_assert((%s) == (%s), \"mp_extval_%d\");" % (expr, want, k))
+            continue
         if t not in EXTVAL_RANGE:
             res.append(("B006", r, "B006 %s:%d $extval(%s, \"%s\"): ATS tipi tamsayi degil (denetlenemez)" % (r, line, t, expr)))
             continue
@@ -336,10 +353,106 @@ def check_extvals(extvals, tmpdir):
     for k in sorted(bad):
         r, line, t, expr = idx[k]
         res.append(("B007", r, "B007 %s:%d $extval(%s, \"%s\"): C'de tamsayi sabit ifadesi degil ya da deger %s "
-                               "araligina sigmiyor" % (r, line, t, expr, t)))
+                               "araligina sigmiyor (int(N): degeri N degil)" % (r, line, t, expr, t)))
     if p.returncode != 0 and not bad:
         sys.stderr.write(p.stderr.decode(errors="replace")[-2000:])
         raise SystemExit("check_c_bindings: $extval sondasi derlenemedi")
+    return res
+
+
+EXTSTRUCT_RE = re.compile(r'typedef\s+(\w+)\s*=\s*\$extype_struct\s*"([^"]+)"\s*of\s*\{')
+# ATS tamsayi tipi -> (bayt, isaretli mi; None = isaret denetlenmez: C `char`in isareti uygulamaya bagli)
+STRUCT_INT = {"int": (4, True), "uint": (4, False), "lint": (8, True), "ulint": (8, False), "llint": (8, True),
+              "ullint": (8, False), "sint": (2, True), "usint": (2, False), "char": (1, None), "schar": (1, True),
+              "uchar": (1, False), "size_t": (8, False), "ssize_t": (8, True)}
+STRUCT_FLT = {"float": 4, "double": 8}
+STRUCT_PTR = {"ptr", "Ptr0", "Ptr1", "string", "Stropt0", "Stropt1", "cPtr0"}
+
+
+def collect_extype_structs(srcs):
+    """[(dosya, satir, ats_adi, c_tipi, [(alan, ats_tipi, satir)])]"""
+    out = []
+    for r, (code, _) in sorted(srcs.items()):
+        for m in EXTSTRUCT_RE.finditer(code):
+            k = m.end() - 1
+            end = match_close(code, k)
+            body = code[k + 1: end]
+            fields = []
+            off = k + 1
+            for part in split_top(body, ","):
+                if part.strip():
+                    fm = re.match(r"\s*(\w+)\s*=\s*(.+?)\s*$", part, re.S)
+                    line = code.count("\n", 0, off + len(part) - len(part.lstrip())) + 1
+                    fields.append((fm.group(1), fm.group(2), line) if fm else (part.strip(), "", line))
+                off += len(part) + 1
+            out.append((r, code.count("\n", 0, m.start()) + 1, m.group(1), m.group(2), fields))
+    return out
+
+
+def struct_field_asserts(expr, aty, structs, tag):
+    """ATS alan tipi aty icin C ifadesi expr uzerine _Static_assert satirlari; None = siniflandirilamadi."""
+    aty = re.sub(r"\s+", "", aty)
+    t = "__typeof__(%s)" % expr
+    notarr = "__builtin_types_compatible_p(%s, __typeof__(&*(%s)))" % (t, expr)
+    if aty in STRUCT_INT:
+        w, sg = STRUCT_INT[aty]
+        a = ["(__builtin_classify_type(%s) == 1 || __builtin_classify_type(%s) == 3)" % (expr, expr),
+             "sizeof(%s) == %d" % (expr, w)]
+        if sg is not None:
+            a.append("(((%s)-1) < 0) == %d" % (t, 1 if sg else 0))
+        return a
+    if aty in STRUCT_FLT:
+        return ["__builtin_classify_type(%s) == 8" % expr, "sizeof(%s) == %d" % (expr, STRUCT_FLT[aty])]
+    if aty in STRUCT_PTR:
+        return ["__builtin_classify_type(%s) == 5" % expr, notarr]
+    am = re.match(r"^@\[(.+)\]\[(\d+)\]$", aty)
+    if am:
+        inner = struct_field_asserts("(%s)[0]" % expr, am.group(1), structs, tag)
+        if inner is None:
+            return None
+        return ["!" + notarr, "sizeof(%s) == %s * sizeof((%s)[0])" % (expr, am.group(2), expr)] + inner
+    if aty in structs:
+        cty = structs[aty]
+        if re.match(r"^(?:(?:struct|union)\s+)?\w+$", cty):
+            return ["__builtin_types_compatible_p(%s, %s)" % (t, cty)]
+        kind = 13 if cty.lstrip().startswith("union") else 12
+        return ["__builtin_classify_type(%s) == %d" % (expr, kind), "sizeof(%s) == sizeof(%s)" % (expr, cty)]
+    return None
+
+
+def check_extype_structs(decls, tmpdir, extra=()):
+    """B008: her $extype_struct alani C tipine karsi; dondurur [(kural, dosya, metin)]."""
+    res = []
+    structs = {name: cty for (_, _, name, cty, _) in decls}
+    probe = os.path.join(tmpdir, "c_struct_probe.c")
+    lines = []
+    idx = {}
+    k = 0
+    for (r, line, name, cty, fields) in decls:
+        for (fname, aty, fline) in fields:
+            asserts = struct_field_asserts("(((%s *)0)->%s)" % (cty, fname), aty, structs, k)
+            if asserts is None:
+                res.append(("B008", r, "B008 %s:%d %s.%s: ATS alan tipi `%s` siniflandirilamadi (denetlenemez)" % (
+                    r, fline, name, fname, aty)))
+                continue
+            idx[k] = (r, fline, name, cty, fname, aty)
+            lines.append("#line 1 \"mp_struct_%d\"" % k)
+            lines.append("_Static_assert(%s, \"mp_struct_%d\");" % (" && ".join("(%s)" % a for a in asserts), k))
+            k += 1
+    with open(probe, "w") as fh:
+        fh.write("\n".join(lines) + "\nint mp_c_struct_probe;\n")
+    cc = os.environ.get("CC_PROBE", "clang")
+    p = subprocess.run([cc] + clang_flags() + list(extra) + ["-fsyntax-only", "-Wno-c11-extensions", "-ferror-limit=0",
+                       probe], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    err = p.stderr.decode(errors="replace")
+    bad = sorted(set(int(x) for x in re.findall(r"mp_struct_(\d+):\d+:\d+: error", err)))
+    for x in bad:
+        r, fline, name, cty, fname, aty = idx[x]
+        res.append(("B008", r, "B008 %s:%d %s.%s: ATS `%s` C `%s` alaniyla uyusmuyor (ad, sinif, genislik, isaret ya da "
+                               "dizi/isaretci)" % (r, fline, name, fname, aty, cty)))
+    if p.returncode != 0 and not bad:
+        sys.stderr.write(err[-2000:])
+        raise SystemExit("check_c_bindings: $extype_struct sondasi derlenemedi")
     return res
 
 
@@ -454,15 +567,51 @@ def desugar_c(t, typedefs, depth=0):
     return t
 
 
+# B008 oz-sinama fiksturleri (uydurma ATS kaynagi; dosya yolu yalniz rapor icindir). Dogru bildirimler sessiz kalmali;
+# yanlis bildirimin her bozuk alani (genislik, isaret, sinif, ad, dizi boyu, ic ice tip) tam bir kez raporlanmali.
+B008_FIXTURE_GOOD = {"fixture/good.sats": ("""
+typedef tv = $extype_struct "struct timeval" of { tv_sec = lint, tv_usec = lint }
+typedef key = $extype_struct "XKeyEvent" of { type = int, time = ulint, keycode = uint, display = ptr }
+typedef cd = $extype_struct "union { char b[20]; short s[10]; long l[5]; }" of { l = @[lint][5], b = @[char][20] }
+typedef cm = $extype_struct "XClientMessageEvent" of { type = int, data = cd }
+typedef ev = $extype_struct "XEvent" of { type = int, xkey = key, xclient = cm }
+""", "")}
+B008_FIXTURE_BAD = {"fixture/bad.sats": ("""
+typedef tv = $extype_struct "struct timeval" of { tv_sec = int, tv_usec = lint }
+typedef key = $extype_struct "XKeyEvent" of { type = uint, time = double, keycode = uint, display = lint, nosuch = int }
+typedef cd = $extype_struct "union { char b[20]; short s[10]; long l[5]; }" of { l = @[lint][4] }
+typedef ev = $extype_struct "XEvent" of { type = int, xkey = tv }
+""", "")}
+B008_BAD_EXPECT = sorted(["tv_sec", "type", "time", "display", "nosuch", "l", "xkey"])
+
+
 def selftest():
     """B007 int genislik denetiminin ates ettigini kanitlar: gercek makinede sessiz, beklenen genislik 8 sanilinca
     (-DMP_B007_INT_BYTES=8) B007 verir."""
     with tempfile.TemporaryDirectory() as td:
         ok_run = check_int_width(td)
         bad_run = check_int_width(td, extra=["-DMP_B007_INT_BYTES=8"])
+        good_s = check_extype_structs(collect_extype_structs(B008_FIXTURE_GOOD), td)
+        bad_s = check_extype_structs(collect_extype_structs(B008_FIXTURE_BAD), td)
+        real_s = check_extype_structs(collect_extype_structs(load_ats()), td)
+        ev_good = check_extvals([("fixture/ev.sats", 1, "int(5)", "XIMaskLen(XI_LASTEVENT)"),
+                                 ("fixture/ev.sats", 2, "int(17)", "XI_RawMotion")], td)
+        ev_bad = check_extvals([("fixture/ev.sats", 1, "int(4)", "XIMaskLen(XI_LASTEVENT)"),
+                                ("fixture/ev.sats", 2, "int(16)", "XI_RawMotion")], td)
     ok = not ok_run and len(bad_run) == 1 and bad_run[0][0] == "B007"
     print("selftest B007 int_genislik: gercek=%d beklenen=0, yanlis_genislik=%d beklenen=1 %s" % (
         len(ok_run), len(bad_run), "ok" if ok else "HATA"))
+    bad_fields = sorted(re.search(r" \w+\.(\w+): ATS", t).group(1) for (_, _, t) in bad_s)
+    ok_s = not good_s and not real_s and bad_fields == B008_BAD_EXPECT
+    for _, _, t in bad_s:
+        print("selftest B008 yanlis: " + t)
+    print("selftest B008 extype_struct: dogru=%d gercek_agac=%d (beklenen 0, 0), yanlis alanlar=%s beklenen=%s %s" % (
+        len(good_s), len(real_s), bad_fields, B008_BAD_EXPECT, "ok" if ok_s else "HATA"))
+    ok = ok and ok_s
+    ok_e = not ev_good and len(ev_bad) == 2 and all(r == "B007" for r, _, _ in ev_bad)
+    print("selftest B007 int(N) sabitleme: dogru=%d (beklenen 0), yanlis=%d (beklenen 2) %s" % (
+        len(ev_good), len(ev_bad), "ok" if ok_e else "HATA"))
+    ok = ok and ok_e
     print("check_c_bindings --selftest: %s" % ("OK" if ok else "BASARISIZ"))
     return 0 if ok else 1
 
@@ -477,9 +626,10 @@ def main(argv):
     ty = AtsTypes(srcs)
     binds = collect_bindings(srcs)
     extvals = collect_extvals(srcs)
+    structs = collect_extype_structs(srcs)
     with tempfile.TemporaryDirectory() as td:
         funcs, typedefs, macros = c_side(td)
-        ext_res = check_extvals(extvals, td) + check_int_width(td)
+        ext_res = check_extvals(extvals, td) + check_int_width(td) + check_extype_structs(structs, td)
     out = list(ext_res)
     notes = []
 
@@ -560,8 +710,9 @@ def main(argv):
         for rule in sorted(RULE_MODE):
             fc = Counter(f for r, f, _ in out if r == rule)
             print("ozet %s %d  %s" % (rule, per.get(rule, 0), ", ".join("%s=%d" % kv for kv in fc.most_common(5))))
-    print("check_c_bindings: %d baglama, %d $extval, %d ihlal (engelleyici), %d rapor, %d not%s" % (
-        len(binds), len(extvals), blocking, rapor, len(notes), " [--strict]" if strict else ""))
+    print("check_c_bindings: %d baglama, %d $extval, %d $extype_struct alani, %d ihlal (engelleyici), %d rapor, %d not%s" % (
+        len(binds), len(extvals), sum(len(x[4]) for x in structs), blocking, rapor, len(notes),
+        " [--strict]" if strict else ""))
     return 1 if blocking else 0
 
 

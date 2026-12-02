@@ -14,7 +14,6 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
-staload "sys/buf.sats"
 staload "sys/fs_io.sats"
 staload "gl/gl_io.sats"
 staload "sys/clock_io.sats"
@@ -119,33 +118,34 @@ in
         r.kind := XevOutOfRange()
 end
 
+// ClientMessage data.l[0] (long) X protokolu atomunu (CARD32) tasir: unsigned long olarak okunur (eski C okuyucusuyla
+// ayni donusum: (unsigned long) l[0]).
+fn client_atom(ev: &XEvent): ulint = g0int2uint_lint_ulint(ev.xclient.data.l.[0])
+
+// X buton numarasi (1..5 ve ustu) kucuk bir isaretsiz sayidir (CARD8); saf adim int olarak ayristirir (input.dats).
+fn button_number(ev: &XEvent): int = g0uint2int_uint_int(ev.xbutton.button)
+
 // Her tur yalniz kendi alanlarini okur (diger alanlar xinput_blank varsayilanidir).
-fn decode_xevent(ev: !XEvBuf, wm: ulint, now: double): XInput = let
-    val k = xev_kind_of(mp_xevent_type(ev))
+fn decode_xevent(ev: &XEvent, wm: ulint, now: double): XInput = let
+    val k = xev_kind_of(ev.type)
     var r: XInput = xinput_blank(k, now)
     val () =
         case+ k of
-        | XevConfigure() => decode_size(mp_xevent_config_w(ev), mp_xevent_config_h(ev), r)
-        | XevClient() => r.client := client_msg_of(mp_xevent_client_atom(ev), wm)
+        | XevConfigure() => decode_size(ev.xconfigure.width, ev.xconfigure.height, r)
+        | XevClient() => r.client := client_msg_of(client_atom(ev), wm)
         | XevKeyPress() =>
-            (r.key := key_name_of(mp_xevent_keysym(ev)); r.key_time := mp_xevent_key_time(ev))
+            (r.key := key_name_of(XLookupKeysym(ev.xkey, 0)); r.key_time := ev.xkey.time)
         | XevKeyRelease() =>
-            (r.key := key_name_of(mp_xevent_keysym(ev)); r.key_time := mp_xevent_key_time(ev))
+            (r.key := key_name_of(XLookupKeysym(ev.xkey, 0)); r.key_time := ev.xkey.time)
         | XevGeneric() => ()
         | XevButtonPress() =>
-            (
-                r.button := mp_xevent_btn_button(ev);
-                decode_pos(mp_xevent_btn_x(ev), mp_xevent_btn_y(ev), r)
-            )
+            (r.button := button_number(ev); decode_pos(ev.xbutton.x, ev.xbutton.y, r))
         | XevButtonRelease() =>
-            (
-                r.button := mp_xevent_btn_button(ev);
-                decode_pos(mp_xevent_btn_x(ev), mp_xevent_btn_y(ev), r)
-            )
+            (r.button := button_number(ev); decode_pos(ev.xbutton.x, ev.xbutton.y, r))
         | XevMotion() =>
             (
-                r.held := held_button_of_mask(mp_xevent_motion_state(ev));
-                decode_pos(mp_xevent_motion_x(ev), mp_xevent_motion_y(ev), r)
+                r.held := held_button_of_mask(ev.xmotion.state);
+                decode_pos(ev.xmotion.x, ev.xmotion.y, r)
             )
         | XevOther() => ()
         | XevOutOfRange() => ()
@@ -157,13 +157,13 @@ fn peek_absent(): PeekInfo =
     @{present = false, is_press = false, key = KeyOtherName(), key_time = 0UL}
 
 // Bakilan olay: tus alanlari yalniz KeyPress ise okunur.
-fn decode_peek(ev: !XEvBuf): PeekInfo =
-    if mp_xevent_type(ev) = KeyPress then
+fn decode_peek(ev: &XEvent): PeekInfo =
+    if ev.type = KeyPress then
         @{
             present = true,
             is_press = true,
-            key = key_name_of(mp_xevent_keysym(ev)),
-            key_time = mp_xevent_key_time(ev)
+            key = key_name_of(XLookupKeysym(ev.xkey, 0)),
+            key_time = ev.xkey.time
         }
     else
         @{present = true, is_press = false, key = KeyOtherName(), key_time = 0UL}
@@ -191,35 +191,54 @@ end
 fn perform_clock(logio: !LOG_IO, clk: !CLOCK_IO |): Reply(nk_clock, double) =
     @{kind = 6, body = read_clock(logio, clk |)}
 
+// Bilgi tasimayan Xlib donusu (x11/x_io.sats XlibRet): beklenmeyen deger tek satir; normal kosuda hic yazilmaz.
+fn report_xlib_ret(logio: !LOG_IO | f: XlibRet, line: string): void =
+    case+ f of
+    | XlibRetExpected() => ()
+    | XlibRetUnexpected() => log_error(logio | line)
+
+fn next_event(xio: !X_IO, logio: !LOG_IO | app: !MpApp, ev: &XEvent? >> XEvent): void =
+    report_xlib_ret(
+        logio | app_next_event(xio | app, ev),
+        "{\"level\":\"warn\",\"event\":\"x_next_event\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
+    )
+
 fn perform_read(
     xio: !X_IO, clk: !CLOCK_IO, logio: !LOG_IO | app: !MpApp,
-    ev: !XEvBuf
+    ev: &XEvent? >> XEvent
 ): Reply(nk_xevent, XInput) = let
-    val () = app_next_event(xio | app, ev)
+    val () = next_event(xio, logio | app, ev)
     val now = read_clock(logio, clk |)
 in
     @{kind = 4, body = decode_xevent(ev, app_wm_delete(app), now)}
 end
 
 // Kuyrukta olay yoksa bakilmaz (XPeekEvent bloklardi).
-fn perform_peek(xio: !X_IO | app: !MpApp, nev: !XEvBuf): Reply(nk_peek, PeekInfo) =
+fn perform_peek(
+    xio: !X_IO, logio: !LOG_IO | app: !MpApp,
+    nev: &XEvent? >> XEvent?
+): Reply(nk_peek, PeekInfo) =
     if app_has_queued(xio | app, QueuedAfterReading) then let
-        val () = app_peek_event(xio | app, nev)
+        val () = report_xlib_ret(
+            logio | app_peek_event(xio | app, nev),
+            "{\"level\":\"warn\",\"event\":\"x_peek_event\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
+        )
     in
         @{kind = 5, body = decode_peek(nev)}
     end else
         @{kind = 5, body = peek_absent()}
 
 // --- Dunya kutusu: dongu boyunca yasayan her sey (tek tahsis; olay basina tahsis yok) ---
-// ev: olay tamponu; peek: bakis/tuketme tamponu (bosluk otomatik tekrari); model: saf adimin durumu; policy: oturum
+// ev: olay degeri (XEvent, kutunun icinde); peek: bakis/tuketme degeri (bosluk otomatik tekrari); ikisi de dongu
+// basinda tanimsizdir (XEvent?) ve yalniz XNextEvent/XPeekEvent'in yazdigi karede okunur; model: saf adimin durumu; policy: oturum
 // yuklemesinden gelen kaydetme karari. Kanitlar (GL/X pencereyle dogar, LOG/CLOCK/FS ortamdan devredilir) kutuyla
 // birlikte tasinir ve kutu bozulunca geri alinir.
 // ca/canvas: canvas arenasi ve tutamaci ayni statik indeksi tasir (tutamac c < n, CanvasIn(n)): cv_* cagrilari
 // tutamaci yeniden denetlemez.
 vtypedef WorldRec(n:int,nb:int) = @{
     app = MpApp,
-    ev = XEvBuf,
-    peek = XEvBuf,
+    ev = XEvent?,
+    peek = XEvent?,
     inp = InputState,
     ca = CanvasArena(n, nb),
     canvas = CanvasIn(n),
@@ -243,16 +262,29 @@ fn perform_canvas{n,nb:int}(
     | CanvasMove() => cv_on_mouse_move(gio | canvas, c.x, c.y, c.btn, c.pan, c.pressure, c.now, ca)
     | CanvasUp() => cv_on_mouse_up(gio | canvas, c.x, c.y, c.btn, c.pan, ca)
 
-fn perform_peek_space{n,nb:int}(xio: !X_IO | r: &WorldRec(n, nb), release_time: ulint): void =
-    case+ app_on_peek(r.model, release_time, perform_peek(xio | r.app, r.peek)) of
-    | PeekConsume() => app_next_event(xio | r.app, r.peek)
+fn perform_peek_space(
+    xio: !X_IO, logio: !LOG_IO | app: !MpApp,
+    model: &AppModel,
+    peek: &XEvent? >> XEvent?,
+    release_time: ulint
+): void =
+    case+ app_on_peek(model, release_time, perform_peek(xio, logio | app, peek)) of
+    | PeekConsume() => next_event(xio, logio | app, peek)
     | PeekKeep() => ()
 
-fn perform_follow{n,nb:int}(xio: !X_IO, logio: !LOG_IO | r: &WorldRec(n, nb), p: EventPlan): void =
+// ev: bu karede okunmus olay (XI2 cerezi buradan islenir); peek: bosluk tekrarinin bakis degeri.
+fn perform_follow(
+    xio: !X_IO, logio: !LOG_IO | app: !MpApp,
+    ev: &XEvent,
+    peek: &XEvent? >> XEvent?,
+    model: &AppModel,
+    inp: !InputState,
+    p: EventPlan
+): void =
     case+ p.follow of
     | FollowNone() => ()
-    | FollowXi2() => app_process_raw(xio, logio | r.app, r.ev, p.now, r.inp)
-    | FollowPeekSpace() => perform_peek_space(xio | r, p.key_time)
+    | FollowXi2() => app_process_raw(xio, logio | app, ev, p.now, inp)
+    | FollowPeekSpace() => perform_peek_space(xio, logio | app, model, peek, p.key_time)
     | FollowRejectInput() => log_error(logio | event_reject_line())
 
 fn handle_event{n,nb:int}(
@@ -268,7 +300,7 @@ fn handle_event{n,nb:int}(
     )
     val () = perform_canvas(gio | r.canvas, r.ca, p.canvas)
 in
-    perform_follow(xio, logio | r, p)
+    perform_follow(xio, logio | r.app, r.ev, r.peek, r.model, r.inp, p)
 end
 
 // Kare basinda belirlenen sayida olay (DrainPlan: en cok MAX_EVENTS_PER_FRAME; kalan X kuyrugunda sonraki kareye
@@ -425,11 +457,13 @@ fn run_app{c,n,nb:nat | c < n}(
     u: UiState
 ): (LOG_IO, CLOCK_IO, FS_IO | WindowRun(n, nb)) = let
     var sb: SessionBufs = session_bufs_new()
+    // Olay degerleri kutunun icinde, tanimsiz baslar (XEvent?): ilk okuma XNextEvent/XPeekEvent'tir.
+    var ev0: XEvent?
     val w = WORLD{n,nb}(
         gio, xio, logio, clk, fsio | @{
             app = app,
-            ev = buf_new{KIND_XEV}(256),
-            peek = buf_new{KIND_XEV}(256),
+            ev = ev0,
+            peek = ev0,
             inp = input_state_new(),
             ca = ca,
             canvas = canvas_ptr,
@@ -449,8 +483,6 @@ fn run_app{c,n,nb:nat | c < n}(
     val () = mem_alloc_mark(logio1, fsio1 | "save_end")
     val () = session_bufs_free(sb)
     val () = input_state_free(r.inp)
-    val () = buf_free(r.peek)
-    val () = buf_free(r.ev)
     val () = app_destroy(logio1, gio1, xio1 | r.app)
 in
     (logio1, clk1, fsio1 | @(0, r.ca, ui1))

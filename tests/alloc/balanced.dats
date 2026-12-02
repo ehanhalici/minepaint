@@ -1,5 +1,5 @@
 // G25: dengeli tahsis/serbest birakma (datavtype, list_vt, arrayptr, Some_vt, kapanis, prelude dizesi,
-// Text/Buf heap_new) sonunda canli ATS blok sayisi 0 olmali. Ara sayac da artmis olmali (sayac gercekten sayiyor).
+// iki Text: array_ptr_alloc) sonunda canli ATS blok sayisi 0 olmali. Ara sayac da artmis olmali (sayac gercekten sayiyor).
 // beklenen-rc: 0
 // beklenen: "event":"mem_live","blocks":0,"bytes":0\}
 // ortam: MINEPAINT_MEMCHECK=1
@@ -34,7 +34,7 @@ implement main0() = let
     val f = lam (acc: int, x: &int >> int?!): int =<cloptr1> if x = 1 then k + 1 else acc
     val s = string_append("ab", "cd")
     val txt = text_new(32)
-    val buf = buf_new{KIND_XEV}(256)
+    val txt2 = text_new(256)
     val b1 = mem_live_blocks()
     val () =
         if b1 - b0 < 9 then (
@@ -53,7 +53,7 @@ implement main0() = let
     val () = assertloc(r = 6)
     val () = strptr_free(s)
     val () = text_free(txt)
-    val () = buf_free(buf)
+    val () = text_free(txt2)
 in
     env_close(logio, clk, fsio |)
 end

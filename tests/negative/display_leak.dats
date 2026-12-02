@@ -1,6 +1,6 @@
-// G07/G27: sahipli X11 Display mp_x_close_display olmadan dusurulemez.
+// G07/G27: sahipli X11 Display (assume'suz DisplayAt(l)) XCloseDisplay olmadan dusurulemez.
 // modul: window
-// beklenen: \[d\$[0-9]+\(-1\)\] needs to be consumed but it is preserved with the type \[S2Ecst\(Display\)\]
+// beklenen: \[d\$[0-9]+\(-1\)\] needs to be consumed but it is preserved with the type \[S2Eapp\(S2Ecst\(DisplayAt\)
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/airlock.hats"

@@ -61,7 +61,7 @@ SRC_SYS = "src/sys/"
 ACCEPTED_AXIOMS = {}
 CAP_SITES = ("src/window/window.dats", "src/sys/effect_root.dats")
 # G03 sahip dosyalari (check_rules.ASSUME_OWNERS ile ayni kume): temsil assume'lari + etki kaniti view'lari.
-ASSUME_OWNER_FILES = ("src/window/window.dats", "src/sys/libc.dats", "src/x11/xi2.dats",
+ASSUME_OWNER_FILES = ("src/window/window.dats", "src/x11/xi2.dats",
                       "src/sys/effect_root.dats", "src/canvas/layer.dats", "src/canvas/canvas.dats",
                       "src/draw_engine/brush.dats", "src/sys/nzfloat.dats")
 

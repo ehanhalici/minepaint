@@ -57,13 +57,13 @@ check_hats() {
 }
 while IFS= read -r f; do check_hats "$f"; done < <(find src -name '*.hats' | sort)
 
-# G30 elle yazilmis C -Werror (+ -Wconversion -Wsign-conversion -Wfloat-conversion): cprelude.h ve ice aldigi .cats,
-# (cmake/hand_c_probe.c sondasi) ve memalloc.c, uygulama bayraklariyla (CMakeLists.txt ile ayni).
+# G30 elle yazilmis C -Werror (+ -Wconversion -Wsign-conversion -Wfloat-conversion): src/ altinda kalan tek elle yazilmis
+# C memalloc.c'dir (cprelude.h onun bildirimleridir ve -include ile birlikte derlenir), uygulama bayraklariyla.
 if command -v clang > /dev/null 2>&1; then
   HAND_C_FLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -Werror -Wconversion -Wsign-conversion -Wfloat-conversion
                 -U_FORTIFY_SOURCE -O0 -g -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
                 "${MP_SYSFLAGS[@]}" -include src/sys/cprelude.h -DATS_MEMALLOC_USER)
-  for c in cmake/hand_c_probe.c src/sys/memalloc.c; do
+  for c in src/sys/memalloc.c; do
     total=$((total + 1))
     if ! clang "${HAND_C_FLAGS[@]}" -c -o /dev/null "$c" > "$TC_LOG" 2>&1; then
       fail=$((fail + 1)); echo "FAIL $c (elle yazilmis C, -Werror)"; head -n 20 "$TC_LOG"

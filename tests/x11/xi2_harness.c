@@ -1,13 +1,13 @@
 /* tests/x11/xi2_harness.c
  * XI2 kalem yolu deterministik kosum takimi (scripts/xi2_tests.sh derler ve kosar).
  *
- * GERCEK birimler baglanir: src/x11/xi2.dats, src/x11/xi2_axis.dats, src/window/input.dats (+ sys/libc,
- * effect_root, airlock, text_io, memalloc.c) ve GERCEK C sinir okuyuculari (src/x11/xi2_raw.cats; cprelude.h
- * -include ile gelir). Sahte olan YALNIZ X kutuphanesidir: libX11/libXi BAGLANMAZ; okuyucularin cagirdigi
- * XQueryExtension, XIQueryVersion, XISelectEvents, XIQueryDevice, XIFreeDeviceInfo, XGetAtomName, XFree,
- * XGetEventData, XFreeEventData bu dosyada tanimlidir (baglama zamani ikamesi). Sahte X, gercek Xlib/XI2
- * yapilarini (XIDeviceInfo, XIValuatorClassInfo, XIRawEvent, XGenericEventCookie) test tablolarindan heap'te
- * kurar ve serbest birakir; ASan altinda serbest birakilmis veri okunursa surec durur.
+ * GERCEK birimler baglanir: src/x11/xi2.dats, src/x11/xi2_axis.dats, src/x11/xlib_copy.dats (tek memcpy okuma
+ * baglamasi), src/window/input.dats (+ sys/libc, effect_root, airlock, text_io, memalloc.c). src/ altinda XI2 icin elle
+ * yazilmis C yoktur: Xlib/XI2 islevleri ATS'ten dogrudan baglanir. Sahte olan YALNIZ X kutuphanesidir: libX11/libXi
+ * BAGLANMAZ; ATS'in cagirdigi XQueryExtension, XIQueryVersion, XISelectEvents, XDefaultRootWindow, XIQueryDevice,
+ * XIFreeDeviceInfo, XGetAtomName, XFree, XGetEventData, XFreeEventData bu dosyada tanimlidir (baglama zamani ikamesi).
+ * Sahte X, gercek Xlib/XI2 yapilarini (XIDeviceInfo, XIValuatorClassInfo, XIRawEvent, XGenericEventCookie) test
+ * tablolarindan heap'te kurar ve serbest birakir; ASan altinda serbest birakilmis veri okunursa surec durur.
  *
  * Her iddia `ok   ...` ya da `FAIL ...` satiri yazar; stderr (log_error) her senaryo icin gecici dosyaya
  * yakalanir ve `reason`/`fallback` simgeleri sayilarak denetlenir. Cikis kodu: FAIL sayisi > 0 ise 1.
@@ -323,10 +323,13 @@ void XFreeEventData(Display *dpy, XGenericEventCookie *ck) {
   ck->data = NULL;
 }
 
-/* DefaultRootWindow(dpy) makrosu Display'in genel (_XPrivDisplay) duzenini okur. */
+/* DefaultRootWindow(dpy) makrosu Display'in genel (_XPrivDisplay) duzenini okur; ATS libX11'in islev bicimini
+   (XDefaultRootWindow, Macros.c) cagirir: sahtesi ayni makroyu kullanir. */
 static Screen g_screen;
 static union { char pad[4096]; long align; } g_dpy_store;
 static Display *g_dpy;
+
+Window XDefaultRootWindow(Display *dpy) { return DefaultRootWindow(dpy); }
 
 static void fake_display_init(void) {
   _XPrivDisplay p = (_XPrivDisplay)(void *)&g_dpy_store;

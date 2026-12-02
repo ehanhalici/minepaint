@@ -1,5 +1,5 @@
-// G23/G27: Text tip-durumu calisma zamaninda da tutar: text_new -> ham C yazicisi (Text >> TextRaw) -> text_seal
-// -> okuyucu (text_len/text_at). Kirpilan snprintf ciktisinda son bayt 0 kalir; muhurlu fgets EOF'ta false doner.
+// G23/G27: Text tip-durumu calisma zamaninda da tutar: text_new -> text_unseal -> ham C yazicisi (!TextRaw) -> text_seal
+// -> okuyucu (text_len/text_at; son bayt tipte char(0), burada gorunumunden ptr_get ile gercekten okunur). Kirpilan snprintf ciktisinda son bayt 0 kalir; muhurlu fgets EOF'ta false doner.
 // modul: sys
 // beklenen-rc: 0
 // beklenen: ^text_seal ok$
@@ -13,6 +13,15 @@ staload "sys/text_io.sats"
 staload "sys/effect_root.sats"
 
 fn check(ok: bool, what: string): bool = (if not ok then prerrln!("YANLIS: ", what); ok)
+
+// Son bayt (indeks n-1) Text gorunumunun `char(0) @` parcasindan okunur: tip 0 der, calisma zamani da 0 olmali.
+fn last_byte{n:pos}(t: !Text(n), n: int(n)): int = let
+    val (pfc, (pfh, pft), pfgc | p) = t
+    val c = ptr_get<char(0)>(pft | ptr_add<char>(p, pred(g1int2uint_int_size(n))))
+    prval () = t := (pfc, (pfh, pft), pfgc | p)
+in
+    char2u2int0(c)
+end
 
 // "hello42\n" yazar; true = yazildi ve kapanis basarili.
 fn write_sample{n:int}(pf: !FS_IO | path: !Text(n)): bool = let
@@ -33,20 +42,28 @@ in
     check(r = 8, "snprintf donusu 8 olmali") && ok
 end
 
+// Ham okuyucu: text_unseal + c_fgets_raw (!TextRaw) + text_seal; true = satir okundu.
+fn raw_read{n:pos}{l:agz}(pf: !FS_IO | line: !Text(n), n: int(n), f: !FileP(l)): bool = let
+    val () = text_unseal(line)
+    val r = c_fgets_raw(pf | line, n, f)
+    val () = text_seal(line, n)
+in
+    ptr_isnot_null(r)
+end
+
 // Ham okuyucu (TextRaw) + text_seal; ardindan muhurlu fgets EOF'ta false.
 fn read_back{n:int}(pf: !FS_IO | path: !Text(n)): bool = let
     val f = file_open(pf | path, "r")
 in
     if file_is_open(f) then let
         val line = text_new(32)
-        val got = c_fgets_raw(pf | line, 32, f)
-        val () = text_seal(line, 32)
+        val got = raw_read(pf | line, 32, f)
         val len = text_len(line, 32)
-        val h = text_at(line, 0)
-        val nl = (if len = 8 then text_at(line, 7) else ~1): int
-        val last = text_at(line, 31)
+        val h = char2u2int0(text_at(line, 0))
+        val nl = char2u2int0(text_at(line, 7))
+        val last = last_byte(line, 32)
         val more = fgets(pf | line, 32, f)
-        val last2 = text_at(line, 31)
+        val last2 = last_byte(line, 32)
         val () = text_free(line)
         val closed = file_close_ok(pf | f)
     in
@@ -73,10 +90,12 @@ implement main0() = let
     // Kirpma: 6 bayt istenir, 3 bayt + NUL sigar; donus >= kapasite.
     val small = text_new(4)
     val tr = mp_snprintf_i(small, 4, "%d", 123456)
+    val small_len = text_len(small, 4)
+    val small_last = last_byte(small, 4)
     val ok_trunc =
         check(tr = 6, "kirpma donusu 6")
-            && check(text_len(small, 4) = 3, "kirpilmis uzunluk 3")
-            && check(text_at(small, 3) = 0, "kirpilmis son bayt 0")
+            && check(small_len = 3, "kirpilmis uzunluk 3")
+            && check(small_last = 0, "kirpilmis son bayt 0")
     val () = text_free(small)
     val ok_write = write_sample(fsio | path)
     val ok_read = read_back(fsio | path)

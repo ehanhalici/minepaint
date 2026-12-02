@@ -1,8 +1,9 @@
 // src/gl/glx.sats
 // GLX sinir yuzu: `glX*` bildirimleri ve GLX_* sabitleri YALNIZ burada (kural R9). Ekran/baglam yasam dongusu
 // cagrilari (glXCreateContext, glXDestroyContext) yalniz window.dats'tan yapilir (kural R14).
-// Ham ptr donusleri (null = basarisiz) yalniz window.dats'ta sahipli Vis/GlCtx'e muhurlenir; glXDestroyContext
-// sahipli GlCtx'i tuketir, digerleri `!Display` / `!GlCtx` odunc alir.
+// Kuruculari dogrudan sahipli tutamac tiplerinde baglanir (assume yok): glXChooseVisual `[l:agez] VisAt(l)`,
+// glXCreateContext `[l:agez] GlCtxAt(l)` (NULL = basarisiz; window.dats *_isnot_null ile ayirir); glXDestroyContext
+// NULL olmayan GlCtx'i tuketir, digerleri `!Display` / `!GlCtx` odunc alir.
 staload "x11/display_box.sats"
 staload "x11/visual_box.sats"
 staload "gl/glctx_box.sats"
@@ -13,10 +14,34 @@ val GLX_DEPTH_SIZE: int = "mac#GLX_DEPTH_SIZE"
 val GLX_DOUBLEBUFFER: int = "mac#GLX_DOUBLEBUFFER"
 val GL_TRUE: int = "mac#GL_TRUE"
 
-fun glXChooseVisual(dpy: !Display, screen: int, attrib: ptr): ptr = "mac#glXChooseVisual"
-fun glXCreateContext(dpy: !Display, vi: !Vis, share: ptr, direct: int): ptr = "mac#glXCreateContext"
+fun glXChooseVisual{ld:agz}(
+    dpy: !DisplayAt(ld),
+    screen: int,
+    attrib: ptr
+): [l:agez] VisAt(l) = "mac#glXChooseVisual"
+fun glXCreateContext{ld:agz}{lv:agz}(
+    dpy: !DisplayAt(ld),
+    vi: !VisAt(lv),
+    share: ptr(null),
+    direct: int
+): [l:agez] GlCtxAt(l) = "mac#glXCreateContext"
+fun glctx_isnot_null{l:addr}(c: !GlCtxAt(l)): bool(l > null) = "mac#atspre_ptr_isnot_null"
+// NULL baglam kaynak degildir: prelude'un yan etkisiz C testiyle tuketilir (x11/x_io.sats display_drop_null ile ayni).
+fun glctx_drop_null{l:addr | l <= null}(c: GlCtxAt(l)): bool(l <= null) = "mac#atspre_ptr_is_null"
 // Basarida True (sifirdan farkli), basarisizlikta False; sonuc window.dats'ta denetlenir.
-fun glXMakeCurrent(dpy: !Display, drawable: ulint, ctx: !GlCtx): int = "mac#glXMakeCurrent"
-fun glXReleaseCurrent(dpy: !Display): int = "mac#mp_glx_release"
-fun glXSwapBuffers(dpy: !Display, drawable: ulint): void = "mac#glXSwapBuffers"
-fun glXDestroyContext(dpy: !Display, ctx: GlCtx): void = "mac#glXDestroyContext"
+fun glXMakeCurrent{ld:agz}{lc:agz}(
+    dpy: !DisplayAt(ld),
+    drawable: ulint,
+    ctx: !GlCtxAt(lc)
+): int = "mac#glXMakeCurrent"
+// glXMakeCurrent(dpy, None, NULL): baglami birakir (ayni C islevi; baglam NULL tipte, drawable cagiranda 0).
+fun glXMakeCurrentNone{ld:agz}(
+    dpy: !DisplayAt(ld),
+    drawable: ulint,
+    ctx: ptr(null)
+): int = "mac#glXMakeCurrent"
+fun glXSwapBuffers{ld:agz}(dpy: !DisplayAt(ld), drawable: ulint): void = "mac#glXSwapBuffers"
+fun glXDestroyContext{ld:agz}{l:agz}(
+    dpy: !DisplayAt(ld),
+    ctx: GlCtxAt(l)
+): void = "mac#glXDestroyContext"

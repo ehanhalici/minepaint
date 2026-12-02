@@ -2,7 +2,6 @@
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
-staload "sys/buf.sats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 
@@ -17,24 +16,18 @@ staload "sys/capability.sats"
 staload "sys/log_io.sats"
 staload "gl/gl_io.sats"
 staload "sys/libc.sats"
+staload "x11/xlib_copy.sats"
 
-// Sahipli (dogrusal) C kaynaklari: ekran, GLX baglami, GLX gorsel bilgisi. Her biri tek `assume` ile ptr'ye
-// muhurlenir; kayit alanlari ham ptr tutar (dogrusal deger kayitta saklanamaz), olusturma/yikim doğrusal
-// fonksiyonlardan gecer: hata yollarinda kaynak sizdirmak derleme hatasidir.
-// DEGISMEZLER: Display = XOpenDisplay'in dondurdugu, NULL olmayan, henuz XCloseDisplay edilmemis `Display *`;
-// GlCtx = ayni ekranda glXCreateContext'in dondurdugu, NULL olmayan, henuz yok edilmemis baglam; Vis =
-// glXChooseVisual'in dondurdugu, henuz XFree edilmemis `XVisualInfo *`. NULL olmama kurucuda (ptr_isnot_null)
-// denetlenir; "henuz birakilmadi" dogrusallikla disarida korunur.
-// INDIRGENEMEZ: Xlib/GLX isaretcileridir; icerikleri ve yasam durumlari dis kutuphanededir, ATS tipiyle ifade
-// edilemez. Soyut tipin gerceklemesi ATS'te yalniz assume'dur.
-assume Display = ptr
-assume GlCtx = ptr
-assume Vis = ptr
+// Sahipli (dogrusal) C kaynaklari: ekran (DisplayAt), GLX baglami (GlCtxAt), GLX gorsel bilgisi (VisAt). `assume` YOKTUR:
+// tipler soyut ve adres indekslidir; kurucu C baglamalari `[l:agez]` verir (x11/x_io.sats, gl/glx.sats), NULL olmama
+// prelude C testiyle (`*_isnot_null`, bool(l > null)) ayrilir, NULL tutamac `*_drop_null` ile tuketilir, yikicilar
+// `{l:agz}` tuketir. Kayit (MpApp) dogrusal tutamaclari tutar; odunc islemleri kutuyu `@APP_BOX` ile acip `!` verir.
+// GUVENILEN (tipte degil): baglanan C islevlerinin sozlesmesi (XOpenDisplay/glXChooseVisual/glXCreateContext NULL ya da
+// gecerli tutamac dondurur; yikicilar tutamaci birakir). Hata yollarinda kaynak sizdirmak derleme hatasidir.
 
 // Uygulama kutusu (MpApp, window/app_box.sats) saydam bir datavtype'tir. app_assemble kutuyu ayirir, app_destroy
-// kaynaklari (imlec, baglam, pencere, ekran, XI2 durumu) birakip kutuyu `~` ile serbest birakir. Bu dosyada Display ve
-// GlCtx ptr'dir (yukaridaki assume'lar): odunc islemleri ekrani kutudan kopya olarak okur. XI2 durumu (Xi2State)
-// dogrusal alandir: kutuyla birlikte yasar ve app_destroy'da xi2_state_free ile birakilir (G25).
+// kaynaklari (imlec, baglam, pencere, ekran, XI2 durumu) birakip kutuyu `~` ile serbest birakir. XI2 durumu
+// (Xi2State) dogrusal alandir: kutuyla birlikte yasar ve app_destroy'da xi2_state_free ile birakilir (G25).
 
 // Pencere etki kanitlari (sys/capability.sats WIN_IO): temsil yalniz bu dosyada acik (G03 tek sahip) ve yerel bir
 // dataview'dur: EFF_X yalniz display_open'da (ekran gercekten acildiginda), EFF_GL yalniz glctx_create'te (baglam
@@ -50,14 +43,6 @@ dataview win_eff(int) =
 
 assume WIN_IO(k:int) = win_eff(k)
 
-fn app_win(app: !MpApp): ulint = let
-    val+ @APP_BOX(_, w, _, _, _, _) = app
-    val r = w
-    prval () = fold@(app)
-in
-    r
-end
-
 macdef XC_CROSSHAIR = $extval(uint, "XC_crosshair")
 
 fn event_mask(): lint =
@@ -66,52 +51,113 @@ fn event_mask(): lint =
         "(ExposureMask | KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | StructureNotifyMask)"
     )
 
+// Bilgi tasimayan Xlib donusleri (x11/x_io.sats XlibRet): beklenen deger devam, baska deger tipli sonuc; kabuk tek
+// satir loglar. XStoreName/XFree/XFreeCursor/XMapWindow/XDefineCursor/XDestroyWindow/XPeekEvent 1, XNextEvent ve
+// XCloseDisplay 0 dondurur (libX11 kaynagi).
+fn xlib_ret_one(r: int): XlibRet =
+    if r = 1 then
+        XlibRetExpected()
+    else
+        XlibRetUnexpected()
+
+// r bir C donus degeridir (bayrak degil): beklenen 0 ile karsilastirilip tipli sonuca cevrilir.
+fn xlib_ret_zero(r: int): XlibRet =
+    if r = 0 then
+        XlibRetExpected()
+    else
+        XlibRetUnexpected()
+
+fn report_xlib_ret(logio: !LOG_IO | f: XlibRet, line: string): void =
+    case+ f of
+    | XlibRetExpected() => ()
+    | XlibRetUnexpected() => log_error(logio | line)
+
+// x11/xlib_copy.sats: memcpy donusu hedef degilse (ISO C'de olmaz) tek satir.
+fn report_copy(logio: !LOG_IO | f: CopyRet): void =
+    case+ f of
+    | CopyOk() => ()
+    | CopyOdd() => log_error(
+            logio |
+            "{\"level\":\"warn\",\"event\":\"xlib_copy\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
+        )
+
 // Pencere boyutu tipte pozitiftir: uint'e donusum (g1int2uint, {i:nat}) daraltma degildir.
+// Pencere ozellikleri yigindaki bir XSetWindowAttributes'tur (tahsis yok); XCreateWindow yalniz maskedeki alanlari okur.
+// Gorselin `visual` ve `depth` alanlari XVisualInfo degerine kopyalanir (x11/xlib_copy.sats; Vis tutamaci dogrusal kalir).
 fn create_window{w,h:pos}(
-    xio: !X_IO | dpy: !Display,
+    logio: !LOG_IO, xio: !X_IO | dpy: !Display,
     root: ulint,
     vi: !Vis,
     w: int(w),
     h: int(h)
 ): ulint = let
-    val cmap = mp_x_create_colormap(xio | dpy, root, vi)
-    val swa = buf_new{KIND_SWA}(256)
-    val () = mp_swa_set(swa, cmap, event_mask())
-    val win = mp_x_create_window(
+    var info: XVisualInfo
+    val () = report_copy(logio | xcopy_visual_info(info, vis_addr(vi, i2sz(0))))
+    val cmap = XCreateColormap(xio | dpy, root, info.visual, $extval(int, "AllocNone"))
+    var swa: XSetWindowAttributes
+    val () = swa.colormap := cmap
+    val () = swa.event_mask := event_mask()
+in
+    XCreateWindow(
         xio | dpy,
         root,
+        0,
+        0,
         g1int2uint_int_uint(w),
         g1int2uint_int_uint(h),
-        vi,
+        0U,
+        info.depth,
+        $extval(uint, "InputOutput"),
+        info.visual,
         $extval(ulint, "(CWColormap | CWEventMask)"),
         swa
     )
-    val () = buf_free(swa)
-in
-    win
 end
 
+// Boyut ipuclari: yalniz en kucuk boyut (PMinSize); XSetWMNormalHints tum alanlari mulke kopyaladigi icin digerleri 0.
 fn set_size_hints(xio: !X_IO | dpy: !Display, win: ulint): void = let
-    val hints = buf_new{KIND_HINTS}(256)
-    val () = mp_hints_set_min(hints, 450, 350)
-    val () = XSetWMNormalHints(xio | dpy, win, hints)
+    var hints: XSizeHints
+    val () = hints.flags := $extval(lint, "PMinSize")
+    val () = hints.x := 0
+    val () = hints.y := 0
+    val () = hints.width := 0
+    val () = hints.height := 0
+    val () = hints.min_width := 450
+    val () = hints.min_height := 350
+    val () = hints.max_width := 0
+    val () = hints.max_height := 0
+    val () = hints.width_inc := 0
+    val () = hints.height_inc := 0
+    val () = hints.min_aspect.x := 0
+    val () = hints.min_aspect.y := 0
+    val () = hints.max_aspect.x := 0
+    val () = hints.max_aspect.y := 0
+    val () = hints.base_width := 0
+    val () = hints.base_height := 0
+    val () = hints.win_gravity := 0
 in
-    buf_free(hints)
+    XSetWMNormalHints(xio | dpy, win, hints)
 end
 
 // Pencere kurulumu: olustur, boyut ipuclari, ekrana esle, baslik.
 fn create_window_with_hints{w,h:pos}(
-    xio: !X_IO | dpy: !Display,
+    logio: !LOG_IO, xio: !X_IO | dpy: !Display,
     root: ulint,
     vi: !Vis,
     w: int(w),
     h: int(h),
     title: string
 ): ulint = let
-    val win = create_window(xio | dpy, root, vi, w, h)
+    val win = create_window(logio, xio | dpy, root, vi, w, h)
     val () = set_size_hints(xio | dpy, win)
-    val () = mp_x_map_window(xio | dpy, win)
-    val () = mp_x_store_name(xio | dpy, win, title)
+    val () = report_xlib_ret(
+        logio | xlib_ret_one(XMapWindow(xio | dpy, win)),
+        "{\"level\":\"warn\",\"event\":\"x_map_window\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
+    )
+    val () = report_xlib_ret(
+        logio | xlib_ret_one(XStoreName(xio | dpy, win, title)),
+        "{\"level\":\"warn\",\"event\":\"x_store_name\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
+    )
 in
     win
 end
@@ -134,53 +180,55 @@ in
     wm
 end
 
-// Odunc verme: kutu ham ptr tutar (dogrusal deger kutuda saklanamaz). dpy_lend sahipli tutamaci cikarir,
-// dpy_unlend ayni ptr'yi kutuya geri birakir (kaynak kapanmaz); ikisi birlikte `!Display` odunc almasidir.
-fn dpy_lend(app: !MpApp): Display = let
-    val+ @APP_BOX(d, _, _, _, _, _) = app
-    val r = d
-    prval () = fold@(app)
-in
-    r
-end
-
-fn dpy_unlend(d: Display): void = ()
-
-// Claim: X_IO kaniti yalniz ekran gercekten acildiginda uretilir; display_close kaniti tuketir.
+// Claim: X_IO kaniti yalniz ekran gercekten acildiginda uretilir; display_close kaniti tuketir. Acilamayan ekranin NULL
+// tutamaci display_drop_null ile tuketilir (kaynak degildir).
 fn display_open(): [ok:bool] (option_v(X_IO, ok) | option_vt(Display, ok)) = let
-    val v = mp_x_open_display()
+    val d = XOpenDisplay(the_null_ptr)
 in
-    if ptr_isnot_null(v) then
-        (Some_v(EFF_X()) | Some_vt(v))
+    if display_isnot_null(d) then
+        (Some_v(EFF_X()) | Some_vt(d))
+    else if display_drop_null(d) then
+        (None_v() | None_vt())
     else
         (None_v() | None_vt())
 end
 
-fn display_close(xio: X_IO | d: Display): void = let
-    val () = mp_x_close_display(xio | d)
+fn display_close(logio: !LOG_IO, xio: X_IO | d: Display): void = let
+    val r = XCloseDisplay(xio | d)
     prval EFF_X() = xio
 in
-    ()
+    report_xlib_ret(
+        logio | xlib_ret_zero(r),
+        "{\"level\":\"warn\",\"event\":\"x_close_display\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
+    )
 end
 
 fn vis_choose(d: !Display, screen: int): Option_vt(Vis) = let
     var att = @[int][5] (GLX_RGBA, GLX_DEPTH_SIZE, 16, GLX_DOUBLEBUFFER, 0)
     val vi = glXChooseVisual(d, screen, addr@ att)
 in
-    if ptr_isnot_null(vi) then
+    if vis_isnot_null(vi) then
         Some_vt(vi)
+    else if vis_drop_null(vi) then
+        None_vt()
     else
         None_vt()
 end
 
-fn vis_free(xio: !X_IO | v: Vis): void = mp_x_free(xio | v)
+fn vis_release(logio: !LOG_IO, xio: !X_IO | v: Vis): void =
+    report_xlib_ret(
+        logio | xlib_ret_one(vis_free(xio | v)),
+        "{\"level\":\"warn\",\"event\":\"x_free\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
+    )
 
 // Claim: GL_IO kaniti yalniz baglam gercekten olusturuldugunda uretilir; glctx_destroy kaniti tuketir.
 fn glctx_create(d: !Display, v: !Vis): [ok:bool] (option_v(GL_IO, ok) | option_vt(GlCtx, ok)) = let
     val c = glXCreateContext(d, v, the_null_ptr, GL_TRUE)
 in
-    if ptr_isnot_null(c) then
+    if glctx_isnot_null(c) then
         (Some_v(EFF_GL()) | Some_vt(c))
+    else if glctx_drop_null(c) then
+        (None_v() | None_vt())
     else
         (None_v() | None_vt())
 end
@@ -192,9 +240,18 @@ in
     ()
 end
 
-fn init_cursor(xio: !X_IO | dpy: !Display, win: ulint): ulint = let
+fn destroy_window(logio: !LOG_IO, xio: !X_IO | d: !Display, win: ulint): void =
+    report_xlib_ret(
+        logio | xlib_ret_one(XDestroyWindow(xio | d, win)),
+        "{\"level\":\"warn\",\"event\":\"x_destroy_window\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
+    )
+
+fn init_cursor(logio: !LOG_IO, xio: !X_IO | dpy: !Display, win: ulint): ulint = let
     val cursor = XCreateFontCursor(xio | dpy, XC_CROSSHAIR)
-    val () = mp_x_define_cursor(xio | dpy, win, cursor)
+    val () = report_xlib_ret(
+        logio | xlib_ret_one(XDefineCursor(xio | dpy, win, cursor)),
+        "{\"level\":\"warn\",\"event\":\"x_define_cursor\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
+    )
 in
     cursor
 end
@@ -220,8 +277,8 @@ fn xi2_report(logio: !LOG_IO | r: Xi2Init): void =
 vtypedef AppResult = [ok:bool] (option_v(@(GL_IO, X_IO), ok) | option_vt(MpApp, ok))
 
 // --- app_create hata yollari: her yol o ana kadar edinilen kaynaklari ters sirada birakir ---
-fn app_fail(xio: X_IO, d: Display): AppResult = let
-    val () = display_close(xio | d)
+fn app_fail(logio: !LOG_IO | xio: X_IO, d: Display): AppResult = let
+    val () = display_close(logio, xio | d)
 in
     (None_v() | None_vt())
 end
@@ -231,10 +288,10 @@ fn app_fail_ctx(logio: !LOG_IO | xio: X_IO, d: Display, vi: Vis, win: ulint): Ap
         logio |
         "{\"level\":\"error\",\"event\":\"glx_context\",\"status\":\"failed\",\"reason\":\"create_failed\",\"fallback\":\"app_create_aborted\"}"
     )
-    val () = vis_free(xio | vi)
-    val () = mp_x_destroy_window(xio | d, win)
+    val () = vis_release(logio, xio | vi)
+    val () = destroy_window(logio, xio | d, win)
 in
-    app_fail(xio, d)
+    app_fail(logio | xio, d)
 end
 
 // Baglam olustu ama etkinlestirilemedi: GL cagrilari gecersiz olurdu; baglam ve pencere birakilir.
@@ -250,9 +307,9 @@ fn app_fail_current(
         "{\"level\":\"error\",\"event\":\"glx_make_current\",\"status\":\"failed\",\"reason\":\"make_current_failed\",\"fallback\":\"app_create_aborted\"}"
     )
     val () = glctx_destroy(gio | d, c)
-    val () = mp_x_destroy_window(xio | d, win)
+    val () = destroy_window(logio, xio | d, win)
 in
-    app_fail(xio, d)
+    app_fail(logio | xio, d)
 end
 
 // Baglam etkin: imlec, XInput2 ve sahipli uygulama kaydi.
@@ -264,7 +321,7 @@ fn app_assemble(
     win: ulint,
     wm: ulint
 ): AppResult = let
-    val cursor = init_cursor(xio | d, win)
+    val cursor = init_cursor(logio, xio | d, win)
     val xs = xi2_state_new()
     val () = xi2_report(logio | xi2_init(xio, logio | d, xs))
     val app = APP_BOX(d, win, c, cursor, wm, xs)
@@ -282,7 +339,7 @@ fn app_finish(
     wm: ulint
 ): AppResult = let
     val current = glXMakeCurrent(d, win, c) != 0
-    val () = vis_free(xio | vi)
+    val () = vis_release(logio, xio | vi)
 in
     if current then
         app_assemble(logio | xio, gio, d, c, win, wm)
@@ -299,7 +356,7 @@ fn app_with_visual{w,h:pos}(
     h: int(h),
     title: string
 ): AppResult = let
-    val win = create_window_with_hints(xio | d, root, vi, w, h, title)
+    val win = create_window_with_hints(logio, xio | d, root, vi, w, h, title)
     val wm = setup_wm_protocols(logio, xio | d, win)
     val (pf | r) = glctx_create(d, vi)
 in
@@ -323,8 +380,8 @@ fn app_with_display{w,h:pos}(
     h: int(h),
     title: string
 ): AppResult = let
-    val screen = mp_x_default_screen(d)
-    val root = mp_x_root_window(d, screen)
+    val screen = XDefaultScreen(d)
+    val root = XRootWindow(d, screen)
 in
     case+ vis_choose(d, screen) of
     | ~None_vt() => let
@@ -333,7 +390,7 @@ in
                 "{\"level\":\"error\",\"event\":\"glx_visual\",\"status\":\"failed\",\"reason\":\"no_matching_visual\",\"fallback\":\"app_create_aborted\"}"
             )
         in
-            app_fail(xio, d)
+            app_fail(logio | xio, d)
         end
     | ~Some_vt(vi) => app_with_visual(logio | xio, d, vi, root, w, h, title)
 end
@@ -361,10 +418,13 @@ end
 implement app_destroy(logio, gio, xio | app) = let
     val+ ~APP_BOX(d, win, c, cursor, _, xs) = app
     val () = xi2_state_free(xs)
-    val () = mp_x_free_cursor(xio | d, cursor)
+    val () = report_xlib_ret(
+        logio | xlib_ret_one(XFreeCursor(xio | d, cursor)),
+        "{\"level\":\"warn\",\"event\":\"x_free_cursor\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
+    )
     // glXMakeCurrent(dpy, None, NULL) basarisizligi (Bool False: baglanti/surucu hatasi) gorunur ret olarak loglanir;
     // geri donus yolu yoktur, baglam yine yikilir (glXDestroyContext baglami gecerli olmayinca erteler).
-    val released = glXReleaseCurrent(d) != 0
+    val released = glXMakeCurrentNone(d, 0UL, the_null_ptr) != 0
     val () =
         if released then
             ()
@@ -374,9 +434,9 @@ implement app_destroy(logio, gio, xio | app) = let
                 "{\"level\":\"warn\",\"event\":\"glx_release\",\"status\":\"rejected\",\"reason\":\"make_current_none_failed\",\"fallback\":\"destroy_context\"}"
             )
     val () = glctx_destroy(gio | d, c)
-    val () = mp_x_destroy_window(xio | d, win)
+    val () = destroy_window(logio, xio | d, win)
 in
-    display_close(xio | d)
+    display_close(logio, xio | d)
 end
 
 implement app_wm_delete(app) = let
@@ -387,52 +447,51 @@ in
     r
 end
 
+// Odunc islemleri: kutu `@APP_BOX` ile acilir, tutamac `!Display` olarak verilir, kutu fold@ ile kapanir (kopya yok).
 implement app_pending(xio | app) = let
-    val d = dpy_lend(app)
+    val+ @APP_BOX(d, _, _, _, _, _) = app
     val n = XPending(xio | d)
-    val () = dpy_unlend(d)
+    prval () = fold@(app)
 in
     nat_try(n)
 end
 
 implement app_next_event(xio | app, ev) = let
-    val d = dpy_lend(app)
-    val () = mp_x_next_event(xio | d, ev)
-    val () = dpy_unlend(d)
+    val+ @APP_BOX(d, _, _, _, _, _) = app
+    val r = XNextEvent(xio | d, ev)
+    prval () = fold@(app)
 in
-    ()
+    xlib_ret_zero(r)
 end
 
 implement app_peek_event(xio | app, ev) = let
-    val d = dpy_lend(app)
-    val () = mp_x_peek_event(xio | d, ev)
-    val () = dpy_unlend(d)
+    val+ @APP_BOX(d, _, _, _, _, _) = app
+    val r = XPeekEvent(xio | d, ev)
+    prval () = fold@(app)
 in
-    ()
+    xlib_ret_one(r)
 end
 
 implement app_has_queued(xio | app, mode) = let
-    val d = dpy_lend(app)
+    val+ @APP_BOX(d, _, _, _, _, _) = app
     val n = XEventsQueued(xio | d, mode)
-    val () = dpy_unlend(d)
+    prval () = fold@(app)
 in
     n > 0
 end
 
 implement app_process_raw(xio, logio | app, ev, now, inp) = let
-    val+ @APP_BOX(dp, _, _, _, _, xs) = app
-    val d = dp
+    val+ @APP_BOX(d, _, _, _, _, xs) = app
     val () = xi2_handle_raw_event(xio, logio | d, ev, now, xs, inp)
-    val () = dpy_unlend(d)
     prval () = fold@(app)
 in
     ()
 end
 
 implement app_swap(pf | app) = let
-    val d = dpy_lend(app)
-    val () = glXSwapBuffers(d, app_win(app))
-    val () = dpy_unlend(d)
+    val+ @APP_BOX(d, w, _, _, _, _) = app
+    val () = glXSwapBuffers(d, w)
+    prval () = fold@(app)
 in
     ()
 end
