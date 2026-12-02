@@ -6,32 +6,32 @@ staload "draw_engine/brush_view.sats"
 staload "draw_engine/setting_id.sats"
 staload "draw_engine/state_id.sats"
 
-fun brush_live_reset{b,n:nat | b < n}(b: BrushId(b), ba: !BrushArena(n)): void
+fun brush_live_reset{b,n:nat | b < n}(b: BrushId(b), ba: !BrushArena(n)):<!wrt> void
 fun brush_live_set_base_value{b,n:nat | b < n}(
     b: BrushId(b),
     id: SettingId,
     v: float,
     ba: !BrushArena(n)
-): void
+):<!wrt> void
 fun brush_live_get_base_value{b,n:nat | b < n}(
     b: BrushId(b),
     id: SettingId,
     ba: !BrushArena(n)
-): float
-fun brush_live_apply_startup{b,n:nat | b < n}(b: BrushId(b), ba: !BrushArena(n)): void
+):<!wrt> float
+fun brush_live_apply_startup{b,n:nat | b < n}(b: BrushId(b), ba: !BrushArena(n)):<!wrt> void
 // Saf adim arayuzu (brush_view.sats minepaint_brush_stroke_kind / restart / motion_*): etki kaniti yok.
 fun brush_live_stroke_kind{b,n:nat | b < n}(
     b: BrushId(b),
     dtime: double,
     ba: !BrushArena(n)
-): StrokeKind
+):<!wrt> StrokeKind
 fun brush_live_restart{b,n:nat | b < n}(
     b: BrushId(b),
     x: float,
     y: float,
     pressure: float,
     ba: !BrushArena(n)
-): void
+):<!wrt> void
 fun brush_live_motion_begin{b,n:nat | b < n}(
     b: BrushId(b),
     x: float,
@@ -40,10 +40,14 @@ fun brush_live_motion_begin{b,n:nat | b < n}(
     dtime: double,
     viewzoom: float,
     ba: !BrushArena(n)
-): Motion
+):<!wrt> Motion
 fun brush_live_motion_step{b,n:nat | b < n}(
     b: BrushId(b),
     m: Motion,
     ba: !BrushArena(n)
-): @(Dab, Motion)
-fun brush_live_motion_finish{b,n:nat | b < n}(b: BrushId(b), m: Motion, ba: !BrushArena(n)): void
+):<!wrt> @(Dab, Motion)
+fun brush_live_motion_finish{b,n:nat | b < n}(
+    b: BrushId(b),
+    m: Motion,
+    ba: !BrushArena(n)
+):<!wrt> void

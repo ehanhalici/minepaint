@@ -45,7 +45,7 @@ fun apply_points
     k: int(k),
     i: int(i),
     ba: !BrushArena(nb)
-): void =
+):<!wrt> void =
     if i < k then let
         val () = draw_engine_brush_set_mapping_point(b, sid, inp, i, xs[q + i], ys[q + i], ba)
     in
@@ -62,7 +62,7 @@ fn apply_curve{c,p:pos | c <= INT_MAX; p <= INT_MAX}{bh,nb:nat | bh < nb}(
     ys: &(@[float][p]),
     cu: natLt(c),
     ba: !BrushArena(nb)
-): void = let
+):<!wrt> void = let
     val inp = input_at(inps[cu])
     val @(q, k) = points[cu]
     val () = draw_engine_brush_set_mapping_n(b, sid, inp, k, ba)
@@ -85,7 +85,7 @@ fun apply_curves
     cu: int(cu),
     hi: int(hi),
     ba: !BrushArena(nb)
-): void =
+):<!wrt> void =
     if cu < hi then let
         val () = apply_curve(b, sid, inps, points, xs, ys, cu, ba)
     in
@@ -104,7 +104,7 @@ fn apply_setting{s,c,p:pos | s <= INT_MAX; c <= INT_MAX; p <= INT_MAX}{bh,nb:nat
     ys: &(@[float][p]),
     k: natLt(s),
     ba: !BrushArena(nb)
-): void = let
+):<!wrt> void = let
     val sid = setting_at(sids[k])
     val @(c0, c1) = curves[k]
     val () = draw_engine_brush_set_base_value(b, sid, bases[k], ba)
@@ -129,7 +129,7 @@ fun brush_apply_range
     k: int(k),
     hi: int(hi),
     ba: !BrushArena(nb)
-): void =
+):<!wrt> void =
     if k < hi then let
         val () = apply_setting(b, sids, bases, curves, inps, points, xs, ys, k, ba)
     in
@@ -151,7 +151,7 @@ fn brush_apply_item{n,s,c,p:pos | s <= INT_MAX; c <= INT_MAX; p <= INT_MAX}{bh,n
     xs: &(@[float][p]),
     ys: &(@[float][p]),
     ba: !BrushArena(nb)
-): void = let
+):<!wrt> void = let
     val @(lo, hi) = items[i]
     val () = draw_engine_brush_prepare_load(b, ba)
 in

@@ -40,6 +40,12 @@ Kurallar (konum yalniz depo icindeki dosyalar icin raporlanir; $PATSHOME prelude
        her implement) tek bir `and` grubuna sigmayan guclu bilesen (ya da kendini cagiran `implement`); metriksiz
        her uye raporlanir. ATS2 `extern fun` / `implement` uzerine metrik yazdirmaz, yani duzeltme cevrimi tek bir
        metrikli `fun ... and ...` grubuna (ya da metrikli yerel `loop`'a) toplamaktir.
+  E01  etki annotasyonu (politika: src/sys/EFFECTS.md): check_modules.effect_annotated dosyalarinda (PURE_MODULES +
+       PURE_SYS_FILES) her `fun`/`fn`/`fnx` bildirimi (D2Cdcstdecs DCKfun/DCKfn/DCKfnx: .sats, extern, sablon) ve
+       tanimi (D2Cfundecs FK_fn/FK_fnx/FK_fun: yerel dahil) check_modules.EFFECT_ALLOWED'den (`:<>`, `:<!wrt>`) acik
+       bir etki tasir; prfun/prfn ve implement disarida. jsonize-2 etki kumesini YAZMAZ (S2Efun ve D2Eann_seff bos):
+       konum AST'den, annotasyon o konumdaki baslik metninden okunur. Cagri uyumunu (saf fonksiyon etkili olani
+       cagiramaz) patsopt -tc denetler; E01 annotasyonun unutulmadigini (varsayilan = tum etkiler) denetler.
 
 Her bulgu `gate=seen|MISSED` etiketi tasir: regex kapisi (check_rules.py, yalniz src/) ayni dosyanin bulgu
 araligindaki bir satirinda karsilik gelen kurali raporladiysa `seen`, raporlamadiysa `MISSED` (tests/ altindaki
@@ -80,6 +86,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_rules as cr  # noqa: E402
+import check_modules as cm  # noqa: E402
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 FIXTURES = os.path.join(ROOT, "tests", "ast_fixtures")
@@ -99,6 +106,7 @@ AST_RULE_MODE = {
     "G11": "block",
     "G11x": "block",
     "G19": "block",
+    "E01": "block",
 }
 # AST kurali -> ayni yapiyi yakalayan regex kapisi kurallari (gate=seen karsilastirmasi)
 GATE_RULES = {
@@ -112,6 +120,7 @@ GATE_RULES = {
     "G11": {"R5", "G11"},
     "G11x": set(),
     "G19": set(),
+    "E01": set(),
 }
 G06_IGNORED = ("D2Ewhile", "D2Efor", "D2Etrywith", "D2Eraise", "D2Eeffmask", "D2Evcopyenv", "D2Etempenver")
 G06_NODES = ("D2Eextfcall", "D2Eextmcall")
@@ -247,6 +256,7 @@ class Unit:
         self.defs = {}             # anahtar -> dict(ad, tur, grup, metrik, loc)
         self.refs = []             # (kaynak_anahtar, "var"|"cst", deger)
         self.var_def = {}          # d2var damgasi -> tanim anahtari
+        self.effdecls = []         # (tur, loc, ad, isim_konumunda_mi): E01 adaylari
         self.data = data
 
 
@@ -295,6 +305,8 @@ def walk(u, x, loc, cur):
                 floc = parse_loc(f.get("f2undec_loc"))
                 stamp = f.get("f2undec_var", {}).get("d2var_stamp")
                 key = def_key(floc) if floc else None
+                if floc and in_repo(floc[0]) and fk in EFFECT_FUN_KINDS:
+                    u.effdecls.append((fk, floc, u.var.get(stamp, "?"), True))
                 if key and in_repo(floc[0]):
                     u.defs[key] = dict(name=u.var.get(stamp, "?"), kind=fk, group=gkey, metric=has_metric(f.get("f2undec_def")), loc=floc)
                     u.var_def[stamp] = key
@@ -349,6 +361,8 @@ def visit_node(u, k, v, loc, cur):
                 finding(u, "G02", loc, "praxi %s (aksiyom hicbir yerde yok)" % name)
             elif dk in ("DCKprfun", "DCKprfn") and rl:
                 u.prf_decls.append((name, loc))
+        if dk in EFFECT_DCST_KINDS and rl:
+            u.effdecls.append((dk, loc, ",".join(u.cst.get(c.get("d2cst_stamp"), "?") for c in v[2]), False))
     elif k == "D2Cignored" and rl:
         t = span_text(loc).lstrip()
         m = re.match(r"assume\s+(\w+)", t)
@@ -416,10 +430,101 @@ def classify_ignored(u):
     return paired
 
 
+# --- E01: etki annotasyonu (src/sys/EFFECTS.md) ------------------------------------------------------
+# jsonize-2 etki kumesini yazmaz (S2Efun dugumunde ve D2Eann_seff'te bos): bildirim/tanim KONUMU AST'den alinir (hicbir
+# bildirim kacmaz: makro, cok satirli baslik, yerel fn, extern, sablon), annotasyonun kendisi o konumdaki baslik
+# metninden (yorum/dize maskeli) okunur: isim, statik argumanlar `{..}`, metrik `.<..>.`, parametre listesi, `:<..>`.
+
+EFFECT_FUN_KINDS = ("FK_fn", "FK_fnx", "FK_fun")
+EFFECT_DCST_KINDS = ("DCKfun", "DCKfn", "DCKfnx")
+HDR_KW_RE = re.compile(r"\b(?:fun|fn|fnx|and)\b")
+
+
+def _skip_ws(t, i):
+    while i < len(t) and t[i] in " \t\r\n":
+        i += 1
+    return i
+
+
+def _balanced(t, i, op, cl):
+    d = 0
+    while i < len(t):
+        if t[i] == op:
+            d += 1
+        elif t[i] == cl:
+            d -= 1
+            if d == 0:
+                return i + 1
+        i += 1
+    return -1
+
+
+def header_effect(t, i):
+    """t[i:] isimle baslar. Donus: etki metni ("<>", "<!wrt>", ...), annotasyonsuzsa "", okunamazsa None."""
+    while i < len(t) and t[i] == "{":            # fun{} sablon basligi
+        i = _skip_ws(t, _balanced(t, i, "{", "}"))
+        if i < 0:
+            return None
+    m = re.match(r"[A-Za-z_][\w$]*", t[i:])
+    if not m:
+        return None
+    i = _skip_ws(t, i + len(m.group(0)))
+    while i < len(t):
+        if t[i] == "{":
+            i = _balanced(t, i, "{", "}")
+        elif t.startswith(".<", i):
+            j = t.find(">.", i)
+            i = -1 if j < 0 else j + 2
+        else:
+            break
+        if i < 0:
+            return None
+        i = _skip_ws(t, i)
+    if i >= len(t) or t[i] != "(":
+        return None
+    i = _balanced(t, i, "(", ")")
+    if i < 0:
+        return None
+    i = _skip_ws(t, i)
+    if not t.startswith(":", i):
+        return None
+    if not t.startswith(":<", i):
+        return ""
+    j = t.find(">", i)
+    return None if j < 0 else re.sub(r"\s+", "", t[i + 1:j + 1])
+
+
+def effect_findings(u):
+    for kind, loc, name, at_name in u.effdecls:
+        r = relp(loc[0])
+        if not cm.effect_annotated(r):
+            continue
+        lines = source(loc[0])[1]
+        text = "\n".join(lines[loc[1] - 1:])
+        start = loc[2] - 1
+        if at_name:
+            starts = [start]
+        else:      # bildirim grubu: `fun a ... and b ...` her baslik
+            span = span_text(loc)
+            starts = [start + m.end() for m in HDR_KW_RE.finditer(span)]
+            starts = [_skip_ws(text, s) for s in starts]
+        for s0 in starts:
+            eff = header_effect(text, s0)
+            if eff is None:
+                finding(u, "E01", loc, "%s %s: etki annotasyonu okunamadi" % (kind, name))
+            elif eff == "":
+                finding(u, "E01", loc, "%s %s: etki annotasyonu yok (varsayilan: tum etkiler); izinli: %s" % (
+                    kind, name, " ".join(":" + e for e in cm.EFFECT_ALLOWED)))
+            elif eff not in cm.EFFECT_ALLOWED:
+                finding(u, "E01", loc, "%s %s: etki :%s izinli degil (izinli: %s)" % (
+                    kind, name, eff, " ".join(":" + e for e in cm.EFFECT_ALLOWED)))
+
+
 def analyse(unit, data, err):
     u = Unit(unit, data, err)
     sys.setrecursionlimit(max(sys.getrecursionlimit(), 200000))
     walk(u, data.get("d2eclist", []), None, None)
+    effect_findings(u)
     u.paired = classify_ignored(u)
     for loc in u.includes:
         t = span_text(loc, 2)
@@ -639,13 +744,15 @@ def selftest(jobs):
                     want[(rule, relp(p), n)] = tag or None
     # g11_nonterm.dats: `drive_ok` selftest icin NONTERM_ALLOWED'e (gecici) eklenir ve bulgu vermemeli; ayni dosyadaki
     # `drive_bad` (metriksiz ikinci fonksiyon) G11 verir. G04_ALLOWED icin de ayni: g04_allowed.hats gecici izinli.
-    saved = (cr.NONTERM_ALLOWED, cr.G04_ALLOWED)
+    # E01: e01_effect.dats gecici olarak etki annotasyonu zorunlu dosyalara eklenir (diger fiksturler degil).
+    saved = (cr.NONTERM_ALLOWED, cr.G04_ALLOWED, cm.PURE_SYS_FILES)
     cr.NONTERM_ALLOWED = saved[0] + ("tests/ast_fixtures/g11_nonterm.dats:drive_ok",)
     cr.G04_ALLOWED = saved[1] + ("tests/ast_fixtures/g04_allowed.dats",)
+    cm.PURE_SYS_FILES = saved[2] + ("tests/ast_fixtures/e01_effect.dats",)
     try:
         rows, nunits, unpaired = run([FIXTURES], jobs, gate_src=FIXTURES)
     finally:
-        cr.NONTERM_ALLOWED, cr.G04_ALLOWED = saved
+        cr.NONTERM_ALLOWED, cr.G04_ALLOWED, cm.PURE_SYS_FILES = saved
     got = {(r, p, n): tag for r, p, n, tag, _, _, _ in rows}
     ok = True
     for k in sorted(set(want) - set(got)):

@@ -21,13 +21,13 @@ extern fun c_snprintf_d{l:addr}{n:pos}(
     cap: size_t(n),
     fmt: string,
     v: double
-): int = "mac#snprintf"
+):<!wrt> int = "mac#snprintf"
 extern fun c_snprintf_i{l:addr}{n:pos}(
     b: !TextRawAt(l, n),
     cap: size_t(n),
     fmt: string,
     v: int
-): int = "mac#snprintf"
+):<!wrt> int = "mac#snprintf"
 extern fun c_snprintf_ddd{l:addr}{n:pos}(
     b: !TextRawAt(l, n),
     cap: size_t(n),
@@ -35,7 +35,7 @@ extern fun c_snprintf_ddd{l:addr}{n:pos}(
     x: double,
     y: double,
     z: double
-): int = "mac#snprintf"
+):<!wrt> int = "mac#snprintf"
 extern fun c_snprintf_iddd{l:addr}{n:pos}(
     b: !TextRawAt(l, n),
     cap: size_t(n),
@@ -44,17 +44,17 @@ extern fun c_snprintf_iddd{l:addr}{n:pos}(
     x: double,
     y: double,
     z: double
-): int = "mac#snprintf"
+):<!wrt> int = "mac#snprintf"
 extern fun c_snprintf_ss{l:addr}{n:pos}(
     b: !TextRawAt(l, n),
     cap: size_t(n),
     fmt: string,
     s1: string,
     s2: string
-): int = "mac#snprintf"
+):<!wrt> int = "mac#snprintf"
 
 // snprintf donusu: >= 0 yazilmak istenen bayt sayisi, < 0 bicimleme hatasi (-> ~1).
-fn fmt_len(r: int): FmtLen = let
+fn fmt_len(r: int):<> FmtLen = let
     val k = airlock_int(r)
 in
     if k >= 0 then k else ~1

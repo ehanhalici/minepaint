@@ -8,11 +8,11 @@ staload "sys/nzfloat.sats"
 staload "draw_engine/color.sats"
 staload "draw_engine/helpers.sats"
 
-fn f_add(a: float, b: float): float = g0float_add(a, b)
+fn f_add(a: float, b: float):<> float = g0float_add(a, b)
 
-fn f_sub(a: float, b: float): float = g0float_sub(a, b)
+fn f_sub(a: float, b: float):<> float = g0float_sub(a, b)
 
-fn f_mul(a: float, b: float): float = g0float_mul(a, b)
+fn f_mul(a: float, b: float):<> float = g0float_mul(a, b)
 
 // Üstel Sönümleme (Exponential Decay) - Saf ATS2, Guard Clause
 implement engine_exp_decay(T_const, t) = let

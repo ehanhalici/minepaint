@@ -21,8 +21,8 @@ typedef BrushGroup = [n:nat | n <= 36] BrushGroupN(n)
 // Sınır dönüşümleri: yalnızca dış dünya tamsayılarını (session dosyası) çevirir.
 // Duz demet (Option kutulu kurucusu her cagrida bellek ayirir, GC yok): @(gecerli_mi, grup).
 // Gecersiz girdide grup GroupDieterle (tablonun 0. girdisi; kullanilmamali).
-fun brush_group_try(g: int): @(bool, BrushGroup)
+fun brush_group_try(g: int):<> @(bool, BrushGroup)
 // Tipli kod -> grup (toplam; sekme indeksi gibi zaten [0, 8) araliginda olan degerler icin).
-fun brush_group_at(k: natLt(8)): BrushGroup
+fun brush_group_at(k: natLt(8)):<> BrushGroup
 // Grup kodu tipte [0, 8) araligindadir.
-fun brush_group_to_int{n:int}(g: BrushGroupN(n)): [k:nat | k < 8] int(k)
+fun brush_group_to_int{n:int}(g: BrushGroupN(n)):<> [k:nat | k < 8] int(k)

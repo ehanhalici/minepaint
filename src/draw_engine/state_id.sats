@@ -48,4 +48,4 @@ datatype BrushState =
 // Tag kodlari yalniz bu sinirda: ix = tipli indeks (derleme zamaninda < 44). Ham int'ten ayristirici yoktur.
 typedef StateIx = [k:nat | k < 44] int(k)
 
-fun state_ix(id: BrushState): StateIx = "ext#"
+fun state_ix(id: BrushState):<> StateIx = "ext#"

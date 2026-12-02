@@ -23,5 +23,5 @@ datatype InputId =
 // katalog tablolari InputIx saklar). Ham int'ten ayristirici yoktur.
 typedef InputIx = [k:nat | k < 18] int(k)
 
-fun input_ix(id: InputId): InputIx = "ext#"
-fun input_at(k: InputIx): InputId = "ext#"
+fun input_ix(id: InputId):<> InputIx = "ext#"
+fun input_at(k: InputIx):<> InputId = "ext#"

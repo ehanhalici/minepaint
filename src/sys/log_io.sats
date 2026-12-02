@@ -5,4 +5,4 @@ staload "sys/capability.sats"
 
 stadef LOG_IO = ENV_IO(0)
 
-fun log_error(pf: !LOG_IO | msg: string): void = "ext#log_error"
+fun log_error(pf: !LOG_IO | msg: string):<!exn,!ref,!wrt> void = "ext#log_error"

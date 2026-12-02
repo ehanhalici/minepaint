@@ -29,17 +29,20 @@ vtypedef TextRawAt(l:addr,n:int) = (text_cap(n), array_v(char, l, n), mfree_gc_v
 vtypedef Text(n:int) = [l:agz] TextAt(l, n)
 vtypedef TextRaw(n:int) = [l:agz] TextRawAt(l, n)
 
-fun text_new{n:pos}(n: int(n)): Text(n) = "ext#text_new"
-fun text_free{n:pos}(b: Text(n)): void = "ext#text_free"
-fun text_unseal{l:addr}{n:pos}(b: !TextAt(l, n) >> TextRawAt(l, n)): void = "ext#text_unseal"
-fun text_seal{l:addr}{n:pos}(b: !TextRawAt(l, n) >> TextAt(l, n), n: int(n)): void = "ext#text_seal"
+fun text_new{n:pos}(n: int(n)):<!wrt> Text(n) = "ext#text_new"
+fun text_free{n:pos}(b: Text(n)):<!wrt> void = "ext#text_free"
+fun text_unseal{l:addr}{n:pos}(b: !TextAt(l, n) >> TextRawAt(l, n)):<> void = "ext#text_unseal"
+fun text_seal{l:addr}{n:pos}(
+    b: !TextRawAt(l, n) >> TextAt(l, n),
+    n: int(n)
+):<!wrt> void = "ext#text_seal"
 // Muhursuz tamponun adresi (C yazicisinin donusunu hedefle karsilastirmak icin; gorunum degismez).
-fun text_raw_addr{l:addr}{n:int}(b: !TextRawAt(l, n)): ptr(l) = "ext#text_raw_addr"
+fun text_raw_addr{l:addr}{n:int}(b: !TextRawAt(l, n)):<> ptr(l) = "ext#text_raw_addr"
 // Bayt i (i + 1 < n: ilk n-1 baytlik dizinin icinde; son bayt tipte 0'dir, okunmasina gerek yoktur). Ham char doner;
 // 0..255 kodu isteyen cagiran prelude'un char2u2int0'ini kullanir (isaretli char donusumu yok).
-fun text_at{n,i:int | 0 <= i; i + 1 < n}(b: !Text(n), i: int(i)): char = "ext#text_at"
+fun text_at{n,i:int | 0 <= i; i + 1 < n}(b: !Text(n), i: int(i)):<> char = "ext#text_at"
 // NUL'a kadar uzunluk; sonlandirici (son bayt) garantili oldugundan sonuc < n. n bir C int'idir (statik on kosul).
 fun text_len{n:pos | n <= 2147483647}(
     b: !Text(n),
     n: int(n)
-): [m:nat | m < n] int(m) = "ext#text_len"
+):<> [m:nat | m < n] int(m) = "ext#text_len"

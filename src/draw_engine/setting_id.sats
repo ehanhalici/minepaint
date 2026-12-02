@@ -69,6 +69,6 @@ datatype SettingId =
 // Tag kodlari yalniz bu sinirda: ix = tipli indeks (derleme zamaninda < 65), at = tipli indeksin varyanti (toplam). Ham int'ten ayristirici yoktur.
 typedef SettingIx = [k:nat | k < 65] int(k)
 
-fun setting_ix(id: SettingId): SettingIx = "ext#"
+fun setting_ix(id: SettingId):<> SettingIx = "ext#"
 // Tipli indeksin varyanti (toplam): katalog tablolari SettingIx saklar.
-fun setting_at(k: SettingIx): SettingId = "ext#"
+fun setting_at(k: SettingIx):<> SettingId = "ext#"

@@ -107,6 +107,20 @@ OPENERS_ONLY_IN = {"display_open": "src/window/window.dats", "glctx_create": "sr
 # M007: saf cekirdek modulleri, ice alamayacaklari moduller ve etki yuzleri, yasak kanit adi kalibi.
 PURE_MODULES = ("draw_engine", "brushes", "effect")
 SHELL_FACE_MODULES = ("gl", "x11", "window", "canvas", "ui", "app")
+# E01 (scripts/check_ast.py, etki annotasyonu; politika src/sys/EFFECTS.md): PURE_MODULES altindaki her dosya ve
+# asagidaki saf src/sys dosyalari. Buralardaki her fun/fn/fnx bildirimi ve tanimi (extern, sablon, yerel dahil; prfun/
+# prfn haric) EFFECT_ALLOWED'den acik bir etki annotasyonu tasir; tip denetleyicisi cagri uyumunu denetler.
+PURE_SYS_FILES = ("src/sys/airlock.sats", "src/sys/airlock.hats", "src/sys/arena.hats", "src/sys/bounded_int.sats",
+                  "src/sys/bounded_int.hats", "src/sys/buf.sats", "src/sys/libc.sats", "src/sys/nzfloat.sats",
+                  "src/sys/nzfloat.dats", "src/sys/screen_px.sats", "src/sys/text_io.sats", "src/sys/text_io.dats")
+EFFECT_ALLOWED = ("<>", "<!wrt>")
+
+
+def effect_annotated(r):
+    """r: depo koduna gore yol (src/...). E01 bu dosyada zorunlu mu?"""
+    return r in PURE_SYS_FILES or any(r.startswith("src/%s/" % m) for m in PURE_MODULES)
+
+
 EFFECT_FACES = ("src/sys/fs_io.sats", "src/sys/clock_io.sats", "src/sys/log_io.sats", "src/sys/effect_root.sats",
                 "src/gl/gl_io.sats", "src/x11/x_io.sats")
 EFFECT_PROOF_RE = re.compile(r"\b[A-Z][A-Z0-9]*_IO\b")

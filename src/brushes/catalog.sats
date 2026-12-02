@@ -9,13 +9,13 @@ staload "draw_engine/brush_view.sats"
 // cozucuye kanitlidir.
 #define BRUSH_GROUP_MAX 36
 
-fun brush_count{n:int}(g: BrushGroupN(n)): int(n) = "ext#brush_count"
+fun brush_count{n:int}(g: BrushGroupN(n)):<> int(n) = "ext#brush_count"
 // Firca adi: indeks tipte grubun icinde (i < n); toplam, ret yolu yok.
-fun brush_name{n:int}(g: BrushGroupN(n), i: natLt(n)): string = "ext#brush_name"
+fun brush_name{n:int}(g: BrushGroupN(n), i: natLt(n)):<> string = "ext#brush_name"
 // Tutamac tipte yasayan firca (b < nb), indeks tipte grubun icinde (i < n): yukleme toplamdir, sonucu yoktur.
 fun catalog_apply_brush{b,nb:nat | b < nb}{n:int}(
     b: BrushId(b),
     g: BrushGroupN(n),
     i: natLt(n),
     ba: !BrushArena(nb)
-): void = "ext#catalog_apply_brush"
+):<!wrt> void = "ext#catalog_apply_brush"

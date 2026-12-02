@@ -44,7 +44,7 @@ implement brush_group_to_int(grp) =
     | GroupKaerhon() => 7
 
 // Tüketici Örüntü Eşleme: Fırça Sayısı. Her kolun sayisi (X_N) grubun statik indeksine esittir (cozucu kanitlar).
-fn group_get_count{n:int}(grp: BrushGroupN(n)): int(n) =
+fn group_get_count{n:int}(grp: BrushGroupN(n)):<> int(n) =
     case+ grp of
     | GroupDieterle() => dieterle_brush_count()
     | GroupClassic() => classic_brush_count()
@@ -58,7 +58,7 @@ fn group_get_count{n:int}(grp: BrushGroupN(n)): int(n) =
 // Tüketici Örüntü Eşleme: Fırça İsmi. Indeks tipte i < n: denetim ve ret yolu yoktur. favorites bos settir (n = 0):
 // kolunda i < 0 ve i >= 0 birlikte saglanamaz, kol hic calismaz; tip yine de bir ifade ister ve natLt(0) her setin
 // indeks tipinin alt kumesidir (dieterle_brush_name'e verilebilir; varsayilan deger uydurulmaz).
-fn group_brush_name{n:int}(grp: BrushGroupN(n), i: natLt(n)): string =
+fn group_brush_name{n:int}(grp: BrushGroupN(n), i: natLt(n)):<> string =
     case+ grp of
     | GroupDieterle() => dieterle_brush_name(i)
     | GroupClassic() => classic_brush_name(i)
@@ -75,7 +75,7 @@ fn group_apply_item{b,nb:nat | b < nb}{n:int}(
     b: BrushId(b),
     i: natLt(n),
     ba: !BrushArena(nb)
-): void =
+):<!wrt> void =
     case+ grp of
     | GroupDieterle() => dieterle_apply(b, i, ba)
     | GroupClassic() => classic_apply(b, i, ba)

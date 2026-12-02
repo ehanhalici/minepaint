@@ -3,7 +3,7 @@
 #define BRUSHSETTINGS_FILL_HATS
 
 // Ayar metaverisi dosya duzeyinde degil yigin dizisidir: tahsis yok (G25), her cagrida kurulur.
-fn settings_tab_at(k: Ix(65)): MinePaintBrushSettingInfo = let
+fn settings_tab_at(k: Ix(65)):<> MinePaintBrushSettingInfo = let
     var tab = @[MinePaintBrushSettingInfo][65] (
         @{
             cname = "opaque",

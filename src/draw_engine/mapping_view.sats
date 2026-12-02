@@ -28,23 +28,23 @@ vtypedef MapArena = @{
     g_y = arrayptr(float, POINT_CAPACITY)
 }
 
-fun mapping_arena_new(): MapArena = "ext#mapping_arena_new"
-fun mapping_arena_free(ms: MapArena): void = "ext#mapping_arena_free"
+fun mapping_arena_new():<!wrt> MapArena = "ext#mapping_arena_new"
+fun mapping_arena_free(ms: MapArena):<!wrt> void = "ext#mapping_arena_free"
 
 // Yuvayi yeni egri durumuna getirir: taban 0, tum egriler bos, tum noktalar 0 (malloc+memset esdegeri).
-fun minepaint_mapping_init(h: MapIx, ms: &MapArena): void = "ext#minepaint_mapping_init"
+fun minepaint_mapping_init(h: MapIx, ms: &MapArena):<!wrt> void = "ext#minepaint_mapping_init"
 fun minepaint_mapping_set_base_value(
     h: MapIx,
     value: float,
     ms: &MapArena
-): void = "ext#minepaint_mapping_set_base_value"
+):<!wrt> void = "ext#minepaint_mapping_set_base_value"
 // Girdi j'nin egrisinin nokta sayisi (0 = egri yok).
 fun minepaint_mapping_set_n(
     h: MapIx,
     j: InIx,
     n: CurveN,
     ms: &MapArena
-): void = "ext#minepaint_mapping_set_n"
+):<!wrt> void = "ext#minepaint_mapping_set_n"
 // Nokta k'yi yazar. k tipte < MAPPING_CURVE_POINTS; degerlendirme yalniz k < n noktalarini okur (find_seg).
 fun minepaint_mapping_set_point(
     h: MapIx,
@@ -53,10 +53,10 @@ fun minepaint_mapping_set_point(
     x: float,
     y: float,
     ms: &MapArena
-): void = "ext#minepaint_mapping_set_point"
+):<!wrt> void = "ext#minepaint_mapping_set_point"
 // taban + her bos olmayan girdi egrisinin data[j]'deki degeri.
 fun minepaint_mapping_calculate(
     h: MapIx,
     data: &(@[float][MAPPING_INPUTS]),
     ms: &MapArena
-): float = "ext#minepaint_mapping_calculate"
+):<> float = "ext#minepaint_mapping_calculate"

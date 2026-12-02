@@ -31,62 +31,62 @@ end
 fn curve_slot{h:nat | h < MAPPING_CAPACITY}{j:nat | j < MAPPING_INPUTS}(
     h: int(h),
     j: int(j)
-): [s:nat | s < CURVE_CAPACITY] int(s) = h * MAPPING_INPUTS + j
+):<> [s:nat | s < CURVE_CAPACITY] int(s) = h * MAPPING_INPUTS + j
 
 fn point_slot
     {h:nat | h < MAPPING_CAPACITY}
     {j:nat | j < MAPPING_INPUTS}
     {k:nat | k < MAPPING_CURVE_POINTS}
-(h: int(h), j: int(j), k: int(k)): [s:nat | s < POINT_CAPACITY] int(s) =
+(h: int(h), j: int(j), k: int(k)):<> [s:nat | s < POINT_CAPACITY] int(s) =
     (h * MAPPING_INPUTS + j) * MAPPING_CURVE_POINTS + k
 
-fn base_get(h: MapIx, ms: &MapArena): float = arrayptr_get_at(ms.g_base, h)
+fn base_get(h: MapIx, ms: &MapArena):<> float = arrayptr_get_at(ms.g_base, h)
 
-fn base_set(h: MapIx, v: float, ms: &MapArena): void = arrayptr_set_at(ms.g_base, h, v)
+fn base_set(h: MapIx, v: float, ms: &MapArena):<!wrt> void = arrayptr_set_at(ms.g_base, h, v)
 
-fn used_get(h: MapIx, ms: &MapArena): UsedN = arrayptr_get_at(ms.g_used, h)
+fn used_get(h: MapIx, ms: &MapArena):<> UsedN = arrayptr_get_at(ms.g_used, h)
 
-fn used_set(h: MapIx, v: UsedN, ms: &MapArena): void = arrayptr_set_at(ms.g_used, h, v)
+fn used_set(h: MapIx, v: UsedN, ms: &MapArena):<!wrt> void = arrayptr_set_at(ms.g_used, h, v)
 
 fn n_get{h:nat | h < MAPPING_CAPACITY}{j:nat | j < MAPPING_INPUTS}(
     h: int(h),
     j: int(j),
     ms: &MapArena
-): CurveN = arrayptr_get_at(ms.g_n, curve_slot(h, j))
+):<> CurveN = arrayptr_get_at(ms.g_n, curve_slot(h, j))
 
 fn n_set{h:nat | h < MAPPING_CAPACITY}{j:nat | j < MAPPING_INPUTS}(
     h: int(h),
     j: int(j),
     v: CurveN,
     ms: &MapArena
-): void = arrayptr_set_at(ms.g_n, curve_slot(h, j), v)
+):<!wrt> void = arrayptr_set_at(ms.g_n, curve_slot(h, j), v)
 
 fn x_get
     {h:nat | h < MAPPING_CAPACITY}
     {j:nat | j < MAPPING_INPUTS}
     {k:nat | k < MAPPING_CURVE_POINTS}
-(h: int(h), j: int(j), k: int(k), ms: &MapArena): float =
+(h: int(h), j: int(j), k: int(k), ms: &MapArena):<> float =
     arrayptr_get_at(ms.g_x, point_slot(h, j, k))
 
 fn x_set
     {h:nat | h < MAPPING_CAPACITY}
     {j:nat | j < MAPPING_INPUTS}
     {k:nat | k < MAPPING_CURVE_POINTS}
-(h: int(h), j: int(j), k: int(k), v: float, ms: &MapArena): void =
+(h: int(h), j: int(j), k: int(k), v: float, ms: &MapArena):<!wrt> void =
     arrayptr_set_at(ms.g_x, point_slot(h, j, k), v)
 
 fn y_get
     {h:nat | h < MAPPING_CAPACITY}
     {j:nat | j < MAPPING_INPUTS}
     {k:nat | k < MAPPING_CURVE_POINTS}
-(h: int(h), j: int(j), k: int(k), ms: &MapArena): float =
+(h: int(h), j: int(j), k: int(k), ms: &MapArena):<> float =
     arrayptr_get_at(ms.g_y, point_slot(h, j, k))
 
 fn y_set
     {h:nat | h < MAPPING_CAPACITY}
     {j:nat | j < MAPPING_INPUTS}
     {k:nat | k < MAPPING_CURVE_POINTS}
-(h: int(h), j: int(j), k: int(k), v: float, ms: &MapArena): void =
+(h: int(h), j: int(j), k: int(k), v: float, ms: &MapArena):<!wrt> void =
     arrayptr_set_at(ms.g_y, point_slot(h, j, k), v)
 
 // A fresh mapping matches malloc+memset: counts and coordinates start at 0.
@@ -96,7 +96,7 @@ fnx clear_points
     {h:nat | h < MAPPING_CAPACITY}
     {j,k:nat | j <= MAPPING_INPUTS; k <= MAPPING_CURVE_POINTS}
     .<MAPPING_INPUTS-j,MAPPING_CURVE_POINTS-k>.
-(h: int(h), j: int(j), k: int(k), ms: &MapArena): void =
+(h: int(h), j: int(j), k: int(k), ms: &MapArena):<!wrt> void =
     if j >= MAPPING_INPUTS then
         ()
     else if k >= MAPPING_CURVE_POINTS then
@@ -112,7 +112,7 @@ fnx clear_curves{h:nat | h < MAPPING_CAPACITY}{j:nat | j <= MAPPING_INPUTS} .<MA
     h: int(h),
     j: int(j),
     ms: &MapArena
-): void =
+):<!wrt> void =
     if j < MAPPING_INPUTS then let
         val () = n_set(h, j, 0, ms)
     in
@@ -136,7 +136,7 @@ fnx count_used
     {h:nat | h < MAPPING_CAPACITY}
     {j,u:nat | u <= j; j <= MAPPING_INPUTS}
     .<MAPPING_INPUTS-j>.
-(h: int(h), j: int(j), u: int(u), ms: &MapArena): UsedN =
+(h: int(h), j: int(j), u: int(u), ms: &MapArena):<> UsedN =
     if j < MAPPING_INPUTS then (
         if n_get(h, j, ms) > 0 then
             count_used(h, j + 1, u + 1, ms)
@@ -160,7 +160,7 @@ end
 // den = x1 - x0 != 0: tipte (nzf_diff_test ayni `x0 = x1` korumasini yapar; x0 != x1 ise fark sifir degildir).
 // Tek sira farki: x0 != x1 iken fark artik y0 = y1 sinamasindan ve paydan ONCE hesaplanir (ayni islenenler, ayni
 // islem; y0 = y1 kolunda kullanilmaz): deger yolu bit bit aynidir.
-fn eval_segment(x: float, x0: float, y0: float, x1: float, y1: float): float = let
+fn eval_segment(x: float, x0: float, y0: float, x1: float, y1: float):<> float = let
     val @(same_x, den) = nzf_diff_test(x1, x0)
 in
     if same_x || (y0 = y1) then
@@ -190,7 +190,7 @@ fun find_seg
     x1: float,
     y1: float,
     ms: &MapArena
-): @(float, float, float, float) =
+):<> @(float, float, float, float) =
     if i < n then (
         if x > x1 then
             find_seg(h, j, n, x, i + 1, x1, y1, x_get(h, j, i, ms), y_get(h, j, i, ms), ms)
@@ -205,7 +205,7 @@ fn eval_curve{h:nat | h < MAPPING_CAPACITY}{j:nat | j < MAPPING_INPUTS}(
     j: int(j),
     x: float,
     ms: &MapArena
-): float = let
+):<> float = let
     val n = n_get(h, j, ms)
 in
     if n <= 0 then
@@ -227,7 +227,7 @@ fnx sum_inputs{h:nat | h < MAPPING_CAPACITY}{j:nat | j <= MAPPING_INPUTS} .<MAPP
     j: int(j),
     acc: float,
     ms: &MapArena
-): float =
+):<> float =
     if j >= MAPPING_INPUTS then
         acc
     else let

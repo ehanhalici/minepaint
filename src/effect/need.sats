@@ -112,17 +112,17 @@ datatype SessionReject =
 // baslangicta BIR kez ayirir; indeks tipte [0, session_read_max).
 vtypedef RejectBuf = arrayptr(SessionReject, session_read_max)
 
-fun reject_buf_new(): RejectBuf = "ext#reject_buf_new"
-fun reject_buf_free(b: RejectBuf): void = "ext#reject_buf_free"
+fun reject_buf_new():<!wrt> RejectBuf = "ext#reject_buf_new"
+fun reject_buf_free(b: RejectBuf):<!wrt> void = "ext#reject_buf_free"
 fun reject_buf_set{k:nat | k < session_read_max}(
     b: !RejectBuf,
     k: int(k),
     r: SessionReject
-): void = "ext#reject_buf_set"
+):<!wrt> void = "ext#reject_buf_set"
 fun reject_buf_get{k:nat | k < session_read_max}(
     b: !RejectBuf,
     k: int(k)
-): SessionReject = "ext#reject_buf_get"
+):<> SessionReject = "ext#reject_buf_get"
 
 // --- Duz yanitlar (tahsissiz): oturum (nk_session_*, yukarida) ve olay dongusu ---
 // Olay dongusunun saf adimi (window/step_pure.sats) disaridan yalniz bu yanitlari alir; her yanit isteginin

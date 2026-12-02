@@ -28,11 +28,11 @@ vtypedef RngArena = @{
     g_buf = arrayptr(double, RNG_BUF_SLOTS)
 }
 
-fun rng_arena_new(): RngArena = "ext#rng_arena_new"
-fun rng_arena_free(rs: RngArena): void = "ext#rng_arena_free"
+fun rng_arena_new():<!wrt> RngArena = "ext#rng_arena_new"
+fun rng_arena_free(rs: RngArena):<!wrt> void = "ext#rng_arena_free"
 
 // Uretecten sonraki sayi [0, 1). Yuva olu ise once tohum 1 ile kurulur (ilk kullanim).
-fun rng_double_next(h: RngH, rs: &RngArena): double = "ext#rng_double_next"
+fun rng_double_next(h: RngH, rs: &RngArena):<!wrt> double = "ext#rng_double_next"
 // Yuvayi birakir (sonraki okuma yeniden tohumlar); zaten olu yuvada etkisizdir (yinelenebilir birakma).
-fun rng_double_free(h: RngH, rs: &RngArena): void = "ext#rng_double_free"
-fun rand_gauss(h: RngH, rs: &RngArena): float = "ext#rand_gauss"
+fun rng_double_free(h: RngH, rs: &RngArena):<!wrt> void = "ext#rng_double_free"
+fun rand_gauss(h: RngH, rs: &RngArena):<!wrt> float = "ext#rand_gauss"

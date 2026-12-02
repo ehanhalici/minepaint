@@ -12,13 +12,13 @@ fun mp_snprintf_f{n:pos}(
     cap: int(n),
     fmt: string,
     v: double
-): FmtLen = "ext#mp_snprintf_f"
+):<!wrt> FmtLen = "ext#mp_snprintf_f"
 fun mp_snprintf_i{n:pos}(
     b: !Text(n),
     cap: int(n),
     fmt: string,
     v: int
-): FmtLen = "ext#mp_snprintf_i"
+):<!wrt> FmtLen = "ext#mp_snprintf_i"
 fun mp_snprintf_fff{n:pos}(
     b: !Text(n),
     cap: int(n),
@@ -26,7 +26,7 @@ fun mp_snprintf_fff{n:pos}(
     x: double,
     y: double,
     z: double
-): FmtLen = "ext#mp_snprintf_fff"
+):<!wrt> FmtLen = "ext#mp_snprintf_fff"
 fun mp_snprintf_ifff{n:pos}(
     b: !Text(n),
     cap: int(n),
@@ -35,10 +35,10 @@ fun mp_snprintf_ifff{n:pos}(
     x: double,
     y: double,
     z: double
-): FmtLen = "ext#mp_snprintf_ifff"
+):<!wrt> FmtLen = "ext#mp_snprintf_ifff"
 fun mp_format_path{n:pos}(
     b: !Text(n),
     cap: int(n),
     s1: string,
     s2: string
-): FmtLen = "ext#mp_format_path"
+):<!wrt> FmtLen = "ext#mp_format_path"

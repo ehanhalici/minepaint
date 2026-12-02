@@ -12,7 +12,7 @@ typedef Ix(n:int) = [k:nat | k < n] int(k)
 // Ayristirma sonucu DUZ bir demettir: @(gecerli_mi, tipli_indeks). Option(...) bilincli olarak
 // kullanilmaz: kutulu kurucu (Some) her cagrida bellek ayirir ve GC yoktur. Gecersiz girdide sonuc
 // @(false, 0)'dir (0 her zaman aralik icinde), cagiran `gecerli_mi`yi denetlemelidir.
-fn ix_try{n:pos}(i: int, n: int(n)): @(bool, Ix(n)) = let
+fn ix_try{n:pos}(i: int, n: int(n)):<> @(bool, Ix(n)) = let
     val k = airlock_int(i)
 in
     if k >= 0 then
@@ -23,7 +23,7 @@ end
 
 // Dogal sayi ayristiricisi (tahsissiz): negatif girdi @(false, 0) verir. durma yoktur;
 // dis dunyadan gelen deger icin tercih edilen yol budur.
-fn nat_try(i: int): @(bool, [n:nat] int(n)) = let
+fn nat_try(i: int):<> @(bool, [n:nat] int(n)) = let
     val k = airlock_int(i)
 in
     if k >= 0 then @(true, k) else @(false, 0)

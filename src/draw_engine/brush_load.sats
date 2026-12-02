@@ -13,14 +13,14 @@ fun draw_engine_brush_set_base_value{b,n:nat | b < n}(
     id: SettingId,
     v: float,
     ba: !BrushArena(n)
-): void = "ext#draw_engine_brush_set_base_value"
+):<!wrt> void = "ext#draw_engine_brush_set_base_value"
 fun draw_engine_brush_set_mapping_n{b,n:nat | b < n}(
     b: BrushId(b),
     setting: SettingId,
     input: InputId,
     n: CurveN,
     ba: !BrushArena(n)
-): void = "ext#draw_engine_brush_set_mapping_n"
+):<!wrt> void = "ext#draw_engine_brush_set_mapping_n"
 fun draw_engine_brush_set_mapping_point{b,n:nat | b < n}(
     b: BrushId(b),
     setting: SettingId,
@@ -29,8 +29,8 @@ fun draw_engine_brush_set_mapping_point{b,n:nat | b < n}(
     x: float,
     y: float,
     ba: !BrushArena(n)
-): void = "ext#draw_engine_brush_set_mapping_point"
+):<!wrt> void = "ext#draw_engine_brush_set_mapping_point"
 fun draw_engine_brush_prepare_load{b,n:nat | b < n}(
     b: BrushId(b),
     ba: !BrushArena(n)
-): void = "ext#draw_engine_brush_prepare_load"
+):<!wrt> void = "ext#draw_engine_brush_prepare_load"

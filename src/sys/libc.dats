@@ -22,9 +22,9 @@ typedef mp_timespec = $extype_struct "struct timespec" of {
     tv_nsec = lint
 }
 
-extern fun c_gettimeofday(tv: &mp_timeval, tz: ptr null): int = "mac#gettimeofday"
-extern fun c_nanosleep(req: &mp_timespec, rem: ptr null): int = "mac#nanosleep"
-extern fun c_getenv(name: string): Stropt0 = "mac#getenv"
+extern fun c_gettimeofday(tv: &mp_timeval, tz: ptr null):<!exn,!ref,!wrt> int = "mac#gettimeofday"
+extern fun c_nanosleep(req: &mp_timespec, rem: ptr null):<!exn,!ref,!wrt> int = "mac#nanosleep"
+extern fun c_getenv(name: string):<!exn,!ref,!wrt> Stropt0 = "mac#getenv"
 
 // POSIX gettimeofday basarida 0, hatada -1 doner (Linux: yalniz gecersiz isaretci, burada tv bir yigin degiskenidir ve
 // tz NULL; yani pratikte hic). Hata deger olarak doner: @(false, 0.0); cagiran (window/events.dats) tek satir loglar.
@@ -50,7 +50,20 @@ in
     if stropt_is_some(v) then stropt_unsome(v) else ""
 end
 
-implement log_error(pf | msg) = fprintln!(stderr_ref, msg)
+// fprintln!(stderr_ref, msg)'in actigi iki prelude C islevi (atspre_fprint_string + atspre_fprint_newline: fprintf "%s",
+// fprintf "\n" + fflush) etkisi acik yazilmis baglamalarla cagrilir: prelude bildirimi etkisizdir (tum etkiler, ntm
+// dahil) ve G/C kumesine (sys/EFFECTS.md) sigmaz. Uretilen C cagri dizisi ayni.
+extern fun c_fprint_string(
+    out: FILEref,
+    s: string
+):<!exn,!ref,!wrt> void = "mac#atspre_fprint_string"
+extern fun c_fprint_newline(out: FILEref):<!exn,!ref,!wrt> void = "mac#atspre_fprint_newline"
+
+implement log_error(pf | msg) = let
+    val () = c_fprint_string(stderr_ref, msg)
+in
+    c_fprint_newline(stderr_ref)
+end
 
 // nanosleep: tv_nsec = (usec mod 1e6) * 1000 < 1e9 her zaman kurulur (isaretsiz bolme/kalan; tasma yok: tv_sec <= 4294,
 // tv_nsec < 1e9 uint'e sigar), yani EINVAL yoktur; tek hata yolu sinyalle erken uyanmadir (EINTR, -1).
@@ -73,15 +86,18 @@ end
 // GUVENILEN ARAC ZINCIRI SOZLESMESI (agz): *_libc_exn islevleri NULL dondurmez; malloc/calloc/realloc NULL
 // dondururse stderr'e `exit(ATS): atsruntime_<op>_libc_exn: [<op>] failed.` yazar ve exit(1) cagirir (bizim kodumuz
 // degil, arac zinciri: pats_ccomp_memalloc_libc.h). Sizinti denetimi LeakSanitizer'dir (tests/lsan.supp, tests/alloc).
-extern fun c_mem_calloc(n: size_t, sz: size_t): [l:agz] ptr(l) = "mac#atsruntime_calloc_libc_exn"
-extern fun c_mem_free(p: ptr): void = "mac#atsruntime_mfree_libc"
+extern fun c_mem_calloc(
+    n: size_t,
+    sz: size_t
+):<!wrt> [l:agz] ptr(l) = "mac#atsruntime_calloc_libc_exn"
+extern fun c_mem_free(p: ptr):<!wrt> void = "mac#atsruntime_mfree_libc"
 
 // heap_new sifirlanmis bellek dondurur (calloc). NULL olmamasi tiptedir (`agz`), dayanagi c_mem_calloc sozlesmesi.
-extern fun heap_new(sz: size_t): [l:agz] ptr(l) = "ext#heap_new"
+extern fun heap_new(sz: size_t):<!wrt> [l:agz] ptr(l) = "ext#heap_new"
 
 implement heap_new(sz) = c_mem_calloc(g0int2uint_int_size(1), sz)
 
-extern fun heap_free(p: ptr): void = "ext#heap_free"
+extern fun heap_free(p: ptr):<!wrt> void = "ext#heap_free"
 
 implement heap_free(p) = c_mem_free(p)
 
@@ -90,11 +106,11 @@ implement heap_free(p) = c_mem_free(p)
 // file_is_open prelude C testidir (bool(l > null)). Burada yalniz tuketiciler gerceklenir: acik akisi fclose(3)
 // (`{l:agz}`), acilmamis (NULL) tutamaci prelude'un yan etkisiz `p == 0` testi tuketir (sonuc tipte dogru, dallanarak
 // tuketilir; NULL bir kaynak degildir, C cagrisi bellek birakmaz).
-extern fun c_fclose{l:agz}(f: FileP(l)): int = "mac#fclose"
+extern fun c_fclose{l:agz}(f: FileP(l)):<!exn,!ref,!wrt> int = "mac#fclose"
 extern fun c_file_drop_null{l:addr | l <= null}(
     f: FileP(l)
-): bool(l <= null) = "mac#atspre_ptr_is_null"
-extern fun c_ferror{l:agz}(f: !FileP(l)): int = "mac#ferror"
+):<> bool(l <= null) = "mac#atspre_ptr_is_null"
+extern fun c_ferror{l:agz}(f: !FileP(l)):<!exn,!ref,!wrt> int = "mac#ferror"
 
 implement file_unopened(f) = if c_file_drop_null(f) then () else ()
 
@@ -106,7 +122,7 @@ implement file_read_stop(pf | f) =
     else
         ReadStopError()
 
-extern fun c_unlink{n:int}(path: !Text(n)): int = "mac#unlink"
+extern fun c_unlink{n:int}(path: !Text(n)):<!exn,!ref,!wrt> int = "mac#unlink"
 
 implement file_remove{n}(pf | path) = c_unlink(path) = 0
 
@@ -118,7 +134,7 @@ fun text_fill{l:addr}{i,n:nat | i <= n} .<n-i>. (
     pfa: array_v(char, l, i), pfb: array_v(char?, l + i * sizeof(char), n - i) | p: ptr(l),
     i: size_t(i),
     n: size_t(n)
-): (array_v(char, l, n) | void) =
+):<!wrt>(array_v(char, l, n) | void) =
     if i < n then let
         prval (pf1, pf2) = array_v_uncons(pfb)
         val () = ptr_set<char>(pf1 | ptr_add<char>(p, i), '\000')
@@ -184,7 +200,7 @@ fun text_scan{n:pos | n <= INT_MAX}{i:nat | i < n} .<n-i>. (
     b: !Text(n),
     n: int(n),
     i: int(i)
-): [m:nat | m < n] int(m) =
+):<> [m:nat | m < n] int(m) =
     if i + 1 < n then (
         if text_at{n,i}(b, i) = '\000' then
             i

@@ -12,7 +12,7 @@ stadef CLOCK_IO = ENV_IO(1)
 // loglar ve 0.0'i kullanir. @(true, t) normal yoldur.
 typedef TimeRead = @(bool, double)
 
-fun get_time_seconds(pf: !CLOCK_IO | ): TimeRead = "ext#get_time_seconds"
+fun get_time_seconds(pf: !CLOCK_IO | ):<!exn,!ref,!wrt> TimeRead = "ext#get_time_seconds"
 
 // Uyku: mikrosaniye, isaretsiz tamsayi (C unsigned int); float yoktur. Gerceklemesi (sys/libc.dats) toplamdir:
 // isaretsiz bolme/kalan, tv_nsec = (usec mod 1e6) * 1000 < 1e9 (unsigned int'e sigar), tasma ve tanimsiz davranis yok;
@@ -23,4 +23,4 @@ datatype SleepFate =
     | SleepFull
     | SleepInterrupted
 
-fun sleep_usec(pf: !CLOCK_IO | usec: uint): SleepFate = "ext#sleep_usec"
+fun sleep_usec(pf: !CLOCK_IO | usec: uint):<!exn,!ref,!wrt> SleepFate = "ext#sleep_usec"

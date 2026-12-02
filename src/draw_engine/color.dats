@@ -6,17 +6,17 @@ staload "sys/nzfloat.sats"
 
 // --- Renk Uzayı Dönüşümleri (RGB <-> HSV) (Pür ATS2) ---
 
-fn f_add(a: float, b: float): float = g0float_add_float(a, b)
+fn f_add(a: float, b: float):<> float = g0float_add_float(a, b)
 
-fn f_sub(a: float, b: float): float = g0float_sub_float(a, b)
+fn f_sub(a: float, b: float):<> float = g0float_sub_float(a, b)
 
-fn f_mul(a: float, b: float): float = g0float_mul_float(a, b)
+fn f_mul(a: float, b: float):<> float = g0float_mul_float(a, b)
 
-fn f_lt(a: float, b: float): bool = g0float_lt_float(a, b)
+fn f_lt(a: float, b: float):<> bool = g0float_lt_float(a, b)
 
-fn f_gt(a: float, b: float): bool = g0float_gt_float(a, b)
+fn f_gt(a: float, b: float):<> bool = g0float_gt_float(a, b)
 
-fn f_gte(a: float, b: float): bool = g0float_gte_float(a, b)
+fn f_gte(a: float, b: float):<> bool = g0float_gte_float(a, b)
 
 // HSV sektoru (renk carki 6 dilim); i = floor(6h) (hue_floor, tipte [0, 6)) bu tabloya cevrilir.
 datatype Sector =
@@ -28,7 +28,7 @@ datatype Sector =
     | Sec5
 
 // Ters tablo (indeks -> varyant) dosya duzeyinde degil yigin dizisidir: tahsis yok (G25), her cagrida kurulur.
-fn sector_tab_at(k: natLt(6)): Sector = let
+fn sector_tab_at(k: natLt(6)):<> Sector = let
     var tab = @[@{v = Sector}][6] (
         @{v = Sec0()},
         @{v = Sec1()},
@@ -42,7 +42,7 @@ in
     e.v
 end
 
-fn sector_rgb(k: Sector, v: float, p: float, q: float, t: float): @(float, float, float) =
+fn sector_rgb(k: Sector, v: float, p: float, q: float, t: float):<> @(float, float, float) =
     case+ k of
     | Sec0() => @(v, t, p)
     | Sec1() => @(q, v, p)
@@ -56,7 +56,7 @@ fn sector_rgb(k: Sector, v: float, p: float, q: float, t: float): @(float, float
 // verir) ve hh >= 6 asagida 0'a doner, yani hh in [0, 6): orada sonuc floor(hh)'dir (eski g0float2int ile bit bit
 // ayni). Sozlesme disi girdinin toplam uzantisi: h < 0 dilim 0'a, NaN dilim 5'e duser; NaN'da ff = NaN oldugundan
 // sonuc NaN'dir (tanimsiz C donusumu yok, NaN yayilir).
-fn hue_floor(hh: float): [i:nat | i < 6] int(i) =
+fn hue_floor(hh: float):<> [i:nat | i < 6] int(i) =
     if hh < 1.0f then
         0
     else if hh < 2.0f then
@@ -88,7 +88,7 @@ implement hsv_to_rgb(h, s, v) =
 
 // RGB -> HSV Dönüşümü
 // delta >= 0.00001 (ya da NaN): tipte (rgb_to_hsv'nin `delta < 0.00001` korumasi posf_lt_test ile kurar).
-fn hue_sextant(r: float, g: float, b: float, max_val: float, delta: NzF(1)): float =
+fn hue_sextant(r: float, g: float, b: float, max_val: float, delta: NzF(1)):<> float =
     if f_gte(r, max_val) then
         nzf_div(f_sub(g, b), delta)
     else if f_gte(g, max_val) then
@@ -96,7 +96,7 @@ fn hue_sextant(r: float, g: float, b: float, max_val: float, delta: NzF(1)): flo
     else
         f_add(4.0f, nzf_div(f_sub(r, g), delta))
 
-fn hue_unit(r: float, g: float, b: float, max_val: float, delta: NzF(1)): float = let
+fn hue_unit(r: float, g: float, b: float, max_val: float, delta: NzF(1)):<> float = let
     val h_deg = f_mul(hue_sextant(r, g, b, max_val, delta), 60.0f)
     val h_norm =
         if f_lt(h_deg, 0.0f) then

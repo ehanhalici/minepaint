@@ -50,7 +50,7 @@ datatype FLit(int,int) =
     | FL_1000000(1000000, 1) of ()
 
 // Literalin float degeri (kapsamli case+; ayni literal metni, yeni islem yok).
-fun flit_val{n,d:int}(l: FLit(n, d)): float
+fun flit_val{n,d:int}(l: FLit(n, d)):<> float
 
 abst@ype NzF(s:int) = float
 typedef PosF = [s:int | s >= 1] NzF(s)
@@ -63,11 +63,11 @@ typedef NnF = NzF(~2)
 // Okuma ve bolme (bolen tipte sifir degil). Kayan bolmenin TEK yeri bu sahiptir: baska birimin uretilen C'sinde
 // float/double bolme yoktur (scripts/check_tailcall.py T004; tests/tailcall_fixtures/intop_fdiv_bad.dats ve
 // intop_unproved_float_div.dats bunun negatif fiksturleridir).
-fun nzf_val{s:int}(x: NzF(s)): float
-fun nzf_div{s:nat}(a: float, b: NzF(s)): float
+fun nzf_val{s:int}(x: NzF(s)):<> float
+fun nzf_div{s:nat}(a: float, b: NzF(s)):<> float
 // Pozitif literal double bolen: `a / <literal>` (double; literal metni flit_val kolunun `f` soneksiz halidir, G03f).
 // Pozitif ondalik literal double'a yuvarlaninca pozitif kalir (degerler alttan tasma sinirindan cok buyuk).
-fun dlit_div{n,d:pos}(a: double, l: FLit(n, d)): double
+fun dlit_div{n,d:pos}(a: double, l: FLit(n, d)):<> double
 
 // Double aralik bolmesi (xi2 basinc normalizasyonu `if range <= 0 then 1 else range` korumasi): bolenin sinifi
 // sahipte karsilastirmayla kurulur ve kol olarak doner. RangeNonPos: range <= 0, bolen 1.0 (sonuc num / 1.0);
@@ -78,34 +78,37 @@ datatype DRange =
     | RangeNonPos of ()
     | RangeNaN of ()
 
-fun dbl_range_div(num: double, range: double): @(DRange, double)
+fun dbl_range_div(num: double, range: double):<> @(DRange, double)
 
 // --- Kurucular: her biri cagiran yerde bugun yazili olan ifadenin aynisidir ---
 // Pozitif literal (n > 0).
-fun posf_lit{n,d:pos}(l: FLit(n, d)): NzF(1)
+fun posf_lit{n,d:pos}(l: FLit(n, d)):<> NzF(1)
 // Statik pozitif tamsayinin float'i: `g0int2float_int_float(n)` (cagri yerlerindeki i2f / g0int2float ile ayni C
 // donusumu). 1 <= n <= 2^24: donusum kesindir (binary32 24 bit anlamli), sonuc tam n >= 1 (NaN olamaz).
-fun posf_of_pos{n:pos | n <= 16777216}(n: int(n)): NzF(2)
+fun posf_of_pos{n:pos | n <= 16777216}(n: int(n)):<> NzF(2)
 // `if x < lo then lo else x` (lo > 0).
-fun posf_floor{n,d:pos}(x: float, lo: FLit(n, d)): NzF(1)
+fun posf_floor{n,d:pos}(x: float, lo: FLit(n, d)):<> NzF(1)
 // `if x < 1.0f then 1.0f else x`.
-fun geone_floor(x: float): NzF(2)
+fun geone_floor(x: float):<> NzF(2)
 // `if x > hi then hi else x` (x pozitif, hi > 0).
-fun posf_cap{s:int | s >= 1}{n,d:pos}(x: NzF(s), hi: FLit(n, d)): NzF(1)
+fun posf_cap{s:int | s >= 1}{n,d:pos}(x: NzF(s), hi: FLit(n, d)):<> NzF(1)
 // `if x < lo then lo else if x > hi then hi else x` (lo > 0, hi > 0).
-fun posf_clamp{n1,d1,n2,d2:pos}(x: float, lo: FLit(n1, d1), hi: FLit(n2, d2)): NzF(1)
+fun posf_clamp{n1,d1,n2,d2:pos}(x: float, lo: FLit(n1, d1), hi: FLit(n2, d2)):<> NzF(1)
 // `hi - lo` (lo < hi; tam deger sirasi statik, binary32 sirasi G03f).
-fun posf_span{n1,n2:int}{d1,d2:pos | n1 * d2 < n2 * d1}(lo: FLit(n1, d1), hi: FLit(n2, d2)): NzF(1)
+fun posf_span{n1,n2:int}{d1,d2:pos | n1 * d2 < n2 * d1}(
+    lo: FLit(n1, d1),
+    hi: FLit(n2, d2)
+):<> NzF(1)
 // `1.0f + a * (x - 1.0f)` (a > 0, x >= 1): sonuc >= 1 ya da NaN.
-fun geone_affine{s1,s2:int | s1 >= 1; s2 >= 2}(a: NzF(s1), x: NzF(s2)): NzF(2)
+fun geone_affine{s1,s2:int | s1 >= 1; s2 >= 2}(a: NzF(s1), x: NzF(s2)):<> NzF(2)
 // `if x < 0.0f then 0.0f else if x > 1.0f then 1.0f else x` (libmypaint birim kirpmasi; motor tanimi).
-fun unitf_clamp(x: float): UnitF
+fun unitf_clamp(x: float):<> UnitF
 // `if x < 0.0f then 0.0f else x` (libmypaint negatif olmayan nicelik kirpmasi; motor tanimi).
-fun nnf_floor0(x: float): NnF
+fun nnf_floor0(x: float):<> NnF
 // Anti-alias en iyi yaricapi `r - ((1.0f - h) * r) / 2.0f` (r > 0, 0 <= h <= 1): sonuc >= r/2 > 0 ya da NaN.
-fun posf_aa_opt{s:int | s >= 1}(r: NzF(s), h: UnitF): NzF(1)
+fun posf_aa_opt{s:int | s >= 1}(r: NzF(s), h: UnitF):<> NzF(1)
 // `@(m / 2.0f, a + m / 2.0f)` (a > 0, m > 0): ikinci bilesen >= a > 0 ya da NaN (m/2 >= +0, olgu (c)).
-fun posf_plus_half{s1,s2:int | s1 >= 1; s2 >= 1}(a: NzF(s1), m: NzF(s2)): @(float, NzF(1))
+fun posf_plus_half{s1,s2:int | s1 >= 1; s2 >= 1}(a: NzF(s1), m: NzF(s2)):<> @(float, NzF(1))
 
 // --- Kayan -> tamsayi: TEK sahip (C float->int donusumu yalniz bu dosyada). Koruma ve donusum ayni govdededir:
 // donusum yalniz koruma karsilastirmasinin dogru kolunda yapilir (tanimli: sonlu ve araliktaki deger), sonucun araligi
@@ -114,19 +117,19 @@ fun posf_plus_half{s1,s2:int | s1 >= 1; s2 >= 1}(a: NzF(s1), m: NzF(s2)): @(floa
 fun float_trunc_try{m:nat | m <= 16777216}(
     x: float,
     m: int(m)
-): @(bool, [k:int | ~m <= k; k <= m] int(k))
+):<> @(bool, [k:int | ~m <= k; k <= m] int(k))
 // Doyurmali kesme: 0 <= x < hi ise trunc(x); x >= hi ise hi; x < 0 ya da NaN ise 0. Sonuc tipte [0, hi].
-fun float_trunc_sat{hi:pos | hi <= 16777216}(x: float, hi: int(hi)): natLte(hi)
+fun float_trunc_sat{hi:pos | hi <= 16777216}(x: float, hi: int(hi)):<> natLte(hi)
 
 // Koruma kurucu: @(karsilastirmanin sonucu, deger). Karsilastirma cagiranin bugunku korumasidir; deger yalniz
 // tipin olgusunu kuran kolda x'tir, diger kolda (kullanilmamasi gereken) pozitif literal 1'dir (ix_try kalibi).
 // `x > k` (k >= 0): true kolunda x > k >= 0.
-fun posf_gt_test{n:nat}{d:pos}(x: float, k: FLit(n, d)): @(bool, NzF(1))
+fun posf_gt_test{n:nat}{d:pos}(x: float, k: FLit(n, d)):<> @(bool, NzF(1))
 // `x <= k` (k >= 0): false kolunda ~(x <= k), yani x > k >= 0 ya da NaN.
-fun posf_le_test{n:nat}{d:pos}(x: float, k: FLit(n, d)): @(bool, NzF(1))
+fun posf_le_test{n:nat}{d:pos}(x: float, k: FLit(n, d)):<> @(bool, NzF(1))
 // `x < k` (k > 0): false kolunda ~(x < k), yani x >= k > 0 ya da NaN.
-fun posf_lt_test{n,d:pos}(x: float, k: FLit(n, d)): @(bool, NzF(1))
+fun posf_lt_test{n,d:pos}(x: float, k: FLit(n, d)):<> @(bool, NzF(1))
 // `x = 0.0f`: false kolunda x != +-0 (ya da NaN).
-fun nzf_eq0_test(x: float): @(bool, NzF(0))
+fun nzf_eq0_test(x: float):<> @(bool, NzF(0))
 // `x0 = x1`: false kolunda x1 - x0 != +-0 (olgu (a); NaN girdide NaN).
-fun nzf_diff_test(x1: float, x0: float): @(bool, NzF(0))
+fun nzf_diff_test(x1: float, x0: float):<> @(bool, NzF(0))

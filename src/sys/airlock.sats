@@ -11,10 +11,10 @@
 // #include eder (C yardimcisi yoktur).
 
 // NUL'a kadar en fazla AIRLOCK_CAP bayt sayan sinir korumasi (strnlen(3) + ATS siniri).
-fun{} airlock_cstr_len(s: string): [k:nat] int(k)
+fun{} airlock_cstr_len(s: string):<> [k:nat] int(k)
 // Dinamik int degerini indeks terimine yukseltir (kisit yok; yalniz olcu/sinir terimi olarak kullanilir). Girdi tanim geregi
 // tipsiz dis tamsayidir; parametre adsiz yazilir (acik yuzde ciplak `int` parametresi denetimi bu hava kilidi icin anlamsiz).
-fun{} airlock_int(int): [n:int] int(n)
+fun{} airlock_int(int):<> [n:int] int(n)
 
 // libc strnlen(3): s NUL'la biter (ATS `string`), sonuc <= cap.
-fun c_strnlen(s: string, cap: size_t): size_t = "mac#strnlen"
+fun c_strnlen(s: string, cap: size_t):<> size_t = "mac#strnlen"

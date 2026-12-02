@@ -1221,7 +1221,7 @@ def check_bare_int(s):
                 ret = dd[k + 1:]
         if ret is None:
             continue
-        ret = ret.split("=")[0].strip()
+        ret = re.sub(r"^\s*<[^>]*>", "", ret.split("=")[0]).strip()   # etki eki `:<>` / `:<!wrt>` donus degildir
         if ret == "int":
             name = re.match(r"fun\s+(?:\{[^}]*\}\s*)*(\w+)", d)
             report("G15", s.path, idx + 1, "acik yuzde ciplak int donus: %s" % (name.group(1) if name else "?"))

@@ -25,9 +25,9 @@ fun{} bounded_nmod{i:nat}{j:pos}(x: int(i), y: int(j)):<> [r:nat | r < j] int(r)
 // (gorunur ret: cagiran bool'u denetler ve reti veri olarak kabuga dondurur; sessiz kirpma yok).
 staload "sys/screen_px.sats"
 
-fun{} screen_extent_try(i: int): @(bool, ScreenExtent)
-fun{} screen_pos_try(i: int): @(bool, ScreenPos)
-fun{} wheel_step_try(i: int): @(bool, WheelStep)
+fun{} screen_extent_try(i: int):<> @(bool, ScreenExtent)
+fun{} screen_pos_try(i: int):<> @(bool, ScreenPos)
+fun{} wheel_step_try(i: int):<> @(bool, WheelStep)
 
 overload +with bounded_add of 30
 overload -with bounded_sub of 30

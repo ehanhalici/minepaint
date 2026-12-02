@@ -46,7 +46,7 @@ implement flit_val(l) =
     | FL_1000000() => 1000000.0f
 
 // Ayni tablonun double literalleri: her kolun metni flit_val kolunun `f` soneksiz halidir (G03f).
-fn flit_dval{n,d:int}(l: FLit(n, d)): double =
+fn flit_dval{n,d:int}(l: FLit(n, d)):<> double =
     case+ l of
     | FL_m2() => ~2.0
     | FL_m1_8() => ~1.8
@@ -78,8 +78,8 @@ fn flit_dval{n,d:int}(l: FLit(n, d)): double =
 // disinda uretilen C'de kayan bolme olmadigini scripts/check_tailcall.py T004 denetler (baglama kapisi yoktur).
 // Kosul (bolen sifir degil) C'de denetlenmez; bu dosyadaki her cagri yeri onu tipte (NzF(s), s >= 0; FLit(n, d), n > 0)
 // ya da hemen onceki karsilastirmada kurar.
-extern fun mp_nzf_div_float(a: float, b: float): float = "mac#atspre_g0float_div_float"
-extern fun mp_nzf_div_double(a: double, b: double): double = "mac#atspre_g0float_div_double"
+extern fun mp_nzf_div_float(a: float, b: float):<> float = "mac#atspre_g0float_div_float"
+extern fun mp_nzf_div_double(a: double, b: double):<> double = "mac#atspre_g0float_div_double"
 
 implement nzf_val(x) = x
 

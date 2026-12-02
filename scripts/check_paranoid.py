@@ -389,14 +389,14 @@ def fn_returns_pos(name):
     hdr = FN_HDRS.get(name)
     if not hdr:
         return False
-    m = re.search(r"\)\s*:\s*(.+?)\s*$", hdr, re.S)
+    m = re.search(r"\)\s*:\s*(?:<[^>]*>\s*)?(.+?)\s*$", hdr, re.S)   # etki eki `:<..>` donus degildir
     return bool(m) and type_pos(m.group(1))
 
 
 def fn_returns_nzf(name):
     """Fonksiyonun bildirilen donusu sys/nzfloat.sats NzF(..)/PosF mi (kirpma sarmalayicisi tipli kurucu)."""
     hdr = FN_HDRS.get(name)
-    m = re.search(r"\)\s*:\s*(.+?)\s*(?:=.*)?$", hdr or "", re.S)
+    m = re.search(r"\)\s*:\s*(?:<[^>]*>\s*)?(.+?)\s*(?:=.*)?$", hdr or "", re.S)
     return bool(m) and bool(re.match(r"^(PosF|NzF)\b", m.group(1).strip()))
 
 
@@ -510,7 +510,7 @@ TOPVAR_RE = re.compile(r"^(var|val)\s+(\w+)\b.*=\s*(arrayref_\w+|arrszref\w*|arr
 REF_RE = re.compile(r"\bref<|\bref_make\w*|\bref\(")
 PX13_RE = re.compile(r"\b(airlock_nat|airlock_below|airlock_span|airlock_word|airlock_cstr_at|anth_die_\w+|anth_require|"
                      r"nat_try|ix_try)\s*[({<]")
-DIV_WRAPPER_RE = re.compile(r"^\s*fn\s+(?:f_div|d_div|i_div|idiv)\s*\(\s*(\w+)\s*:\s*\w+\s*,\s*(\w+)\s*:\s*\w+\s*\)\s*:\s*\w+\s*="
+DIV_WRAPPER_RE = re.compile(r"^\s*fn\s+(?:f_div|d_div|i_div|idiv)\s*\(\s*(\w+)\s*:\s*\w+\s*,\s*(\w+)\s*:\s*\w+\s*\)\s*:\s*(?:<[^>]*>\s*)?\w+\s*="
                             r"\s*g0(?:float|int)_(?:div|mod)\w*\s*\(\s*\1\s*,\s*\2\s*\)\s*$")
 CTOR_ARM_RE = re.compile(r"^\s*\|\s*~?[A-Z]\w*\s*(?:\([^)]*\))?\s*$")
 BOOL_CODE_RE = re.compile(r"\bif\s+[^=]*?\s+then\s+1\s+else\s+0\b")
@@ -746,7 +746,7 @@ def rule_bare_int_params(s):
             hdr = hdr[:cut.start()]   # govdesiz bildirim: baslik bir sonraki sutun-0 bildirimden once biter
         c_face = idx in s.bindings()
         name = re.match(r"fun\s*(?:\{[^}]*\}\s*)*(\w+)", b)   # `fun{} ad` (bos argumanli sablon) dahil
-        if name and name.group(1).endswith("_try") and re.search(r"\)\s*:\s*@\(\s*bool\s*,", hdr):
+        if name and name.group(1).endswith("_try") and re.search(r"\)\s*:\s*(?:<[^>]*>\s*)?@\(\s*bool\s*,", hdr):
             continue   # *_try(i): @(bool, T) ayristiricisi: girdisi tanim geregi tipsiz dis tamsayidir (G14)
         params = re.sub(r"\{[^{}]*\}", "", hdr.split("):")[0] if "):" in hdr else hdr)   # {n:int} statik niceleyici
         bare_ps = re.findall(r"(\w+)\s*:\s*int\b(?!\s*\()", params)
