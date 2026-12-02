@@ -8,7 +8,7 @@
 #    float bitleriyle yazar; izin satir sayisi ve SHA-256'si tests/ui/golden.txt ile ayni olmali. Altin deger,
 #    cizimin saf yerlesim + yorumlayici olarak ayrilmasindan ONCEKI agactan (HEAD b79c565) uretilmistir.
 # 2. Yerlesim testi (tests/ui/layout_test.dats): GL'siz. Yorumlayici birimi (src/ui/render_gl.dats) ve sahte GL
-#    BAGLANMAZ; saf sahne, test icinde GL'siz bir alici ile orneklenir. Isabet testi <-> cizim uyumu: her widget'in
+#    BAGLANMAZ; saf sahnenin imleci (ui/scene.sats SceneCur) test icinde GL'siz cekilir. Isabet testi <-> cizim uyumu: her widget'in
 #    cizilen dikdortgeninin icindeki noktalar o widget'a isabet eder; sahnedeki dolgu komutlari yerlesim
 #    islevlerinin dikdortgenleriyle aynidir; glif katlamasi font tablosuyla tutarlidir.
 #

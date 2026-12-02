@@ -61,24 +61,40 @@ fonksiyon hicbir sinifta yoktur):
 
 | Sinif | Dosyalar | Izinli |
 |---|---|---|
-| saf | canvas `*_pure.*`, `layer_box.sats`, `surface_target.sats`, `canvas_id.sats`; ui'nin kabuk ve sahne disindaki tum dosyalari | `:<>`, `:<!wrt>` |
+| saf | canvas `*_pure.*`, `layer_box.sats`, `surface_target.sats`, `canvas_id.sats`; ui'nin kabuk disindaki tum dosyalari (sahne `ui/scene.{sats,dats}` dahil) | `:<>`, `:<!wrt>` |
 | kabuk | canvas'in kalani (`canvas`, `layer`, `gl_surface`, `stroke_queue`, `dab_driver` ve yuzleri, `canvas_view.sats`, `layer_view.sats`), `ui/render_gl.dats`, `ui/ui.sats`, `gl/gl_io.sats`, `gl/gl.dats` | `:<>`, `:<!wrt>`, `:<!exn,!ref,!wrt>` |
-| sahne | `ui/scene.sats`, `ui/scene.dats` | saf kume; G/C kumesi yalniz alici gorunumu `v` tasiyan basliklarda (`{v:view}` sablonu, `pf: !v |` yerel dongusu) |
 
 Kabukta `!GL_IO` tutan fonksiyon G/C kumesini, kanit tutmayan fonksiyon (`cput`, `commit_tile`, `after_motion`, ...)
 saf kumeleri tasir. `gl/glx.sats` (pencere/baglam yasam dongusu) bu adimda annotasyonsuzdur (window modulu ile birlikte).
 
-### Sahne ve `scene$emit` (etkiye duyarli sablon degil, etkisi G/C olan sablon)
+### Sahne: kabugun cektigi saf imlec
 
-`scene$emit<v>` GL yorumlayicisinda (`ui/render_gl.dats`, `scene$emit<GL_IO>`) GL baglamalarini cagirir; bir
-`implement` govdesi `.sats` bildirimindeki etkiye gore denetlendiginden sablonun bildirilen etkisi G/C kumesi
-(`:<!exn,!ref,!wrt>`) olmak ZORUNDADIR (`:<>` ve `:<!wrt>` ile `render_gl.dats` reddedilir). Sablon denetimi cagri
-yerindeki `<v>` ornegine gore degil bildirime gore yapildigindan, `scene$emit`'i cagiran her sahne sablonu da (`scene_sidebar`,
-`scene_toggle`, `scene_string` ve yardimcilari, alici gorunumu `v` tasiyan yerel donguler) G/C kumesini tasir; komut
-kuruculari (`cmd_*`), `layout`/`font`/`state` yardimcilari ve emit'e dokunmayan sahne islevleri `:<>`/`:<!wrt>` kalir.
-Sablon-duzeyi etki degiskeni ise yaramaz: `fun{v:view}{e:eff} emit(..):<e> void` bildirimi cagri yerinde cozulmeyen
-`S2EVar` etkisi verir; `{fe:eff}` yalniz islev-duzeyinde ve bir islev argumaninin etkisinden (prelude `list_foreach_funenv`)
-cozulur. Sonuc: sahnenin saflik iddiasi etki tipine degil KANIT yoklugundadir (sahne `v` soyut oldugundan GL/LOG/FS kaniti
-adlandiramaz, bu yuzden hicbir G/C baglamasini dogrudan cagiramaz); etki tipi yalniz `wrt`/`exn`/`ref` disindaki `ntm`i ve
-annotasyonsuz islevi sahneden dislar. Tam etki saflig icin olasi yol (DENENMEDI): sahneyi `fun scene(.. emit: (!v | DrawCmd) -<fun,fe> void)
-:<fe+wrt>` biciminde islev argumanli yapmak (komut izi degismez).
+Kenar cubugu sahnesi (`ui/scene.{sats,dats}`) etki TIPIYLE saftir: her basligi `:<>` ya da `:<!wrt>`'dir (`wrt` yalniz
+kabugun odunc verdigi yuk `SceneData`, arayuz durumunun metin tamponlari `u.txt`/`u.vtxt` ve `UiRejects.text_clip`
+icin). Sahne komut VERMEZ; kabuk komutlari
+bir imlecle CEKER (firca motorunun `motion_begin`/`motion_pending`/`motion_step` deseni):
+
+- `scene_sidebar_begin` / `scene_toggle_begin` / `scene_string_begin` (`:<!wrt>`) imleci (`SceneCur(m)`, kucuk duz
+  kayit) kurar ve kabugun yiginda tuttugu yuku (`SceneData`: kare parametreleri, acik blogun yerlesimi, metin durumu;
+  `var d: SceneData = scene_data_none()`) yazar; `scene_pending` (`:<>`) `bool(m > 0)` doner; `scene_next{m:pos}`
+  (`:<!wrt>`) siradaki `DrawCmd`'u ve `m2 < m` olculu imleci doner (yuk yerinde guncellenir: komut basina buyuk kayit
+  kopyalanmaz). Yuk `&SceneData? >> SceneData` ile kurulamaz: patsopt `SceneData?` icin ayri bir C kayit tipi uretir ve
+  kayit atamasi C'de derlenmez; bu yuzden kabuk yuku `scene_data_none()` ile ilkler.
+- Imlec = blok g (kenar cubugunda sabit program: baslik, ornekler, ton, SV, kaydiricilar, panel, sekmeler; sonra firca
+  listesinin satir basina iki blogu), blok ici konum p, blok uzunlugu l; blok acilirken yerlesim bir kez hesaplanir
+  (komut basina O(1)), metin blogunda dize tampona kopyalanir ve glif konumu (karakter, sutun, satir) p'den bolmeyle
+  cikar. Olcu `m = (SCENE_NB - g) * (SCENE_LMAX + 1) + l - p` her komutta kesin azalir; imlec hep bir komutta ya da
+  sonda durur (`m > 0` = bekleyen komut). `SCENE_LEFT(m)` (`text_cap` gibi yalniz etiket olan dataprop) m'yi imlec
+  acildiktan sonra da tipte tutar: ATS2 bir varolussal tipi baglarken acar ve `m == ..` esitliginden `S2EVar` cozmez.
+- Tek GL kodu `ui/render_gl.dats`'tir: `scene_pump{m:nat} .<m>.` (`!GL_IO`, G/C kumesi) `scene_pending`/`scene_next`'i
+  cagirir ve her komutu sabit bir GL dizisiyle yapar (M008: aritmetik yok, imlec ilerlemesi saf sahnededir). Testler
+  (`tests/ui/layout_test.dats`) ayni imleci GL'siz ceker.
+- Negatif testler: `tests/negative/effect_scene_calls_io.dats` (sahnenin `implement` govdesi G/C kumeli bir islevi
+  cagiramaz: `[exn, ref, wrt]`), `effect_ui_layout_calls_scene_gl.dats` (saf `:<!wrt>` dosyada cekme dongusu + GL
+  baglamasi: `[exn, ref]`).
+
+Neden sablon alicisi degil: onceki tasarimda sahne `scene$emit<v>(pf: !v | DrawCmd)` sablonuna komut veriyordu; ATS bir
+`implement` govdesini bildirimin etkisine gore denetledigi icin `scene$emit` (ve onu cagiran her sahne sablonu) G/C kumesini
+tasimak zorundaydi ve sahnenin saflik iddiasi etki tipine degil kanit yokluguna dayaniyordu. Sablon-duzeyi etki degiskeni
+ise yaramaz (ATS2 0.4.2): `fun{v:view}{e:eff} emit(..):<e> void` bildirimi cagri yerinde cozulmeyen `S2EVar` etkisi verir;
+`{fe:eff}` yalniz islev-duzeyinde ve bir islev argumaninin etkisinden (prelude `list_foreach_funenv`) cozulur.

@@ -122,19 +122,14 @@ EFFECT_ALLOWED_SHELL = EFFECT_ALLOWED + (EFFECT_IO,)
 # Canvas'in saf dosyalari: `*_pure.*` + PURE_DATA_FACES + tutamac yuzu; ui'de GL kabugu yalniz asagidakilerdir.
 CANVAS_PURE_EXTRA = ("src/canvas/canvas_id.sats",)
 SHELL_EFFECT_FILES = ("src/gl/gl_io.sats", "src/gl/gl.dats", "src/ui/render_gl.dats", "src/ui/ui.sats")
-# ui/scene.{sats,dats}: sahne sablonlari `scene$emit<v>` ile komut verir; GL yorumlayicisi `scene$emit<GL_IO>` G/C
-# kumesini tasidigi icin sablonun bildirilen etkisi G/C kumesidir ve ona bagli her `{v:view}` sablonu da G/C kumesini
-# tasir (ATS2'de sablon-duzeyi etki degiskeni yoktur: `{fe:eff}` yalniz islev-duzeyi ve islev argumanindan cozulur).
-# Bu iki dosyada G/C kumesi yalniz alici gorunumu `v` tasiyan basliklarda (`{v:view}` sablonu ya da `pf: !v |` parametreli yerel dongu) izinlidir; digerleri saf kalir.
-EMIT_EFFECT_FILES = ("src/ui/scene.sats", "src/ui/scene.dats")
+# ui/scene.{sats,dats} siradan saf ui dosyalaridir (izinli {:<>, :<!wrt>}): sahne kabugun cektigi bir imlectir
+# (scene_next); GL cagrisi yalniz render_gl.dats'in cekme dongusundedir (src/sys/EFFECTS.md).
 
 
 def effect_class(r):
-    """r: depo koduna gore yol (src/...). E01 sinifi: 'pure' | 'shell' | 'emit' | None (zorunlu degil)."""
+    """r: depo koduna gore yol (src/...). E01 sinifi: 'pure' | 'shell' | None (zorunlu degil)."""
     if r in PURE_SYS_FILES or any(r.startswith("src/%s/" % m) for m in PURE_MODULES):
         return "pure"
-    if r in EMIT_EFFECT_FILES:
-        return "emit"
     if r in SHELL_EFFECT_FILES:
         return "shell"
     if r.startswith("src/ui/"):
@@ -152,7 +147,7 @@ def effect_annotated(r):
 
 
 def effect_allowed(r):
-    return EFFECT_ALLOWED_SHELL if effect_class(r) in ("shell", "emit") else EFFECT_ALLOWED
+    return EFFECT_ALLOWED_SHELL if effect_class(r) == "shell" else EFFECT_ALLOWED
 
 
 EFFECT_FACES = ("src/sys/fs_io.sats", "src/sys/clock_io.sats", "src/sys/log_io.sats", "src/sys/effect_root.sats",

@@ -4,7 +4,7 @@
 // `+`, `-`, `*`, tekli `~`, `/`, `mod` ve `%` indeksli int (int(i)) uzerinde asagidaki islemlere cozulur (oncelik 30 >
 // prelude g1int_* 20): sonucun [INT_MIN, INT_MAX] icinde oldugunu (bolmede: bolen pozitif, bolunen dogal; sifira
 // bolme ve INT_MIN / -1 tipte yok) cozucu her cagri yerinde kanitlamak zorundadir (`unsolved constraint` = derleme
-// hatasi). Islemler bos argumanli sablondur (`fun{}`): sablon govdesinden (ui/scene.dats sahne sablonlari)
+// hatasi). Islemler bos argumanli sablondur (`fun{}`): baska sablonlarin govdesinden
 // cagrildiklarinda da ornekleme biriminde cozulurler.
 
 stadef INT_MIN = ~2147483648

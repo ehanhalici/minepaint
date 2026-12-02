@@ -1,5 +1,5 @@
 // src/ui/font.dats
-// 5x7 vektor font (SAF: GL cagirmaz; yuz ui/font.sats). Metin cizimi sahnededir (scene.dats scene_text): bu dosya
+// 5x7 vektor font (SAF: GL cagirmaz; yuz ui/font.sats). Metin cizimi sahnededir (scene.dats metin bloklari): bu dosya
 // yalniz glif sutun maskelerini ve metin ilerlemesini verir.
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"

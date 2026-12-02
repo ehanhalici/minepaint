@@ -1,8 +1,8 @@
 // tests/ui/layout_test.dats
 // modul: ui
 // GL'siz yerlesim testinin ATS tarafi (tests/ui/run.sh derler; denetimler tests/ui/layout_main.c'dedir).
-// Saf sahne (ui/scene.dats) burada GL'siz bir aliciyla (REC) orneklenir: her komut C kaydedicisine (lt_emit) yazilir.
-// GL yorumlayicisi (ui/render_gl.dats) ve kaydedici GL baglanmaz; REC kaniti C'de silinir (surucu kanit uretmez).
+// Saf sahnenin (ui/scene.dats) imleci burada GL'siz cekilir: her komut C kaydedicisine (lt_emit) yazilir. GL
+// yorumlayicisi (ui/render_gl.dats) ve kaydedici GL baglanmaz.
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
@@ -18,9 +18,6 @@ staload "ui/sidebar_state.sats"
 staload "ui/layout.sats"
 staload "ui/font.sats"
 staload "ui/scene.sats"
-staload _ = "ui/scene.dats"
-
-absview REC
 
 extern fun lt_emit(
     tag: int,
@@ -54,14 +51,32 @@ fn prim_code(p: Prim):<> int =
     | PrimTriangleFan() => 2
     | PrimPoints() => 3
 
-implement scene$emit<REC> (pf | c) =
-    lt_emit(tag_code(c.tag), prim_code(c.prim), c.x0, c.y0, c.x1, c.y1, c.r, c.g, c.b, c.a)
+// Cekme dongusu (render_gl.dats scene_pump'in GL'siz esi): olcu m her komutta kesin azalir.
+fun lt_pump{m:nat} .<m>. (c: SceneCur(m), d: &SceneData, u: &UiState):<!exn,!ref,!wrt> void =
+    if scene_pending(c) then let
+        val @(cmd, next) = scene_next(c, d, u)
+        val () = lt_emit(
+            tag_code(cmd.tag),
+            prim_code(cmd.prim),
+            cmd.x0,
+            cmd.y0,
+            cmd.x1,
+            cmd.y1,
+            cmd.r,
+            cmd.g,
+            cmd.b,
+            cmd.a
+        )
+    in
+        lt_pump(next, d, u)
+    end else
+        ()
 
 // Sahne: varsayilan durum + secili ornek, grup, kaydirma ve firca secimi (kodlar selection_of_code ile). Panel
 // yuksekligi ve kaydirma ui ile ayni ayristiricilardan gecer (gecersiz yukseklikte sahne cizilmez; gecersiz kaydirma
 // 0 olur).
 extern fun lt_scene(
-    pf: !REC | sx: float,
+    sx: float,
     sw: float,
     sh: int,
     swatch: int,
@@ -70,7 +85,7 @@ extern fun lt_scene(
     brush: int
 ): void = "ext#lt_scene"
 
-implement lt_scene(pf | sx, sw, sh, swatch, group, scroll, brush) = let
+implement lt_scene(sx, sw, sh, swatch, group, scroll, brush) = let
     var u: UiState = ui_state_new()
     val @(ok_s, ssel) = swatch_selection_of_code(swatch)
     val () = if ok_s then u.active_swatch := ssel else ()
@@ -81,27 +96,37 @@ implement lt_scene(pf | sx, sw, sh, swatch, group, scroll, brush) = let
     val @(ok_k, k) = ix_try(scroll, BRUSH_LIST_MAX + 1)
     val sc: ScrollPos = if ok_k then k else 0
     val () = u.brush_scroll := sc
-    val () = if panel_layout_try(sh, u) then scene_sidebar<REC>(pf | sx, 0.0f, sw, u)
+    val () =
+        if panel_layout_try(sh, u) then let
+            var d: SceneData = scene_data_none()
+            val c = scene_sidebar_begin(sx, 0.0f, sw, d, u)
+        in
+            lt_pump(c, d, u)
+        end
 in
     ui_state_free(u)
 end
 
-extern fun lt_toggle(pf: !REC | win_w: float, now: double, hover: double): void = "ext#lt_toggle"
+extern fun lt_toggle(win_w: float, now: double, hover: double): void = "ext#lt_toggle"
 
-implement lt_toggle(pf | win_w, now, hover) = let
+implement lt_toggle(win_w, now, hover) = let
     var u: UiState = ui_state_new()
     val () = u.sidebar := SidebarHidden()
     val () = u.edge_hover_time := hover
-    val () = scene_toggle<REC>(pf | win_w, now, u)
+    var d: SceneData = scene_data_none()
+    val c = scene_toggle_begin(win_w, now, d, u)
+    val () = lt_pump(c, d, u)
 in
     ui_state_free(u)
 end
 
-extern fun lt_text(pf: !REC | x: float, y: float, scale: float, s: string): void = "ext#lt_text"
+extern fun lt_text(x: float, y: float, scale: float, s: string): void = "ext#lt_text"
 
-implement lt_text(pf | x, y, scale, s) = let
+implement lt_text(x, y, scale, s) = let
     var u: UiState = ui_state_new()
-    val () = scene_string<REC>(pf | x, y, scale, s, 1.0f, 1.0f, 1.0f, u)
+    var d: SceneData = scene_data_none()
+    val c = scene_string_begin(x, y, scale, s, 1.0f, 1.0f, 1.0f, d, u)
+    val () = lt_pump(c, d, u)
 in
     ui_state_free(u)
 end
