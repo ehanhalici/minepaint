@@ -501,7 +501,8 @@ def check_assumes(found):
 
 
 def main(argv):
-    jobs = min(12, os.cpu_count() or 2)
+    # Bellek: her isci birim basina ~114 MB clang JSON AST'sini butun olarak ayristirir (isci basina GB'lar).
+    jobs = min(int(os.environ.get("MP_GATE_JOBS", "3")), os.cpu_count() or 2)
     if "-j" in argv:
         jobs = int(argv[argv.index("-j") + 1])
     if "--selftest" in argv:

@@ -115,6 +115,19 @@ run_gate "ui testleri (tests/ui/run.sh)" bash tests/ui/run.sh
 run_gate "uygulama adimi testi (tests/app/run.sh)" bash tests/app/run.sh
 # XI2 kalem yolu: gercek xi2/xi2_axis/input + sahte libX11/libXi (X sunucusu gerekmez).
 run_gate "XI2 kosum takimi (scripts/xi2_tests.sh)" bash scripts/xi2_tests.sh
+# Makinece ispatlar (CBMC, bit-kesin IEEE-754 + C anlami): NzF kurucularinin son kosullari ve FLit tablosu, kanitli int
+# ilkelleri, elle yazilmis C'nin bellek guvenligi/UB yoklugu, saf cekirdegin float cekirdekleri; once oz-sinama (yanlis
+# ozellik BASARISIZ raporlanmali). cbmc shell.nix'tedir; yoksa gorunur ATLANDI satiri, VERIFY_STRICT=1 iken hata.
+# Bellek-agir oldugu icin yalniz VERIFY_PROOFS=1 ile kosar (tests/proofs/run.sh: PROOF_JOBS, PROOF_MEM_KB tavanlari).
+if [ "${VERIFY_PROOFS:-0}" != "1" ]; then
+  echo "ATLANDI makine ispatlari (tests/proofs/run.sh): VERIFY_PROOFS=1 degil"
+elif command -v cbmc > /dev/null 2>&1; then
+  run_gate "makine ispatlari (tests/proofs/run.sh)" bash tests/proofs/run.sh
+elif [ "${VERIFY_STRICT:-0}" = "1" ]; then
+  total=$((total + 1)); fail=$((fail + 1)); echo "FAIL makine ispatlari: cbmc PATH'te yok (VERIFY_STRICT=1)"
+else
+  echo "ATLANDI makine ispatlari (tests/proofs/run.sh): cbmc PATH'te yok (shell.nix'te; VERIFY_STRICT=1 ile hata)"
+fi
 # Kapi oz-sinamalari: her dedektor kendi fiksturunde ates etmeli; paranoyak kabul tablosunda bayat satir olmamali.
 run_gate "kural kapisi oz-sinamasi" python3 scripts/check_rules.py --selftest
 run_gate "modul kapisi oz-sinamasi" python3 scripts/check_modules.py --selftest
@@ -142,7 +155,8 @@ fi
 
 BUILD_DIR="${BUILD_DIR:-build-verify}"
 cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Debug > /dev/null || exit 1
-cmake --build "$BUILD_DIR" -j"$(nproc)" || exit 1
+# Bellek: paralel derleme tavani (MP_BUILD_JOBS, varsayilan 8).
+cmake --build "$BUILD_DIR" -j"${MP_BUILD_JOBS:-8}" || exit 1
 # Uctan uca duman testi (bassiz X): Xvfb ve xdotool PATH'te ise kosar, yoksa betik kendisi atlar.
 bash scripts/app_smoke.sh "$BUILD_DIR/minepaint" || exit 1
 # Oturum G/C hata enjeksiyonu (LD_PRELOAD shim, gercek ikili; Xvfb/xdotool yoksa atlar).

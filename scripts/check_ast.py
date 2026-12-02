@@ -685,7 +685,7 @@ def dump(path):
 def main(argv):
     global STRICT
     STRICT = "--strict" in argv
-    jobs = os.cpu_count() or 4
+    jobs = min(int(os.environ.get("MP_GATE_JOBS", "4")), os.cpu_count() or 4)
     if "-j" in argv:
         jobs = int(argv[argv.index("-j") + 1])
     if "--dump" in argv:

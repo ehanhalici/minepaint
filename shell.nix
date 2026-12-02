@@ -9,6 +9,8 @@ pkgs.mkShell {
     ats2
     clang
     lld
+    # tests/proofs: bit-kesin C model denetleyicisi (IEEE-754 kayan anlami tam)
+    cbmc
   ];
 
   buildInputs = with pkgs; [

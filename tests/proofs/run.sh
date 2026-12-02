@@ -1,0 +1,218 @@
+#!/usr/bin/env bash
+# tests/proofs/run.sh: bit-kesin C model denetimi (CBMC) ile makinece ispatlar.
+#
+# ATS tip denetleyicisi kayan nokta degerlerini ve elle yazilmis C'yi bilmez; bu kapi o olgulari CBMC ile (IEEE-754
+# binary32/binary64 bit-kesin, en yakina yuvarlama; C anlami) ispatlar. Her ispat:
+#   * patsopt'un URETTIGI C uzerindedir (uygulamanin derlemesiyle ayni patsopt bayraklari, ayni `-include
+#     src/sys/cprelude.h` ve `_ATS_CCOMP_PRELUDE_USER_="sys/checked_int.cats"`); elle yazilmis C kaynagin kendisidir.
+#     Ayna (elle yeniden yazilmis kopya) yoktur.
+#   * girdiler CBMC'nin belirlenimsiz degerleridir (tum bit desenleri); yalniz ATS tipinin degismezi (MP_ASSUME_TYPE)
+#     ve adi konmus dis sozlesme (MP_ASSUME_EXTERNAL) varsayilir;
+#   * her zaman --unwinding-assertions ile kosar (dongu siniri yetmezse ispat BASARISIZ, "sinirli" sessizce olmaz);
+#   * bir kez de -DMP_VACUITY ile kosar: varsayimlar altinda govdenin sonu erisilebilir olmali (celiskili varsayim
+#     ispati bos yere gecirmesin);
+#   * govdesiz islev yoktur: CBMC govdesiz cagriyi BASARISIZ ozellik sayar; her dis islev (libc, Xlib, libm) kosum
+#     takiminda SOZLESMESIYLE modellenir (on kosul iddia, sonuc belirlenimsiz) ya da CBMC'nin kendi modelidir.
+# Oz-sinama (her kosuda once): bilerek yanlis ozellik, bos varsayim ve tanimsiz float->int donusumu BASARISIZ
+# raporlanmali; raporlanmazsa kapi kirmizidir.
+#
+# Kullanim (nix-shell icinde; PATSHOME ve cbmc gerekir): bash tests/proofs/run.sh [--selftest] [--only AD-ONEKI] [--keep]
+# Cikti: ispat basina `PASS|FAIL <ad> (<sn>): <ozellik>`, sonunda `proofs: total=N fail=K`.
+set -u
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$ROOT" || exit 1
+PD="$ROOT/tests/proofs"
+
+if [ -z "${PATSHOME:-}" ]; then
+  echo "HATA: PATSHOME tanimli degil (nix-shell icinde calistirin)" >&2
+  exit 1
+fi
+if ! command -v cbmc > /dev/null 2>&1; then
+  echo "HATA: cbmc yok (shell.nix'te; nix-shell icinde calistirin)" >&2
+  exit 1
+fi
+
+SELFTEST_ONLY=0
+ONLY=""
+KEEP=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --selftest) SELFTEST_ONLY=1 ;;
+    --only) shift; ONLY="${1:-}" ;;
+    --keep) KEEP=1 ;;
+    *) echo "HATA: bilinmeyen secenek $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-proofs.XXXXXX")"
+if [ "$KEEP" -eq 1 ]; then echo "proofs: calisma dizini $WORK (silinmez)"; else trap 'rm -rf "$WORK"' EXIT; fi
+T0=$(date +%s)
+
+# Ispatlarin dayandigi ATS birimleri: C'leri uygulamanin derlemesiyle ayni patsopt bayraklariyla uretilir.
+UNITS=(src/sys/nzfloat.dats src/draw_engine/color.dats src/draw_engine/mapping.dats src/draw_engine/brush.dats
+       src/canvas/dab_pure.dats src/canvas/view_pure.dats src/canvas/stroke_pure.dats src/x11/xi2_pure.dats
+       src/ui/layout.dats)
+INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/share")
+gen_unit() {
+  local d="$1" b
+  b="$(echo "$d" | sed 's|^src/||; s|/|_|g; s|\.dats$||')"
+  if ! patsopt --debug --debug2 "${INCLUDES[@]}" -o "$WORK/${b}_dats.c" -d "$d" > "$WORK/$b.patsopt" 2>&1; then
+    echo "FAIL $d: patsopt"; head -n 15 "$WORK/$b.patsopt"; return 1
+  fi
+  printf '#include "sys/cprelude.h"\n#include "%s_dats.c"\n' "$b" > "$WORK/u_${b}.c"
+}
+for u in "${UNITS[@]}"; do
+  while [ "$(jobs -rp | wc -l)" -ge "${PROOF_JOBS:-2}" ]; do wait -n 2> /dev/null || true; done
+  gen_unit "$u" &
+done
+gen_fail=0
+for j in $(jobs -p); do wait "$j" || gen_fail=1; done
+[ "$gen_fail" -eq 0 ] || { echo "proofs: total=0 fail=1 (C uretimi)"; exit 1; }
+python3 "$PD/gen_names.py" "$WORK" "$ROOT" "${UNITS[@]}" || { echo "proofs: total=0 fail=1 (ad tablosu)"; exit 1; }
+
+# Uygulamanin C on islemcisi bayraklari (CMakeLists.txt / scripts/check_tailcall.py ile ayni -I/-D).
+CPP=(-I "$WORK" -I "$PD" -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
+     -D GL_GLEXT_PROTOTYPES -D ATS_MEMALLOC_USER "-D_ATS_CCOMP_PRELUDE_USER_=\"sys/checked_int.cats\"")
+# Varsayilan denetimler (her ispatta; manifestte `-no:<bayrak>` ile gerekceli kaldirilabilir, --unwinding-assertions
+# kaldirilamaz). --float-overflow-check / --nan-check varsayilan degildir: IEEE +-inf/NaN tanimli davranistir ve
+# NzF siniflari NaN'i kabul eder; float ozellikleri ACIK iddialarla yazilir.
+BASE=(--bounds-check --pointer-check --pointer-overflow-check --pointer-primitive-check --signed-overflow-check
+      --unsigned-overflow-check --conversion-check --undefined-shift-check --div-by-zero-check
+      --float-div-by-zero-check --unwinding-assertions)
+
+# Manifest: ad | kosum dosyasi | giris islevi | ek birimler (virgulle, src/... .dats) | ek bayraklar | ozellik.
+# Ozellik metni rapora aynen yazilir (sinirli ispatta sinir metinde).
+MANIFEST="$PD/proofs.list"
+
+run_one() {
+  # $1 = manifest satiri; $2 = kip (proof|vacuity|expect-fail)
+  local line="$1" mode="$2"
+  local name harness entry units flags prop
+  IFS='|' read -r name harness entry units flags prop <<< "$line"
+  name="$(echo "$name" | xargs)"; harness="$(echo "$harness" | xargs)"; entry="$(echo "$entry" | xargs)"
+  units="$(echo "$units" | xargs)"; flags="$(echo "$flags" | xargs)"
+  prop="$(echo "$prop" | sed 's/^ *//; s/ *$//')"
+  local files=("$PD/$harness") u b
+  if [ -n "$units" ]; then
+    IFS=',' read -r -a ul <<< "$units"
+    for u in "${ul[@]}"; do
+      b="$(echo "$u" | xargs | sed 's|^src/||; s|/|_|g; s|\.dats$||')"
+      files+=("$WORK/u_${b}.c")
+    done
+  fi
+  local opts=() f drop=() keep
+  for f in $flags; do
+    case "$f" in
+      -no:--unwinding-assertions) echo "FAIL $name: --unwinding-assertions kaldirilamaz"; return 1 ;;
+      -no:*) drop+=("${f#-no:}") ;;
+      *) opts+=("$f") ;;
+    esac
+  done
+  local checks=()
+  for f in "${BASE[@]}"; do
+    keep=1
+    for b in "${drop[@]+"${drop[@]}"}"; do [ "$f" = "$b" ] && keep=0; done
+    [ "$keep" -eq 1 ] && checks+=("$f")
+  done
+  local out="$WORK/$name.$mode.out" t1 t2 rc
+  t1=$(date +%s.%N)
+  if [ "$mode" = vacuity ]; then
+    ( ulimit -v "$PROOF_MEM_KB"; exec cbmc "${files[@]}" "${CPP[@]}" -D MP_VACUITY --function "$entry" --no-standard-checks \
+      "${opts[@]+"${opts[@]}"}" ) > "$out" 2>&1
+  else
+    ( ulimit -v "$PROOF_MEM_KB"; exec cbmc "${files[@]}" "${CPP[@]}" --function "$entry" "${checks[@]}" "${opts[@]+"${opts[@]}"}" ) > "$out" 2>&1
+  fi
+  rc=$?
+  t2=$(date +%s.%N)
+  local dt
+  dt=$(awk -v a="$t1" -v b="$t2" 'BEGIN { printf "%.1fs", b - a }')
+  # Govdesiz islev: CBMC bunu ozellik basarisizligi sayar; ayrica burada da ad olarak raporlanir.
+  local bad
+  bad="$(sed -n 's/.*no body for \(callee\|function\) \([A-Za-z_0-9]*\).*/\2/p' "$out" | sort -u | tr '\n' ' ')"
+  case "$mode" in
+    proof)
+      if [ "$rc" -eq 0 ] && grep -q '^VERIFICATION SUCCESSFUL' "$out" && [ -z "$bad" ] \
+         && grep -q "^\*\* 0 of [1-9][0-9]* failed" "$out"; then
+        echo "PASS $name ($dt): $prop"
+        return 0
+      fi
+      echo "FAIL $name ($dt, cbmc rc=$rc${bad:+, govdesiz:$bad}): $prop"
+      grep -E 'FAILURE|ERROR|error:|PARSING|CONVERSION ERROR|no body' "$out" | head -n 25 | sed 's/^/    /'
+      return 1 ;;
+    vacuity)
+      if [ "$rc" -eq 10 ] && grep -q 'vacuity: end reachable: FAILURE' "$out"; then
+        return 0
+      fi
+      echo "FAIL $name (bos varsayim: govde sonu erisilemez ya da kosu hatasi, cbmc rc=$rc): $prop"
+      grep -E 'ERROR|error:|PARSING' "$out" | head -n 10 | sed 's/^/    /'
+      return 1 ;;
+    expect-fail)
+      # Beklenen basarisizlik turu (FAILURE satirinda): oz-sinama yanlis nedenle "gecmesin".
+      if [ "$rc" -eq 10 ] && grep -q '^VERIFICATION FAILED' "$out" \
+         && grep -E ': FAILURE$' "$out" | grep -qE "$EXPECT"; then
+        echo "PASS selftest $name ($dt): yanlis ozellik BASARISIZ raporlandi: $prop"
+        return 0
+      fi
+      echo "FAIL selftest $name (cbmc rc=$rc): yanlis ozellik raporlanmadi: $prop"
+      return 1 ;;
+  esac
+}
+# Paralel: run_one bu kabugun alt kabuklarinda (diziler miras kalir), es zamanli en cok PROOF_JOBS is.
+# Bellek tavani: bit-kesin float ispatlari surec basina GB'lar tutar; sinirsiz paralellik makineyi dusurur.
+# PROOF_JOBS (varsayilan 2) es zamanli is sayisi, PROOF_MEM_KB (varsayilan 6 GB) her cbmc surecinin sanal bellek
+# tavanidir: tavana carpan ispat makineyi degil kendini dusurur ve BASARISIZ raporlanir.
+NPROC="${PROOF_JOBS:-2}"
+PROOF_MEM_KB="${PROOF_MEM_KB:-6291456}"
+launch() {
+  local line="$1" mode="$2" idx="$3"
+  while [ "$(jobs -rp | wc -l)" -ge "$NPROC" ]; do wait -n 2> /dev/null || true; done
+  ( if run_one "$line" "$mode" > "$WORK/r.$idx.txt" 2>&1; then echo "ok $mode" >> "$WORK/r.$idx.txt.st"
+    else echo "fail $mode" >> "$WORK/r.$idx.txt.st"; fi ) &
+}
+
+# Oz-sinama satirlari (bilerek yanlis): BASARISIZ raporlanmali.
+SELF=(
+  "self.false_postcondition|selftest.c|p_false_post||| posf_floor alt siniri 0 (FL_0; tip n > 0 ister) ile NzF(1) iddiasi YANLIS olmali"
+  "self.float_to_int_ub|selftest.c|p_bad_conversion||| korumasiz (int)x tanimsiz donusumu --conversion-check ile yakalanmali"
+  "self.unwinding|selftest.c|p_short_unwind||--unwind 3| yetersiz dongu siniri --unwinding-assertions ile yakalanmali"
+)
+SELF_EXPECT=("YANLIS: posf_floor" "overflow on float to signed integer|type conversion" "unwinding assertion")
+SELF_VAC="self.vacuous|selftest.c|p_vacuous||| celiskili varsayim bosluk denetiminde yakalanmali"
+
+idx=0
+for l in "${SELF[@]}"; do EXPECT="${SELF_EXPECT[$idx]}" launch "$l" expect-fail "s$idx"; idx=$((idx + 1)); done
+# Bos varsayim oz-sinamasi: vacuity kosusu BASARISIZ olmali (yani run_one vacuity 1 donmeli).
+while [ "$(jobs -rp | wc -l)" -ge "$NPROC" ]; do wait -n 2> /dev/null || true; done
+( if run_one "$SELF_VAC" vacuity > "$WORK/r.sv.txt" 2>&1; then
+    echo "FAIL selftest self.vacuous: celiskili varsayim yakalanmadi" > "$WORK/r.sv.txt"; echo "fail x" > "$WORK/r.sv.txt.st"
+  else
+    echo "PASS selftest self.vacuous: celiskili varsayim bosluk denetiminde yakalandi" > "$WORK/r.sv.txt"; echo "ok x" > "$WORK/r.sv.txt.st"
+  fi ) &
+
+n=0
+if [ "$SELFTEST_ONLY" -eq 0 ]; then
+  while IFS= read -r line; do
+    case "$line" in ''|'#'*) continue ;; esac
+    nm="$(echo "$line" | cut -d'|' -f1 | xargs)"
+    if [ -n "$ONLY" ]; then case "$nm" in "$ONLY"*) ;; *) continue ;; esac; fi
+    launch "$line" proof "p$n"
+    launch "$line" vacuity "v$n"
+    n=$((n + 1))
+  done < "$MANIFEST"
+fi
+wait
+
+fail=0
+for f in "$WORK"/r.s*.txt; do cat "$f"; grep -q '^ok' "$f.st" 2> /dev/null || fail=$((fail + 1)); done
+selfail=$fail
+for ((i = 0; i < n; i++)); do
+  cat "$WORK/r.p$i.txt"
+  grep -q '^ok' "$WORK/r.p$i.txt.st" 2> /dev/null || fail=$((fail + 1))
+  if ! grep -q '^ok' "$WORK/r.v$i.txt.st" 2> /dev/null; then cat "$WORK/r.v$i.txt"; fail=$((fail + 1)); fi
+done
+T1=$(date +%s)
+if [ "$selfail" -ne 0 ]; then echo "proofs: oz-sinama BASARISIZ ($selfail)"; fi
+echo "proofs: total=$n fail=$fail selftest=$(( ${#SELF[@]} + 1 )) time=$((T1 - T0))s"
+[ "$fail" -eq 0 ]
