@@ -29,4 +29,4 @@ fun brush_stroke_draw{b,nb:nat | b < nb}(
     viewzoom: float,
     ba: !BrushArena(nb),
     la: !LayerArena
-): DabLimit
+):<!exn,!ref,!wrt> DabLimit

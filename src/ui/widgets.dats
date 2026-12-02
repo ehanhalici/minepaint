@@ -24,7 +24,7 @@ staload "ui/sidebar_state.sats"
 staload "ui/layout.sats"
 staload "ui/ui.sats"
 
-fn d_sub(a: double, b: double): double = g0float_sub_double(a, b)
+fn d_sub(a: double, b: double):<> double = g0float_sub_double(a, b)
 
 // ===================== 2. Tiklama siniflandirma =====================
 
@@ -61,7 +61,7 @@ fn click_of(
     bi: [k:nat] int(k),
     a: float,
     b: float
-): SidebarClick = @{kind = k, swatch = si, slider = sid, group = g, brush = bi, a = a, b = b}
+):<> SidebarClick = @{kind = k, swatch = si, slider = sid, group = g, brush = bi, a = a, b = b}
 
 // Bolgeler ayriktir; sira eski dagiticiyla aynidir (daralt, ornek, ton, SV, kaydirici, sifirla, sekme, liste). Kayan
 // yuk (track_frac/sv_value_at/track_ratio) eskisi gibi yalniz secilen kolda hesaplanir.
@@ -71,7 +71,7 @@ fn classify_click{n:nat}(
     ph: ScreenExtent,
     scroll: ScrollPos,
     nbrush: int(n)
-): SidebarClick = let
+):<> SidebarClick = let
     val @(sw_ok, si) = hit_swatch(mx, my)
     val @(sl_ok, sid) = hit_slider(mx, my)
     val @(tab_ok, g) = hit_tab(mx, my)
@@ -124,7 +124,7 @@ fn set_current_rgb{n,nb:int}(
     b: float,
     ca: !CanvasArena(n, nb),
     u: &UiState
-): void = let
+):<!wrt> void = let
     val () = u.cur_r := r
     val () = u.cur_g := g
     val () = u.cur_b := b
@@ -137,7 +137,7 @@ fn activate_swatch{n,nb:int}(
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
-): void = let
+):<!wrt> void = let
     val @(pr, pg, pb) = pal_get_color(i, u)
     val @(ph, ps, pv) = rgb_to_hsv(pr, pg, pb)
     val () = u.active_swatch := swatch_sel_at(i)
@@ -153,7 +153,7 @@ fn set_hue{n,nb:int}(
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
-): void = let
+):<!wrt> void = let
     val () = u.cur_h := h
     val @(nr, ng, nb) = hsv_to_rgb(h, u.cur_s, u.cur_v)
     val () = set_current_rgb(canvas_ptr, nr, ng, nb, ca, u)
@@ -167,7 +167,7 @@ fn set_sv{n,nb:int}(
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
-): void = let
+):<!wrt> void = let
     val () = u.cur_s := s
     val () = u.cur_v := v
     val @(nr, ng, nb) = hsv_to_rgb(u.cur_h, s, v)
@@ -176,7 +176,7 @@ in
     commit_swatch(u)
 end
 
-fn select_group(g: BrushGroup, u: &UiState): void = let
+fn select_group(g: BrushGroup, u: &UiState):<!wrt> void = let
     val () = u.active_group := g
 in
     u.brush_scroll := 0
@@ -190,7 +190,7 @@ fn select_brush{n,nb:int}{k:nat}(
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
-): void = let
+):<!wrt> void = let
     val g = u.active_group
     val cnt = brush_count(g)
 in
@@ -209,7 +209,7 @@ fn apply_click{n,nb:int}(
     c: SidebarClick,
     ca: !CanvasArena(n, nb),
     u: &UiState
-): void =
+):<!wrt> void =
     case+ c.kind of
     | ClickNone() => ()
     | ClickCollapse() => u.sidebar := SidebarHidden()
@@ -226,7 +226,7 @@ fn apply_click{n,nb:int}(
     | ClickBrush() => select_brush(c.brush, canvas_ptr, ca, u)
 
 // Tiklama bir arayuz ogesine dustu mu (apply_click'in etkili kollari): saf yuklem.
-fn click_consumed(k: ClickKind): bool =
+fn click_consumed(k: ClickKind):<> bool =
     case+ k of
     | ClickNone() => false
     | ClickCollapse() => true
@@ -238,7 +238,7 @@ fn click_consumed(k: ClickKind): bool =
     | ClickTab() => true
     | ClickBrush() => true
 
-fn flag(b: bool): [r:nat | r <= 1] int(r) = if b then 1 else 0
+fn flag(b: bool):<> [r:nat | r <= 1] int(r) = if b then 1 else 0
 
 // ===================== Olay girisleri (ui.sats) =====================
 
@@ -297,7 +297,7 @@ in
     dragging
 end
 
-fn note_wheel_reject(u: &UiState): void = let
+fn note_wheel_reject(u: &UiState):<!wrt> void = let
     val r = u.rejects
 in
     u.rejects := @{panel_size = r.panel_size, wheel_input = true, text_clip = r.text_clip}
@@ -307,7 +307,7 @@ end
 // kaydirmaz ve UiRejects.wheel_input ile raporlanir. Gruptaki firca sayisi ayristirilmaz: katalog tavani
 // (catalog.sats BRUSH_GROUP_MAX) liste araligi (BRUSH_LIST_MAX) icinde oldugu cozucuye kanitlidir.
 // Olay liste penceresindeyse tuketilir (1).
-fn wheel_scroll(dy: int, u: &UiState): void = let
+fn wheel_scroll(dy: int, u: &UiState):<!wrt> void = let
     val @(ok_d, d) = wheel_step_try(dy)
 in
     if ok_d then
@@ -362,7 +362,7 @@ in
     r
 end
 
-fn sidebar_is_shown(m: SidebarMode): bool =
+fn sidebar_is_shown(m: SidebarMode):<> bool =
     case+ m of
     | SidebarShown() => true
     | SidebarHidden() => false

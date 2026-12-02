@@ -27,7 +27,7 @@ fn send_stroke_to_engine{nb:int}(
     dtime: double,
     ba: !BrushArena(nb),
     la: !LayerArena
-): DabLimit =
+):<!exn,!ref,!wrt> DabLimit =
     if tgt.ready then
         brush_stroke_draw(gio | brush, tgt, p.x, p.y, p.pressure, dtime, zoom, ba, la)
     else
@@ -44,7 +44,7 @@ fun emit_steps{nb:int}{st:pos | st <= 100}{i:nat | i <= st + 1} .<st+1-i>. (
     acc: DabLimit,
     ba: !BrushArena(nb),
     la: !LayerArena
-): DabLimit =
+):<!exn,!ref,!wrt> DabLimit =
     if i <= steps then let
         val lim = send_stroke_to_engine(
             gio | tgt,
@@ -67,7 +67,7 @@ fn emit_segment{nb:int}(
     seg: Segment,
     ba: !BrushArena(nb),
     la: !LayerArena
-): DabLimit = let
+):<!exn,!ref,!wrt> DabLimit = let
     val steps = seg.steps
 in
     emit_steps(gio | tgt, brush, zoom, seg, steps, 1, WithinLimit(), ba, la)

@@ -20,8 +20,8 @@ typedef CanvasIn(n:int) = [c:nat | c < n] CanvasId(c)
 // Firca arenasi en az bir firca tasimalidir (canvas kayitlari tipli firca tutamaci saklar).
 absvtype CanvasArena(n:int,nb:int) = ptr
 
-fun canvas_arena_new{nb:pos}(ba: BrushArena(nb)): CanvasArena(0, nb) = "ext#canvas_arena_new"
-fun canvas_arena_free{n,nb:int}(ca: CanvasArena(n, nb)): void = "ext#canvas_arena_free"
+fun canvas_arena_new{nb:pos}(ba: BrushArena(nb)):<!wrt> CanvasArena(0, nb) = "ext#canvas_arena_new"
+fun canvas_arena_free{n,nb:int}(ca: CanvasArena(n, nb)):<!wrt> void = "ext#canvas_arena_free"
 
 // Girdi tamsayilari (pencere boyutu, imlec konumu, fare dugmesi) burada X olayindaki haliyle alinir ve canvas'ta BIR
 // kez aralik tipine ayristirilir (sys/screen_px.sats ScreenExtent / ScreenPos, canvas/view_pure.sats ButtonCode);
@@ -32,14 +32,14 @@ fun cv_render{n,nb:int}(
     canvas_w: int,
     canvas_h: int,
     ca: !CanvasArena(n, nb)
-): void = "ext#cv_render"
+):<!exn,!ref,!wrt> void = "ext#cv_render"
 fun cv_on_wheel{n,nb:int}(
     c: CanvasIn(n),
     mx: int,
     my: int,
     dy: int,
     ca: !CanvasArena(n, nb)
-): void = "ext#cv_on_wheel"
+):<!wrt> void = "ext#cv_on_wheel"
 fun cv_on_mouse_down{n,nb:int}(
     gio: !GL_IO | c: CanvasIn(n),
     mx: float,
@@ -49,7 +49,7 @@ fun cv_on_mouse_down{n,nb:int}(
     pressure: float,
     now: double,
     ca: !CanvasArena(n, nb)
-): void = "ext#cv_on_mouse_down"
+):<!exn,!ref,!wrt> void = "ext#cv_on_mouse_down"
 fun cv_on_mouse_move{n,nb:int}(
     gio: !GL_IO | c: CanvasIn(n),
     mx: float,
@@ -59,7 +59,7 @@ fun cv_on_mouse_move{n,nb:int}(
     pressure: float,
     now: double,
     ca: !CanvasArena(n, nb)
-): void = "ext#cv_on_mouse_move"
+):<!exn,!ref,!wrt> void = "ext#cv_on_mouse_move"
 fun cv_on_mouse_up{n,nb:int}(
     gio: !GL_IO | c: CanvasIn(n),
     mx: float,
@@ -67,14 +67,14 @@ fun cv_on_mouse_up{n,nb:int}(
     btn: int,
     is_pan: int,
     ca: !CanvasArena(n, nb)
-): void = "ext#cv_on_mouse_up"
+):<!exn,!ref,!wrt> void = "ext#cv_on_mouse_up"
 fun cv_set_brush_color{n,nb:int}(
     c: CanvasIn(n),
     r: float,
     g: float,
     b: float,
     ca: !CanvasArena(n, nb)
-): void = "ext#cv_set_brush_color"
+):<!wrt> void = "ext#cv_set_brush_color"
 // Ayar kimligi tipli indekstir (draw_engine/setting_id.sats SettingIx: derleme zamaninda < 65); cagiran
 // setting_ix(SettingId) ile uretir, ret yolu yoktur.
 fun cv_set_brush_setting{n,nb:int}(
@@ -82,22 +82,22 @@ fun cv_set_brush_setting{n,nb:int}(
     id: SettingIx,
     v: float,
     ca: !CanvasArena(n, nb)
-): void = "ext#cv_set_brush_setting"
+):<!wrt> void = "ext#cv_set_brush_setting"
 fun cv_apply_startup{n,nb:int}(
     c: CanvasIn(n),
     ca: !CanvasArena(n, nb)
-): void = "ext#cv_apply_startup"
+):<!wrt> void = "ext#cv_apply_startup"
 fun cv_apply_catalog_brush{n,nb:int}{m:int}(
     c: CanvasIn(n),
     g: BrushGroupN(m),
     i: natLt(m),
     ca: !CanvasArena(n, nb)
-): void = "ext#cv_apply_catalog_brush"
+):<!wrt> void = "ext#cv_apply_catalog_brush"
 fun cv_get_brush_setting{n,nb:int}(
     c: CanvasIn(n),
     id: SettingIx,
     ca: !CanvasArena(n, nb)
-): float = "ext#cv_get_brush_setting"
+):<!wrt> float = "ext#cv_get_brush_setting"
 
 // Canvas retleri VERI olarak doner (G14: canvas `LOG_IO` tutmaz; loglayan `LOG_IO` tutan kabuktur). Son cagridan beri:
 //   dab_limit  : en az bir firca hareketi MAX_DABS_PER_MOTION tavaninda kesildi (canvas/dab_driver.sats).
@@ -109,10 +109,10 @@ typedef CanvasRejects = @{
     dab_limit = bool
 }
 
-fun cv_take_rejects{n,nb:int}(ca: !CanvasArena(n, nb)): CanvasRejects = "ext#cv_take_rejects"
+fun cv_take_rejects{n,nb:int}(ca: !CanvasArena(n, nb)):<!wrt> CanvasRejects = "ext#cv_take_rejects"
 // Girdi aralik reti (ayri okuyucu): son cagridan beri en
 // az bir cv_* girdisi aralik disindaydi (pencere boyutu [0, SCREEN_PX_MAX], imlec konumu [-SCREEN_PX_MAX,
 // SCREEN_PX_MAX], tekerlek adimi [-1, 1], fare dugmesi [0, BUTTON_CODE_MAX]); o olay islenmedi. Okuma bayragi
 // temizler. Kabuk bir kez yazar: {"level":"warn","event":"canvas_input","status":"rejected","reason":"out_of_range",
 // "fallback":"skip_event"}
-fun cv_take_input_reject{n,nb:int}(ca: !CanvasArena(n, nb)): bool = "ext#cv_take_input_reject"
+fun cv_take_input_reject{n,nb:int}(ca: !CanvasArena(n, nb)):<!wrt> bool = "ext#cv_take_input_reject"

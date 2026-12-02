@@ -22,7 +22,7 @@ fun dab_loop{b,nb:nat | b < nb}{k:nat | k <= MAX_DABS_PER_MOTION} .<k>. (
     m: Motion,
     ba: !BrushArena(nb),
     la: !LayerArena
-): @(Motion, DabLimit) =
+):<!exn,!ref,!wrt> @(Motion, DabLimit) =
     if minepaint_brush_motion_pending(m) then
         if k > 0 then let
             val @(d, next) = minepaint_brush_motion_step(b, m, ba)
@@ -36,7 +36,7 @@ fun dab_loop{b,nb:nat | b < nb}{k:nat | k <= MAX_DABS_PER_MOTION} .<k>. (
         @(m, WithinLimit())
 
 // Kesilen hareketten sonra firca yeniden baslatmaya isaretlenir (dab_driver.sats spesifikasyonu).
-fn after_motion{b,nb:nat | b < nb}(b: BrushId(b), lim: DabLimit, ba: !BrushArena(nb)): void =
+fn after_motion{b,nb:nat | b < nb}(b: BrushId(b), lim: DabLimit, ba: !BrushArena(nb)):<!wrt> void =
     case+ lim of
     | LimitHit() => minepaint_brush_reset(b, ba)
     | WithinLimit() => ()
@@ -51,7 +51,7 @@ fn motion_draw{b,nb:nat | b < nb}(
     viewzoom: float,
     ba: !BrushArena(nb),
     la: !LayerArena
-): DabLimit = let
+):<!exn,!ref,!wrt> DabLimit = let
     val m0 = minepaint_brush_motion_begin(b, x, y, pressure, dtime, viewzoom, ba)
     val @(m1, lim) = dab_loop(gio | MAX_DABS_PER_MOTION, b, tgt, m0, ba, la)
     val () = minepaint_brush_motion_finish(b, m1, ba)

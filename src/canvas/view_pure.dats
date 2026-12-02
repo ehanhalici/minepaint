@@ -12,13 +12,13 @@ staload "canvas/tile_pure.sats"
 staload "canvas/view_pure.sats"
 staload "sys/nzfloat.sats"
 
-fn i2f(i: int): float = g0int2float_int_float(i)
+fn i2f(i: int):<> float = g0int2float_int_float(i)
 
-fn f_add(a: float, b: float): float = g0float_add_float(a, b)
+fn f_add(a: float, b: float):<> float = g0float_add_float(a, b)
 
-fn f_sub(a: float, b: float): float = g0float_sub_float(a, b)
+fn f_sub(a: float, b: float):<> float = g0float_sub_float(a, b)
 
-fn f_mul(a: float, b: float): float = g0float_mul_float(a, b)
+fn f_mul(a: float, b: float):<> float = g0float_mul_float(a, b)
 
 implement button_code_try(btn) = let
     val k = airlock_int(btn)
@@ -42,7 +42,7 @@ implement view_rect(cam_x, cam_y, zoom, w, h) =
 // Yakinlastirma araligi [0.02, 50] gorunum politikasidir (ret anlami yoktur); sonucun pozitifligi TIPTEDIR (PosF:
 // posf_floor `x < 0.02` ve posf_cap `x > 50`, eski iki karsilastirmanin aynisi). Zoom'un tek yazicisi budur
 // (canvas.dats ilk deger posf_lit(FL_1)).
-fn wheel_zoom(cur_zoom: PosF, dy: WheelStep): PosF = let
+fn wheel_zoom(cur_zoom: PosF, dy: WheelStep):<> PosF = let
     val step_zoom =
         if dy < 0 then
             f_mul(nzf_val(cur_zoom), 1.15f)
@@ -54,7 +54,7 @@ in
 end
 
 // Imlecin altindaki tuval noktasi ayni kalacak sekilde kamera kaymasi (bir eksen).
-fn cam_shift(start: float, cam: float, cur_zoom: PosF, new_zoom: PosF): float = let
+fn cam_shift(start: float, cam: float, cur_zoom: PosF, new_zoom: PosF):<> float = let
     val before = nzf_div(f_sub(start, cam), cur_zoom)
     val after = nzf_div(f_sub(start, cam), new_zoom)
 in

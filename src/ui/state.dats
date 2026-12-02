@@ -22,13 +22,13 @@ fn pal_init_put{i:nat | i < 12}(
     r: float,
     g: float,
     b: float
-): void = {
+):<!wrt> void = {
     val () = p[3 * i] := r
     val () = p[3 * i + 1] := g
     val () = p[3 * i + 2] := b
 }
 
-fn init_palette_colors(p: !arrayptr(float, 36)): void = {
+fn init_palette_colors(p: !arrayptr(float, 36)):<!wrt> void = {
     val () = pal_init_put(p, 0, 1.00f, 1.00f, 1.00f)
     val () = pal_init_put(p, 1, 0.73f, 0.73f, 0.73f)
     val () = pal_init_put(p, 2, 0.30f, 0.30f, 0.30f)

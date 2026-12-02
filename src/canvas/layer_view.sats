@@ -14,29 +14,32 @@ staload "canvas/canvas_id.sats"
 // tutar, kapanista layer_arena_free serbest birakir. Temsili yalniz canvas/layer.dats'ta acik (assume).
 absvtype LayerArena = ptr
 
-fun layer_arena_new(): LayerArena = "ext#layer_arena_new"
-fun layer_arena_free(la: LayerArena): void = "ext#layer_arena_free"
+fun layer_arena_new():<!wrt> LayerArena = "ext#layer_arena_new"
+fun layer_arena_free(la: LayerArena):<!wrt> void = "ext#layer_arena_free"
 
 fun layer_find_tile{l:nat | l < LAYER_CAP}(
     l: CanvasId(l),
     tx: TileCoord,
     ty: TileCoord,
     la: !LayerArena
-): @(bool, TileIx) = "ext#layer_find_tile"
+):<> @(bool, TileIx) = "ext#layer_find_tile"
 // Katman dolu (MAX_TILES) ise @(false, 0): tile olusturulmaz (karar saf: tile_pure.sats tile_create_plan).
 fun layer_get_or_create_tile{l:nat | l < LAYER_CAP}(
     gio: !GL_IO | l: CanvasId(l),
     tx: TileCoord,
     ty: TileCoord,
     la: !LayerArena
-): @(bool, TileIx) = "ext#layer_get_or_create_tile"
+):<!exn,!ref,!wrt> @(bool, TileIx) = "ext#layer_get_or_create_tile"
 fun layer_draw_tiles{l:nat | l < LAYER_CAP}(
     gio: !GL_IO | l: CanvasId(l),
     view: ViewRect,
     zoom: PosF,
     la: !LayerArena
-): void = "ext#layer_draw_tiles"
+):<!exn,!ref,!wrt> void = "ext#layer_draw_tiles"
 
 // Tile tabanli islemler katmana ihtiyac duymaz.
-fun layer_bind_tile(gio: !GL_IO | tile: TileIx, la: !LayerArena): void = "ext#layer_bind_tile"
-fun layer_unbind_tile(gio: !GL_IO | ): void = "ext#layer_unbind_tile"
+fun layer_bind_tile(
+    gio: !GL_IO | tile: TileIx,
+    la: !LayerArena
+):<!exn,!ref,!wrt> void = "ext#layer_bind_tile"
+fun layer_unbind_tile(gio: !GL_IO | ):<!exn,!ref,!wrt> void = "ext#layer_unbind_tile"

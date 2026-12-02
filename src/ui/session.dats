@@ -28,17 +28,17 @@ staload "ui/palette.sats"
 staload "ui/ui.sats"
 staload "ui/session.sats"
 
-fn f2d(v: float): double = g0float2float_float_double(v)
+fn f2d(v: float):<> double = g0float2float_float_double(v)
 
 // --- Uygulama: dogrulanmis deger -> arayuz durumu (yalniz aralik tipli / denetlenmis degerler) ---
-fn apply_swatch(i: Ix(12), r: float, g: float, b: float, u: &UiState): void = let
+fn apply_swatch(i: Ix(12), r: float, g: float, b: float, u: &UiState):<!wrt> void = let
     val () = pal_set(i, 0, r, u)
     val () = pal_set(i, 1, g, u)
 in
     pal_set(i, 2, b, u)
 end
 
-fn apply_color(r: float, g: float, b: float, u: &UiState): void = let
+fn apply_color(r: float, g: float, b: float, u: &UiState):<!wrt> void = let
     val () = u.cur_r := r
     val () = u.cur_g := g
 in
@@ -55,17 +55,17 @@ typedef LineResult = @{
     why = SessionReject
 }
 
-fn no_match(): LineResult = @{matched = false, rejected = false, why = RejectUnknownLine()}
+fn no_match():<> LineResult = @{matched = false, rejected = false, why = RejectUnknownLine()}
 
-fn applied(): LineResult = @{matched = true, rejected = false, why = RejectUnknownLine()}
+fn applied():<> LineResult = @{matched = true, rejected = false, why = RejectUnknownLine()}
 
-fn rejected_by(r: SessionReject): LineResult = @{matched = true, rejected = true, why = r}
+fn rejected_by(r: SessionReject):<> LineResult = @{matched = true, rejected = true, why = r}
 
-fn unit_range(v: float): bool = g0float_gte(v, 0.0f) && g0float_lte(v, 1.0f)
+fn unit_range(v: float):<> bool = g0float_gte(v, 0.0f) && g0float_lte(v, 1.0f)
 
-fn unit_rgb(r: float, g: float, b: float): bool = unit_range(r) && unit_range(g) && unit_range(b)
+fn unit_rgb(r: float, g: float, b: float):<> bool = unit_range(r) && unit_range(g) && unit_range(b)
 
-fn swatch_of(idx: int, r: float, g: float, b: float, u: &UiState): LineResult = let
+fn swatch_of(idx: int, r: float, g: float, b: float, u: &UiState):<!wrt> LineResult = let
     val @(ok, i) = ix_try(idx, 12)
 in
     if not(ok) then
@@ -76,7 +76,7 @@ in
         (apply_swatch(i, r, g, b, u); applied())
 end
 
-fn active_swatch_of(code: int, u: &UiState): LineResult = let
+fn active_swatch_of(code: int, u: &UiState):<!wrt> LineResult = let
     val @(ok, sel) = swatch_selection_of_code(code)
 in
     if ok then
@@ -85,7 +85,7 @@ in
         rejected_by(RejectActiveSwatch())
 end
 
-fn group_of(code: int, u: &UiState): LineResult = let
+fn group_of(code: int, u: &UiState):<!wrt> LineResult = let
     val @(ok, g) = brush_group_try(code)
 in
     if ok then
@@ -96,7 +96,7 @@ end
 
 // Firca indeksinin ust siniri (katalogdaki sayi) gruba baglidir; o denetim geri yuklemede yapilir
 // (sidebar_state.dats apply_saved_brush).
-fn brush_of(code: int, u: &UiState): LineResult = let
+fn brush_of(code: int, u: &UiState):<!wrt> LineResult = let
     val @(ok, sel) = selection_of_code(code, 2147483647)
 in
     if ok then
@@ -106,7 +106,7 @@ in
 end
 
 // Kaydirma konumu tipte [0, BRUSH_LIST_MAX] (ui.sats ScrollPos): negatif ya da tavan ustu deger reddedilir.
-fn scroll_of(v: int, u: &UiState): LineResult = let
+fn scroll_of(v: int, u: &UiState):<!wrt> LineResult = let
     val @(ok, k) = ix_try(v, BRUSH_LIST_MAX + 1)
 in
     if ok then
@@ -115,20 +115,20 @@ in
         rejected_by(RejectScroll())
 end
 
-fn color_of(r: float, g: float, b: float, u: &UiState): LineResult =
+fn color_of(r: float, g: float, b: float, u: &UiState):<!wrt> LineResult =
     if unit_rgb(r, g, b) then
         (apply_color(r, g, b, u); applied())
     else
         rejected_by(RejectColor())
 
-fn slider_of(id: SliderId, v: float, u: &UiState): LineResult =
+fn slider_of(id: SliderId, v: float, u: &UiState):<!wrt> LineResult =
     if slider_accepts(id, v, u) then
         (slider_set_val(id, v, u); applied())
     else
         rejected_by(RejectSlider())
 
 // Tarayicilar: satir anahtarin bicimine uymuyorsa no_match (sonraki anahtar denenir).
-fn scan_swatch(line: !SessionLine, u: &UiState): LineResult = let
+fn scan_swatch(line: !SessionLine, u: &UiState):<!wrt> LineResult = let
     var idx: int = 0
     var a: float = 0.0f
     var b: float = 0.0f
@@ -141,7 +141,7 @@ in
         no_match()
 end
 
-fn scan_active_swatch(line: !SessionLine, u: &UiState): LineResult = let
+fn scan_active_swatch(line: !SessionLine, u: &UiState):<!wrt> LineResult = let
     var idx: int = 0
     val n = sscanf_i(line, "active_swatch %d", idx)
 in
@@ -151,28 +151,28 @@ in
         no_match()
 end
 
-fn scan_group(line: !SessionLine, u: &UiState): LineResult = let
+fn scan_group(line: !SessionLine, u: &UiState):<!wrt> LineResult = let
     var idx: int = 0
     val n = sscanf_i(line, "group %d", idx)
 in
     if n = 1 then group_of(idx, u) else no_match()
 end
 
-fn scan_brush(line: !SessionLine, u: &UiState): LineResult = let
+fn scan_brush(line: !SessionLine, u: &UiState):<!wrt> LineResult = let
     var idx: int = 0
     val n = sscanf_i(line, "brush %d", idx)
 in
     if n = 1 then brush_of(idx, u) else no_match()
 end
 
-fn scan_scroll(line: !SessionLine, u: &UiState): LineResult = let
+fn scan_scroll(line: !SessionLine, u: &UiState):<!wrt> LineResult = let
     var idx: int = 0
     val n = sscanf_i(line, "scroll %d", idx)
 in
     if n = 1 then scroll_of(idx, u) else no_match()
 end
 
-fn scan_color(line: !SessionLine, u: &UiState): LineResult = let
+fn scan_color(line: !SessionLine, u: &UiState):<!wrt> LineResult = let
     var a: float = 0.0f
     var b: float = 0.0f
     var c: float = 0.0f
@@ -182,7 +182,7 @@ in
 end
 
 // Kaydirici anahtarlari: okuma ve yazma bicimleri ayni adlari kullanir.
-fn slider_scan_fmt(i: SliderId): string =
+fn slider_scan_fmt(i: SliderId):<> string =
     case+ i of
     | SliderSize() => "size %f"
     | SliderOpaque() => "opaque %f"
@@ -193,7 +193,7 @@ fn slider_scan_fmt(i: SliderId): string =
     | SliderPressure() => "pressure %f"
     | SliderTwist() => "twist %f"
 
-fn slider_print_fmt(i: SliderId): string =
+fn slider_print_fmt(i: SliderId):<> string =
     case+ i of
     | SliderSize() => "size %.6f\n"
     | SliderOpaque() => "opaque %.6f\n"
@@ -208,7 +208,7 @@ fun scan_slider_from{i:nat | i <= 8} .<8-i>. (
     line: !SessionLine,
     i: int(i),
     u: &UiState
-): LineResult =
+):<!wrt> LineResult =
     if i >= 8 then
         no_match()
     else let
@@ -231,7 +231,7 @@ datatype LineKey =
     | KeyColor
     | KeySliders
 
-fn line_key_at{i:nat | i < 7}(i: int(i)): LineKey =
+fn line_key_at{i:nat | i < 7}(i: int(i)):<> LineKey =
     case+ i of
     | 0 => KeySwatch()
     | 1 => KeyActiveSwatch()
@@ -241,7 +241,7 @@ fn line_key_at{i:nat | i < 7}(i: int(i)): LineKey =
     | 5 => KeyColor()
     | k => KeySliders()
 
-fn scan_key(line: !SessionLine, k: LineKey, u: &UiState): LineResult =
+fn scan_key(line: !SessionLine, k: LineKey, u: &UiState):<!wrt> LineResult =
     case+ k of
     | KeySwatch() => scan_swatch(line, u)
     | KeyActiveSwatch() => scan_active_swatch(line, u)
@@ -251,7 +251,11 @@ fn scan_key(line: !SessionLine, k: LineKey, u: &UiState): LineResult =
     | KeyColor() => scan_color(line, u)
     | KeySliders() => scan_slider_from(line, 0, u)
 
-fun parse_from{i:nat | i <= 7} .<7-i>. (line: !SessionLine, i: int(i), u: &UiState): LineResult =
+fun parse_from{i:nat | i <= 7} .<7-i>. (
+    line: !SessionLine,
+    i: int(i),
+    u: &UiState
+):<!wrt> LineResult =
     if i >= 7 then
         rejected_by(RejectUnknownLine())
     else let
@@ -278,17 +282,18 @@ end
 // --- Bicimleme: arayuz durumu -> satir i ---
 // Satir sirasi dosya bicimidir: 12 swatch (0..11), secimler (12..15), renk (16), 8 kaydirici (17..24). Satir tampona
 // tam sigdiysa (kesilme yok, hata yok) true.
-fn fits(r: FmtLen): bool = (r >= 0) && (r < 256)
+fn fits(r: FmtLen):<> bool = (r >= 0) && (r < 256)
 
-fn fmt_i(line: !SessionLine, fmt: string, v: int): bool = fits(mp_snprintf_i(line, 256, fmt, v))
+fn fmt_i(line: !SessionLine, fmt: string, v: int):<!wrt> bool =
+    fits(mp_snprintf_i(line, 256, fmt, v))
 
-fn fmt_slider{k:nat | k < 8}(line: !SessionLine, k: int(k), u: &UiState): bool = let
+fn fmt_slider{k:nat | k < 8}(line: !SessionLine, k: int(k), u: &UiState):<!wrt> bool = let
     val id = slider_id_at(k)
 in
     fits(mp_snprintf_f(line, 256, slider_print_fmt(id), f2d(slider_get_val(id, u))))
 end
 
-fn fmt_swatch{i:nat | i < 12}(line: !SessionLine, i: int(i), u: &UiState): bool =
+fn fmt_swatch{i:nat | i < 12}(line: !SessionLine, i: int(i), u: &UiState):<!wrt> bool =
     fits(mp_snprintf_ifff(
         line,
         256,
@@ -299,7 +304,7 @@ fn fmt_swatch{i:nat | i < 12}(line: !SessionLine, i: int(i), u: &UiState): bool 
         f2d(pal_get(i, 2, u))
     ))
 
-fn fmt_color(line: !SessionLine, u: &UiState): bool =
+fn fmt_color(line: !SessionLine, u: &UiState):<!wrt> bool =
     fits(mp_snprintf_fff(
         line,
         256,

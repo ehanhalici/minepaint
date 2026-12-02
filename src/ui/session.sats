@@ -14,11 +14,11 @@ fun session_load_line{i,n:nat | n <= i; i < session_read_max}(
     n: int(n),
     rb: !RejectBuf,
     u: &UiState
-): [m:int | n <= m; m <= n + 1] int(m) = "ext#session_load_line"
+):<!wrt> [m:int | n <= m; m <= n + 1] int(m) = "ext#session_load_line"
 
 // i. dosya satirini tampona bicimler (session.dats satir sirasi); satir 256 bayta tam sigdiysa true.
 fun session_format_line{i:nat | i < session_write_lines}(
     i: int(i),
     line: !SessionLine,
     u: &UiState
-): bool = "ext#session_format_line"
+):<!wrt> bool = "ext#session_format_line"

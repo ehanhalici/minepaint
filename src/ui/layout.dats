@@ -27,42 +27,42 @@ staload "sys/nzfloat.sats"
 // Liste alti boslugu (list_visible: (sh - (LIST_TOP_PX + LIST_BOTTOM_PX)) / ROW_PITCH_PX).
 #define LIST_BOTTOM_PX 10
 
-fn f_add(a: float, b: float): float = g0float_add_float(a, b)
+fn f_add(a: float, b: float):<> float = g0float_add_float(a, b)
 
-fn f_sub(a: float, b: float): float = g0float_sub_float(a, b)
+fn f_sub(a: float, b: float):<> float = g0float_sub_float(a, b)
 
-fn f_mul(a: float, b: float): float = g0float_mul_float(a, b)
+fn f_mul(a: float, b: float):<> float = g0float_mul_float(a, b)
 
-fn f_min(a: float, b: float): float = if g0float_lt(a, b) then a else b
+fn f_min(a: float, b: float):<> float = if g0float_lt(a, b) then a else b
 
-fn f_max(a: float, b: float): float = if g0float_gt(a, b) then a else b
+fn f_max(a: float, b: float):<> float = if g0float_gt(a, b) then a else b
 
-fn f_clamp(x: float, lo: float, hi: float): float = f_max(lo, f_min(hi, x))
+fn f_clamp(x: float, lo: float, hi: float):<> float = f_max(lo, f_min(hi, x))
 
-fn f_lt(a: float, b: float): bool = g0float_lt(a, b)
+fn f_lt(a: float, b: float):<> bool = g0float_lt(a, b)
 
-fn f_gte(a: float, b: float): bool = g0float_gte(a, b)
+fn f_gte(a: float, b: float):<> bool = g0float_gte(a, b)
 
-fn d_sub(a: double, b: double): double = g0float_sub_double(a, b)
+fn d_sub(a: double, b: double):<> double = g0float_sub_double(a, b)
 
-fn d_gte(a: double, b: double): bool = g0float_gte_double(a, b)
+fn d_gte(a: double, b: double):<> bool = g0float_gte_double(a, b)
 
-fn d_lte(a: double, b: double): bool = g0float_lte_double(a, b)
+fn d_lte(a: double, b: double):<> bool = g0float_lte_double(a, b)
 
-fn d_gt(a: double, b: double): bool = g0float_gt_double(a, b)
+fn d_gt(a: double, b: double):<> bool = g0float_gt_double(a, b)
 
-fn rect(x: float, y: float, w: float, h: float): Rect = @{x = x, y = y, w = w, h = h}
+fn rect(x: float, y: float, w: float, h: float):<> Rect = @{x = x, y = y, w = w, h = h}
 
 // Her yana d piksel genisletilmis dikdortgen (isabet bolgesi cizilen dugmeden genis).
-fn inflate(r: Rect, d: float): Rect =
+fn inflate(r: Rect, d: float):<> Rect =
     rect(f_sub(r.x, d), f_sub(r.y, d), f_add(r.w, f_add(d, d)), f_add(r.h, f_add(d, d)))
 
 // Isabet testinin panel genisligi (kayan) ve iz genisligi: 250 - 40 = 210 derleme zamaninda denetlenir.
-fn panel_w(): float = g0int2float(PANEL_W_PX)
+fn panel_w():<> float = g0int2float(PANEL_W_PX)
 
-fn hit_track_w(): int(210) = PANEL_W_PX - TRACK_MARGIN_PX
+fn hit_track_w():<> int(210) = PANEL_W_PX - TRACK_MARGIN_PX
 
-fn track_inner(sw: float): float = f_sub(sw, g0int2float(TRACK_MARGIN_PX))
+fn track_inner(sw: float):<> float = f_sub(sw, g0int2float(TRACK_MARGIN_PX))
 
 // ===================== Dikdortgenler =====================
 
@@ -158,7 +158,7 @@ implement hit_sv(mx, my) = in_rect(mx, my, sv_rect(0.0f, panel_w()))
 implement hit_reset(mx, my) = in_rect(mx, my, reset_rect(0.0f))
 
 implement hit_swatch(mx, my) = let
-    fun loop{i:nat | i <= 12} .<12-i>. (i: int(i)): @(bool, [k:nat | k < 12] int(k)) =
+    fun loop{i:nat | i <= 12} .<12-i>. (i: int(i)):<> @(bool, [k:nat | k < 12] int(k)) =
         if i < 12 then
             if in_rect(mx, my, swatch_rect(0.0f, i)) then
                 @(true, i)
@@ -171,14 +171,14 @@ in
 end
 
 // Kaydirici satiri: iz (4 piksel) ve basparmak dahil, izin 5 piksel solu/sagi ve 4 piksel ustu/12 piksel alti.
-fn slider_hit_rect{i:nat | i < 8}(i: int(i)): Rect = let
+fn slider_hit_rect{i:nat | i < 8}(i: int(i)):<> Rect = let
     val t = slider_track_rect(0.0f, panel_w(), i)
 in
     rect(f_sub(t.x, 5.0f), f_sub(t.y, 4.0f), f_add(t.w, 10.0f), 20.0f)
 end
 
 implement hit_slider(mx, my) = let
-    fun loop{i:nat | i <= 8} .<8-i>. (i: int(i)): @(bool, SliderId) =
+    fun loop{i:nat | i <= 8} .<8-i>. (i: int(i)):<> @(bool, SliderId) =
         if i < 8 then
             if in_rect(mx, my, slider_hit_rect(i)) then
                 @(true, slider_id_at(i))
@@ -191,7 +191,7 @@ in
 end
 
 implement hit_tab(mx, my) = let
-    fun loop{t:nat | t <= 8} .<8-t>. (t: int(t)): @(bool, BrushGroup) =
+    fun loop{t:nat | t <= 8} .<8-t>. (t: int(t)):<> @(bool, BrushGroup) =
         if t < 8 then
             if in_rect(mx, my, tab_rect(0.0f, t)) then
                 @(true, brush_group_at(t))
@@ -210,7 +210,7 @@ implement hit_brush_row(mx, my, ph, scroll, n) = let
     val panel = brush_panel_rect(0.0f, panel_w(), g0int2float(ph))
     val [v:int] vis = list_visible(ph)
 
-    fun row_at{k:nat | k <= v} .<v-k>. (k: int(k)): @(bool, [r:nat | r < v] int(r)) =
+    fun row_at{k:nat | k <= v} .<v-k>. (k: int(k)):<> @(bool, [r:nat | r < v] int(r)) =
         if k < vis then
             if f_lt(my, (brush_row_rect(0.0f, k + 1)).y) then
                 @(true, k)

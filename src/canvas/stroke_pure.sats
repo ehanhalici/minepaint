@@ -23,11 +23,11 @@ typedef StrokeWindow = @{
     p2 = StrokePoint
 }
 
-fun stroke_window_empty(): StrokeWindow
+fun stroke_window_empty():<> StrokeWindow
 // Vurus baslangici: tek nokta (zaman 0).
-fun stroke_window_start(inp: StrokeInput): StrokeWindow
+fun stroke_window_start(inp: StrokeInput):<> StrokeWindow
 // Vurus suresi `elapsed` anindaki nokta.
-fun stroke_point(inp: StrokeInput, elapsed: double): StrokePoint
+fun stroke_point(inp: StrokeInput, elapsed: double):<> StrokePoint
 
 // Segment basina alt adim sayisi: [1, 100] (zamana ve mesafeye gore; tavan cizim maliyeti siniridir).
 typedef StepCount = [st:int | 1 <= st; st <= 100] int(st)
@@ -43,10 +43,10 @@ typedef Segment = @{
 }
 
 // Noktayi ekler: @(segment_hazir_mi, segment, yeni_pencere). Hazir degilse segment kullanilmaz.
-fun stroke_window_push(w: StrokeWindow, pt: StrokePoint): @(bool, Segment, StrokeWindow)
+fun stroke_window_push(w: StrokeWindow, pt: StrokePoint):<> @(bool, Segment, StrokeWindow)
 // Segmentin i. alt adim noktasi (t = i / steps, i in [1, steps]).
 fun segment_point{st:pos | st <= 100}{i:nat | i <= st}(
     seg: Segment,
     steps: int(st),
     i: int(i)
-): StrokePoint
+):<> StrokePoint

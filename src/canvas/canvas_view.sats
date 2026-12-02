@@ -15,7 +15,7 @@ staload "draw_engine/brush_view.sats"
 fun canvas_create{n,nb:nat | n < CANVAS_CAP}{b:nat | b < nb}(
     brush: BrushId(b),
     ca: !CanvasArena(n, nb) >> CanvasArena(n + 1, nb)
-): CanvasId(n) = "ext#canvas_create"
+):<!wrt> CanvasId(n) = "ext#canvas_create"
 
 // Tutamacin yuva indeksi (yalniz okuma; int'ten tutamac uretilemez). Katman yuvasi icin (canvas/layer.dats).
-fun canvas_index{c:int}(c: CanvasId(c)): int(c)
+fun canvas_index{c:int}(c: CanvasId(c)):<> int(c)

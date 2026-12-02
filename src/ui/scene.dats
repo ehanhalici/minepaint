@@ -27,7 +27,7 @@ staload "sys/nzfloat.sats"
 
 // ===================== Komut kuruculari =====================
 
-fn blank(t: CmdTag): DrawCmd =
+fn blank(t: CmdTag):<> DrawCmd =
     @{
         tag = t,
         prim = PrimPoints(),
@@ -57,7 +57,7 @@ implement cmd_point_size(s) =
         a = 0.0f
     }
 
-fn quad(t: CmdTag, rc: Rect, r: float, g: float, b: float, a: float): DrawCmd =
+fn quad(t: CmdTag, rc: Rect, r: float, g: float, b: float, a: float):<> DrawCmd =
     @{
         tag = t,
         prim = PrimPoints(),
@@ -143,11 +143,11 @@ fn{v:view} glyph_column_pixels(
     y: float,
     scale: float,
     bits: GlyphCol
-): void = let
+):<!exn,!ref,!wrt> void = let
     fun loop{row:nat | row <= 7}{b:nat | b < 128} .<7-row>. (
         pf: !v | row: int(row),
         rest: int(b)
-    ): void =
+    ):<!exn,!ref,!wrt> void =
         if row < 7 then let
             val bit_set = rest mod 2 != 0
             val () =
@@ -161,7 +161,12 @@ in
 end
 
 // Bir karakterin 5 sutunu (sutun c'nin x'i: cur_x + c * olcek); glifi olmayan bayt nokta vermez.
-fn{v:view} glyph_pixels(pf: !v | cur_x: float, y: float, scale: float, gl: Glyph): void =
+fn{v:view} glyph_pixels(
+    pf: !v | cur_x: float,
+    y: float,
+    scale: float,
+    gl: Glyph
+):<!exn,!ref,!wrt> void =
     if gl.ok then let
         val () = glyph_column_pixels<v>(pf | cur_x + g0int2float(0) * scale, y, scale, gl.c0)
         val () = glyph_column_pixels<v>(pf | cur_x + g0int2float(1) * scale, y, scale, gl.c1)
@@ -183,7 +188,7 @@ fn{v:view} scene_text{n:pos | n <= UI_TEXT_CAP}(
     r: float,
     g: float,
     b: float
-): void = let
+):<!exn,!ref,!wrt> void = let
     val () = scene$emit<v>(pf | cmd_color3(r, g, b))
     val () = scene$emit<v>(pf | cmd_begin(PrimPoints()))
     val [m_str:int] n = text_len(str, size)
@@ -193,7 +198,7 @@ fn{v:view} scene_text{n:pos | n <= UI_TEXT_CAP}(
         pf: !v | str: !Text(n),
         i: int(i),
         cur_x: float
-    ): void =
+    ):<!exn,!ref,!wrt> void =
         if i < n then let
             val () =
                 glyph_pixels<v>(pf | cur_x, y, scale, glyph_columns(char2u2int0(text_at(str, i))))
@@ -211,7 +216,7 @@ end
 // kare basina tahsis yok) kopyalanir, cizim sinirli text_len/text_at okuyan scene_text ile yapilir (G09: calisma
 // zamani indeks kapisi yok). Tampona sigmayan dize (UI_TEXT_CAP - 1 bayttan uzun; katalogda yok) kesilmis cizilir ve
 // UiRejects.text_clip ile raporlanir; bicimleme hatasi (~1) tamponu bos muhurler (bos metin).
-fn{} note_text_clip(u: &UiState): void = let
+fn{} note_text_clip(u: &UiState):<!wrt> void = let
     val rj = u.rejects
 in
     u.rejects := @{panel_size = rj.panel_size, wheel_input = rj.wheel_input, text_clip = true}
@@ -235,12 +240,12 @@ fn{v:view} scene_circle(
     g: float,
     b: float,
     a: float
-): void = let
+):<!exn,!ref,!wrt> void = let
     val () = scene$emit<v>(pf | cmd_color4(r, g, b, a))
     val () = scene$emit<v>(pf | cmd_begin(PrimTriangleFan()))
     val () = scene$emit<v>(pf | cmd_vertex(cx, cy))
 
-    fun loop{i:nat | i <= 21} .<21-i>. (pf: !v | i: int(i)): void =
+    fun loop{i:nat | i <= 21} .<21-i>. (pf: !v | i: int(i)):<!exn,!ref,!wrt> void =
         if i <= 20 then let
             val @(vx, vy) = circle_vertex(cx, cy, radius, i)
             val () = scene$emit<v>(pf | cmd_vertex(vx, vy))
@@ -256,14 +261,23 @@ end
 
 // ===================== Kenar cubugu bolumleri =====================
 
-fn{v:view} sidebar_background(pf: !v | sx: float, sy: float, sw: float, sh: float): void = let
+fn{v:view} sidebar_background(
+    pf: !v | sx: float,
+    sy: float,
+    sw: float,
+    sh: float
+):<!exn,!ref,!wrt> void = let
     val () =
         scene$emit<v>(pf | cmd_fill(@{x = sx, y = sy, w = sw, h = sh}, 0.12f, 0.12f, 0.13f, 1.0f))
 in
     scene$emit<v>(pf | cmd_fill(@{x = sx, y = sy, w = 1.0f, h = sh}, 0.22f, 0.22f, 0.25f, 1.0f))
 end
 
-fn{v:view} header_and_collapse(pf: !v | sx: float, sw: float, u: &UiState): void = let
+fn{v:view} header_and_collapse(
+    pf: !v | sx: float,
+    sw: float,
+    u: &UiState
+):<!exn,!ref,!wrt> void = let
     val () = scene$emit<v>(pf | cmd_point_size(2.0f))
     val () = scene_string<v>(pf | sx + 20.0f, 20.0f, 1.5f, "MINEPAINT", 0.0f, 0.6f, 1.0f, u)
     val btn = collapse_rect(sx + sw)
@@ -276,7 +290,7 @@ in
 end
 
 // Secili renk orneginin 2 piksel kalin cercevesi (dort dolu serit).
-fn{v:view} swatch_outline_active(pf: !v | rc: Rect): void = let
+fn{v:view} swatch_outline_active(pf: !v | rc: Rect):<!exn,!ref,!wrt> void = let
     val t = 2.0f
     val fw = rc.w + t * 2.0f
     val () = scene$emit<v>(
@@ -294,12 +308,12 @@ in
     )
 end
 
-fn{v:view} palette_swatches(pf: !v | sx: float, u: &UiState): void = let
+fn{v:view} palette_swatches(pf: !v | sx: float, u: &UiState):<!exn,!ref,!wrt> void = let
     val cc = current_color_rect(sx)
     val () = scene$emit<v>(pf | cmd_fill(cc, u.cur_r, u.cur_g, u.cur_b, 1.0f))
     val () = scene$emit<v>(pf | cmd_frame(cc, 0.5f, 0.5f, 0.55f, 1.0f))
 
-    fun loop{i:nat | i <= 12} .<12-i>. (pf: !v | i: int(i), u: &UiState): void =
+    fun loop{i:nat | i <= 12} .<12-i>. (pf: !v | i: int(i), u: &UiState):<!exn,!ref,!wrt> void =
         if i < 12 then let
             val rc = swatch_rect(sx, i)
             val @(pr, pg, pb) = pal_get_color(i, u)
@@ -318,11 +332,11 @@ in
 end
 
 // Ton cubugu: 37 dilimli dortgen seridi (dilim i: ton i/36, x = sol + ton * genislik), cerceve ve imlec.
-fn{v:view} hue_bar(pf: !v | sx: float, sw: float, u: &UiState): void = let
+fn{v:view} hue_bar(pf: !v | sx: float, sw: float, u: &UiState):<!exn,!ref,!wrt> void = let
     val rc = hue_rect(sx, sw)
     val () = scene$emit<v>(pf | cmd_begin(PrimQuadStrip()))
 
-    fun loop{i:nat | i <= 37} .<37-i>. (pf: !v | i: int(i)): void =
+    fun loop{i:nat | i <= 37} .<37-i>. (pf: !v | i: int(i)):<!exn,!ref,!wrt> void =
         if i <= 36 then let
             val h_val = nzf_div(g0int2float(i), posf_lit(FL_36()))
             val @(hr, hg, hb) = hsv_to_rgb(h_val, 1.0f, 1.0f)
@@ -352,7 +366,7 @@ in
 end
 
 // SV kutusu: sol ust beyaz, sag ust saf ton, alt kenar siyah; imlec (s, 1 - v) konumunda iki daire.
-fn{v:view} sv_box(pf: !v | sx: float, sw: float, u: &UiState): void = let
+fn{v:view} sv_box(pf: !v | sx: float, sw: float, u: &UiState):<!exn,!ref,!wrt> void = let
     val rc = sv_rect(sx, sw)
     val @(pure_r, pure_g, pure_b) = hsv_to_rgb(u.cur_h, 1.0f, 1.0f)
     val () = scene$emit<v>(pf | cmd_begin(PrimQuads()))
@@ -376,7 +390,7 @@ end
 
 // "%.2f" tampona sigmazsa snprintf keser ve tampon muhurlenir: true = kesildi (cagiran UiRejects.text_clip'e yazar,
 // kabuk karede bir kez loglar; scene_string ile ayni ret). Bicimleme hatasi (~1) tamponu bos muhurler, kesme degildir.
-fn{} format_slider_val{n:pos}(buf: !Text(n), sz: int(n), v: float): bool =
+fn{} format_slider_val{n:pos}(buf: !Text(n), sz: int(n), v: float):<!wrt> bool =
     mp_snprintf_f(buf, sz, "%.2f", g0float2float_float_double(v)) >= sz
 
 // Kaydirici satiri: etiket, deger metni (u.vtxt: UI_VALUE_CAP bayt, eski 16 baytlik kesmeyle ayni), iz, dolu kisim
@@ -386,7 +400,7 @@ fn{v:view} single_slider{i:nat | i < 8}(
     sw: float,
     i: int(i),
     u: &UiState
-): void = let
+):<!exn,!ref,!wrt> void = let
     val id = slider_id_at(i)
     val row_y = slider_row_y(i)
     val lbl = slider_get_label(id, u)
@@ -424,8 +438,8 @@ in
     scene_circle<v>(pf | thumb_x, thumb_y, 3.0f, 0.0f, 0.48f, 0.80f, 1.0f)
 end
 
-fn{v:view} sliders_section(pf: !v | sx: float, sw: float, u: &UiState): void = let
-    fun loop{i:nat | i <= 8} .<8-i>. (pf: !v | i: int(i), u: &UiState): void =
+fn{v:view} sliders_section(pf: !v | sx: float, sw: float, u: &UiState):<!exn,!ref,!wrt> void = let
+    fun loop{i:nat | i <= 8} .<8-i>. (pf: !v | i: int(i), u: &UiState):<!exn,!ref,!wrt> void =
         if i < 8 then (
             single_slider<v>(pf | sx, sw, i, u);
             loop(pf | i + 1, u)
@@ -435,7 +449,12 @@ in
     loop(pf | 0, u)
 end
 
-fn{v:view} brush_panel_bg(pf: !v | sx: float, sw: float, sh: float, u: &UiState): void = let
+fn{v:view} brush_panel_bg(
+    pf: !v | sx: float,
+    sw: float,
+    sh: float,
+    u: &UiState
+):<!exn,!ref,!wrt> void = let
     val panel = brush_panel_rect(sx, sw, sh)
     val () = scene$emit<v>(pf | cmd_fill(panel, 0.10f, 0.10f, 0.11f, 1.0f))
     val () = scene$emit<v>(pf | cmd_frame(panel, 0.28f, 0.28f, 0.32f, 1.0f))
@@ -449,23 +468,27 @@ in
 end
 
 // Sekme renkleri: dolgu, kenar, yazi.
-fn{} tab_fill(e: Emphasis): @(float, float, float) =
+fn{} tab_fill(e: Emphasis):<> @(float, float, float) =
     case+ e of
     | EmphActive() => @(0.0f, 0.48f, 0.80f)
     | EmphIdle() => @(0.18f, 0.18f, 0.20f)
 
-fn{} tab_edge(e: Emphasis): @(float, float, float) =
+fn{} tab_edge(e: Emphasis):<> @(float, float, float) =
     case+ e of
     | EmphActive() => @(0.3f, 0.7f, 1.0f)
     | EmphIdle() => @(0.30f, 0.30f, 0.35f)
 
-fn{} tab_ink(e: Emphasis): @(float, float, float) =
+fn{} tab_ink(e: Emphasis):<> @(float, float, float) =
     case+ e of
     | EmphActive() => @(1.0f, 1.0f, 1.0f)
     | EmphIdle() => @(0.70f, 0.70f, 0.75f)
 
 // Sekme: dolgu, cerceve ve ortalanmis etiket (genislik font ilerlemesinden: text_width).
-fn{v:view} brush_tab{t:nat | t < 8}(pf: !v | sx: float, t: int(t), u: &UiState): void = let
+fn{v:view} brush_tab{t:nat | t < 8}(
+    pf: !v | sx: float,
+    t: int(t),
+    u: &UiState
+):<!exn,!ref,!wrt> void = let
     val g = brush_group_at(t)
     val rc = tab_rect(sx, t)
     val e =
@@ -487,8 +510,8 @@ in
     scene_string<v>(pf | tx, rc.y + 6.0f, 1.0f, label, ir, ig, ib, u)
 end
 
-fn{v:view} brush_tabs(pf: !v | sx: float, u: &UiState): void = let
-    fun loop{t:nat | t <= 8} .<8-t>. (pf: !v | t: int(t), u: &UiState): void =
+fn{v:view} brush_tabs(pf: !v | sx: float, u: &UiState):<!exn,!ref,!wrt> void = let
+    fun loop{t:nat | t <= 8} .<8-t>. (pf: !v | t: int(t), u: &UiState):<!exn,!ref,!wrt> void =
         if t < 8 then let
             val () = brush_tab<v>(pf | sx, t, u)
         in
@@ -499,13 +522,13 @@ in
     loop(pf | 0, u)
 end
 
-fn{} row_ink(e: Emphasis): @(float, float, float) =
+fn{} row_ink(e: Emphasis):<> @(float, float, float) =
     case+ e of
     | EmphActive() => @(1.0f, 1.0f, 1.0f)
     | EmphIdle() => @(0.82f, 0.82f, 0.86f)
 
 // Secili satirin vurgu dolgusu; bos satirda zemin cizilmez.
-fn{v:view} row_highlight(pf: !v | e: Emphasis, rc: Rect): void =
+fn{v:view} row_highlight(pf: !v | e: Emphasis, rc: Rect):<!exn,!ref,!wrt> void =
     case+ e of
     | EmphActive() => scene$emit<v>(pf | cmd_fill(rc, 0.0f, 0.48f, 0.80f, 1.0f))
     | EmphIdle() => ()
@@ -516,7 +539,7 @@ fn{v:view} brush_row{r:nat}{m:int}(
     g: BrushGroupN(m),
     i: natLt(m),
     u: &UiState
-): void = let
+):<!exn,!ref,!wrt> void = let
     val rc = brush_row_rect(sx, row)
     val e =
         if selection_is_at(u.active_brush, i) then
@@ -533,12 +556,15 @@ in
 end
 
 // Liste satiri = kaydirma (ScrollPos <= BRUSH_LIST_MAX) + satir (< LIST_VISIBLE_MAX): toplam tasmasiz.
-fn{v:view} brush_list(pf: !v | sx: float, sh: ScreenExtent, u: &UiState): void = let
+fn{v:view} brush_list(pf: !v | sx: float, sh: ScreenExtent, u: &UiState):<!exn,!ref,!wrt> void = let
     val g = u.active_group
     val nbrush = brush_count(g)
     val [n:int] vis = list_visible(sh)
 
-    fun loop{row:nat | row <= n} .<n-row>. (pf: !v | row: int(row), u: &UiState): void =
+    fun loop{row:nat | row <= n} .<n-row>. (
+        pf: !v | row: int(row),
+        u: &UiState
+    ):<!exn,!ref,!wrt> void =
         if row < vis then let
             val i = u.brush_scroll + row
         in
@@ -572,7 +598,7 @@ in
 end
 
 // Yuzen acma dugmesi; fa = solma carpani (son 0.3 sn).
-fn{v:view} toggle_button(pf: !v | win_w: float, fa: float, u: &UiState): void = let
+fn{v:view} toggle_button(pf: !v | win_w: float, fa: float, u: &UiState):<!exn,!ref,!wrt> void = let
     val () = scene$emit<v>(pf | cmd_state2d())
     val rc = toggle_rect(win_w)
     val () = scene$emit<v>(pf | cmd_fill(rc, 0.12f, 0.12f, 0.15f, 0.85f * fa))

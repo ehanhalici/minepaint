@@ -33,9 +33,9 @@ extern fun lt_emit(
     g: float,
     b: float,
     a: float
-): void = "ext#lt_emit"
+):<!exn,!ref,!wrt> void = "ext#lt_emit"
 
-fn tag_code(t: CmdTag): int =
+fn tag_code(t: CmdTag):<> int =
     case+ t of
     | CmdState2D() => 0
     | CmdPointSize() => 1
@@ -47,7 +47,7 @@ fn tag_code(t: CmdTag): int =
     | CmdVertex() => 7
     | CmdEnd() => 8
 
-fn prim_code(p: Prim): int =
+fn prim_code(p: Prim):<> int =
     case+ p of
     | PrimQuads() => 0
     | PrimQuadStrip() => 1

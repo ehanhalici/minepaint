@@ -17,12 +17,12 @@ implement tile_idx(l, i) = l * MAX_TILES + i
 
 implement tile_newest(l, n, i) = tile_idx(l, n - 1 - i)
 
-fn table_idx(l: LIx, s: SlotIx): Ix(TABLE_ARR) = l * TABLE_SIZE + s
+fn table_idx(l: LIx, s: SlotIx):<> Ix(TABLE_ARR) = l * TABLE_SIZE + s
 
 // 2D tile koordinat karmasi. Koordinatlar tipte |t| <= TILE_COORD_MAX oldugundan kaydirilmis degerler
 // [0, 2 * TILE_COORD_MAX] araligindadir ve ux * 1021 + uy < 2^31 (int tasmaz; bounded_int.hats cozucuyle kanitlar);
 // `mod` sonucu tipte [0, TABLE_SIZE) araligindadir. Isaretsiz donusum ve daraltma yoktur.
-fn tile_hash(tx: TileCoord, ty: TileCoord): SlotIx = let
+fn tile_hash(tx: TileCoord, ty: TileCoord):<> SlotIx = let
     val ux = tx + TILE_COORD_MAX
     val uy = ty + TILE_COORD_MAX
 in
@@ -30,7 +30,7 @@ in
 end
 
 // Dogrusal yoklama: (h0 + i) mod TABLE_SIZE; h0, i < TABLE_SIZE oldugundan tek cikarma yeter.
-fn probe_slot(h0: SlotIx, i: SlotIx): SlotIx = let
+fn probe_slot(h0: SlotIx, i: SlotIx):<> SlotIx = let
     val s = h0 + i
 in
     if s >= TABLE_SIZE then s - TABLE_SIZE else s
@@ -46,7 +46,7 @@ fun probe_find{i:nat | i <= TABLE_SIZE} .<TABLE_SIZE-i>. (
     tx: TileCoord,
     ty: TileCoord,
     i: int(i)
-): Entry =
+):<> Entry =
     if i < TABLE_SIZE then let
         val e = arrayptr_get_at(table, table_idx(l, probe_slot(h0, i)))
     in
@@ -72,7 +72,7 @@ fun probe_free{i:nat | i <= TABLE_SIZE} .<TABLE_SIZE-i>. (
     l: LIx,
     h0: SlotIx,
     i: int(i)
-): @(bool, SlotIx) =
+):<> @(bool, SlotIx) =
     if i < TABLE_SIZE then let
         val s = probe_slot(h0, i)
     in
@@ -115,7 +115,7 @@ typedef TileRect = @{
     du = float
 }
 
-fn tile_bleed_rect(tx: TileCoord, ty: TileCoord, zoom: PosF): TileRect = let
+fn tile_bleed_rect(tx: TileCoord, ty: TileCoord, zoom: PosF):<> TileRect = let
     val x0 = g0int2float_int_float(tx) * 1024.0f
     val y0 = g0int2float_int_float(ty) * 1024.0f
     val bleed = nzf_div(0.5f, zoom)
@@ -129,7 +129,7 @@ in
     }
 end
 
-fn rect_visible(r: TileRect, v: ViewRect): bool =
+fn rect_visible(r: TileRect, v: ViewRect):<> bool =
     (r.x1 >= v.l) && (r.x0 <= v.r) && (r.y1 >= v.t) && (r.y0 <= v.b)
 
 implement tile_draw_plan(tx, ty, zoom, view) = let

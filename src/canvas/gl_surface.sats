@@ -11,4 +11,8 @@ staload "draw_engine/brush_view.sats"
 // tile koordinat araligi disi, asiri genis ya da sinirsiz dab) ve DabNoop (katmansiz hedef, sifira yakin yaricap)
 // hicbir sey cizmez. Sonuc DONMEZ (void): libmypaint'te oldugu gibi motor durumu cizim sonucundan bagimsizdir ve
 // cagiran (canvas/dab_driver.dats) karari kullanmaz; ret sicak yolda log yetkisi olmadan islemsizdir.
-fun draw_dab_on(gio: !GL_IO | t: MpTarget, d: Dab, la: !LayerArena): void = "ext#draw_dab_on"
+fun draw_dab_on(
+    gio: !GL_IO | t: MpTarget,
+    d: Dab,
+    la: !LayerArena
+):<!exn,!ref,!wrt> void = "ext#draw_dab_on"

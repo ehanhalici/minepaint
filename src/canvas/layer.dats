@@ -65,7 +65,7 @@ end
 
 // Yuva c = canvas c'nin katmani: katman islemleri canvas tutamacini alir, yuva indeksini canvas_index okur (ters yon,
 // int'ten tutamac, yoktur).
-fn find_tile(l: LIx, tx: TileCoord, ty: TileCoord, ls: &LayerRec): @(bool, TileIx) =
+fn find_tile(l: LIx, tx: TileCoord, ty: TileCoord, ls: &LayerRec):<> @(bool, TileIx) =
     tile_lookup(ls.g_table, ls.g_tx, ls.g_ty, l, tx, ty)
 
 implement layer_find_tile(c, tx, ty, la) = let
@@ -78,7 +78,7 @@ in
 end
 
 // --- Tile Olusturma (1024x1024 doku + FBO) ---
-fn init_tile_texture_and_fbo(gio: !GL_IO | ): @(GLuint, GLuint) = let
+fn init_tile_texture_and_fbo(gio: !GL_IO | ):<!exn,!ref,!wrt> @(GLuint, GLuint) = let
     val tex_id = gl_gen_texture(gio | )
     val () = glBindTexture(gio | GL_TEXTURE_2D, tex_id)
     val () = glTexImage2D(
@@ -117,7 +117,7 @@ fn commit_tile(
     tex: GLuint,
     fbo: GLuint,
     ls: &LayerRec
-): void = let
+):<!wrt> void = let
     val e = plan.tile
     val () = arrayptr_set_at(ls.g_tx, e, tx)
     val () = arrayptr_set_at(ls.g_ty, e, ty)
@@ -136,7 +136,7 @@ fn create_tile(
     tx: TileCoord,
     ty: TileCoord,
     ls: &LayerRec
-): @(bool, TileIx) = let
+):<!exn,!ref,!wrt> @(bool, TileIx) = let
     val plan = tile_create_plan(ls.g_table, l, arrayptr_get_at(ls.g_lcount, l), tx, ty)
 in
     if plan.ok then let
@@ -166,7 +166,7 @@ in
 end
 
 // --- Tile Cizim Baglantisi (FBO + Projeksiyon) ---
-fn tile_ortho(gio: !GL_IO | o: TileOrtho): void =
+fn tile_ortho(gio: !GL_IO | o: TileOrtho):<!exn,!ref,!wrt> void =
     glOrtho(gio | o.left, o.right, o.bottom, o.top, ~1.0, 1.0)
 
 implement layer_bind_tile(gio | e, la) = let
@@ -205,7 +205,7 @@ end
 
 // --- Gorunur Tile'lari Ekrana Cizme ---
 // GL: dokuyu dortgene tek dortgen olarak basar (deger ve doku koordinatlari saf tile_draw_plan'dan).
-fn render_tile_quad(gio: !GL_IO | tex: GLuint, q: TileQuad): void = let
+fn render_tile_quad(gio: !GL_IO | tex: GLuint, q: TileQuad):<!exn,!ref,!wrt> void = let
     val () = glBindTexture(gio | GL_TEXTURE_2D, tex)
     val () = glTexParameteri(gio | GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
     val () = glTexParameteri(gio | GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
@@ -218,7 +218,12 @@ in
     glEnd(gio | )
 end
 
-fn draw_one_tile(gio: !GL_IO | e: TileIx, view: ViewRect, zoom: PosF, ls: &LayerRec): void = let
+fn draw_one_tile(
+    gio: !GL_IO | e: TileIx,
+    view: ViewRect,
+    zoom: PosF,
+    ls: &LayerRec
+):<!exn,!ref,!wrt> void = let
     val @(visible, q) =
         tile_draw_plan(arrayptr_get_at(ls.g_tx, e), arrayptr_get_at(ls.g_ty, e), zoom, view)
 in
@@ -233,7 +238,7 @@ fun draw_tiles_from{n:nat | n <= MAX_TILES}{i:nat | i <= n} .<n-i>. (
     view: ViewRect,
     zoom: PosF,
     ls: &LayerRec
-): void =
+):<!exn,!ref,!wrt> void =
     if i < n then let
         val () = draw_one_tile(gio | tile_newest(l, n, i), view, zoom, ls)
     in

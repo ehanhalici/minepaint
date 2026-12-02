@@ -87,10 +87,10 @@ vtypedef UiState = @{
     rejects = UiRejects
 }
 
-fun ui_state_new(): UiState = "ext#ui_state_new"
-fun ui_state_free(u: UiState): void = "ext#ui_state_free"
+fun ui_state_new():<!wrt> UiState = "ext#ui_state_new"
+fun ui_state_free(u: UiState):<!wrt> void = "ext#ui_state_free"
 // Raporlanmamis arayuz retleri (UiRejects): okunur ve temizlenir (her ret bir kez raporlanir).
-fun widgets_take_rejects(u: &UiState): UiRejects = "ext#widgets_take_rejects"
+fun widgets_take_rejects(u: &UiState):<!wrt> UiRejects = "ext#widgets_take_rejects"
 
 fun widgets_render(
     gio: !GL_IO | sx: float,
@@ -98,7 +98,7 @@ fun widgets_render(
     sw: float,
     sh: int,
     u: &UiState
-): void = "ext#widgets_render"
+):<!exn,!ref,!wrt> void = "ext#widgets_render"
 // Fare basma/hareket: uygulama yuzu (void; yonlendirme kabukta zaten yapildi, "tuketildi" bilgisi gerekmez) ve test
 // yuzu (*_consumed: ayni etki, ek olarak 1 = olay bir arayuz ogesine dustu / surukleme suruyordu; tests/ui ui_trace).
 // Tuketilme bilgisi etkiden bagimsiz saf bir yuklemdir (tiklama turu / surukleme turu), iki yuz ayni etkiyi yapar.
@@ -109,7 +109,7 @@ fun widgets_on_mouse_down{n,nb:int}(
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
-): void = "ext#widgets_on_mouse_down"
+):<!wrt> void = "ext#widgets_on_mouse_down"
 fun widgets_on_mouse_down_consumed{n,nb:int}(
     mx: float,
     my: float,
@@ -117,53 +117,53 @@ fun widgets_on_mouse_down_consumed{n,nb:int}(
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
-): [b:nat | b <= 1] int(b) = "ext#widgets_on_mouse_down_consumed"
+):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_on_mouse_down_consumed"
 fun widgets_on_mouse_move{n,nb:int}(
     mx: float,
     my: float,
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
-): void = "ext#widgets_on_mouse_move"
+):<!wrt> void = "ext#widgets_on_mouse_move"
 fun widgets_on_mouse_move_consumed{n,nb:int}(
     mx: float,
     my: float,
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
-): [b:nat | b <= 1] int(b) = "ext#widgets_on_mouse_move_consumed"
+):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_on_mouse_move_consumed"
 fun widgets_on_mouse_up{n,nb:int}(
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
-): void = "ext#widgets_on_mouse_up"
-fun widgets_is_dragging(u: &UiState): [b:nat | b <= 1] int(b) = "ext#widgets_is_dragging"
+):<!wrt> void = "ext#widgets_on_mouse_up"
+fun widgets_is_dragging(u: &UiState):<> [b:nat | b <= 1] int(b) = "ext#widgets_is_dragging"
 fun widgets_on_wheel(
     mx: float,
     my: float,
     dy: int,
     u: &UiState
-): [b:nat | b <= 1] int(b) = "ext#widgets_on_wheel"
-fun widgets_sidebar_shown(u: &UiState): bool = "ext#widgets_sidebar_shown"
+):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_on_wheel"
+fun widgets_sidebar_shown(u: &UiState):<> bool = "ext#widgets_sidebar_shown"
 fun widgets_on_edge_hover(
     mx: float,
     my: float,
     win_w: float,
     cur_time: double,
     u: &UiState
-): void = "ext#widgets_on_edge_hover"
+):<!wrt> void = "ext#widgets_on_edge_hover"
 fun widgets_try_click_floating_toggle(
     mx: float,
     my: float,
     win_w: float,
     cur_time: double,
     u: &UiState
-): [b:nat | b <= 1] int(b) = "ext#widgets_try_click_floating_toggle"
+):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_try_click_floating_toggle"
 fun widgets_render_floating_toggle(
     gio: !GL_IO | win_w: float,
     cur_time: double,
     u: &UiState
-): void = "ext#widgets_render_floating_toggle"
+):<!exn,!ref,!wrt> void = "ext#widgets_render_floating_toggle"
 
 // Oturum (G22): ui dosyaya ve gunluge dokunmaz; kabuk (window/effects.dats) satirlari cagiranin sabit tamponuna okur
 // ve ui/session.sats session_load_line'a verir, okumanin bitisini burada tipli duz yanitla bildirir.
@@ -182,10 +182,10 @@ fun session_load_finish{n,nb:int}(
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
-): LoadOutcome = "ext#session_load_finish"
+):<!wrt> LoadOutcome = "ext#session_load_finish"
 // Kaydin sonucu (kabukta loglandi); cekirdek her alani kapsamli eslesmeyle karsilar.
-fun session_save_done(r: Reply(nk_session_write, SaveReply)): void = "ext#session_save_done"
+fun session_save_done(r: Reply(nk_session_write, SaveReply)):<> void = "ext#session_save_done"
 // Oturumun yazdigi alanlari (palet, renk, kaydiricilar, grup, firca, kaydirma, secili renk ornegi) ui_state_new'in
 // baslangic degerlerine dondurur (tek kaynak: ui_state_new da bunu cagirir). Okuma hatasinda kismen uygulanmis
 // satirlari geri alir.
-fun ui_session_defaults(u: &UiState): void = "ext#ui_session_defaults"
+fun ui_session_defaults(u: &UiState):<!wrt> void = "ext#ui_session_defaults"

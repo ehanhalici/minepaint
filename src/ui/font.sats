@@ -14,7 +14,7 @@ typedef Glyph = @{
 }
 
 // code: metin tamponunun ham bayti (0..255).
-fun glyph_columns(code: int): Glyph = "ext#ui_glyph_columns"
+fun glyph_columns(code: int):<> Glyph = "ext#ui_glyph_columns"
 // Karakter ilerlemesi (7 * olcek) ve n karakterlik metnin genisligi (n * ilerleme).
-fun text_advance(scale: float): float = "ext#ui_text_advance"
-fun text_width{n:nat}(n: int(n), scale: float): float = "ext#ui_text_width"
+fun text_advance(scale: float):<> float = "ext#ui_text_advance"
+fun text_width{n:nat}(n: int(n), scale: float):<> float = "ext#ui_text_width"

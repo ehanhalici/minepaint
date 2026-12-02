@@ -11,15 +11,15 @@ staload "canvas/view_pure.sats"
 staload "sys/nzfloat.sats"
 staload "canvas/stroke_pure.sats"
 
-fn i2f(i: int): float = g0int2float_int_float(i)
+fn i2f(i: int):<> float = g0int2float_int_float(i)
 
-fn f_add(a: float, b: float): float = g0float_add_float(a, b)
+fn f_add(a: float, b: float):<> float = g0float_add_float(a, b)
 
-fn f_sub(a: float, b: float): float = g0float_sub_float(a, b)
+fn f_sub(a: float, b: float):<> float = g0float_sub_float(a, b)
 
-fn f_mul(a: float, b: float): float = g0float_mul_float(a, b)
+fn f_mul(a: float, b: float):<> float = g0float_mul_float(a, b)
 
-fn origin(): StrokePoint = @{x = 0.0f, y = 0.0f, pressure = 0.0f, time = 0.0}
+fn origin():<> StrokePoint = @{x = 0.0f, y = 0.0f, pressure = 0.0f, time = 0.0}
 
 implement stroke_window_empty() = @{n = 0, p0 = origin(), p1 = origin(), p2 = origin()}
 
@@ -31,7 +31,15 @@ implement stroke_window_start(inp) =
 
 // --- Kubik enterpolasyon ---
 // Catmull-Rom bir eksen: t, t^2, t^3 onceden hesaplanir.
-fn catmull(t: float, t2: float, t3: float, v0: float, v1: float, v2: float, v3: float): float = let
+fn catmull(
+    t: float,
+    t2: float,
+    t3: float,
+    v0: float,
+    v1: float,
+    v2: float,
+    v3: float
+):<> float = let
     val c1 = f_mul(2.0f, v1)
     val c2 = f_mul(f_add(f_sub(0.0f, v0), v2), t)
     val c3 = f_mul(f_add(f_sub(f_mul(2.0f, v0), f_mul(5.0f, v1)), f_sub(f_mul(4.0f, v2), v3)), t2)
@@ -46,7 +54,7 @@ fn interpolate_cubic(
     p1: StrokePoint,
     p2: StrokePoint,
     p3: StrokePoint
-): StrokePoint = let
+):<> StrokePoint = let
     val t2 = f_mul(t, t)
     val t3 = f_mul(t2, t)
     val res_x = catmull(t, t2, t3, p0.x, p1.x, p2.x, p3.x)
@@ -61,16 +69,16 @@ end
 // (sys/nzfloat.sats float_trunc_sat: [0, 101) icinde trunc, 101 ve ustu 101, negatif ve NaN 0; sonuc [0, 101]).
 typedef StepCandidate = natLte(101)
 
-fn step_candidate(x: float): StepCandidate = float_trunc_sat(x, 101)
+fn step_candidate(x: float):<> StepCandidate = float_trunc_sat(x, 101)
 
-fn larger_candidate(a: StepCandidate, b: StepCandidate): StepCandidate = if a >= b then a else b
+fn larger_candidate(a: StepCandidate, b: StepCandidate):<> StepCandidate = if a >= b then a else b
 
 // Alt adim sayisi SPESIFIKASYONU (kalite/maliyet ayari, ret anlami yok): aday [0, 101] tipte; 0 (sifir uzunluk, sifir
 // sure ya da NaN) bir adimla, 101 (tavan) 100 adimla cizilir, [1, 100] aynen. Tum aday kumesinin toplam eslemesidir
 // (eski `c < 1 -> 1, c > 100 -> 100` kirpmasiyla ayni sonuc; aralik disi aday tipte yoktur).
-fn step_count_of(c: StepCandidate): StepCount = if c = 0 then 1 else if c = 101 then 100 else c
+fn step_count_of(c: StepCandidate):<> StepCount = if c = 0 then 1 else if c = 101 then 100 else c
 
-fn calc_step_count(dt_f: float, p1: StrokePoint, p2: StrokePoint): @(StepCount, double) = let
+fn calc_step_count(dt_f: float, p1: StrokePoint, p2: StrokePoint):<> @(StepCount, double) = let
     val dx = f_sub(p2.x, p1.x)
     val dy = f_sub(p2.y, p1.y)
     val dist = sqrtf(f_add(powf(dx, 2.0f), powf(dy, 2.0f)))
@@ -84,7 +92,7 @@ in
 end
 
 // p0, p1, p2, p3 penceresinde p1 -> p2 segmenti: sure en az 0.1 ms (sifir/negatif sure tek kucuk adim olur).
-fn segment_of(p0: StrokePoint, p1: StrokePoint, p2: StrokePoint, p3: StrokePoint): Segment = let
+fn segment_of(p0: StrokePoint, p1: StrokePoint, p2: StrokePoint, p3: StrokePoint):<> Segment = let
     val total_dtime_raw = p2.time - p1.time
     val total_dtime =
         if total_dtime_raw <= 0.0001 then
@@ -97,10 +105,10 @@ in
 end
 
 // Hazir olmayan pencerede segment kullanilmaz (bayrak false); yine de tipli, hesapsiz bir deger doner.
-fn unused_segment(pt: StrokePoint): Segment =
+fn unused_segment(pt: StrokePoint):<> Segment =
     @{p0 = pt, p1 = pt, p2 = pt, p3 = pt, steps = 1, sub_dtime = 0.0}
 
-fn window3(a: StrokePoint, b: StrokePoint, c: StrokePoint): StrokeWindow =
+fn window3(a: StrokePoint, b: StrokePoint, c: StrokePoint):<> StrokeWindow =
     @{n = 3, p0 = a, p1 = b, p2 = c}
 
 implement stroke_window_push(w, pt) = let
@@ -117,7 +125,7 @@ in
 end
 
 // Parametre t = i / steps (steps tipte [1, 100]: bolen posf_of_pos, i2f ile ayni donusum).
-fn spline_t{st:pos | st <= 100}{i:nat}(i: int(i), steps: int(st)): float =
+fn spline_t{st:pos | st <= 100}{i:nat}(i: int(i), steps: int(st)):<> float =
     nzf_div(i2f(i), posf_of_pos(steps))
 
 implement segment_point(seg, steps, i) =

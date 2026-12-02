@@ -59,13 +59,13 @@ prfn canvas_layers_fit(): [CANVAS_CAP <= LAYER_CAP] void = ()
 typedef CIx = Ix(CANVAS_CAP)
 
 // Katman yuvasi = canvas tutamaci (canvas_layers_fit: CANVAS_CAP <= LAYER_CAP).
-fn layer_of(h: CIx): LayerSlot = h
+fn layer_of(h: CIx):<> LayerSlot = h
 
-fn tgt_of{nb:int}(h: CIx, s: canvas_state_record(nb)): MpTarget =
+fn tgt_of{nb:int}(h: CIx, s: canvas_state_record(nb)):<> MpTarget =
     @{layer = layer_of(h), ready = s.layer_ready, mode = s.mode}
 
 // Yeni (ya da henuz olusturulmamis yuvadaki) canvas kaydi.
-fn fresh_record{nb:int}(brush: BrushIx(nb)): canvas_state_record(nb) =
+fn fresh_record{nb:int}(brush: BrushIx(nb)):<> canvas_state_record(nb) =
     @{
         brush = brush,
         mode = DrawPaint(),
@@ -131,14 +131,14 @@ end
 
 // Canvas kaydina erisim tipli indeksle (CIx) yapilir: cv_* tutamaci c < n <= CANVAS_CAP tasir (CanvasIn(n), kutunun
 // indeksi); calisma zamani "yasiyor" denetimi ve "olu tutamacta bos kayit / etkisiz yazma" dali yoktur.
-fn cget{n,nb:int}(c: CIx, cs: &CanvasRec(n, nb)): canvas_state_record(nb) =
+fn cget{n,nb:int}(c: CIx, cs: &CanvasRec(n, nb)):<> canvas_state_record(nb) =
     arrayptr_get_at(cs.g_canvas, c)
 
-fn cput{n,nb:int}(c: CIx, v: canvas_state_record(nb), cs: &CanvasRec(n, nb)): void =
+fn cput{n,nb:int}(c: CIx, v: canvas_state_record(nb), cs: &CanvasRec(n, nb)):<!wrt> void =
     arrayptr_set_at(cs.g_canvas, c, v)
 
 // --- Render Yardımcıları (SLAP, SRP) ---
-fn setup_canvas_viewport(gio: !GL_IO | w: ScreenExtent, h: ScreenExtent): void = {
+fn setup_canvas_viewport(gio: !GL_IO | w: ScreenExtent, h: ScreenExtent):<!exn,!ref,!wrt> void = {
     val @(ortho_w, ortho_h) = canvas_ortho_extent(w, h)
     val () = glViewport(gio | 0, 0, w, h)
     val () = glMatrixMode(gio | GL_PROJECTION)
@@ -151,7 +151,7 @@ fn setup_canvas_viewport(gio: !GL_IO | w: ScreenExtent, h: ScreenExtent): void =
 }
 
 // Katman ilk cizimde etkinlesir (eski tembel olusturma ani). Yuva sabittir: olusturma adimi ve havuz reddi yoktur.
-fn ensure_layer{n,nb:int}(h: CIx, cs: &CanvasRec(n, nb)): void = let
+fn ensure_layer{n,nb:int}(h: CIx, cs: &CanvasRec(n, nb)):<!wrt> void = let
     val s = cget(h, cs)
 in
     if not(s.layer_ready) then
@@ -178,7 +178,7 @@ fn draw_layer_content{n,nb:int}(
     canvas_w: ScreenExtent,
     canvas_h: ScreenExtent,
     cs: &CanvasRec(n, nb)
-): void = let
+):<!exn,!ref,!wrt> void = let
     val () = ensure_layer(h, cs)
     val s = cget(h, cs)
 in
@@ -192,7 +192,7 @@ end
 
 // Aralik disi girdi (pencere boyutu, imlec konumu, fare dugmesi) olayi islemez; ret arenada biriktirilir ve
 // cv_take_rejects ile bir kez raporlanir (canvas.sats CanvasRejects.input_range).
-fn note_input_reject{n,nb:int}(cs: &CanvasRec(n, nb)): void = cs.g_input_range := true
+fn note_input_reject{n,nb:int}(cs: &CanvasRec(n, nb)):<!wrt> void = cs.g_input_range := true
 
 // --- Çizim Render Fonksiyonu ---
 fn render_canvas{n,nb:int}(
@@ -200,7 +200,7 @@ fn render_canvas{n,nb:int}(
     canvas_w: ScreenExtent,
     canvas_h: ScreenExtent,
     cs: &CanvasRec(n, nb)
-): void = let
+):<!exn,!ref,!wrt> void = let
     val s = cget(h, cs)
     val () = setup_canvas_viewport(gio | canvas_w, canvas_h)
     val () = glPushMatrix(gio | )
@@ -233,7 +233,7 @@ fn wheel_zoom_at{n,nb:int}(
     my: ScreenPos,
     dy: WheelStep,
     cs: &CanvasRec(n, nb)
-): void = let
+):<!wrt> void = let
     val s = cget(h, cs)
     val cam = wheel_camera(s.cam_x, s.cam_y, s.zoom, mx, my, dy)
 in
@@ -273,7 +273,7 @@ in
 end
 
 // --- Pan ve Çizim Ayrımı (Flag Arguments Yasağı Çözümü) ---
-fn canvas_start_pan{n,nb:int}(h: CIx, mx: float, my: float, cs: &CanvasRec(n, nb)): void = let
+fn canvas_start_pan{n,nb:int}(h: CIx, mx: float, my: float, cs: &CanvasRec(n, nb)):<!wrt> void = let
     val s = cget(h, cs)
 in
     cput(
@@ -295,7 +295,7 @@ in
 end
 
 // Vurus tavani retlerini arenada biriktirir (cv_take_rejects bir kez raporlar).
-fn note_limit{n,nb:int}(lim: DabLimit, cs: &CanvasRec(n, nb)): void =
+fn note_limit{n,nb:int}(lim: DabLimit, cs: &CanvasRec(n, nb)):<!wrt> void =
     cs.g_dab_limit := limit_join(cs.g_dab_limit, lim)
 
 fn canvas_start_stroke{n,nb:int}(
@@ -306,7 +306,7 @@ fn canvas_start_stroke{n,nb:int}(
     pressure: float,
     now: double,
     cs: &CanvasRec(n, nb)
-): void = let
+):<!exn,!ref,!wrt> void = let
     val s = cget(h, cs)
     val inp = stroke_input(mx, my, pressure, s.cam_x, s.cam_y, s.zoom)
     val () = note_limit(
@@ -350,7 +350,7 @@ fn mouse_down_at{n,nb:int}(
     pressure: float,
     now: double,
     cs: &CanvasRec(n, nb)
-): void =
+):<!exn,!ref,!wrt> void =
     case+ route_down(btn, pan) of
     | RoutePan() => canvas_start_pan(h, mx, my, cs)
     | RouteStroke() => canvas_start_stroke(gio | h, mx, my, btn, pressure, now, cs)
@@ -369,7 +369,7 @@ in
     r
 end
 
-fn canvas_drag_pan{n,nb:int}(h: CIx, mx: float, my: float, cs: &CanvasRec(n, nb)): void = let
+fn canvas_drag_pan{n,nb:int}(h: CIx, mx: float, my: float, cs: &CanvasRec(n, nb)):<!wrt> void = let
     val s = cget(h, cs)
 in
     cput(
@@ -397,7 +397,7 @@ fn canvas_drag_stroke{n,nb:int}(
     pressure: float,
     now: double,
     cs: &CanvasRec(n, nb)
-): void = let
+):<!exn,!ref,!wrt> void = let
     val s = cget(h, cs)
     val pt = stroke_point(
         stroke_input(mx, my, pressure, s.cam_x, s.cam_y, s.zoom),
@@ -441,7 +441,7 @@ fn mouse_move_at{n,nb:int}(
     pressure: float,
     now: double,
     cs: &CanvasRec(n, nb)
-): void =
+):<!exn,!ref,!wrt> void =
     case+ route_move(btn, pan) of
     | RoutePan() => canvas_drag_pan(h, mx, my, cs)
     | RouteStroke() => canvas_drag_stroke(gio | h, mx, my, pressure, now, cs)
@@ -461,7 +461,7 @@ in
 end
 
 // Vurus sonu: pencerede kalan (en cok 3) nokta segment olusturamaz, cizilmeden birakilir (stroke_pure.sats).
-fn canvas_finish_stroke{n,nb:int}(h: CIx, cs: &CanvasRec(n, nb)): void = let
+fn canvas_finish_stroke{n,nb:int}(h: CIx, cs: &CanvasRec(n, nb)):<!wrt> void = let
     val s = cget(h, cs)
     val () = minepaint_brush_reset(s.brush, cs.g_brushes)
 in
@@ -483,7 +483,7 @@ in
     )
 end
 
-fn mouse_up_at{n,nb:int}(h: CIx, btn: ButtonCode, pan: bool, cs: &CanvasRec(n, nb)): void =
+fn mouse_up_at{n,nb:int}(h: CIx, btn: ButtonCode, pan: bool, cs: &CanvasRec(n, nb)):<!wrt> void =
     case+ route_up(btn, pan) of
     | RoutePan() => ()
     | RouteStroke() => canvas_finish_stroke(h, cs)

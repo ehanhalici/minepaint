@@ -15,9 +15,9 @@ staload "ui/font.sats"
 typedef FontTab = @[GlyphCol][640]
 
 // Sutun maskesi: kod ve sutun tipte tablo araligindadir (ayristirma glyph_columns'ta bir kez yapilir).
-fn font_get_col(tab: &FontTab, ic: Ix(128), ik: Ix(5)): GlyphCol = tab[5 * ic + ik]
+fn font_get_col(tab: &FontTab, ic: Ix(128), ik: Ix(5)):<> GlyphCol = tab[5 * ic + ik]
 
-fn glyph_of(tab: &FontTab, ic: Ix(128)): Glyph =
+fn glyph_of(tab: &FontTab, ic: Ix(128)):<> Glyph =
     @{
         ok = true,
         c0 = font_get_col(tab, ic, 0),
@@ -28,7 +28,7 @@ fn glyph_of(tab: &FontTab, ic: Ix(128)): Glyph =
     }
 
 // Kucuk harf ('a'..'z') buyuge: tipli indekste tasmasiz.
-fn fold_upper(c: Ix(128)): Ix(128) = if (c >= 97) * (c <= 122) then c - 32 else c
+fn fold_upper(c: Ix(128)):<> Ix(128) = if (c >= 97) * (c <= 122) then c - 32 else c
 
 // code: metin tamponunun ham bayti (text_at, 0..255); char'a daraltilmaz (isaretli char donusumu yok). Bayt once
 // ASCII araligina (Ix(128)) ayristirilir, sonra kucuk harf buyuge katlanir (tipli indekste tasmasiz). ASCII disi

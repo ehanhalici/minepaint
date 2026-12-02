@@ -20,9 +20,9 @@ typedef Entry = [e:int | e >= ~1; e < TILE_ARR] int(e)
 typedef TileCount = [n:nat | n <= MAX_TILES] int(n)
 
 // (katman, katman ici sira) -> tile tutamaci.
-fun tile_idx{l:nat | l < LAYER_CAP}{i:nat | i < MAX_TILES}(l: int(l), i: int(i)): TileIx
+fun tile_idx{l:nat | l < LAYER_CAP}{i:nat | i < MAX_TILES}(l: int(l), i: int(i)):<> TileIx
 // Cizim sirasi: en yeni tile once (i. sirada n - 1 - i. tile; eski bagli liste sirasi).
-fun tile_newest{n:nat | n <= MAX_TILES}{i:nat | i < n}(l: LIx, n: int(n), i: int(i)): TileIx
+fun tile_newest{n:nat | n <= MAX_TILES}{i:nat | i < n}(l: LIx, n: int(n), i: int(i)):<> TileIx
 
 // Tile arama: @(bulundu_mu, tile). Olcu TABLE_SIZE - i (yakit yok).
 fun tile_lookup(
@@ -32,7 +32,7 @@ fun tile_lookup(
     l: LIx,
     tx: TileCoord,
     ty: TileCoord
-): @(bool, TileIx)
+):<> @(bool, TileIx)
 
 // Tile olusturma karari (GL'den ONCE): katman dolu degilse (n < MAX_TILES) ve tabloda bos yuva varsa
 // ok = true, yeni tile tutamaci, yazilacak yuva ve yeni sayac. Aksi halde ok = false (tipli ret: tile olusturulmaz,
@@ -51,8 +51,8 @@ fun tile_create_plan(
     n: TileCount,
     tx: TileCoord,
     ty: TileCoord
-): TileCreatePlan
-fun tile_commit_slot(table: !arrayptr(Entry, TABLE_ARR), l: LIx, s: SlotIx, e: TileIx): void
+):<> TileCreatePlan
+fun tile_commit_slot(table: !arrayptr(Entry, TABLE_ARR), l: LIx, s: SlotIx, e: TileIx):<!wrt> void
 
 // --- Cizim geometrisi ---
 
@@ -64,7 +64,7 @@ typedef TileOrtho = @{
     top = double
 }
 
-fun tile_ortho_of(tx: TileCoord, ty: TileCoord): TileOrtho
+fun tile_ortho_of(tx: TileCoord, ty: TileCoord):<> TileOrtho
 
 // Gorunen dunya dikdortgeni (kamera + pencere boyutundan, canvas/view_pure.sats view_rect).
 typedef ViewRect = @{
@@ -86,4 +86,4 @@ typedef TileQuad = @{
 }
 
 // @(gorunur_mu, dortgen): gorunmeyen tile cizilmez.
-fun tile_draw_plan(tx: TileCoord, ty: TileCoord, zoom: PosF, view: ViewRect): @(bool, TileQuad)
+fun tile_draw_plan(tx: TileCoord, ty: TileCoord, zoom: PosF, view: ViewRect):<> @(bool, TileQuad)

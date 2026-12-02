@@ -47,26 +47,31 @@ datatype Emphasis =
     | EmphActive
     | EmphIdle
 
-fun cmd_state2d(): DrawCmd = "ext#ui_cmd_state2d"
-fun cmd_point_size(s: float): DrawCmd = "ext#ui_cmd_point_size"
+fun cmd_state2d():<> DrawCmd = "ext#ui_cmd_state2d"
+fun cmd_point_size(s: float):<> DrawCmd = "ext#ui_cmd_point_size"
 // Dikdortgen r'nin dolgusu / cercevesi: x1 = r.x + r.w, y1 = r.y + r.h.
-fun cmd_fill(rc: Rect, r: float, g: float, b: float, a: float): DrawCmd = "ext#ui_cmd_fill"
-fun cmd_frame(rc: Rect, r: float, g: float, b: float, a: float): DrawCmd = "ext#ui_cmd_frame"
-fun cmd_begin(p: Prim): DrawCmd = "ext#ui_cmd_begin"
-fun cmd_color3(r: float, g: float, b: float): DrawCmd = "ext#ui_cmd_color3"
-fun cmd_color4(r: float, g: float, b: float, a: float): DrawCmd = "ext#ui_cmd_color4"
-fun cmd_vertex(x: float, y: float): DrawCmd = "ext#ui_cmd_vertex"
-fun cmd_end(): DrawCmd = "ext#ui_cmd_end"
+fun cmd_fill(rc: Rect, r: float, g: float, b: float, a: float):<> DrawCmd = "ext#ui_cmd_fill"
+fun cmd_frame(rc: Rect, r: float, g: float, b: float, a: float):<> DrawCmd = "ext#ui_cmd_frame"
+fun cmd_begin(p: Prim):<> DrawCmd = "ext#ui_cmd_begin"
+fun cmd_color3(r: float, g: float, b: float):<> DrawCmd = "ext#ui_cmd_color3"
+fun cmd_color4(r: float, g: float, b: float, a: float):<> DrawCmd = "ext#ui_cmd_color4"
+fun cmd_vertex(x: float, y: float):<> DrawCmd = "ext#ui_cmd_vertex"
+fun cmd_end():<> DrawCmd = "ext#ui_cmd_end"
 
 // Alici: sahne her komutu sirayla buna verir (yorumlayici ya da test).
-fun{v:view} scene$emit(pf: !v | c: DrawCmd): void
+fun{v:view} scene$emit(pf: !v | c: DrawCmd):<!exn,!ref,!wrt> void
 
 // Kenar cubugunun tam sahnesi (panel sol kenari sx, ust kenari sy, genislik sw). Panel yuksekligi durumdan okunur
 // (u.panel_h): cizimden once sync_panel_layout(sh, u) onu kaydeder ve kaydirmayi oturtur; isabet testleri ayni
 // kayitli yukseklikle calisir. Sahne durumu yalniz okur.
-fun{v:view} scene_sidebar(pf: !v | sx: float, sy: float, sw: float, u: &UiState): void
+fun{v:view} scene_sidebar(
+    pf: !v | sx: float,
+    sy: float,
+    sw: float,
+    u: &UiState
+):<!exn,!ref,!wrt> void
 // Gizli kenar cubugunun yuzen acma dugmesi (gezinme penceresi kapaliysa ya da kenar cubugu aciksa komut yok).
-fun{v:view} scene_toggle(pf: !v | win_w: float, cur_time: double, u: &UiState): void
+fun{v:view} scene_toggle(pf: !v | win_w: float, cur_time: double, u: &UiState):<!exn,!ref,!wrt> void
 // Tek satir metin (x, y sol ust; olcek; renk). Dize arayuz durumunun sahipli metin tamponuna (u.txt) kopyalanir
 // (sinirli okuma, G09; kare basina tahsis yok); sigmayan dize kesilir ve UiRejects.text_clip'e yazilir.
 fun{v:view} scene_string(
@@ -78,4 +83,4 @@ fun{v:view} scene_string(
     g: float,
     b: float,
     u: &UiState
-): void
+):<!exn,!ref,!wrt> void

@@ -21,17 +21,17 @@ staload "ui/layout.sats"
 staload "ui/ui.sats"
 staload "sys/nzfloat.sats"
 
-fn f_add(a: float, b: float): float = g0float_add_float(a, b)
+fn f_add(a: float, b: float):<> float = g0float_add_float(a, b)
 
-fn f_sub(a: float, b: float): float = g0float_sub_float(a, b)
+fn f_sub(a: float, b: float):<> float = g0float_sub_float(a, b)
 
-fn f_mul(a: float, b: float): float = g0float_mul_float(a, b)
+fn f_mul(a: float, b: float):<> float = g0float_mul_float(a, b)
 
-fn f_min(a: float, b: float): float = if g0float_lt(a, b) then a else b
+fn f_min(a: float, b: float):<> float = if g0float_lt(a, b) then a else b
 
-fn f_max(a: float, b: float): float = if g0float_gt(a, b) then a else b
+fn f_max(a: float, b: float):<> float = if g0float_gt(a, b) then a else b
 
-fn f_clamp(x: float, lo: float, hi: float): float = f_max(lo, f_min(hi, x))
+fn f_clamp(x: float, lo: float, hi: float):<> float = f_max(lo, f_min(hi, x))
 
 // --- Sidebar Sekme Etiketleri ---
 implement tab_label(g) =
@@ -74,7 +74,7 @@ implement scroll_step{c}{v}{s}(s, dy, count, vis) =
 // n1/d1 < n2/d2; bozuk aralik derlenmez), bu yuzden yuzde bolmesinin paydasi (hi - lo) tipte pozitiftir.
 typedef SliderRange = [n1,n2:int][d1,d2:pos | n1 * d2 < n2 * d1] @(FLit(n1, d1), FLit(n2, d2))
 
-fn get_slider_info(i: SliderId, u: &UiState): @(string, SettingId, SliderRange, float) =
+fn get_slider_info(i: SliderId, u: &UiState):<> @(string, SettingId, SliderRange, float) =
     case+ i of
     | SliderSize() => @("SIZE", SetRadiusLogarithmic(), @(FL_m2(), FL_6()), u.val0)
     | SliderOpaque() => @("OPAQUE", SetOpaque(), @(FL_0(), FL_2()), u.val1)
@@ -153,14 +153,18 @@ end
 
 // UI kaydiricilarindan firçaya ayar gonderme. Degerler aralik icindedir: varsayilanlar araliktadir, oturumdan
 // okunan aralik disi deger session.dats'ta slider_accepts ile reddedilir (burada sessiz kirpma yok).
-fn push_sliders{n,nb:int}(canvas_ptr: CanvasIn(n), ca: !CanvasArena(n, nb), u: &UiState): void = let
-    fn push_one(i: SliderId, ca: !CanvasArena(n, nb), u: &UiState): void = let
+fn push_sliders{n,nb:int}(
+    canvas_ptr: CanvasIn(n),
+    ca: !CanvasArena(n, nb),
+    u: &UiState
+):<!wrt> void = let
+    fn push_one(i: SliderId, ca: !CanvasArena(n, nb), u: &UiState):<!wrt> void = let
         val @(_, set_id, _, v) = get_slider_info(i, u)
     in
         cv_set_brush_setting(canvas_ptr, setting_ix(set_id), v, ca)
     end
 
-    fun loop{i:nat | i <= 8} .<8-i>. (i: int(i), ca: !CanvasArena(n, nb), u: &UiState): void =
+    fun loop{i:nat | i <= 8} .<8-i>. (i: int(i), ca: !CanvasArena(n, nb), u: &UiState):<!wrt> void =
         if i < 8 then (
             push_one(slider_id_at(i), ca, u);
             loop(i + 1, ca, u)
@@ -207,7 +211,7 @@ fn apply_saved_brush{n,nb:int}(
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
-): bool = let
+):<!wrt> bool = let
     val g = u.active_group
     val sel = u.active_brush
     val at = sel.at
@@ -230,7 +234,7 @@ fn apply_restored_state{n,nb:int}(
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
-): bool = let
+):<!wrt> bool = let
     val brush_rejected = apply_saved_brush(canvas_ptr, ca, u)
     val () = push_sliders(canvas_ptr, ca, u)
     val @(h, s, v) = rgb_to_hsv(u.cur_r, u.cur_g, u.cur_b)
@@ -257,7 +261,7 @@ fn load_outcome(
     lines: bool,
     too_many: bool,
     brush: bool
-): LoadOutcome =
+):<> LoadOutcome =
     @{
         policy = p,
         no_path = no_path,
@@ -267,7 +271,7 @@ fn load_outcome(
     }
 
 // Okuma akisinin kapanisi sonucu degistirmez (effect/need.sats CloseFate): kapsamli eslesme, her kol ayni.
-fn close_settled(c: CloseFate): void =
+fn close_settled(c: CloseFate):<> void =
     case+ c of
     | CloseNone() => ()
     | CloseOk() => ()
@@ -299,7 +303,7 @@ end
 // Sonuc kabukta kaydedildi; cekirdek kaydetmeden sonra durum tutmaz. Kapsamli eslesme: yeni bir sonuc turu
 // eklenirse burada karar verilmesi zorunlu olur. Dizin ve gecici dosya sonuclari effect/need.sats DirFate/TmpFate
 // aciklamasindaki nedenle eylem gerektirmez (karar fopen/rename'dir; artik .tmp iyi dosyayi etkilemez).
-fn save_fate_settled(f: SaveFate): void =
+fn save_fate_settled(f: SaveFate):<> void =
     case+ f of
     | SaveOk() => ()
     | SaveNoPath() => ()
@@ -309,12 +313,12 @@ fn save_fate_settled(f: SaveFate): void =
     | SaveSyncFailed() => ()
     | SaveRenameFailed() => ()
 
-fn dir_fate_settled(d: DirFate): void =
+fn dir_fate_settled(d: DirFate):<> void =
     case+ d of
     | DirsReady() => ()
     | DirsNotCreated() => ()
 
-fn tmp_fate_settled(t: TmpFate): void =
+fn tmp_fate_settled(t: TmpFate):<> void =
     case+ t of
     | TmpUntouched() => ()
     | TmpRemoved() => ()

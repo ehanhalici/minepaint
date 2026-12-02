@@ -114,11 +114,45 @@ PURE_SYS_FILES = ("src/sys/airlock.sats", "src/sys/airlock.hats", "src/sys/arena
                   "src/sys/bounded_int.hats", "src/sys/buf.sats", "src/sys/libc.sats", "src/sys/nzfloat.sats",
                   "src/sys/nzfloat.dats", "src/sys/screen_px.sats", "src/sys/text_io.sats", "src/sys/text_io.dats")
 EFFECT_ALLOWED = ("<>", "<!wrt>")
+# Kabuk dosyalari (canvas'in `*_pure` / saf veri yuzu disindakiler, ui/render_gl.dats + ui/ui.sats, GL baglamalari
+# gl/gl_io.sats + gl/gl.dats) EFFECT_ALLOWED'e ek olarak G/C kumesini tasiyabilir: `!GL_IO` tutan fonksiyonlar.
+# `ntm` ve annotasyonsuz fonksiyon (tum etkiler) kabukta da yoktur.
+EFFECT_IO = "<!exn,!ref,!wrt>"
+EFFECT_ALLOWED_SHELL = EFFECT_ALLOWED + (EFFECT_IO,)
+# Canvas'in saf dosyalari: `*_pure.*` + PURE_DATA_FACES + tutamac yuzu; ui'de GL kabugu yalniz asagidakilerdir.
+CANVAS_PURE_EXTRA = ("src/canvas/canvas_id.sats",)
+SHELL_EFFECT_FILES = ("src/gl/gl_io.sats", "src/gl/gl.dats", "src/ui/render_gl.dats", "src/ui/ui.sats")
+# ui/scene.{sats,dats}: sahne sablonlari `scene$emit<v>` ile komut verir; GL yorumlayicisi `scene$emit<GL_IO>` G/C
+# kumesini tasidigi icin sablonun bildirilen etkisi G/C kumesidir ve ona bagli her `{v:view}` sablonu da G/C kumesini
+# tasir (ATS2'de sablon-duzeyi etki degiskeni yoktur: `{fe:eff}` yalniz islev-duzeyi ve islev argumanindan cozulur).
+# Bu iki dosyada G/C kumesi yalniz alici gorunumu `v` tasiyan basliklarda (`{v:view}` sablonu ya da `pf: !v |` parametreli yerel dongu) izinlidir; digerleri saf kalir.
+EMIT_EFFECT_FILES = ("src/ui/scene.sats", "src/ui/scene.dats")
+
+
+def effect_class(r):
+    """r: depo koduna gore yol (src/...). E01 sinifi: 'pure' | 'shell' | 'emit' | None (zorunlu degil)."""
+    if r in PURE_SYS_FILES or any(r.startswith("src/%s/" % m) for m in PURE_MODULES):
+        return "pure"
+    if r in EMIT_EFFECT_FILES:
+        return "emit"
+    if r in SHELL_EFFECT_FILES:
+        return "shell"
+    if r.startswith("src/ui/"):
+        return "pure"
+    if r.startswith("src/canvas/"):
+        if PURE_FILE_RE.search(r) or r in PURE_DATA_FACES or r in CANVAS_PURE_EXTRA:
+            return "pure"
+        return "shell"
+    return None
 
 
 def effect_annotated(r):
-    """r: depo koduna gore yol (src/...). E01 bu dosyada zorunlu mu?"""
-    return r in PURE_SYS_FILES or any(r.startswith("src/%s/" % m) for m in PURE_MODULES)
+    """E01 bu dosyada zorunlu mu?"""
+    return effect_class(r) is not None
+
+
+def effect_allowed(r):
+    return EFFECT_ALLOWED_SHELL if effect_class(r) in ("shell", "emit") else EFFECT_ALLOWED
 
 
 EFFECT_FACES = ("src/sys/fs_io.sats", "src/sys/clock_io.sats", "src/sys/log_io.sats", "src/sys/effect_root.sats",
@@ -670,6 +704,11 @@ def selftest():
             "fn ok4{n:int | n >= 0}(gio: !GL_IO | p: @{a = int}): void = case+ p.a of _ => ()\n"
             "fn bad5(gio: !GL_IO | x: float): void = let\n    val y = x / 2.0f\nin\n    ()\nend\n"
             "fn bad6(gio: !GL_IO | x: float): void = {\n    val () = draw(gio | x + 1.0f)\n}\n"
+            # etki annotasyonlu basliklar (E01): `:<..>` basligi M008'in GL_IO tespitini bozmamali. ates etmeli 20, 23
+            "fn bad7(gio: !GL_IO | x: float):<!exn,!ref,!wrt> float = x + 1.0f\n"
+            "fn ok5(gio: !GL_IO | ):<!exn,!ref,!wrt> void = glEnd(gio | )\n"
+            "fun loop2{i:nat | i <= 9} .<9-i>. (gio: !GL_IO | i: int(i)):<!exn,!ref,!wrt> void = if i < 9 then loop2(gio | i + 1)\n"
+            "fn bad8{n:int}(gio: !GL_IO | a: int):<!wrt> int = a * 2\n"
         ),
         # M008 en dis kabuk (window/x11/app): saf dosya; ates etmeli 1 (etki yuzu x11/x_io), 2 (ham X yuzu x11/event),
         # 5 (LOG_IO adi); etmemeli 3 (izinli ui yuzu), 4 (kendi saf yuzu)
@@ -699,6 +738,7 @@ def selftest():
         ("M008", "src/canvas/geo_pure.dats", 6), ("M008", "src/canvas/mix.dats", 2), ("M008", "src/canvas/mix.dats", 3),
         ("M008", "src/canvas/mix.dats", 7), ("M008", "src/canvas/mix.dats", 8), ("M008", "src/canvas/mix.dats", 10),
         ("M008", "src/canvas/mix.dats", 13), ("M008", "src/canvas/mix.dats", 18),
+        ("M008", "src/canvas/mix.dats", 20), ("M008", "src/canvas/mix.dats", 23),
         ("M008", "src/window/step_pure.dats", 1), ("M008", "src/window/step_pure.dats", 2),
         ("M008", "src/window/step_pure.dats", 5), ("M008", "src/window/shell.dats", 2),
         ("M008", "src/window/shell.dats", 4),

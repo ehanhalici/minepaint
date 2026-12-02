@@ -13,7 +13,7 @@ staload "ui/sidebar_state.sats"
 staload "ui/scene.sats"
 staload _ = "ui/scene.dats"
 
-fn prim_code(p: Prim): int =
+fn prim_code(p: Prim):<> int =
     case+ p of
     | PrimQuads() => GL_QUADS
     | PrimQuadStrip() => GL_QUAD_STRIP
@@ -21,7 +21,7 @@ fn prim_code(p: Prim): int =
     | PrimPoints() => GL_POINTS
 
 // Dortgen (x0, y0)-(x1, y1): renk, ilkel, saat yonunde dort kose, son.
-fn gl_quad(gio: !GL_IO | mode: int, c: DrawCmd): void = let
+fn gl_quad(gio: !GL_IO | mode: int, c: DrawCmd):<!exn,!ref,!wrt> void = let
     val () = glColor4f(gio | c.r, c.g, c.b, c.a)
     val () = glBegin(gio | mode)
     val () = glVertex2f(gio | c.x0, c.y0)
@@ -32,7 +32,7 @@ in
     glEnd(gio | )
 end
 
-fn gl_state2d(gio: !GL_IO | ): void = let
+fn gl_state2d(gio: !GL_IO | ):<!exn,!ref,!wrt> void = let
     val () = glDisable(gio | GL_DEPTH_TEST)
     val () = glDisable(gio | GL_TEXTURE_2D)
     val () = glEnable(gio | GL_BLEND)

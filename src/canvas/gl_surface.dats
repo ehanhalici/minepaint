@@ -17,7 +17,7 @@ staload "canvas/gl_surface.sats"
 
 // Kip (DrawMode) karisim fonksiyonunu secer: silgi hedef alfayi oyar (GL_ZERO, 1 - src_a); boya on-carpilmis
 // renkle ustune biner.
-fn setup_blend(gio: !GL_IO | mode: DrawMode): void = let
+fn setup_blend(gio: !GL_IO | mode: DrawMode):<!exn,!ref,!wrt> void = let
     val () = glEnable(gio | GL_BLEND)
 in
     case+ mode of
@@ -25,13 +25,13 @@ in
     | DrawPaint() => glBlendFunc(gio | GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
 end
 
-fn color(gio: !GL_IO | c: Rgba): void = glColor4f(gio | c.r, c.g, c.b, c.a)
+fn color(gio: !GL_IO | c: Rgba):<!exn,!ref,!wrt> void = glColor4f(gio | c.r, c.g, c.b, c.a)
 
 // Yelpazenin dis koseleri: i = 0 .. FAN_SEGMENTS (kose degeri saf fan_vertex'ten).
 fun fan_ring{i:nat | i <= FAN_SEGMENTS + 1} .<FAN_SEGMENTS+1-i>. (
     gio: !GL_IO | radius: float,
     i: int(i)
-): void =
+):<!exn,!ref,!wrt> void =
     if i <= FAN_SEGMENTS then let
         val @(vx, vy) = fan_vertex(radius, i)
         val () = glVertex2f(gio | vx, vy)
@@ -40,7 +40,7 @@ fun fan_ring{i:nat | i <= FAN_SEGMENTS + 1} .<FAN_SEGMENTS+1-i>. (
     end else
         ()
 
-fn draw_fan(gio: !GL_IO | fan: DabFan): void = let
+fn draw_fan(gio: !GL_IO | fan: DabFan):<!exn,!ref,!wrt> void = let
     val () = glBegin(gio | GL_TRIANGLE_FAN)
     val () = color(gio | fan.inner)
     val () = glVertex2f(gio | 0.0f, 0.0f)
@@ -51,21 +51,25 @@ in
 end
 
 // Renk her yelpaze icinde (glBegin sonrasi) verilir; burada yalniz karisim kipi kurulur.
-fn print_dot(gio: !GL_IO | cmd: DabCmd): void = let
+fn print_dot(gio: !GL_IO | cmd: DabCmd):<!exn,!ref,!wrt> void = let
     val () = setup_blend(gio | cmd.mode)
     val () = if cmd.hard then draw_fan(gio | cmd.hard_fan)
 in
     draw_fan(gio | cmd.soft_fan)
 end
 
-fn apply_xform(gio: !GL_IO | xf: DabXform): void = let
+fn apply_xform(gio: !GL_IO | xf: DabXform):<!exn,!ref,!wrt> void = let
     val () = glTranslatef(gio | xf.x, xf.y, 0.0f)
     val () = if xf.rotate then glRotatef(gio | xf.angle_deg, 0.0f, 0.0f, 1.0f)
 in
     if xf.scale then glScalef(gio | xf.sx, xf.sy, 1.0f)
 end
 
-fn render_tile_dab(gio: !GL_IO | tile: TileIx, cmd: DabCmd, la: !LayerArena): void = let
+fn render_tile_dab(
+    gio: !GL_IO | tile: TileIx,
+    cmd: DabCmd,
+    la: !LayerArena
+):<!exn,!ref,!wrt> void = let
     val () = layer_bind_tile(gio | tile, la)
     val () = glDisable(gio | GL_TEXTURE_2D)
     val () = glDisable(gio | GL_DEPTH_TEST)
@@ -84,7 +88,7 @@ fn dab_tile{lh:nat | lh < LAYER_CAP}(
     tx: TileCoord,
     ty: TileCoord,
     la: !LayerArena
-): void = let
+):<!exn,!ref,!wrt> void = let
     val @(found, tile) = (
         case+ cmd.mode of
         | DrawErase() => layer_find_tile(l, tx, ty, la)
@@ -107,7 +111,7 @@ fun dab_row
     tx: TileCoord,
     ty: int(ty),
     la: !LayerArena
-): void =
+):<!exn,!ref,!wrt> void =
     if ty <= hy then let
         val () = dab_tile(gio | l, cmd, tx, ty, la)
     in
@@ -129,7 +133,7 @@ fun dab_cols
     ly: int(ly),
     tx: int(tx),
     la: !LayerArena
-): void =
+):<!exn,!ref,!wrt> void =
     if tx <= hx then let
         val () = dab_row(gio | l, cmd, hy, tx, ly, la)
     in

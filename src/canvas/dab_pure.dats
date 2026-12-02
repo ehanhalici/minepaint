@@ -13,27 +13,27 @@ staload "sys/libc.sats"
 staload "sys/nzfloat.sats"
 staload "canvas/dab_pure.sats"
 
-fn f_add(a: float, b: float): float = g0float_add_float(a, b)
+fn f_add(a: float, b: float):<> float = g0float_add_float(a, b)
 
-fn f_mul(a: float, b: float): float = g0float_mul_float(a, b)
+fn f_mul(a: float, b: float):<> float = g0float_mul_float(a, b)
 
-fn f_gt(a: float, b: float): bool = g0float_gt_float(a, b)
+fn f_gt(a: float, b: float):<> bool = g0float_gt_float(a, b)
 
-fn f_lt(a: float, b: float): bool = g0float_lt_float(a, b)
+fn f_lt(a: float, b: float):<> bool = g0float_lt_float(a, b)
 
 // Silgi dab'i 4 kat genis cizilir.
-fn mode_radius(mode: DrawMode, radius: float): float =
+fn mode_radius(mode: DrawMode, radius: float):<> float =
     case+ mode of
     | DrawErase() => f_mul(radius, 4.0f)
     | DrawPaint() => radius
 
 // Alfa a ile dab rengi: silgide siyah (yalniz alfa onemli), boyada on-carpilmis renk.
-fn dab_rgba(mode: DrawMode, r: float, g: float, b: float, a: float): Rgba =
+fn dab_rgba(mode: DrawMode, r: float, g: float, b: float, a: float):<> Rgba =
     case+ mode of
     | DrawErase() => @{r = 0.0f, g = 0.0f, b = 0.0f, a = a}
     | DrawPaint() => @{r = f_mul(r, a), g = f_mul(g, a), b = f_mul(b, a), a = a}
 
-fn dab_fan(mode: DrawMode, d: Dab, radius: float, a_inner: float, a_outer: float): DabFan =
+fn dab_fan(mode: DrawMode, d: Dab, radius: float, a_inner: float, a_outer: float):<> DabFan =
     @{
         radius = radius,
         inner = dab_rgba(mode, d.r, d.g, d.b, a_inner),
@@ -41,7 +41,7 @@ fn dab_fan(mode: DrawMode, d: Dab, radius: float, a_inner: float, a_outer: float
     }
 
 // Elips: aspect > 1 dikey eksen 1/aspect; (0.001, 1) araligi yatay eksen aspect; digerlerinde olcek yok.
-fn dab_xform(d: Dab): DabXform = let
+fn dab_xform(d: Dab):<> DabXform = let
     val angle_deg = nzf_div(f_mul(d.angle, 180.0f), posf_lit(FL_3_14159265()))
     val rotate = angle_deg != 0.0f
     val aspect = d.aspect
@@ -79,7 +79,7 @@ in
         }
 end
 
-fn dab_cmd(mode: DrawMode, d: Dab): DabCmd = let
+fn dab_cmd(mode: DrawMode, d: Dab):<> DabCmd = let
     val actual_radius = mode_radius(mode, d.radius)
 in
     @{
@@ -102,9 +102,9 @@ end
 // floorf(v / 1024) float'tir; int'e donusum yalniz sonlu ve [-TILE_COORD_MAX, TILE_COORD_MAX] icindeyse yapilir
 // (NaN iki karsilastirmayi da yanlis yapar; sonsuz ve dev deger aralik disidir: C'de tanimsiz float->int yok).
 // Aralik disi koordinat @(false, 0) ile reddedilir (sessiz kirpma yok).
-fn tile_coord_of(v: float): @(bool, TileCoord) = float_trunc_try(v, TILE_COORD_MAX)
+fn tile_coord_of(v: float):<> @(bool, TileCoord) = float_trunc_try(v, TILE_COORD_MAX)
 
-fn tile_floor(v: float, offset: float): float =
+fn tile_floor(v: float, offset: float):<> float =
     floorf(nzf_div(f_add(v, offset), posf_lit(FL_1024())))
 
 // Bir dab'in eksen basina en cok kac tile kapladigi: motorun en buyuk dab'i (yaricap 1000, silgide 4 kat) 9
@@ -115,7 +115,7 @@ fn tile_floor(v: float, offset: float): float =
 // NaN koordinat ya da asiri genis dab) @(false, 0, 0, 0, 0).
 typedef TileBounds = @(bool, TileCoord, TileCoord, TileCoord, TileCoord)
 
-fn calc_tile_bounds(x: float, y: float, actual_radius: float): TileBounds = let
+fn calc_tile_bounds(x: float, y: float, actual_radius: float):<> TileBounds = let
     val @(ok0, min_tx) = tile_coord_of(tile_floor(x, ~actual_radius))
     val @(ok1, max_tx) = tile_coord_of(tile_floor(x, actual_radius))
     val @(ok2, min_ty) = tile_coord_of(tile_floor(y, ~actual_radius))
@@ -128,14 +128,14 @@ in
         @(false, 0, 0, 0, 0)
 end
 
-fn empty_span(): TileSpan = @{min_tx = 0, max_tx = 0, min_ty = 0, max_ty = 0}
+fn empty_span():<> TileSpan = @{min_tx = 0, max_tx = 0, min_ty = 0, max_ty = 0}
 
 // Cizim karari. Eski draw_dab_on sirasi: once tile siniri (gecersizse ret), sonra katman ve yaricap (yoksa islemsiz).
 // Cizilen dab'in yaricapi pozitiftir, yani sonlu x icin floor((x - r) / 1024) <= floor((x + r) / 1024): ters
 // aralik cizim yolunda olusmaz; olusursa (tip bunu ister) eski dongu gibi hicbir tile cizilmez (DabNoop).
 // Sinirsiz dab (DabUnbounded: anti-alias paydasi 0, libmypaint'te +inf yaricap) tile sinirina girmeden reddedilir:
 // eski +inf yaricap calc_tile_bounds'ta ayni karari (DabRejected) veriyordu.
-fn dab_bounds(t: MpTarget, d: Dab): TileBounds =
+fn dab_bounds(t: MpTarget, d: Dab):<> TileBounds =
     case+ d.extent of
     | DabUnbounded() => @(false, 0, 0, 0, 0)
     | DabFinite() => calc_tile_bounds(d.x, d.y, mode_radius(t.mode, d.radius))

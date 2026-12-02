@@ -17,7 +17,7 @@ fun stroke_queue_teleport{nb:int}(
     y: float,
     ba: !BrushArena(nb),
     la: !LayerArena
-): DabLimit = "ext#stroke_queue_teleport"
+):<!exn,!ref,!wrt> DabLimit = "ext#stroke_queue_teleport"
 // Noktayi pencereye ekler; segment hazirsa alt adimlarini fircaya verir. Yeni pencere ve dab tavani sonucu doner.
 fun stroke_queue_step{nb:int}(
     gio: !GL_IO | tgt: MpTarget,
@@ -27,4 +27,4 @@ fun stroke_queue_step{nb:int}(
     pt: StrokePoint,
     ba: !BrushArena(nb),
     la: !LayerArena
-): @(StrokeWindow, DabLimit) = "ext#stroke_queue_step"
+):<!exn,!ref,!wrt> @(StrokeWindow, DabLimit) = "ext#stroke_queue_step"

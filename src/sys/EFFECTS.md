@@ -53,3 +53,32 @@ Bir `mac#`/`ext#` C baglamasinin annotasyonu denetlenmez; C govdesi hakkinda bir
 (`fopen`), `c_fgets_raw`, `fputs`, `fflush`, `fileno`, `fsync`, `rename`, `mkdir`; `sys/libc.dats` `c_gettimeofday`,
 `c_nanosleep`, `c_getenv`, `c_fclose`, `c_ferror`, `c_unlink`, `c_fprint_string`, `c_fprint_newline`
 (`atspre_fprint_*`, eski `fprintln!(stderr_ref, ..)`'in actigi C).
+
+## canvas, ui ve GL baglamalari (saf/kabuk siniflari)
+
+`check_modules.effect_class` her dosyayi siniflar; E01 sinifa gore izinli kumeyi denetler (`ntm` ve annotasyonsuz
+fonksiyon hicbir sinifta yoktur):
+
+| Sinif | Dosyalar | Izinli |
+|---|---|---|
+| saf | canvas `*_pure.*`, `layer_box.sats`, `surface_target.sats`, `canvas_id.sats`; ui'nin kabuk ve sahne disindaki tum dosyalari | `:<>`, `:<!wrt>` |
+| kabuk | canvas'in kalani (`canvas`, `layer`, `gl_surface`, `stroke_queue`, `dab_driver` ve yuzleri, `canvas_view.sats`, `layer_view.sats`), `ui/render_gl.dats`, `ui/ui.sats`, `gl/gl_io.sats`, `gl/gl.dats` | `:<>`, `:<!wrt>`, `:<!exn,!ref,!wrt>` |
+| sahne | `ui/scene.sats`, `ui/scene.dats` | saf kume; G/C kumesi yalniz alici gorunumu `v` tasiyan basliklarda (`{v:view}` sablonu, `pf: !v |` yerel dongusu) |
+
+Kabukta `!GL_IO` tutan fonksiyon G/C kumesini, kanit tutmayan fonksiyon (`cput`, `commit_tile`, `after_motion`, ...)
+saf kumeleri tasir. `gl/glx.sats` (pencere/baglam yasam dongusu) bu adimda annotasyonsuzdur (window modulu ile birlikte).
+
+### Sahne ve `scene$emit` (etkiye duyarli sablon degil, etkisi G/C olan sablon)
+
+`scene$emit<v>` GL yorumlayicisinda (`ui/render_gl.dats`, `scene$emit<GL_IO>`) GL baglamalarini cagirir; bir
+`implement` govdesi `.sats` bildirimindeki etkiye gore denetlendiginden sablonun bildirilen etkisi G/C kumesi
+(`:<!exn,!ref,!wrt>`) olmak ZORUNDADIR (`:<>` ve `:<!wrt>` ile `render_gl.dats` reddedilir). Sablon denetimi cagri
+yerindeki `<v>` ornegine gore degil bildirime gore yapildigindan, `scene$emit`'i cagiran her sahne sablonu da (`scene_sidebar`,
+`scene_toggle`, `scene_string` ve yardimcilari, alici gorunumu `v` tasiyan yerel donguler) G/C kumesini tasir; komut
+kuruculari (`cmd_*`), `layout`/`font`/`state` yardimcilari ve emit'e dokunmayan sahne islevleri `:<>`/`:<!wrt>` kalir.
+Sablon-duzeyi etki degiskeni ise yaramaz: `fun{v:view}{e:eff} emit(..):<e> void` bildirimi cagri yerinde cozulmeyen
+`S2EVar` etkisi verir; `{fe:eff}` yalniz islev-duzeyinde ve bir islev argumaninin etkisinden (prelude `list_foreach_funenv`)
+cozulur. Sonuc: sahnenin saflik iddiasi etki tipine degil KANIT yoklugundadir (sahne `v` soyut oldugundan GL/LOG/FS kaniti
+adlandiramaz, bu yuzden hicbir G/C baglamasini dogrudan cagiramaz); etki tipi yalniz `wrt`/`exn`/`ref` disindaki `ntm`i ve
+annotasyonsuz islevi sahneden dislar. Tam etki saflig icin olasi yol (DENENMEDI): sahneyi `fun scene(.. emit: (!v | DrawCmd) -<fun,fe> void)
+:<fe+wrt>` biciminde islev argumanli yapmak (komut izi degismez).

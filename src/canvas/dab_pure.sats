@@ -75,9 +75,9 @@ typedef DabPlan = @{
     cmd = DabCmd
 }
 
-fun dab_plan(t: MpTarget, d: Dab): DabPlan
+fun dab_plan(t: MpTarget, d: Dab):<> DabPlan
 // Yelpazenin i. dis kosesi (i in [0, FAN_SEGMENTS]): (r cos(2 pi i / 16), r sin(2 pi i / 16)), eski ifadeyle ayni.
-fun fan_vertex(radius: float, i: natLte(FAN_SEGMENTS)): @(float, float)
+fun fan_vertex(radius: float, i: natLte(FAN_SEGMENTS)):<> @(float, float)
 
 // Hareket basina dab tavani sonucu (canvas/dab_driver.sats MAX_DABS_PER_MOTION): WithinLimit = hareket tamamlandi;
 // LimitHit = en az bir hareket tavanda kesildi. Ret verisi olarak canvas arenasina kadar tasinir.
@@ -85,5 +85,5 @@ datatype DabLimit =
     | WithinLimit
     | LimitHit
 
-fun limit_join(a: DabLimit, b: DabLimit): DabLimit
-fun limit_hit(a: DabLimit): bool
+fun limit_join(a: DabLimit, b: DabLimit):<> DabLimit
+fun limit_hit(a: DabLimit):<> bool

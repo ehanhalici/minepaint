@@ -6,7 +6,7 @@ staload "ui/slider_id.sats"
 #include "sys/arena.hats"
 
 // Ters tablo (indeks -> varyant) dosya duzeyinde degil yigin dizisidir: tahsis yok (G25), her cagrida kurulur.
-fn slider_tab_at(k: Ix(8)): SliderId = let
+fn slider_tab_at(k: Ix(8)):<> SliderId = let
     var tab = @[@{v = SliderId}][8] (
         @{v = SliderSize()},
         @{v = SliderOpaque()},
