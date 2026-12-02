@@ -104,7 +104,9 @@ BASE=(--bounds-check --pointer-check --pointer-overflow-check --pointer-primitiv
 
 # Manifest: ad | kosum dosyasi | giris islevi | ek birimler (virgulle, src/... .dats) | ek bayraklar | ozellik.
 # Ozellik metni rapora aynen yazilir (sinirli ispatta sinir metinde).
-MANIFEST="$PD/proofs.list"
+# PROOF_MANIFEST: kesif icin baska manifest dosyasi; PROOF_EXTRA: yalniz ispat kosusuna eklenen cbmc bayraklari (or. cozucu secimi
+# --bitwuzla, --sat-solver cadical; cozucu ikilisi PATH'te olmali). Varsayilan kosuda ikisi de bos.
+MANIFEST="${PROOF_MANIFEST:-$PD/proofs.list}"
 
 run_one() {
   # $1 = manifest satiri; $2 = kip (proof|vacuity|expect-fail)
@@ -142,7 +144,7 @@ run_one() {
     ( ulimit -v "$PROOF_MEM_KB"; exec timeout "${PROOF_TIMEOUT:-600}" cbmc "${files[@]}" "${CPP[@]}" -D MP_VACUITY --function "$entry" --no-standard-checks \
       "${opts[@]+"${opts[@]}"}" ) > "$out" 2>&1
   else
-    ( ulimit -v "$PROOF_MEM_KB"; exec timeout "${PROOF_TIMEOUT:-600}" cbmc "${files[@]}" "${CPP[@]}" --function "$entry" "${checks[@]}" "${opts[@]+"${opts[@]}"}" ${PROOF_TRACE:+--trace} ) > "$out" 2>&1
+    ( ulimit -v "$PROOF_MEM_KB"; exec timeout "${PROOF_TIMEOUT:-600}" cbmc "${files[@]}" "${CPP[@]}" --function "$entry" "${checks[@]}" "${opts[@]+"${opts[@]}"}" ${PROOF_TRACE:+--trace} ${PROOF_EXTRA:-} ) > "$out" 2>&1
   fi
   rc=$?
   t2=$(date +%s.%N)

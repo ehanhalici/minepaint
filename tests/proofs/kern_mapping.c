@@ -39,3 +39,12 @@ static void eval_seg_check(float slack_abs, int tiny) {
 }
 void p_eval_segment_between(void) { eval_seg_check(0x1p-48f, 0); }
 void p_eval_segment_between_tiny(void) { eval_seg_check(2.0f, 1); }
+/* Kaba ama gercek ozellik (aralik siniri bitmiyor): ayni girdi alaninda sonuc NaN degil. */
+void p_eval_segment_not_nan(void) {
+  float x = nondet_float(), x0 = nondet_float(), y0 = nondet_float(), x1 = nondet_float(), y1 = nondet_float();
+  MP_ASSUME_TYPE(x0 < x1 && x0 <= x && x <= x1);
+  MP_ASSUME_TYPE(x0 >= -64.0f && x1 <= 64.0f && y0 >= -64.0f && y0 <= 64.0f && y1 >= -64.0f && y1 <= 64.0f);
+  float r = L_draw_engine_mapping__eval_segment(x, x0, y0, x1, y1);
+  MP_CHECK(!f_isnan(r), "eval_segment: x in [x0,x1] -> NaN degil");
+  MP_END();
+}

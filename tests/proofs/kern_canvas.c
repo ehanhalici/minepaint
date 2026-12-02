@@ -139,7 +139,8 @@ void p_catmull_t0(void) {
    iptal yuzunden hata komsu degerlerin buyuklugundedir). ADAY (ISPATLANMADI, BEKLIYOR) ozellik, |v| <= 1e30 iken:
    |catmull(1) - v2| <= K * ulp(M), M = max(|v0|, |v1|, |v2|, |v3|), NaN degil; K = MP_CATMULL_K. */
 #ifndef MP_CATMULL_K
-#define MP_CATMULL_K 32 /* BEKLIYOR: K = 1, 4 yanlis (karsi ornek); 8 ve 64 zaman asimi; ispatlanmadi */
+#define MP_CATMULL_K 32 /* BEKLIYOR: K <= 13 YANLIS (karsi ornek v0=-0x1.9ae97cp+0, v1=-0x1.d0485cp+5, v2=0x1.fbaa6cp+5,
+  v3=-0x1.70cbcep+2: |r-v2| = 14 ulp(M)); kagit-kalem ust sinir ~21 ulp(M); K=32 (ve 64) tum cozucu/alan bolme denemelerinde zaman asimi */
 #endif
 static float fabs_f(float x) { return x < 0.0f ? -x : x; }
 void p_catmull_t1(void) {
@@ -150,6 +151,17 @@ void p_catmull_t1(void) {
   if (fabs_f(v2) > M) M = fabs_f(v2);
   if (fabs_f(v3) > M) M = fabs_f(v3);
   MP_CHECK(!f_isnan(r) && fabs_f(r - v2) <= (float)MP_CATMULL_K * f_ulp(M), "|catmull(t=1) - v2| <= K ulp(M)");
+  MP_END();
+}
+/* t = 1, kaba ama gercek sinir (K ulp(M) bitmiyor): sonuc sonlu ve |catmull(1) - v2| <= 64 M. */
+void p_catmull_t1_coarse(void) {
+  float v0 = vcoord(), v1 = vcoord(), v2 = vcoord(), v3 = vcoord();
+  float r = L_canvas_stroke_pure__catmull(1.0f, 1.0f, 1.0f, v0, v1, v2, v3);
+  float M = fabs_f(v0);
+  if (fabs_f(v1) > M) M = fabs_f(v1);
+  if (fabs_f(v2) > M) M = fabs_f(v2);
+  if (fabs_f(v3) > M) M = fabs_f(v3);
+  MP_CHECK(f_finite(r) && fabs_f(r - v2) <= 64.0f * M, "catmull(t=1) sonlu, |catmull(1) - v2| <= 64 M");
   MP_END();
 }
 #endif
