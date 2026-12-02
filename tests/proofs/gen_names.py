@@ -38,6 +38,11 @@ def main():
             g = re.match(re.escape(pfx) + r"(\w+?)_056_sats__(\w+)$", name)
             if g:
                 glob.setdefault(g.group(2), set()).add(name)
+                # sablon ornekleri: `<ad>__<n>__<k>` (n: bildirim sayaci, k: bu birimdeki k. ornek) -> `<ad>__inst<k>`
+                # (sayac kaymasindan bagimsiz; birimde tekse). `__<n>` (k'siz) sablonun kendisidir: C'de #if(0).
+                im = re.match(r"(\w+?)__\d+__(\d+)$", g.group(2))
+                if im:
+                    glob.setdefault("%s__inst%s" % (im.group(1), im.group(2)), set()).add(name)
                 continue
             lm = re.match(r"([a-z]\w*?)_(\d+)$", name)
             if lm:

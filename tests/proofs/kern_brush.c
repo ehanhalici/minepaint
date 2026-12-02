@@ -21,12 +21,14 @@ void p_step_fraction_div(void) {
 }
 
 /* step_fraction degerleri. Cagiran (motion_step) yalniz motion_pending iken: moved + todo >= 1. Girdiler: moved in [0, 1)
-   (kalan kismi dab), todo >= 0 sonlu (count_dabs_to: nonneg_f). Aday: step in (0, 1], frac in [0, 1]. */
+   (kalan kismi dab), todo >= 0 sonlu (count_dabs_to: nonneg_f). step in (0, 1] kesin dogrudur. GUCLU ozellik frac <= 1
+   YANLIS: karsi ornek moved = 0.517513 (0x3F047BC2), todo = 0.482487 (0x3EF7087B) -> step = 0x3EF7087C = todo'nun 1 ulp
+   ustu, frac = step/todo > 1 (float yuvarlamasi). nextup(1) siniri da YANLIS: moved = 0.996094 (0x3F7F0000), todo = 0x3B7FFF95 -> frac = 1 + 1.3e-5 (float toplami moved + todo = 1'e yuvarlanir, gercek toplam 1'den kucuk). En kotu durum moved = 1 - 2^-24, todo = 2^-25 (toplam yari yolda cifte yuvarlanir = 1): frac = 2 (ulasilir). DOGRU (kanitlanan) ozellik: frac in [0, 2]. */
 void p_step_fraction_range(void) {
   float moved = nondet_float(), todo = nondet_float();
   MP_ASSUME_TYPE(moved >= 0.0f && moved < 1.0f && todo >= 0.0f && todo <= 1e6f && moved + todo >= 1.0f);
   ff2 r = L_draw_engine_brush__step_fraction(moved, todo);
   MP_CHECK(r.atslab__0 > 0.0f && r.atslab__0 <= 1.0f, "step_ddab in (0, 1]");
-  MP_CHECK(r.atslab__1 >= 0.0f && r.atslab__1 <= 1.0f, "frac in [0, 1]");
+  MP_CHECK(r.atslab__1 >= 0.0f && r.atslab__1 <= 2.0f, "frac in [0, 2]");
   MP_END();
 }

@@ -51,10 +51,13 @@ k.hsv_to_rgb|kern_color.c|p_hsv_to_rgb|src/sys/nzfloat.dats|| color hsv_to_rgb: 
 k.hsv_to_rgb_any|kern_color.c|p_hsv_to_rgb_any|src/sys/nzfloat.dats|| color hsv_to_rgb: her float girdide UB yok
 k.rgb_to_hsv|kern_color.c|p_rgb_to_hsv|src/sys/nzfloat.dats|| color rgb_to_hsv: r,g,b in [0,1] -> h,s,v in [0,1], NaN yok; bolenler sifir degil
 k.eval_segment_div|kern_mapping.c|p_eval_segment_div|src/sys/nzfloat.dats|| mapping eval_segment: her girdide payda hic +-0 degil
-k.eval_segment_between|kern_mapping.c|p_eval_segment_between|src/sys/nzfloat.dats|| mapping eval_segment: x in [x0,x1] -> sonuc [min y, max y] (|.|<=64)
+# BEKLIYOR: zaman asimi (600 s, ~195 MB; bit-kesin float bolme + 5 serbest float, UNSAT kaniti bitmiyor; sinir 4 ulp(M) + 2^-48 / + 2 (tiny) yazili, harita kern_mapping.c; daha gevsek sinir (2M+..) da 150 s'de bitmedi)
+# k.eval_segment_between|kern_mapping.c|p_eval_segment_between|src/sys/nzfloat.dats|| mapping eval_segment: x in [x0,x1], x1-x0 >= 2^-100, |.|<=64 -> sonuc NaN degil, [min y - s, max y + s], s = 4 ulp(max|y|) + 2^-48. guclu ozellik (tam aralik) YANLIS: karsi ornek x=x0=2^-149, x1=2.524509e-29, y0=2.371178e-10, y1=-1.018413 (float yuvarlamasi, sonuc hi'nin 1 ulp ustu)
+# BEKLIYOR: zaman asimi (600 s, ~195 MB; bit-kesin float bolme + 5 serbest float, UNSAT kaniti bitmiyor; sinir 4 ulp(M) + 2^-48 / + 2 (tiny) yazili, harita kern_mapping.c; daha gevsek sinir (2M+..) da 150 s'de bitmedi)
+# k.eval_segment_between_tiny|kern_mapping.c|p_eval_segment_between_tiny|src/sys/nzfloat.dats|| mapping eval_segment: x1-x0 < 2^-100 -> sonuc NaN degil, [min y - s, max y + s], s = 4 ulp(max|y|) + 2 (alt tasma hatasi 2^-149/(x1-x0) <= 1; 1 ulp genisletme YANLIS: karsi ornek x0=-4.088006e-20, x1=4.065758e-20, y0=1.507881e-26, y1=6.752756e-39 -> sonuc 0)
 k.clamp_radius|kern_brush.c|p_clamp_radius|src/sys/nzfloat.dats|| brush clamp_radius: her float -> [0.2, 1000] ya da NaN (yalniz NaN girdi), kollar
 k.step_fraction_div|kern_brush.c|p_step_fraction_div|src/sys/nzfloat.dats|| brush step_fraction: her girdide bolen hic +-0 degil
-k.step_fraction_range|kern_brush.c|p_step_fraction_range|src/sys/nzfloat.dats|| brush step_fraction: moved in [0,1), todo >= 0, moved+todo >= 1 -> step in (0,1], frac in [0,1]
+k.step_fraction_range|kern_brush.c|p_step_fraction_range|src/sys/nzfloat.dats|| brush step_fraction: moved in [0,1), 0<=todo<=1e6, moved+todo >= 1 (float) -> step in (0,1], frac in [0, 2] (ulasilir: moved=1-2^-24, todo=2^-25). guclu ozellik frac<=1 YANLIS: karsi ornek moved=0.517513 (0x3F047BC2), todo=0.482487 (0x3EF7087B); nextup(1) da YANLIS: moved=0.996094, todo=0x3B7FFF95 (float yuvarlamasi)
 k.tile_coord_of|kern_canvas.c|p_tile_coord_of|src/sys/nzfloat.dats|-D MP_UNIT_DAB| dab_pure tile_coord_of: her float, tanimsiz donusum yok, [-TCM,TCM], kabul <-> aralik
 k.calc_tile_bounds|kern_canvas.c|p_calc_tile_bounds|src/sys/nzfloat.dats|-D MP_UNIT_DAB| dab_pure calc_tile_bounds: her (x,y,r), UB yok, gecerliyse aralik ve genislik <= 16, r >= 0 -> min <= max
 k.wheel_zoom|kern_canvas.c|p_wheel_zoom|src/sys/nzfloat.dats|-D MP_UNIT_VIEW| view_pure wheel_zoom: PosF ve NaN degil -> [0.02, 50] (tumevarimsal Zoom degismezi)
@@ -62,7 +65,19 @@ k.view_finite|kern_canvas.c|p_view_finite|src/sys/nzfloat.dats|-D MP_UNIT_VIEW| 
 k.step_count|kern_canvas.c|p_step_count|src/sys/nzfloat.dats|-D MP_UNIT_STROKE| stroke_pure calc_step_count: her girdi ve libm sonucu, UB yok, adim [1,100]
 k.spline_t|kern_canvas.c|p_spline_t|src/sys/nzfloat.dats|-D MP_UNIT_STROKE| stroke_pure spline_t: [0,1], t(steps)=1, t(0)=+0
 k.catmull_t0|kern_canvas.c|p_catmull_t0|src/sys/nzfloat.dats|-D MP_UNIT_STROKE| stroke_pure catmull(t=0) == p1 (|.| <= 1e30)
-k.catmull_t1|kern_canvas.c|p_catmull_t1|src/sys/nzfloat.dats|-D MP_UNIT_STROKE| stroke_pure catmull(t=1) == p2 (|.| <= 1e30)
+# BEKLIYOR: zaman asimi (600 s, ~195 MB; 4 serbest float, 12 islem zinciri): K=1 ve K=4 icin KARSI ORNEK var (K=1: v0=-2, v1=-9.223371e18, v2=-2.767011e19, v3=3.689349e19 -> sonuc 0xDFC00002, |r-v2| > ulp(M)); K=8 ve K=64 600 s'de bitmedi. Dogru K bilinmiyor (analitik tahmin ~32).
+# k.catmull_t1|kern_canvas.c|p_catmull_t1|src/sys/nzfloat.dats|-D MP_UNIT_STROKE| stroke_pure catmull(t=1): |v|<=1e30 -> |catmull(1) - v2| <= K ulp(max|v|), NaN degil (K: bkz. kern_canvas.c). guclu ozellik catmull(1)==v2 YANLIS: karsi ornek v0=v1=v2=v3=-1.9999999 (0xBFFFFFFF); v2'ye gore ulp siniri da YANLIS: v0=v1=v3=-2, v2=-0 (float yuvarlamasi/iptal)
 k.pressure_normalize|kern_xi2.c|p_pressure_normalize|src/sys/nzfloat.dats|| xi2_pure pressure_normalize: her double, [0,1] ya da NaN; sonlu girdi/farklarda NaN yok
 k.hit_swatch|kern_layout.c|p_hit_swatch|src/sys/nzfloat.dats|--unwind 14| layout hit_swatch <-> swatch_rect: her float imlec, isabet == ilk kapsayan cizim kutusu
 k.track_sv|kern_layout.c|p_track_sv|src/sys/nzfloat.dats|| layout track_frac/sv_value_at: ScreenPos -> [0,1]; her float -> [0,1] ya da NaN<-NaN
+# --- P3 sinir ayristiricilari (dis int -> aralik tipi; uretilen C): her girdide UB yok, kabul <-> aralik, deger = girdi, ret 0 ---
+p3.ix_try|parsers.c|p_ix_try||| arena.hats ix_try{n:pos}(i, n): her i ve her n > 0 icin kabul <-> 0 <= i < n, kabulde i, retde 0 (birim ui/layout)
+p3.nat_try|parsers.c|p_nat_try||| arena.hats nat_try(i): her i icin kabul <-> i >= 0, kabulde i, retde 0
+p3.screen_extent_try_i1|bounded.c|p_screen_extent_try_inst1|||  bounded_int.hats screen_extent_try(i): her i icin kabul <-> [0, 65535], kabulde i, retde 0 [canvas/canvas.dats 1. ornek]
+p3.screen_extent_try_i2|bounded.c|p_screen_extent_try_inst2|||  bounded_int.hats screen_extent_try(i): her i icin kabul <-> [0, 65535], kabulde i, retde 0 [canvas/canvas.dats 2. ornek]
+p3.screen_pos_try_i1|bounded.c|p_screen_pos_try_inst1|||  bounded_int.hats screen_pos_try(i): her i icin kabul <-> [-65535, 65535], kabulde i, retde 0 [canvas/canvas.dats 1. ornek]
+p3.screen_pos_try_i2|bounded.c|p_screen_pos_try_inst2|||  bounded_int.hats screen_pos_try(i): her i icin kabul <-> [-65535, 65535], kabulde i, retde 0 [canvas/canvas.dats 2. ornek]
+p3.wheel_step_try_i1|bounded.c|p_wheel_step_try_inst1|||  bounded_int.hats wheel_step_try(i): her i icin kabul <-> [-1, 1], kabulde i, retde 0 [canvas/canvas.dats 1. ornek]
+p3.xi2_card16_try|xi2parse.c|p_xi2_card16_try||| xi2_pure xi2_card16_try(i): her i icin Negative (i<0) / Ok ([0,65535], deger i) / TooLarge, retlerde 0
+p3.xi2_mask_len_try|xi2parse.c|p_xi2_mask_len_try||| xi2_pure xi2_mask_len_try(i): her i icin kabul <-> [0, 262140], kabulde i, retde 0
+# BEKLIYOR: oturum satir ayristiricilari (ui/session.dats session_load_line / scan_* ): sscanf tabanli, tum UiState ve tampon gerektirir; CBMC sscanf modeli ve UiState kurulumu henuz yazilmadi

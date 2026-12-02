@@ -56,7 +56,7 @@ T0=$(date +%s)
 # Ispatlarin dayandigi ATS birimleri: C'leri uygulamanin derlemesiyle ayni patsopt bayraklariyla uretilir.
 UNITS=(src/sys/nzfloat.dats src/draw_engine/color.dats src/draw_engine/mapping.dats src/draw_engine/brush.dats
        src/canvas/dab_pure.dats src/canvas/view_pure.dats src/canvas/stroke_pure.dats src/x11/xi2_pure.dats
-       src/ui/layout.dats)
+       src/ui/layout.dats src/canvas/canvas.dats)
 INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/share")
 gen_unit() {
   local d="$1" b
@@ -138,10 +138,10 @@ run_one() {
   local out="$WORK/$name.$mode.out" t1 t2 rc
   t1=$(date +%s.%N)
   if [ "$mode" = vacuity ]; then
-    ( ulimit -v "$PROOF_MEM_KB"; exec cbmc "${files[@]}" "${CPP[@]}" -D MP_VACUITY --function "$entry" --no-standard-checks \
+    ( ulimit -v "$PROOF_MEM_KB"; exec timeout "${PROOF_TIMEOUT:-600}" cbmc "${files[@]}" "${CPP[@]}" -D MP_VACUITY --function "$entry" --no-standard-checks \
       "${opts[@]+"${opts[@]}"}" ) > "$out" 2>&1
   else
-    ( ulimit -v "$PROOF_MEM_KB"; exec cbmc "${files[@]}" "${CPP[@]}" --function "$entry" "${checks[@]}" "${opts[@]+"${opts[@]}"}" ) > "$out" 2>&1
+    ( ulimit -v "$PROOF_MEM_KB"; exec timeout "${PROOF_TIMEOUT:-600}" cbmc "${files[@]}" "${CPP[@]}" --function "$entry" "${checks[@]}" "${opts[@]+"${opts[@]}"}" ${PROOF_TRACE:+--trace} ) > "$out" 2>&1
   fi
   rc=$?
   t2=$(date +%s.%N)

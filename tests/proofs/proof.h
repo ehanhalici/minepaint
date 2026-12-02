@@ -51,6 +51,15 @@ static inline int d_isnan(double x) { return x != x; }
 static inline int f_finite(float x) { return x == x && x - x == 0.0f; }
 static inline int d_finite(double x) { return x == x && x - x == 0.0; }
 
+/* Yuvarlama sinirlari (yalniz sonlu girdi): komsu binary32 ve ulp. */
+static inline float f_next_up(float x) { /* x sonlu, x != +max */
+  if (x == 0.0f) return bits_f(1u);
+  uint32_t u = f_bits(x);
+  return bits_f((x > 0.0f) ? u + 1u : u - 1u);
+}
+static inline float f_next_down(float x) { return -f_next_up(-x); }
+static inline float f_ulp(float x) { float a = x < 0.0f ? -x : x; return f_next_up(a) - a; }
+
 /* NzF(s) degismezi (src/sys/nzfloat.sats; "ya da NaN" her sinifta). */
 static inline int inv_nz(float x) { return !(x == 0.0f); }             /* s >= 0 */
 static inline int inv_pos(float x) { return inv_nz(x) && !(x <= 0.0f); } /* s >= 1 */

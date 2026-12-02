@@ -127,17 +127,29 @@ static float vcoord(void) {
   return x;
 }
 
-/* Catmull-Rom uc noktalari: t = 0 -> p1 (bit bit degil, deger olarak; -0/+0 esit), t = 1 -> p2 (aday: tam). */
+/* Catmull-Rom uc noktalari: t = 0 -> p1 (deger olarak; -0/+0 esit, tam). */
 void p_catmull_t0(void) {
   float v0 = vcoord(), v1 = vcoord(), v2 = vcoord(), v3 = vcoord();
   float r = L_canvas_stroke_pure__catmull(0.0f, 0.0f, 0.0f, v0, v1, v2, v3);
   MP_CHECK(r == v1, "catmull(t=0) == v1");
   MP_END();
 }
+/* t = 1 -> p2. GUCLU ozellik catmull(1) == v2 YANLIS: karsi ornek v0 = v1 = v2 = v3 = -1.9999999 (0xBFFFFFFF). Bir
+   ara (v2'ye gore ulp) sinir da YANLIS: v0 = v1 = v3 = -2.0 (0xBFFFFFFF), v2 = -0 -> sonuc -1.192093e-7 (ulp(v2) = 2^-149;
+   iptal yuzunden hata komsu degerlerin buyuklugundedir). ADAY (ISPATLANMADI, BEKLIYOR) ozellik, |v| <= 1e30 iken:
+   |catmull(1) - v2| <= K * ulp(M), M = max(|v0|, |v1|, |v2|, |v3|), NaN degil; K = MP_CATMULL_K. */
+#ifndef MP_CATMULL_K
+#define MP_CATMULL_K 32 /* BEKLIYOR: K = 1, 4 yanlis (karsi ornek); 8 ve 64 zaman asimi; ispatlanmadi */
+#endif
+static float fabs_f(float x) { return x < 0.0f ? -x : x; }
 void p_catmull_t1(void) {
   float v0 = vcoord(), v1 = vcoord(), v2 = vcoord(), v3 = vcoord();
   float r = L_canvas_stroke_pure__catmull(1.0f, 1.0f, 1.0f, v0, v1, v2, v3);
-  MP_CHECK(r == v2, "catmull(t=1) == v2");
+  float M = fabs_f(v0);
+  if (fabs_f(v1) > M) M = fabs_f(v1);
+  if (fabs_f(v2) > M) M = fabs_f(v2);
+  if (fabs_f(v3) > M) M = fabs_f(v3);
+  MP_CHECK(!f_isnan(r) && fabs_f(r - v2) <= (float)MP_CATMULL_K * f_ulp(M), "|catmull(t=1) - v2| <= K ulp(M)");
   MP_END();
 }
 #endif
