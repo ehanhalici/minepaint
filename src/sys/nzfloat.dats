@@ -74,12 +74,12 @@ fn flit_dval{n,d:int}(l: FLit(n, d)): double =
     | FL_1024() => 1024.0
     | FL_1000000() => 1000000.0
 
-// Kayan bolmenin kanitli C ilkelleri (sys/checked_int.cats): prelude'un atspre_g0float_div_* islemleri orada tanimsiz
-// simgelere yonlenir (baglama hatasi), bu yuzden bu dosya disinda kayan bolme baglanamaz. Kosul (bolen sifir degil)
-// C'de denetlenmez; bu dosyadaki her cagri yeri onu tipte (NzF(s), s >= 0; FLit(n, d), n > 0) ya da hemen onceki
-// karsilastirmada kurar.
-extern fun mp_nzf_div_float(a: float, b: float): float = "mac#mp_nzf_div_float"
-extern fun mp_nzf_div_double(a: double, b: double): double = "mac#mp_nzf_div_double"
+// Kayan bolmenin kanitli ilkelleri prelude'un `atspre_g0float_div_*` C islevlerine DOGRUDAN baglanir. Bu dosyanin
+// disinda uretilen C'de kayan bolme olmadigini scripts/check_tailcall.py T004 denetler (baglama kapisi yoktur).
+// Kosul (bolen sifir degil) C'de denetlenmez; bu dosyadaki her cagri yeri onu tipte (NzF(s), s >= 0; FLit(n, d), n > 0)
+// ya da hemen onceki karsilastirmada kurar.
+extern fun mp_nzf_div_float(a: float, b: float): float = "mac#atspre_g0float_div_float"
+extern fun mp_nzf_div_double(a: double, b: double): double = "mac#atspre_g0float_div_double"
 
 implement nzf_val(x) = x
 

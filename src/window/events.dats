@@ -5,9 +5,9 @@
 // dondurdugu duz plan (canvas GL eylemi, XI2 isleme, bosluk otomatik tekrari bakisi, cizim duzeni, uyku, log)
 // burada yerine getirilir. Karar ve aritmetik burada YOKTUR (M008: kanit tutan fonksiyon govdesinde hesap yok).
 //
-// Sonlanma (G11): bu dosyada sonlanmayan fonksiyon yoktur. Bir kare `app_step` (C adi minepaint_app_step) toplam bir
+// Sonlanma (G11): bu dosyada sonlanmayan TEK fonksiyon `app_drive`'dir (asagida). Bir kare `app_step` toplam bir
 // adimdir: olay bosaltma ozyinelemesi kare basindaki sayi ile sinirlidir (olcu n - i). Kareleri kullanici cikana kadar
-// tekrarlayan tek sinirsiz dongu guvenilen dis kenardaki C surucusudur (window/driver.cats mp_app_drive). Surucu
+// tekrarlayan tek sinirsiz fonksiyon `app_drive`'dir (burada, ATS; NONTERM_ALLOWED'de adiyla izinli). Surucu
 // hicbir sey sahiplenmez: dunya kutusu (World) burada kurulur, surucuye `!World` olarak odunc verilir ve surucu
 // dondukten sonra burada bozulur (kaynaklar birakilir, oturum kaydedilir).
 #define ATS_DYNLOADFLAG 0
@@ -172,15 +172,31 @@ fn decode_peek(ev: !XEvBuf): PeekInfo =
 fn perform_pending(xio: !X_IO | app: !MpApp): Reply(nk_pending, PendingCount) =
     @{kind = 3, body = app_pending(xio | app)}
 
-fn perform_clock(clk: !CLOCK_IO | ): Reply(nk_clock, double) =
-    @{kind = 6, body = get_time_seconds(clk | )}
+// Saat okunamazsa (gettimeofday hata dondurdu: pratikte hic) tipli ret: tek satir loglanir, zaman 0.0 olur.
+fn read_clock(logio: !LOG_IO, clk: !CLOCK_IO |): double = let
+    val @(ok, t) = get_time_seconds(clk | )
+in
+    if ok then
+        t
+    else let
+        val () = log_error(
+            logio |
+            "{\"level\":\"warn\",\"event\":\"clock_read\",\"status\":\"rejected\",\"reason\":\"gettimeofday_failed\",\"fallback\":\"time_zero\"}"
+        )
+    in
+        0.0
+    end
+end
+
+fn perform_clock(logio: !LOG_IO, clk: !CLOCK_IO |): Reply(nk_clock, double) =
+    @{kind = 6, body = read_clock(logio, clk |)}
 
 fn perform_read(
-    xio: !X_IO, clk: !CLOCK_IO | app: !MpApp,
+    xio: !X_IO, clk: !CLOCK_IO, logio: !LOG_IO | app: !MpApp,
     ev: !XEvBuf
 ): Reply(nk_xevent, XInput) = let
     val () = app_next_event(xio | app, ev)
-    val now = get_time_seconds(clk | )
+    val now = read_clock(logio, clk |)
 in
     @{kind = 4, body = decode_xevent(ev, app_wm_delete(app), now)}
 end
@@ -242,7 +258,14 @@ fn perform_follow{n,nb:int}(xio: !X_IO, logio: !LOG_IO | r: &WorldRec(n, nb), p:
 fn handle_event{n,nb:int}(
     gio: !GL_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | r: &WorldRec(n, nb)
 ): void = let
-    val p = app_on_event(r.model, perform_read(xio, clk | r.app, r.ev), r.canvas, r.ca, r.inp, r.ui)
+    val p = app_on_event(
+        r.model,
+        perform_read(xio, clk, logio | r.app, r.ev),
+        r.canvas,
+        r.ca,
+        r.inp,
+        r.ui
+    )
     val () = perform_canvas(gio | r.canvas, r.ca, p.canvas)
 in
     perform_follow(xio, logio | r, p)
@@ -335,7 +358,7 @@ fn step_frame{n,nb:int}(
     val d = app_drain_plan(perform_pending(xio | r.app))
     val () = report_drain(logio | d.verdict)
     val () = drain(gio, clk, xio, logio | 0, d.count, r)
-    val fp = app_frame_plan(r.model, perform_clock(clk | ), r.ui)
+    val fp = app_frame_plan(r.model, perform_clock(logio, clk |), r.ui)
     val () = present(gio | r, fp)
     val () = report_frame_rejects(logio | take_frame_rejects(r), 0)
     val () = report_sleep(logio | sleep_usec(clk | fp.sleep_usec))
@@ -343,8 +366,8 @@ in
     app_continues(r.model)
 end
 
-// C surucusunun cagirdigi adim (window/driver.cats): kutuyu odunc alir, bir kare isler, kutuyu geri verir.
-extern fun app_step{n,nb:int}(w: !World(n, nb)): bool = "ext#minepaint_app_step"
+// Tek kare adimi (toplam): kutuyu odunc alir, bir kare isler, kutuyu geri verir; devam (true) ya da cik (false).
+extern fun app_step{n,nb:int}(w: !World(n, nb)): bool
 
 implement app_step(w) = let
     val+ @WORLD(gio, xio, logio, clk, fsio | r) = w
@@ -354,8 +377,11 @@ in
     more
 end
 
-// Guvenilen dis kenar: `while (minepaint_app_step(w)) {}`; kutuyu yalniz odunc alir.
-extern fun app_drive{n,nb:int}(w: !World(n, nb)): void = "mac#mp_app_drive"
+// Uygulamanin TEK sonlanmayan fonksiyonu (scripts/check_rules.py NONTERM_ALLOWED: `src/window/events.dats:app_drive`):
+// kare adimini kullanici cikis isteyene kadar tekrarlar. Etkisi `!ntm` icerir ve metrigi yoktur; ozyineleme kuyruk
+// konumundadir, uretilen C bir `goto` dongusudur (scripts/check_tailcall.py T001 cagri cizgesinde cevrim gormez).
+// Kutuyu okumaz, kopyalamaz, serbest birakmaz: `!World` odunc alir. Canlilik tiple degil duman testleriyle sinanir.
+fun app_drive{n,nb:int}(w: !World(n, nb)):<!all> void = if app_step(w) then app_drive(w) else ()
 
 // Tahsis sayaci isareti (MINEPAINT_MEMCHECK=3; sys/mem_io.sats): butun baslangic tahsisleri (olay tamponlari, girdi
 // durumu, oturum tamponlari, dunya kutusu) bittikten sonra oturum yuklemesinden once (load_start), surucuden once

@@ -6,6 +6,8 @@ set -u
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT" || exit 1
+# shellcheck source=scripts/cflags.sh
+. "$ROOT/scripts/cflags.sh"   # MP_SYSFLAGS: cmake/c_sysflags.txt (tek liste)
 
 if [ -z "${PATSHOME:-}" ]; then
   echo "HATA: PATSHOME tanimli degil (nix-shell icinde calistirin)" >&2
@@ -56,11 +58,11 @@ check_hats() {
 while IFS= read -r f; do check_hats "$f"; done < <(find src -name '*.hats' | sort)
 
 # G30 elle yazilmis C -Werror (+ -Wconversion -Wsign-conversion -Wfloat-conversion): cprelude.h ve ice aldigi .cats,
-# sys/checked_int.cats (cmake/hand_c_probe.c sondasi) ve memalloc.c, uygulama bayraklariyla (CMakeLists.txt ile ayni).
+# (cmake/hand_c_probe.c sondasi) ve memalloc.c, uygulama bayraklariyla (CMakeLists.txt ile ayni).
 if command -v clang > /dev/null 2>&1; then
   HAND_C_FLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -Werror -Wconversion -Wsign-conversion -Wfloat-conversion
                 -U_FORTIFY_SOURCE -O0 -g -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
-                -include src/sys/cprelude.h -DGL_GLEXT_PROTOTYPES -DATS_MEMALLOC_USER)
+                "${MP_SYSFLAGS[@]}" -include src/sys/cprelude.h -DATS_MEMALLOC_USER)
   for c in cmake/hand_c_probe.c src/sys/memalloc.c; do
     total=$((total + 1))
     if ! clang "${HAND_C_FLAGS[@]}" -c -o /dev/null "$c" > "$TC_LOG" 2>&1; then
@@ -133,6 +135,7 @@ run_gate "kural kapisi oz-sinamasi" python3 scripts/check_rules.py --selftest
 run_gate "modul kapisi oz-sinamasi" python3 scripts/check_modules.py --selftest
 run_gate "AST kapisi oz-sinamasi" python3 scripts/check_ast.py --selftest
 run_gate "kuyruk-cagri kapisi oz-sinamasi" python3 scripts/check_tailcall.py --selftest
+run_gate "C baglama kapisi oz-sinamasi" python3 scripts/check_c_bindings.py --selftest
 run_gate "paranoyak denetci oz-sinamasi" python3 scripts/check_paranoid.py --selftest
 run_gate "paranoyak kabul tablosu (bayat satir yok)" python3 scripts/check_paranoid.py --kabul-ozet
 

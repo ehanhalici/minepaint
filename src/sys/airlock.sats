@@ -5,8 +5,16 @@
 // statik kanita cevrildi. Calisma zamani indeks kapilari (`airlock_below`/`airlock_span`/`airlock_word`/
 // `airlock_cstr_at`) ATS tarafinda yoktur: indeks `Ix(n)` ile kanitlanir. Kalan olumcul satirlar yalniz C
 // sinirindadir: ayirici hatasi (sys/memalloc.c). Tamsayi tasmasi tipte kanitlanir (sys/bounded_int.hats); kanitsiz
-// int islemi baglanamaz (sys/checked_int.cats), calisma zamani tasma durusu yoktur.
+// int islemi uretilen C'de bulunamaz (scripts/check_tailcall.py T003), calisma zamani tasma durusu yoktur.
+// `airlock_int` ve `airlock_cstr_len` bos argumanli sablondur (`fun{}`): bildirimleri burada (tek sabit; staload edilen
+// sablon govdeleri baska birimde orneklenirken ayni sabiti gormeli), govdeleri sys/airlock.hats'ta; kullanan birim hats'i
+// #include eder (C yardimcisi yoktur).
 
-fun airlock_cstr_len(s: string): [k:nat] int(k) = "mac#airlock_cstr_len"
-// Dinamik int degerini indeks terimine yukseltir (kisit yok; yalniz olcu/sinir terimi olarak kullanilir).
-fun airlock_int(i: int): [n:int] int(n) = "mac#airlock_int"
+// NUL'a kadar en fazla AIRLOCK_CAP bayt sayan sinir korumasi (strnlen(3) + ATS siniri).
+fun{} airlock_cstr_len(s: string): [k:nat] int(k)
+// Dinamik int degerini indeks terimine yukseltir (kisit yok; yalniz olcu/sinir terimi olarak kullanilir). Girdi tanim geregi
+// tipsiz dis tamsayidir; parametre adsiz yazilir (acik yuzde ciplak `int` parametresi denetimi bu hava kilidi icin anlamsiz).
+fun{} airlock_int(int): [n:int] int(n)
+
+// libc strnlen(3): s NUL'la biter (ATS `string`), sonuc <= cap.
+fun c_strnlen(s: string, cap: size_t): size_t = "mac#strnlen"

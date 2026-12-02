@@ -30,7 +30,7 @@ implement main0() = let
     val k = 5
     (* dogrusal kapanis (yigin disi cloptr): prelude'un *_cloptr tuketicisi onu cagirip serbest birakir;
        cast'siz tipli yol (G01) *)
-    (* tamsayi aritmetigi yalniz kanitli islemlerle (G20, sys/checked_int.cats baglama kapisi): k = 5, 5 + 1 = 6 *)
+    (* tamsayi aritmetigi yalniz kanitli islemlerle (G20, scripts/check_tailcall.py T003): k = 5, 5 + 1 = 6 *)
     val f = lam (acc: int, x: &int >> int?!): int =<cloptr1> if x = 1 then k + 1 else acc
     val s = string_append("ab", "cd")
     val txt = text_new(32)

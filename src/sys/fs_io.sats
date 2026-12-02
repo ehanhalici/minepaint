@@ -48,5 +48,6 @@ fun fflush{l:agz}(pf: !FS_IO | f: !FileP(l)): int = "mac#fflush"
 fun fileno{l:agz}(pf: !FS_IO | f: !FileP(l)): int = "mac#fileno"
 fun fsync(pf: !FS_IO | fd: int): int = "mac#fsync"
 fun rename{n,m:int}(pf: !FS_IO | old: !Text(n), new: !Text(m)): int = "mac#rename"
-fun getenv_or_empty(pf: !FS_IO | name: string): string = "mac#mp_getenv_or_empty"
+// getenv(3); ortam degiskeni yoksa bos dize (gerceklemesi sys/libc.dats: Stropt0 + stropt_is_some/stropt_unsome).
+fun getenv_or_empty(pf: !FS_IO | name: string): string = "ext#getenv_or_empty"
 fun mkdir{n:int}(pf: !FS_IO | path: !Text(n), mode: uint): int = "mac#mkdir"

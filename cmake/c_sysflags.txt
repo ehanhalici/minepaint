@@ -1,0 +1,38 @@
+# cmake/c_sysflags.txt
+# TEK kaynak: elle yazilmis C'nin ve uretilen C'nin ihtiyac duydugu sistem basliklari ve ozellik makrolari.
+# Her satir BIR komut satiri parcasidir (bos satirlar ve `#` ile baslayanlar atlanir). `-include X` iki satirdir.
+# Okuyanlar: CMakeLists.txt, scripts/verify.sh, scripts/negative_tests.sh, scripts/xi2_tests.sh,
+# scripts/check_c_bindings.py, scripts/check_tailcall.py, tests/{alloc,app,canvas,engine,ui}/run.sh
+# (scripts/cflags.sh ve scripts/cflags.py bu dosyayi okur). Bu liste `-include src/sys/cprelude.h`'den ONCE gelir.
+-D_GNU_SOURCE
+-DGL_GLEXT_PROTOTYPES
+-include
+math.h
+-include
+stdlib.h
+-include
+string.h
+-include
+stdio.h
+-include
+unistd.h
+-include
+sys/time.h
+-include
+time.h
+-include
+sys/stat.h
+-include
+GL/gl.h
+-include
+GL/glext.h
+-include
+GL/glx.h
+-include
+X11/Xlib.h
+-include
+X11/Xutil.h
+-include
+X11/keysym.h
+-include
+X11/cursorfont.h

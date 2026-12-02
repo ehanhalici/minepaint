@@ -26,17 +26,20 @@ Kural:
   T001 C cagri cizgesinde ozyineleme (oz ya da karsilikli) ve BOUNDED_RECURSION'da degil;
        BOUNDED_RECURSION'da olup artik ozyinelemeli olmayan (bayat) satir da T001'dir.
   T003 src/ altindaki HER ATS biriminin (INT_PREFIXES: cekirdek, canvas/ui, kabuk, sys) C'sinde prelude isaretli
-       tamsayi islemi (`+ - * / mod nmod neg abs succ pred`, int/lint/llint) yoktur. Tamsayi aritmetigi yalniz
-       BOUNDED_INT_HATS islemleriyle yapilir: onlar sonucun [INT_MIN, INT_MAX] icinde oldugunu tipte ister (cozucu her
-       cagri yerinde kanitlar) ve kanitli C ilkellerine (sys/checked_int.cats mp_proved_*_int) gider, prelude
-       islemine degil. Prelude'dan gelen islem (indekssiz g0 int aritmetigi, dogrudan g1int_add cagrisi, int islemi
-       kullanan prelude sablonu) kanitsizdir; checked_int.cats onlari tanimsiz simgelere yonlendirir (baglama hatasi),
-       bu kural ayni seyi kaynak yeriyle bildirir. Yer, patsopt'un `emit_instr: loc0 = <dosya>` yorumundan alinir.
-  T004 kayan bolme (float/double/ldouble `/`, `g0float_div`, kanitli ilkel mp_nzf_div_*) yalniz FLOAT_DIV_OWNER
-       biriminin (src/sys/nzfloat.dats) C'sinde bulunur: bolenin sifir olmadigi NzF(s) tipinde ya da sahibin kendi
-       karsilastirmasinda kurulur. Kaynak metinde float `/` (indekssiz, asiri yuklenmis) regex'le ayirt edilemez;
-       uretilen C'de her kayan bolme `atspre_g0float_div_<tur>` cagrisidir. checked_int.cats ayni cagrilari tanimsiz
-       simgelere yonlendirir (baglama hatasi); sahip mp_nzf_div_* kanitli ilkellerini kullanir.
+       tamsayi islemi (`+ - * / mod nmod neg abs succ pred`; int, sint, lint, llint, int8/16/32/64, ssize, intptr;
+       `atspre_g0int_*` ve `atspre_g1int_*` adlari) yoktur. Tamsayi aritmetigi yalniz BOUNDED_INT_HATS islemleriyle
+       yapilir: onlar sonucun [INT_MIN, INT_MAX] icinde oldugunu tipte ister (cozucu her cagri yerinde kanitlar) ve
+       prelude'un int32 C islevlerine DOGRUDAN baglanir (`mac#atspre_g0int_{add,sub,mul,neg,div,nmod}_int32`; int32_t
+       LP64'te `int`'tir: scripts/check_c_bindings.py sizeof(int) == 4'u derleme zamaninda denetler). Baglama kapisi
+       (eski checked_int.cats'in tanimsiz simgeleri) YOKTUR: bu tarama tek kapidir. Muafiyet YALNIZ bu alti `_int32`
+       adin, uretilen C'de KAYNAGI (patsopt'un `emit_instr: loc0 = <dosya>` yorumu, `--debug`) BOUNDED_INT_HATS olan
+       cagrilaridir; baska yerde (ornegin elle yazilmis bir `mac#atspre_g0int_add_int32` baglamasi ya da
+       indekssiz g0 aritmetigi) ayni ad da bayraklanir. Yer yoksa ("?") muaf sayilmaz.
+  T004 kayan bolme (float/double/ldouble `/`, `g0float_div`) yalniz FLOAT_DIV_OWNER biriminin (src/sys/nzfloat.dats)
+       C'sinde bulunur: bolenin sifir olmadigi NzF(s) tipinde ya da sahibin kendi karsilastirmasinda kurulur.
+       Kaynak metinde float `/` (indekssiz, asiri yuklenmis) regex'le ayirt edilemez; uretilen C'de her kayan bolme
+       `atspre_g0float_div_<tur>` cagrisidir. Sahip bu islevlere `mac#` ile dogrudan baglanir (baglama kapisi yoktur);
+       baska birimde ayni cagri T004'tur (tests/tailcall_fixtures/intop_fdiv_*.dats, intop_unproved_float_div.dats).
   T005 G03'un arac zinciri ikizi: patsopt her `assume X`'i uretilen C'de `ATSassume(<sats yolu>__X)` yazar ve
        pats_ccomp_basics.h onu ilklendirilmis global tanima acar; ayni tipin ikinci assume'u ayni birimde derleme
        (redefinition), baska birimde baglama (multiple definition) hatasidir. Kural: src/ birimlerinin C'sindeki her
@@ -58,6 +61,8 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from cflags import sysflags  # noqa: E402  (cmake/c_sysflags.txt: tek bayrak listesi)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SRC = os.path.join(ROOT, "src")
@@ -73,10 +78,26 @@ BOUNDED_RECURSION = {
 # T003: tasmasi tipte kanitlanan tamsayi aritmetigi kapisi (bkz. ust aciklama).
 INT_PREFIXES = ("src/",)
 BOUNDED_INT_HATS = "src/sys/bounded_int.hats"
-INT_OP = re.compile(r"atspre_g[01]int_(?:add|sub|mul|div|mod|nmod|neg|abs|succ|pred)_(?:int|lint|llint)\(")
+INT_OP = re.compile(r"atspre_g[01]int_(?:add|sub|mul|div|mod|nmod|neg|abs|succ|pred)_"
+                    r"(?:int|sint|lint|llint|int8|int16|int32|int64|ssize|intptr)\(")
+# T003 muafiyeti: yalniz kaynagi BOUNDED_INT_HATS olan bu alti kanitli int32 ilkeli.
+PROVED_INT32 = frozenset("atspre_g0int_%s_int32" % o for o in ("add", "sub", "mul", "neg", "div", "nmod"))
+# Eski baglama-reddi testlerinin (tests/runtime/int_*_unproved, float_div_unproved) T003/T004 fiksturleri:
+# fikstur -> bayraklanmasi gereken tam kume. "unproved bir islem reddedilir" ozelligi artik tarama ile sinanir.
+UNPROVED_FIXTURES = {
+    # (kaynaktaki `+ - * ~` ve literal islemleri g1int_* olarak cikar; her fiksturun asil islemi ilk siradadir)
+    "intop_unproved_add.dats": {"atspre_g1int_add_int"},
+    "intop_unproved_sub.dats": {"atspre_g1int_sub_int", "atspre_g1int_neg_int"},
+    "intop_unproved_mul.dats": {"atspre_g1int_mul_int", "atspre_g1int_add_int"},
+    "intop_unproved_neg.dats": {"atspre_g1int_neg_int", "atspre_g1int_sub_int"},
+    "intop_unproved_div_zero.dats": {"atspre_g0int_div_int", "atspre_g1int_sub_int"},
+    "intop_unproved_div_min.dats": {"atspre_g0int_div_int", "atspre_g1int_neg_int", "atspre_g1int_sub_int"},
+    "intop_unproved_abs.dats": {"atspre_g1int_abs_int", "atspre_g1int_neg_int", "atspre_g1int_sub_int"},
+    "intop_unproved_float_div.dats": {"T004:atspre_g0float_div_float"},
+}
 # T004: kayan bolme yalniz sahipte (bkz. ust aciklama).
 FLOAT_DIV_OWNER = "src/sys/nzfloat.dats"
-FLOAT_DIV_OP = re.compile(r"(?:atspre_g0float_div_(?:float|double|ldouble)|mp_nzf_div_(?:float|double))\(")
+FLOAT_DIV_OP = re.compile(r"atspre_g[01]float_div_(?:float|double|ldouble)\(")
 # T005: assume <-> ATSassume (bkz. ust aciklama).
 ATSASSUME_RE = re.compile(r"^ATSassume\((\w+)\)", re.M)
 ASSUME_GUARD = "_ATS_CCOMP_ASSUME_CHECK_NONE_"
@@ -88,8 +109,9 @@ def is_core(rel):
 
 
 def scan_intops(cfile, pattern=INT_OP):
-    """Uretilen C'de prelude isaretli int islemleri: [(kaynak:satir, islem)] (BOUNDED_INT_HATS govdeleri de
-    prelude islemi cagirmaz; muafiyet yoktur). pattern=FLOAT_DIV_OP ile T004 kayan bolmeleri."""
+    """Uretilen C'de prelude isaretli int islemleri: [(kaynak:satir, islem)]. Kaynagi BOUNDED_INT_HATS olan alti
+    kanitli int32 ilkeli (PROVED_INT32) harictir; baska her prelude int islemi (ve baska yerdeki ayni adlar) doner.
+    pattern=FLOAT_DIV_OP ile T004 kayan bolmeleri (muafiyetsiz)."""
     out, loc = [], None
     with open(cfile, errors="replace") as fh:
         for line in fh:
@@ -98,12 +120,15 @@ def scan_intops(cfile, pattern=INT_OP):
                 loc = (m.group(1), m.group(2))
             for op in pattern.findall(line):
                 src = loc[0] if loc else "?"
+                if pattern is INT_OP and op.rstrip("(") in PROVED_INT32 and loc and \
+                        os.path.relpath(src, ROOT) == BOUNDED_INT_HATS:
+                    continue
                 where = "%s:%s" % (os.path.relpath(src, ROOT) if os.path.isabs(src) else src, loc[1] if loc else "?")
                 out.append((where, op.rstrip("(")))
     return sorted(set(out))
 
 
-# patsopt ciktisinin ust bilgisi (calisma zamani basliklari + prelude CATS + kullanici prelude); .cats sondalari bunu onden alir.
+# patsopt ciktisinin ust bilgisi (calisma zamani basliklari + prelude CATS); .cats sondalari bunu onden alir.
 CATS_PREAMBLE = (
     '#include "pats_ccomp_config.h"' "\n"
     '#include "pats_ccomp_basics.h"' "\n"
@@ -135,9 +160,6 @@ CATS_PREAMBLE = (
     '#include "prelude/CATS/arrayref.cats"' "\n"
     '#include "prelude/CATS/matrix.cats"' "\n"
     '#include "prelude/CATS/matrixptr.cats"' "\n"
-    '#ifdef _ATS_CCOMP_PRELUDE_USER_' "\n"
-    '#include _ATS_CCOMP_PRELUDE_USER_' "\n"
-    '#endif' "\n"
 )
 
 
@@ -152,11 +174,9 @@ def patshome():
 
 def clang_flags():
     ph = patshome()
-    return ["-std=gnu99", "-w", "-I", SRC, "-I", os.path.join(SRC, "draw_engine"),
-            "-DGL_GLEXT_PROTOTYPES", "-DATS_MEMALLOC_USER",
-            '-D_ATS_CCOMP_PRELUDE_USER_="sys/checked_int.cats"',
-            "-include", os.path.join(SRC, "sys", "cprelude.h"),
-            "-I", ph, "-I", os.path.join(ph, "ccomp", "runtime")]
+    return (["-std=gnu99", "-w", "-I", SRC, "-I", os.path.join(SRC, "draw_engine")] + sysflags() +
+            ["-DATS_MEMALLOC_USER", "-include", os.path.join(SRC, "sys", "cprelude.h"),
+             "-I", ph, "-I", os.path.join(ph, "ccomp", "runtime")])
 
 
 def patsopt_flags():
@@ -411,7 +431,14 @@ def selftest(jobs):
              ("ats", os.path.join("tests", "tailcall_fixtures", "intop_bad.dats")),
              ("ats", os.path.join("tests", "tailcall_fixtures", "intop_good.dats")),
              ("ats", os.path.join("tests", "tailcall_fixtures", "intop_fdiv_bad.dats")),
-             ("ats", os.path.join("tests", "tailcall_fixtures", "intop_fdiv_good.dats"))]
+             ("ats", os.path.join("tests", "tailcall_fixtures", "intop_fdiv_good.dats")),
+             ("ats", os.path.join("tests", "tailcall_fixtures", "intop_wide_bad.dats"))]
+    # eski tests/runtime/*_unproved baglama-reddi testlerinin T003/T004 karsiliklari (UNPROVED_FIXTURES)
+    units += [("ats", os.path.join("tests", "tailcall_fixtures", f)) for f in sorted(UNPROVED_FIXTURES)]
+    # Sonlanmayan ama kuyruk konumunda ozyineleme (src/window/events.dats app_drive kalibi) uretilen C'de goto'dur:
+    # cagri cizgesinde cevrim ve T001 yoktur.
+    # (tests/ast_fixtures/g11_nonterm.dats: drive_ok / drive_bad, check_ast.py selftest ile ortak fikstur)
+    units += [("ats", os.path.join("tests", "ast_fixtures", "g11_nonterm.dats"))]
     results, errors, intops = run_units(units, jobs, {})
     if errors:
         print('selftest: fikstur uretilemedi: %s' % errors)
@@ -433,8 +460,8 @@ def selftest(jobs):
     seen = {}
     for rel, defs, _ in results:
         seen[os.path.basename(rel)] = {ats_name(n) for n in defs}
-    must = {"good_tail.dats": {"fact_acc", "ev_t"}, "good_loop.c": {"c_fact_loop"}}
-    for f in ("good_tail.dats", "good_loop.c"):
+    must = {"good_tail.dats": {"fact_acc", "ev_t"}, "good_loop.c": {"c_fact_loop"}, "g11_nonterm.dats": {"drive_ok", "drive_bad"}}
+    for f in ("good_tail.dats", "good_loop.c", "g11_nonterm.dats"):
         g = got.get(f, set())
         miss = must[f] - seen.get(f, set())
         st = "ok" if not g and not miss else "HATA" + (" (islev cozulmedi: %s)" % sorted(miss) if miss else "")
@@ -447,7 +474,10 @@ def selftest(jobs):
         gi.setdefault(os.path.basename(rel), set()).add(op)
     for f, w in (("intop_bad.dats", {"atspre_g0int_add_int", "atspre_g1int_sub_int"}), ("intop_good.dats", set()),
                  ("intop_fdiv_bad.dats", {"T004:atspre_g0float_div_float", "T004:atspre_g0float_div_double"}),
-                 ("intop_fdiv_good.dats", set())):
+                 ("intop_fdiv_good.dats", set()),
+                 ("intop_wide_bad.dats", {"atspre_g0int_add_int32", "atspre_g0int_add_lint", "atspre_g0int_mul_llint",
+                                          "atspre_g0int_sub_ssize", "atspre_g0int_succ_int", "atspre_g0int_pred_int"})
+                 ) + tuple(UNPROVED_FIXTURES.items()):
         g = gi.get(f, set())
         st = "ok" if g == w else "HATA"
         if g != w:

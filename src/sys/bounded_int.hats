@@ -3,41 +3,42 @@
 // Uygulamanin her ATS birimi (cekirdek, canvas/ui, kabuk) bu dosyayi icine alir. Indekssiz (g0) int bu islemlere
 // uymaz ve prelude'un g0 islemine gider; src/ altindaki hicbir birimin uretilen C'sinde prelude int islemi
 // olmadigini check_tailcall.py T003 denetler.
-// Govdeler kanitli C ilkellerini (sys/checked_int.cats mp_proved_*_int) cagirir: islem kosulu (sonuc
+// Govdeler prelude'un int32 C ilkellerine DOGRUDAN baglanir (`atspre_g0int_*_int32`; int32_t LP64'te `int`'tir,
+// sizeof(int) == 4 scripts/check_c_bindings.py'de derleme zamaninda denetlenir): islem kosulu (sonuc
 // [INT_MIN, INT_MAX] icinde; bolmede bolunen dogal, bolen pozitif) asagidaki baglama imzasindadir, yani her cagri
-// yerinde cozucu tarafindan kanitlanir. Prelude'un int islemleri checked_int.cats'te tanimsiz simgelere
-// yonlendirilir: kanitsiz bir islem baglamada hata verir (calisma zamani denetimi ve olumcul durus yoktur).
+// yerinde cozucu tarafindan kanitlanir. Kanitsiz prelude islemi (`atspre_g0int_*_int`, lint, llint, ...) bu
+// dosyanin disinda uretilen C'de bulunamaz: tek kapi scripts/check_tailcall.py T003'tur (baglama kapisi yoktur).
 #ifndef MINEPAINT_BOUNDED_INT_HATS
 #define MINEPAINT_BOUNDED_INT_HATS
 
-staload "sys/airlock.sats"
+#include "sys/airlock.hats"
 staload "sys/screen_px.sats"
 staload "sys/bounded_int.sats"
 
-// Kanitli ilkeller: kosul imzadadir (bounded_int.sats ile ayni); C govdesi kosul altinda tasmaz ve sifira bolmez.
+// Kanitli ilkeller: kosul imzadadir (bounded_int.sats ile ayni); prelude govdesi kosul altinda tasmaz ve sifira bolmez.
 extern fun mp_proved_add_int{i,j:int | INT_MIN <= i + j; i + j <= INT_MAX}(
     x: int(i),
     y: int(j)
-):<> int(i + j) = "mac#mp_proved_add_int"
+):<> int(i + j) = "mac#atspre_g0int_add_int32"
 extern fun mp_proved_sub_int{i,j:int | INT_MIN <= i - j; i - j <= INT_MAX}(
     x: int(i),
     y: int(j)
-):<> int(i - j) = "mac#mp_proved_sub_int"
+):<> int(i - j) = "mac#atspre_g0int_sub_int32"
 extern fun mp_proved_mul_int{i,j:int | INT_MIN <= i * j; i * j <= INT_MAX}(
     x: int(i),
     y: int(j)
-):<> int(i * j) = "mac#mp_proved_mul_int"
+):<> int(i * j) = "mac#atspre_g0int_mul_int32"
 extern fun mp_proved_neg_int{i:int | INT_MIN <= ~i; ~i <= INT_MAX}(
     x: int(i)
-):<> int(~i) = "mac#mp_proved_neg_int"
+):<> int(~i) = "mac#atspre_g0int_neg_int32"
 extern fun mp_proved_div_int{i:nat}{j:pos}(
     x: int(i),
     y: int(j)
-):<> int(i / j) = "mac#mp_proved_div_int"
+):<> int(i / j) = "mac#atspre_g0int_div_int32"
 extern fun mp_proved_nmod_int{i:nat}{j:pos}(
     x: int(i),
     y: int(j)
-):<> [r:nat | r < j] int(r) = "mac#mp_proved_nmod_int"
+):<> [r:nat | r < j] int(r) = "mac#atspre_g0int_nmod_int32"
 
 implement{} bounded_add(x, y) = mp_proved_add_int(x, y)
 

@@ -11,33 +11,61 @@ staload "sys/nzfloat.sats"
 #include "sys/airlock.hats"
 #include "sys/bounded_int.hats"
 
-typedef mp_timeval = $extype_struct "mp_timeval" of {
+// Saat ve uyku dogrudan libc'ye baglanir (C yardimcisi yoktur). Yapilar `$extype_struct` ile, ikisi de LP64'te
+// iki `long` alanlidir (time_t, suseconds_t, long). Sonuc int'i ATS'te tuketilir: sifirdan farkli donus tipli ret olur.
+typedef mp_timeval = $extype_struct "struct timeval" of {
     tv_sec = lint,
     tv_usec = lint
 }
 
-extern fun c_sleep_usec(usec: uint): int = "mac#mp_sleep_usec"
-extern fun c_gettimeofday(tv: &mp_timeval): void = "mac#mp_gettimeofday"
+typedef mp_timespec = $extype_struct "struct timespec" of {
+    tv_sec = lint,
+    tv_nsec = lint
+}
 
+extern fun c_gettimeofday(tv: &mp_timeval, tz: ptr null): int = "mac#gettimeofday"
+extern fun c_nanosleep(req: &mp_timespec, rem: ptr null): int = "mac#nanosleep"
+extern fun c_getenv(name: string): Stropt0 = "mac#getenv"
+
+// POSIX gettimeofday basarida 0, hatada -1 doner (Linux: yalniz gecersiz isaretci, burada tv bir yigin degiskenidir ve
+// tz NULL; yani pratikte hic). Hata deger olarak doner: @(false, 0.0); cagiran (window/events.dats) tek satir loglar.
 implement get_time_seconds(pf | ) = let
     var tv: mp_timeval
     val () = tv.tv_sec := 0L
     val () = tv.tv_usec := 0L
-    val () = c_gettimeofday(tv)
-    val sec = g0int2float_lint_double(tv.tv_sec)
-    val usec = g0int2float_lint_double(tv.tv_usec)
+    val r = c_gettimeofday(tv, the_null_ptr)
 in
-    g0float_add_double(sec, dlit_div(usec, FL_1000000()))
+    if r = 0 then let
+        val sec = g0int2float_lint_double(tv.tv_sec)
+        val usec = g0int2float_lint_double(tv.tv_usec)
+    in
+        @(true, g0float_add_double(sec, dlit_div(usec, FL_1000000())))
+    end else
+        @(false, 0.0)
+end
+
+implement getenv_or_empty(pf | name) = let
+    val v = c_getenv(name)
+in
+    // getenv NULL ise (degisken tanimsiz) bos dize: belgelenmis sozlesme (fs_io.sats), hata degil
+    if stropt_is_some(v) then stropt_unsome(v) else ""
 end
 
 implement log_error(pf | msg) = fprintln!(stderr_ref, msg)
 
-// mp_sleep_usec (nanosleep, tv_nsec < 1e9 kurulu: EINVAL yok) yalniz sinyalle erken uyanmada (EINTR) -1 doner.
-implement sleep_usec(pf | usec) =
-    if c_sleep_usec(usec) = 0 then
+// nanosleep: tv_nsec = (usec mod 1e6) * 1000 < 1e9 her zaman kurulur (isaretsiz bolme/kalan; tasma yok: tv_sec <= 4294,
+// tv_nsec < 1e9 uint'e sigar), yani EINVAL yoktur; tek hata yolu sinyalle erken uyanmadir (EINTR, -1).
+implement sleep_usec(pf | usec) = let
+    var ts: mp_timespec
+    val () = ts.tv_sec := g0uint2int_uint_lint(g0uint_div_uint(usec, 1000000u))
+    val () =
+        ts.tv_nsec := g0uint2int_uint_lint(g0uint_mul_uint(g0uint_mod_uint(usec, 1000000u), 1000u))
+in
+    if c_nanosleep(ts, the_null_ptr) = 0 then
         SleepFull()
     else
         SleepInterrupted()
+end
 
 // --- Bellek sinirinin tek yeri (kural R10): ham tahsis/serbest birakma yalniz bu dosyada cagrilir. ---
 // G25: heap_new/heap_free ATS_MALLOC/ATS_MFREE ile AYNI ayiricidir (src/sys/memalloc.c, ATS_MEMALLOC_USER);

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # G25 ayirici testleri: tests/alloc/*.dats, uygulama ile AYNI ayirici ve bayraklarla derlenir
-# (ATS_MEMALLOC_USER, cprelude.h -include, checked_int.cats, src/sys/memalloc.c) ve ayrica
+# (ATS_MEMALLOC_USER, cmake/c_sysflags.txt + cprelude.h -include, src/sys/memalloc.c) ve ayrica
 # -DMINEPAINT_MEMALLOC_TEST_HOOKS (MINEPAINT_ALLOC_FAIL_AT kancasi; uygulamada yoktur).
 # Her test sys/libc.dats + sys/effect_root.dats ile baglanir (heap_new/heap_free, mem_io, env_open/env_close).
 # Dosya basi yonergeler:
@@ -13,6 +13,8 @@ set -u
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT" || exit 1
+# shellcheck source=scripts/cflags.sh
+. "$ROOT/scripts/cflags.sh"   # MP_SYSFLAGS: cmake/c_sysflags.txt (tek liste)
 
 if [ -z "${PATSHOME:-}" ]; then
   echo "HATA: PATSHOME tanimli degil (nix-shell icinde calistirin)" >&2
@@ -23,8 +25,8 @@ INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/sha
 # shellcheck disable=SC2206
 SAN=(${ALLOC_TEST_SANITIZE:-})
 CFLAGS=(-std=gnu99 -O0 -g -w -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
-        -include src/sys/cprelude.h -DGL_GLEXT_PROTOTYPES -DATS_MEMALLOC_USER -DMINEPAINT_MEMALLOC_TEST_HOOKS
-        '-D_ATS_CCOMP_PRELUDE_USER_="sys/checked_int.cats"' "${SAN[@]}")
+        "${MP_SYSFLAGS[@]}" -include src/sys/cprelude.h -DATS_MEMALLOC_USER -DMINEPAINT_MEMALLOC_TEST_HOOKS
+        "${SAN[@]}")
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 

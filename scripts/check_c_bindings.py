@@ -3,9 +3,10 @@
 sayisi, tip sinifi (tamsayi / kayan / isaretci / yapi / void) ve tamsayi/kayan genisligi clang'in gordugu C
 bildirimiyle ayni olmalidir.
 
-Yontem: src/sys/cprelude.h'i (CMake ile ayni -include, -I ve -D bayraklariyla; x11/event.cats, x11/xi2_raw.cats ve
-window/driver.cats onun icinden gelir) ve uretilen birimlerin onekini (ATS calisma zamani + prelude CATS +
-_ATS_CCOMP_PRELUDE_USER_ = sys/checked_int.cats; kanitli int ilkelleri orada) iceren bir sonda birimi
+Yontem: cmake/c_sysflags.txt bayraklarini (sistem basliklari; CMake ile ayni liste) ve src/sys/cprelude.h'i (CMake ile ayni
+-include, -I ve -D bayraklariyla; x11/event.cats ve x11/xi2_raw.cats onun icinden gelir) ve uretilen birimlerin onekini
+(ATS calisma zamani + prelude CATS; kanitli int/kayan ilkeller prelude'un kendi atspre_g0int_*_int32 / atspre_g0float_div_*
+islevleridir) iceren bir sonda birimi
 `clang -Xclang -ast-dump=json -fsyntax-only` ile cozulur; ust duzey FunctionDecl dugumlerinin parametre
 tipleri (desugaredQualType) ATS imzasiyla karsilastirilir. Makrolar `clang -E -dM` ile okunur.
 ATS tarafi: `|` oncesi kanit parametreleri silinir; `!T`, `T >> U` -> T; `&T` -> isaretci; int/bool/uint ->
@@ -21,7 +22,9 @@ Kurallar:
   B005 genislik farkli (ayni sinif)
   B006 ATS tipi cozulemedi (siniflandirilamadi)
   B007 `$extval(T, "C ifadesi")` sabiti: ifade C'de (ayni sonda biriminde) tamsayi sabit ifadesi degil ya da degeri
-       ATS tamsayi tipi T'nin araligina sigmiyor (derleme zamani _Static_assert ile denetlenir); T tamsayi degilse B006
+       ATS tamsayi tipi T'nin araligina sigmiyor (derleme zamani _Static_assert ile denetlenir); T tamsayi degilse B006.
+       Ayrica ATS `int` / bounded_int.hats'in `atspre_g0int_*_int32` baglamalari icin sizeof(int) == 4 ve
+       atstype_int32'nin `int` olmasi (LP64) derleme zamaninda denetlenir; saglanmazsa B007 (int_genislik).
 Ayni genislikte isaret farki yalniz not olarak sayilir (`--notlar` ile yazilir).
 Kip: RULE_MODE; `--strict` hepsini engelleyici yapar. `--ozet` kural basina sayi verir.
 """
@@ -36,6 +39,7 @@ from collections import Counter
 sys.dont_write_bytecode = True   # scripts/__pycache__ birakma
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from check_rules import mask_source  # noqa: E402
+from cflags import sysflags  # noqa: E402  (cmake/c_sysflags.txt: tek bayrak listesi)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SRC = os.path.join(ROOT, "src")
@@ -56,7 +60,8 @@ INT_W = {
 }
 UNSIGNED = {"uint", "usint", "uchar", "byte", "ulint", "ullint", "size_t", "uintptr", "uint8", "uint16", "uint32", "uint64", "Size_t", "sizeLt"}
 FLT_W = {"float": 32, "double": 64, "ldouble": 128}
-PTR_NAMES = {"ptr", "Ptr", "Ptr0", "Ptr1", "cPtr0", "cPtr1", "string", "String", "String0", "String1", "strptr", "Strptr0",
+PTR_NAMES = {"ptr", "Ptr", "Ptr0", "Ptr1", "cPtr0", "cPtr1", "string", "String", "String0", "String1", "Stropt0", "Stropt1",
+             "stropt", "strptr", "Strptr0",
              "Strptr1", "strnptr", "ref", "arrayref", "arrayptr", "FILEref", "FILEptr", "cptr", "boxed"}
 PROOF_DECL = ("absview", "absprop", "dataprop", "dataview", "absviewt@ype")
 BOXED_DECL = ("abstype", "absvtype", "absviewtype", "datatype", "datavtype", "dataviewtype")
@@ -341,27 +346,61 @@ def check_extvals(extvals, tmpdir):
 def clang_flags():
     ph = os.environ.get("PATSHOME", "")
     f = ["-std=gnu99", "-Wno-unused-command-line-argument", "-I", os.path.join(ROOT, "src"),
-         "-I", os.path.join(ROOT, "src/draw_engine"), "-DGL_GLEXT_PROTOTYPES", "-DATS_MEMALLOC_USER",
+         "-I", os.path.join(ROOT, "src/draw_engine")] + sysflags() + ["-DATS_MEMALLOC_USER",
          "-include", os.path.join(ROOT, "src/sys/cprelude.h")]
     if ph:
         f += ["-I", ph, "-I", os.path.join(ph, "ccomp/runtime")]
     return f
 
 
+PRELUDE_CATS = ("basics", "integer", "pointer", "integer_long", "integer_size", "integer_short", "bool", "char",
+                "float", "integer_ptr", "integer_fixed", "memory", "string", "strptr", "fprintf", "filebas",
+                "list", "option", "array", "arrayptr", "arrayref", "matrix", "matrixptr")
+RUNTIME_HEADERS = ("pats_ccomp_config.h", "pats_ccomp_basics.h", "pats_ccomp_typedefs.h", "pats_ccomp_instrset.h",
+                   "pats_ccomp_memalloc.h", "pats_ccomp_memalloca.h", "pats_ccomp_exception.h")
+
+
+def write_prelude_includes(fh):
+    """uretilen birimlerin oneki (scripts/check_tailcall.py CATS_PREAMBLE ile ayni sira)."""
+    if os.environ.get("PATSHOME"):
+        for h in RUNTIME_HEADERS:
+            fh.write('#include "%s"\n' % h)
+        for c in PRELUDE_CATS:
+            fh.write('#include "prelude/CATS/%s.cats"\n' % c)
+
+
+def check_int_width(tmpdir, extra=()):
+    """B007: bounded_int.hats prelude'un atspre_g0int_*_int32 islevlerine baglanir ve ATS `int` ile degistirilebilir
+    kullanir; bu yalniz sizeof(int) == 4 ve atstype_int32 == int iken dogrudur (LP64). Dondurur [(kural, dosya, metin)]."""
+    probe = os.path.join(tmpdir, "c_int_width_probe.c")
+    with open(probe, "w") as fh:
+        write_prelude_includes(fh)
+        fh.write('#ifndef MP_B007_INT_BYTES\n#define MP_B007_INT_BYTES 4\n#endif\n'
+                 '_Static_assert(sizeof(int) == MP_B007_INT_BYTES, "mp_b007_sizeof_int");\n'
+                 '_Static_assert(__builtin_types_compatible_p(atstype_int32, int), "mp_b007_int32_is_int");\n'
+                 '_Static_assert(__builtin_types_compatible_p(atstype_int, int), "mp_b007_atstype_int_is_int");\n'
+                 'int mp_c_int_width_probe;\n')
+    cc = os.environ.get("CC_PROBE", "clang")
+    p = subprocess.run([cc] + clang_flags() + list(extra) + ["-fsyntax-only", "-Wno-c11-extensions", probe],
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    err = p.stderr.decode(errors="replace")
+    res = []
+    for tag, what in (("mp_b007_sizeof_int", "sizeof(int) != 4"), ("mp_b007_int32_is_int", "atstype_int32 `int` degil"),
+                      ("mp_b007_atstype_int_is_int", "atstype_int `int` degil")):
+        if tag in err:
+            res.append(("B007", "src/sys/bounded_int.hats", "B007 src/sys/bounded_int.hats: int_genislik: %s "
+                        "(atspre_g0int_*_int32 baglamalari ATS `int` ile uyumsuz)" % what))
+    if p.returncode != 0 and not res:
+        sys.stderr.write(err[-2000:])
+        raise SystemExit("check_c_bindings: int genislik sondasi derlenemedi")
+    return res
+
+
 def c_side(tmpdir):
     probe = os.path.join(tmpdir, "c_bindings_probe.c")
     with open(probe, "w") as fh:
-        # uretilen birimlerin oneki (scripts/check_tailcall.py CATS_PREAMBLE ile ayni sira) + kullanici prelude'u
-        fh.write("/* G18 sonda birimi: cprelude.h (zorla dahil) + ATS calisma zamani/prelude + checked_int.cats */\n")
-        if os.environ.get("PATSHOME"):
-            for h in ("pats_ccomp_config.h", "pats_ccomp_basics.h", "pats_ccomp_typedefs.h", "pats_ccomp_instrset.h",
-                      "pats_ccomp_memalloc.h", "pats_ccomp_memalloca.h", "pats_ccomp_exception.h"):
-                fh.write('#include "%s"\n' % h)
-            for c in ("basics", "integer", "pointer", "integer_long", "integer_size", "integer_short", "bool", "char",
-                      "float", "integer_ptr", "integer_fixed", "memory", "string", "strptr", "fprintf", "filebas",
-                      "list", "option", "array", "arrayptr", "arrayref", "matrix", "matrixptr"):
-                fh.write('#include "prelude/CATS/%s.cats"\n' % c)
-            fh.write('#include "sys/checked_int.cats"\n')
+        fh.write("/* G18 sonda birimi: cmake/c_sysflags.txt + cprelude.h (zorla dahil) + ATS calisma zamani/prelude */\n")
+        write_prelude_includes(fh)
         fh.write("int mp_c_bindings_probe;\n")
     cc = os.environ.get("CC_PROBE", "clang")
     ast = subprocess.run([cc] + clang_flags() + ["-fsyntax-only", "-Xclang", "-ast-dump=json", probe],
@@ -415,7 +454,22 @@ def desugar_c(t, typedefs, depth=0):
     return t
 
 
+def selftest():
+    """B007 int genislik denetiminin ates ettigini kanitlar: gercek makinede sessiz, beklenen genislik 8 sanilinca
+    (-DMP_B007_INT_BYTES=8) B007 verir."""
+    with tempfile.TemporaryDirectory() as td:
+        ok_run = check_int_width(td)
+        bad_run = check_int_width(td, extra=["-DMP_B007_INT_BYTES=8"])
+    ok = not ok_run and len(bad_run) == 1 and bad_run[0][0] == "B007"
+    print("selftest B007 int_genislik: gercek=%d beklenen=0, yanlis_genislik=%d beklenen=1 %s" % (
+        len(ok_run), len(bad_run), "ok" if ok else "HATA"))
+    print("check_c_bindings --selftest: %s" % ("OK" if ok else "BASARISIZ"))
+    return 0 if ok else 1
+
+
 def main(argv):
+    if "--selftest" in argv:
+        return selftest()
     strict = "--strict" in argv
     notes_on = "--notlar" in argv
     ozet = "--ozet" in argv
@@ -425,7 +479,7 @@ def main(argv):
     extvals = collect_extvals(srcs)
     with tempfile.TemporaryDirectory() as td:
         funcs, typedefs, macros = c_side(td)
-        ext_res = check_extvals(extvals, td)
+        ext_res = check_extvals(extvals, td) + check_int_width(td)
     out = list(ext_res)
     notes = []
 

@@ -703,7 +703,7 @@ fn xi2_handle_motion_event(
     now: double,
     inp: !InputState
 ): void =
-    if raw_is_null(raw_data) != 0 then
+    if raw_is_null(raw_data) then
         ()
     else let
         val @(ok, did) = ix_try(c_xi2_raw_deviceid(pf | raw_data), XI2_MAX_DEVICES)

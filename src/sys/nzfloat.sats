@@ -61,8 +61,8 @@ typedef UnitF = NzF(~1)
 typedef NnF = NzF(~2)
 
 // Okuma ve bolme (bolen tipte sifir degil). Kayan bolmenin TEK yeri bu sahiptir: baska birimin uretilen C'sinde
-// float/double bolme yoktur (scripts/check_tailcall.py T004) ve prelude'un kayan bolmesi baglanmaz
-// (sys/checked_int.cats: atspre_g0float_div_* tanimsiz simgelere yonlenir; tests/runtime/float_div_unproved.dats).
+// float/double bolme yoktur (scripts/check_tailcall.py T004; tests/tailcall_fixtures/intop_fdiv_bad.dats ve
+// intop_unproved_float_div.dats bunun negatif fiksturleridir).
 fun nzf_val{s:int}(x: NzF(s)): float
 fun nzf_div{s:nat}(a: float, b: NzF(s)): float
 // Pozitif literal double bolen: `a / <literal>` (double; literal metni flit_val kolunun `f` soneksiz halidir, G03f).

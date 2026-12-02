@@ -7,7 +7,13 @@ endif()
 find_program(MINEPAINT_CLANG clang REQUIRED)
 set(CMAKE_C_COMPILER "${MINEPAINT_CLANG}" CACHE FILEPATH "clang" FORCE)
 set(CMAKE_EXE_LINKER_FLAGS "" CACHE STRING "" FORCE)
-set(CMAKE_C_FLAGS "-Wall -Wextra -Wshadow -pedantic -I${CMAKE_SOURCE_DIR}/src -include ${CMAKE_SOURCE_DIR}/src/sys/cprelude.h -U_FORTIFY_SOURCE" CACHE STRING "" FORCE)
+# Sistem basliklari ve ozellik makrolari (_GNU_SOURCE, GL_GLEXT_PROTOTYPES, -include <baslik>): TEK liste
+# cmake/c_sysflags.txt (scripts/cflags.sh ve cflags.py de onu okur); cprelude.h'den ONCE -include edilir.
+file(STRINGS "${CMAKE_SOURCE_DIR}/cmake/c_sysflags.txt" MINEPAINT_SYSFLAGS_LIST REGEX "^[^#]")
+list(FILTER MINEPAINT_SYSFLAGS_LIST EXCLUDE REGEX "^[ \t]*$")
+string(REPLACE ";" " " MINEPAINT_SYSFLAGS "${MINEPAINT_SYSFLAGS_LIST}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/cmake/c_sysflags.txt")
+set(CMAKE_C_FLAGS "-Wall -Wextra -Wshadow -pedantic -I${CMAKE_SOURCE_DIR}/src ${MINEPAINT_SYSFLAGS} -include ${CMAKE_SOURCE_DIR}/src/sys/cprelude.h -U_FORTIFY_SOURCE" CACHE STRING "" FORCE)
 set(CMAKE_C_FLAGS_DEBUG "-O0 -g" CACHE STRING "" FORCE)
 set(CMAKE_C_FLAGS_RELEASE "-O3 -flto=thin -march=native -funroll-loops -fomit-frame-pointer -fvectorize -fslp-vectorize -DNDEBUG" CACHE STRING "" FORCE)
 
@@ -21,8 +27,6 @@ if("${PATSHOME}" STREQUAL "")
 endif()
 
 include_directories("${PATSHOME}" "${PATSHOME}/ccomp/runtime")
-
-add_definitions(-DGL_GLEXT_PROTOTYPES)
 
 find_package(X11 REQUIRED)
 if(NOT X11_Xi_FOUND OR NOT EXISTS "${X11_Xi_LIB}")
@@ -91,14 +95,13 @@ set(MINEPAINT_ALLOC_C_SOURCES "${CMAKE_SOURCE_DIR}/src/sys/memalloc.c")
 
 add_executable(minepaint ${GENERATED_C_SOURCES} ${MINEPAINT_ALLOC_C_SOURCES})
 target_compile_definitions(minepaint PRIVATE ATS_MEMALLOC_USER)
-# G20: uretilen her C biriminde prelude CATS dosyalarindan sonra src/sys/checked_int.cats dahil edilir: kanitli int
-# ilkelleri (sys/bounded_int.hats) oradadir ve prelude'un isaretli int/lint/llint + - * / mod neg abs succ pred
-# islemleri tanimsiz simgelere yonlendirilir (kanitsiz islem = baglama hatasi; calisma zamani denetimi yok).
-# (-I src ve -include src/sys/cprelude.h CMAKE_C_FLAGS'tedir; MP_NORETURN oradan gelir.)
-target_compile_definitions(minepaint PRIVATE [=[_ATS_CCOMP_PRELUDE_USER_="sys/checked_int.cats"]=])
+# G20: kanitli int ilkelleri (sys/bounded_int.hats) prelude'un atspre_g0int_*_int32 C islevlerine, kanitli kayan bolme
+# (sys/nzfloat.dats) atspre_g0float_div_*'a dogrudan baglanir; baglama kapisi YOKTUR. Kanitsiz prelude int/kayan
+# bolme islemi uretilen C'de bulunmamali: tek kapi scripts/check_tailcall.py T003/T004'tur.
+# (-I src, cmake/c_sysflags.txt ve -include src/sys/cprelude.h CMAKE_C_FLAGS'tedir; MP_NORETURN oradan gelir.)
 
 # G30 -Werror: ELLE YAZILMIS C uyarisizdir ve uyari hatadir. memalloc.c dogrudan; uretilen birimlere giren elle
-# yazilmis basliklar (cprelude.h, x11/*.cats, window/driver.cats, sys/checked_int.cats) cmake/hand_c_probe.c sondasiyla
+# yazilmis basliklar (cprelude.h, x11/*.cats) cmake/hand_c_probe.c sondasiyla
 # (ATS calisma zamani/prelude basliklari orada susturulur). Ikisinde de ayrica -Wconversion -Wsign-conversion
 # -Wfloat-conversion: elle yazilmis C'de ortuk daraltma ve float->int donusumu yoktur. Uretilen C (patsopt ciktisi)
 # -Werror ALMAZ: patsopt'un kod bicimi -Wunused-label, -Wstrict-prototypes, -Wunused-parameter, -Wunused-function,

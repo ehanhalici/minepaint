@@ -5,4 +5,5 @@
 absview RAW_LIVE
 abst@ype MpRaw = ptr
 
-fun raw_is_null(r: MpRaw): int = "mac#mp_ptr_is_null"
+// Ham veri isaretcisi NULL mu (prelude'un `atspre_ptr_is_null` C islevi; C yardimcisi yoktur).
+fun raw_is_null(r: MpRaw): bool = "mac#atspre_ptr_is_null"

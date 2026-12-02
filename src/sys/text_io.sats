@@ -4,7 +4,7 @@
 staload "sys/buf.sats"
 
 // Bicimleme sonucu: >= 0 yazilmak istenen bayt sayisi (>= cap ise cikti kesildi; tampon yine de muhurlu Text'tir),
-// ~1 bicimleme hatasi. Deger C adaptorunde (cprelude.h mp_snprintf_*) bu araliga normalize edilir.
+// ~1 bicimleme hatasi. Deger gerceklemede (sys/text_io.dats fmt_len) bu araliga normalize edilir.
 typedef FmtLen = [r:int | r >= ~1] int(r)
 
 fun mp_snprintf_f{n:pos}(

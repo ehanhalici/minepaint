@@ -2,7 +2,7 @@
 # Canvas GL iz testi (X sunucusu ve libGL GEREKMEZ; her zaman kosar).
 #
 # GERCEK canvas birimleri (src/canvas/*.dats: GL kabugu ve saf dosyalari) + gl/gl.dats + firca motoru + katalog + sys
-# birimleri uygulama ile AYNI ayirici ve bayraklarla (ATS_MEMALLOC_USER, cprelude.h -include, checked_int.cats,
+# birimleri uygulama ile AYNI ayirici ve bayraklarla (ATS_MEMALLOC_USER, cmake/c_sysflags.txt + cprelude.h -include,
 # src/sys/memalloc.c) derlenir ve kaydedici GL'e (tests/canvas/gl_record.c) baglanir: -lGL/-lX11 YOKTUR, canvas
 # kaydedicide olmayan bir GL simgesi isteseydi baglama basarisiz olurdu. Surucu (tests/canvas/canvas_trace.c)
 # yalniz canvas'in acik yuzunu kullanan deterministik bir senaryo kosar; her GL cagrisi tam arguman bitleriyle
@@ -28,6 +28,8 @@ set -u
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT" || exit 1
+# shellcheck source=scripts/cflags.sh
+. "$ROOT/scripts/cflags.sh"   # MP_SYSFLAGS: cmake/c_sysflags.txt (tek liste)
 
 if [ -z "${PATSHOME:-}" ]; then
   echo "HATA: PATSHOME tanimli degil (nix-shell icinde calistirin)" >&2
@@ -39,8 +41,8 @@ SAN=(${CANVAS_TEST_SANITIZE:-${RUNTIME_TEST_SANITIZE:-}})
 INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/share")
 CFLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O0 -g
         -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
-        -include src/sys/cprelude.h -DATS_MEMALLOC_USER
-        '-D_ATS_CCOMP_PRELUDE_USER_="sys/checked_int.cats"' "${SAN[@]}")
+        "${MP_SYSFLAGS[@]}" -include src/sys/cprelude.h -DATS_MEMALLOC_USER
+        "${SAN[@]}")
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-canvas.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 

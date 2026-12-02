@@ -15,7 +15,10 @@ Kurallar (eski, hepsi engelleyici):
   R3 `praxi` hicbir yerde yok (aksiyom yok; etki kanitlari sahip dosyada yerel dataview'dur, sys/capability.sats);
      `extern prfun` hicbir yerde yok
   R4 `mp_id_ptr` .dats/.hats icinde adlandirilamaz (yalniz .sats ve cprelude.h)
-  R5 kendini cagiran fun/fnx metrik (.<...>.) tasimali; istisna yoktur (sonsuz dongu ATS'te yok: window/driver.cats)
+  R5 kendini cagiran fun/fnx metrik (.<...>.) tasimali. TEK istisna NONTERM_ALLOWED'deki adlandirilmis `dosya:fonksiyon`
+     (bugun `src/window/events.dats:app_drive`, kare dongusunun surucusu): metriksiz olabilir ama basligi `!ntm` (ya da
+     `!all`) etkisini acikca tasimali ve ozyineleme kuyruk konumunda olmali (uretilen C goto dongusudur; T001 cevrimsiz).
+     Listede olmayan ikinci bir metriksiz ozyineleme R5'tir; listede olup artik metriksiz/ozyinelemeli olmayan satir G28s
   R6 fonksiyon govdesi icinde `case-` yok (duz `case` icin G05)
   R8 ptr tabanli sinir hava kilidi ailesi (airlock_*_n, airlock_alloc) yok: tamponlar tipli arrayref + Ix(n)
   R9 `gl*` (GL) bildirimleri yalniz src/gl/gl_io.sats icinde (GL_IO efekt kaniti); glX* yalniz src/gl/glx.sats
@@ -23,7 +26,8 @@ Kurallar (eski, hepsi engelleyici):
   R11 etki bildirimleri tek yerde: X11 sunucu cagrilari (X*, mp_x_*, c_xi2_query_*/cookie_get|free_data...; salt veri okuyucular serbest) x11/x_io.sats; dosya/ortam (fopen..getenv) sys/fs_io.sats; zaman (gettimeofday, usleep) sys/libc.dats + clock_io.sats
   R13 odunc "gorunum" tipi yok: MpText/MpXEvent/MpSwa/MpHints/MpDisplay/MpVisual/MpXVisual/MpGlCtx yasak (sahipli Buf(k)/Display + `!`)
   R15 joker kolu yok: `| _ =>` yasak (kapsamli case+; dis dunya tamsayilari tipli tablolarla ayristirilir)
-  R16 .cats/.h icinde algoritma yok: for/while yalniz sinir korumasi airlock_cstr_len'de (algoritma ATS'tedir)
+  R16 .cats/.h/.c icinde algoritma yok: for/while yalniz R16_LOOP_ALLOWED'deki sinir korumalarinda (bugun liste bos:
+      airlock_cstr_len ve C surucusu ATS'e tasindi)
   R19 Text(n) NUL kaniti (tip durumu): `!Text` alan C islemleri yalniz salt okurlardir; yazicilar `!Text(n) >> TextRaw(n)` tipindedir ve ancak text_seal ile Text'e doner
   R18 etki kaniti kuruculari (EFF_X/EFF_GL/EFF_LOG/EFF_CLOCK/EFF_FS) yalniz kanit ureten kaynak modullerde
       (CAP_SITES: window, effect_root). Ikinci savunma hattidir: asil sinir tiptedir (WIN_IO/ENV_IO yalniz sahip
@@ -48,9 +52,10 @@ Kurallar (garanti adli; .agents/skills/ats2-safety-guarantees/SKILL.md G01..G30)
        sirasini KESIN korur (pozitiflik ve lo < hi statik kisittan binary32 degerine tasinir)
   G03d kayan bolme yalniz FLOAT_DIV_OWNER (src/sys/nzfloat.dats): `g0float_div*`/`g1float_div*`, kanitli ilkel
        `mp_nzf_div_*`, yerel `f_div`/`d_div` yardimcisi ve bir kayan literalin bolunen ya da bolen oldugu `/`.
-       Metin sezgisidir (degisken / degisken ayirt edilemez); kesin ikizi uretilen C'de check_tailcall.py T004 ve
-       baglama kapisi sys/checked_int.cats'tir
-  G04  `g1ofg0*`, `g0ofg1*` hicbir yerde (yukseltme yalniz airlock_int + `if`)
+       Metin sezgisidir (degisken / degisken ayirt edilemez); kesin ikizi uretilen C'de check_tailcall.py T004'tur
+       (baglama kapisi yoktur)
+  G04  `g1ofg0*`, `g0ofg1*` G04_ALLOWED disinda hicbir yerde (bugun yalniz `src/sys/airlock.hats`: airlock_int =
+       prelude g1ofg0; yukseltme her yerde `airlock_int` + `if`)
   G05  kapsamli eslesme: duz `case` (case+ degil), `val-`, `$showtype`
   G05b joker kolu: `| x =>` (ciplak kucuk harfli degisken) ve demet jokeri `| (_, _) =>`; yalniz o eslesmenin
        diger tum kollari int/char sabiti (ya da sabit demeti) ise izinli (`| _ =>` R15'te)
@@ -67,8 +72,8 @@ Kurallar (garanti adli; .agents/skills/ats2-safety-guarantees/SKILL.md G01..G30)
        edilip C adiyla disa verilen fonksiyon muaf
   G17  src altindaki her .cats/.h/.c C_SOURCES listesinde
   G26  sonuc atilamaz: `val _ = ...` ve `val _ad = ...` yasaktir (gerekce yorumu da kabul edilmez). Sonuc tipli
-       tuketilir (kapsamli eslesme, bool kosulu) ya da bilgi tasimayan C donusu `.cats`/`cprelude.h` icinde void
-       adaptorle tek denetlenmis satirda atilir (sozlesme yorumuyla); test gozlemi icin ayri yuz bildirilir
+       tuketilir (kapsamli eslesme, bool kosulu); C islevi sonucu (gettimeofday, nanosleep, snprintf, ...) ATS'te
+       bagli dogrudan donus degeri olarak dallanilir; test gozlemi icin ayri yuz bildirilir
   G12  kuyruk konumu: her ozyineleme cevrimindeki (oz cagri ve ayni `and` grubu) cagri kuyruk konumunda olmali
        ya da BOUNDED_RECURSION'da (dosya, adlar, statik sinir, gerekce) listelenmeli. Metin sezgisi: cagridan
        once `then/else/in/andalso/orelse/=>/begin/||/&&` ya da govde basi, sonra `end/)/|/else/and/where` ya da
@@ -87,7 +92,7 @@ Kurallar (garanti adli; .agents/skills/ats2-safety-guarantees/SKILL.md G01..G30)
   G28r ratchet asimi: scripts/rules.toml [ratchet.KURAL] icinde dosyanin gercek sayisi donmus sayiyi asti
   G28s bayat muafiyet: donmus sayi gercekten buyuk / dosyada 0 ihlal; ya da "burada izinli" listesinin
        (EXT_BOUNDARY, BIND_BOUNDARY, C_SOURCES, CAP_SITES, TEXT_C_ALLOWED, R16_LOOP_ALLOWED,
-       BOUNDED_RECURSION) bir satiri artik hicbir ihlali muaf tutmuyor. ASSUME_OWNERS / ASSUME_ALLOWED zaten tam
+       NONTERM_ALLOWED, G04_ALLOWED, BOUNDED_RECURSION) bir satiri artik hicbir ihlali muaf tutmuyor. ASSUME_OWNERS / ASSUME_ALLOWED zaten tam
        sayi esitligiyle denetlenir (G03, R2). Bayat denetimi yalniz tam agacta (`--src` yokken) kosar.
 
 Ratchet: rules.toml'da `[ratchet.KURAL]` tablosu olan kuralin ihlalleri tek tek engellemez (rapor olarak
@@ -343,10 +348,9 @@ def check_misc(s):
 
 # R16: C'de dongu yalniz bu (dosya -> fonksiyon adlari) sinir korumalarinda. Liste yalniz kuculur; dongusu
 # kalmayan ya da artik var olmayan satir G28s (bayat muafiyet) hatasidir.
+# Bos: airlock_cstr_len (strnlen + ATS siniri, sys/airlock.hats) ve kare dongusu (events.dats app_drive, NONTERM_ALLOWED)
+# ATS'e tasindi; C'de dongu kalmadi.
 R16_LOOP_ALLOWED = {
-    "src/sys/cprelude.h": ("airlock_cstr_len",),   # NUL'a kadar en fazla MP_AIRLOCK_CAP bayt sayan sinir korumasi
-    # Uygulamanin tek sinirsiz tekrari (guvenilen dis kenar): ATS adimi toplamdir, kareleri bu dongu tekrarlar
-    "src/window/driver.cats": ("mp_app_drive",),
 }
 
 C_FUNC_HDR = re.compile(r"^(?:static\s+|inline\s+|extern\s+|const\s+|unsigned\s+|signed\s+|MP_NORETURN\s+)*[A-Za-z_][\w\s\*]*?\b(\w+)\s*\([^;]*$")
@@ -624,7 +628,21 @@ def check_assume(srcs):
             violations.append(("G03", owner, "G03 %s: assume %s tam bir kez beklenir, bulundu: %d" % (owner, name, cnt)))
 
 
+# G04: `g1ofg0*`/`g0ofg1*` yalniz bu dosyalarda (airlock_int'in govdesi prelude'un g1ofg0'udur). Liste yalniz kuculur.
+G04_ALLOWED = (
+    "src/sys/airlock.hats",
+)
+
 # --- R5 ozyineleme --------------------------------------------------------------------------------
+
+# R5/G11: metriksiz (sonlanmayan) ozyinelemenin TEK izni: adlandirilmis `dosya:fonksiyon`. Uygulamanin kare dongusu
+# surucusudur: `app_step` toplam bir kare adimidir, `app_drive` onu kullanici cikana kadar tekrarlar (basligi `!ntm`/`!all`
+# etkisini acikca tasir; ozyineleme kuyruk konumundadir, uretilen C goto'dur: check_tailcall.py T001 cevrimsiz).
+# Liste yalniz kuculur; satir eklemek tasarim karari ister (G28 HEAD'e gore buyumeyi raporlar); satir artik metriksiz
+# ozyinelemeli degilse G28s (bayat) hatasidir. check_ast.py G11 ayni listeyi ice alir.
+NONTERM_ALLOWED = (
+    "src/window/events.dats:app_drive",
+)
 
 HDR = re.compile(r"^([ \t]*)(fun|fnx)[ \t]+(?:\{[^}]*\}[ \t]*)*(\w+)")
 TOP = re.compile(r"^(fun|fn|fnx|implement|extern|val|datatype|dataviewtype|datavtype|typedef|vtypedef|macdef|staload|#|and|local|overload|stadef|sortdef|praxi|prfun|prfn|primplement|absview|absvtype|abst|assume)")
@@ -702,6 +720,13 @@ def check_recursion(s):
         if ".<" in hdr:
             continue
         if not re.search(r"\b%s\s*\(" % re.escape(name), blob):
+            continue
+        key = "%s:%s" % (rel(s.path), name)
+        if key in NONTERM_ALLOWED:
+            if re.search(r"!ntm|!all", hdr):
+                table_use["NONTERM_ALLOWED"][key] += 1
+            else:
+                report("R5", s.path, idx + 1, "izinli sonlanmayan fonksiyon %s basliginda `!ntm` etkisi yok" % name)
             continue
         report("R5", s.path, idx + 1, "ozyineleme metriksiz: %s" % name)
 
@@ -1047,7 +1072,10 @@ def check_lines(s):
         if re.search(r"\bcastvwtp\w*|\$solver_assert\b", b):
             report("G02", path, n, "denetimsiz donusum/varsayim yasak", raw)
         if re.search(r"\bg1ofg0\w*|\bg0ofg1\w*", b):
-            report("G04", path, n, "g1ofg0/g0ofg1 yasak (airlock_int + if)", raw)
+            if rel(path) in G04_ALLOWED:
+                table_use["G04_ALLOWED"][rel(path)] += 1
+            else:
+                report("G04", path, n, "g1ofg0/g0ofg1 yasak (airlock_int + if)", raw)
         if re.search(r"\bcase(?![+\-\w])", b) or re.search(r"\bval-", b) or re.search(r"\$showtype\b", b):
             report("G05", path, n, "duz case / val- / $showtype yasak", raw)
         if G06_RE.search(b):
@@ -1156,22 +1184,21 @@ def check_bare_int(s):
 # G16: C'ye baglanan ("mac#"/"ext#"/"sta#") ve ATS'te gerceklenmeyen bildirimler yalniz bu sinir dosyalarinda.
 # Liste bugunku yerlerden turetildi (ATS'te implement edilen ve C adiyla disa verilenler muaf); yalniz kuculur.
 BIND_BOUNDARY = (
-    "src/sys/airlock.sats",     # airlock_int / airlock_cstr_len C ilkelleri (cprelude.h)
-    "src/sys/bounded_int.hats", # kanitli int ilkelleri mp_proved_*_int (checked_int.cats; kosul imzada)
-    "src/sys/nzfloat.dats",     # kanitli kayan bolme ilkelleri mp_nzf_div_* (checked_int.cats; kosul tipte, G03d/T004)
+    "src/sys/airlock.sats",     # strnlen (airlock_cstr_len'in siniri)
+    "src/sys/bounded_int.hats", # kanitli int ilkelleri: prelude atspre_g0int_{add,sub,mul,neg,div,nmod}_int32 (kosul imzada)
+    "src/sys/nzfloat.dats",     # kanitli kayan bolme ilkelleri: prelude atspre_g0float_div_* (kosul tipte, G03d/T004)
     "src/sys/buf.sats",         # mp_text_byte
     "src/sys/libc.sats",        # libm, sscanf
-    "src/sys/libc.dats",        # heap, zaman, stderr
-    "src/sys/text_io.dats",     # snprintf yazicilari
+    "src/sys/libc.dats",        # heap, zaman (gettimeofday, nanosleep), getenv, stderr
+    "src/sys/text_io.dats",     # snprintf (arguman turu basina bir baglama)
     "src/sys/fs_io.sats",       # dosya/ortam (FS_IO)
     "src/gl/gl_io.sats",        # GL cagrilari ve sabitleri (GL_IO)
     "src/gl/glx.sats",          # glX*
     "src/x11/x_io.sats",        # X11 sunucu cagrilari (X_IO)
     "src/x11/event.sats",       # XEvent alan okuyuculari (event.cats)
-    "src/x11/raw_box.sats",     # mp_ptr_is_null
+    "src/x11/raw_box.sats",     # raw_is_null: prelude atspre_ptr_is_null
     "src/x11/xi2.dats",         # XI2 cihaz listesi okuyuculari (xi2_raw.cats)
     "src/x11/xi2_axis.dats",    # XI2 eksen maskesi okuyuculari (xi2_raw.cats)
-    "src/window/events.dats",   # mp_app_drive (C surucusu, window/driver.cats)
 )
 
 BIND_RE = re.compile(r'"(mac|ext|sta)#(\w*)"')
@@ -1221,12 +1248,10 @@ def check_bindings(srcs):
 
 # G17: src altindaki C kaynaklari (yalniz bu liste; yeni C dosyasi tasarim karari ister).
 C_SOURCES = (
-    "src/sys/cprelude.h",       # zorla dahil edilen C on eki (-include)
-    "src/sys/checked_int.cats", # G20 kanitli int ilkelleri + prelude int islemi baglama kapisi (_ATS_CCOMP_PRELUDE_USER_)
+    "src/sys/cprelude.h",       # zorla dahil edilen C on eki (-include; sistem basliklari cmake/c_sysflags.txt'te)
     "src/sys/memalloc.c",       # G25 ATS_MEMALLOC_USER sayan ayirici (tek C birimi)
     "src/x11/event.cats",       # XEvent alan okuyuculari
     "src/x11/xi2_raw.cats",     # XI2 ham olay okuyuculari
-    "src/window/driver.cats",   # olay dongusu C surucusu (tek sinirsiz tekrar; ATS adimi minepaint_app_step)
 )
 
 
@@ -1314,6 +1339,8 @@ def exemption_tables():
         "CAP_SITES": list(CAP_SITES),
         "TEXT_C_ALLOWED": list(TEXT_C_ALLOWED),
         "R16_LOOP_ALLOWED": ["%s:%s" % (f, fn) for f, fns in R16_LOOP_ALLOWED.items() for fn in fns],
+        "NONTERM_ALLOWED": list(NONTERM_ALLOWED),
+        "G04_ALLOWED": list(G04_ALLOWED),
         "BOUNDED_RECURSION": ["%s:%s" % (e[0], ",".join(e[1])) for e in BOUNDED_RECURSION],
     }
 
@@ -1328,7 +1355,7 @@ def check_stale_tables():
 
 # G28 buyume denetimi: bu adlarin HEAD'deki (git show HEAD:scripts/check_rules.py) degerine gore buyumesi raporlanir.
 GROWTH_TABLES = ("ASSUME_ALLOWED", "ASSUME_OWNERS", "EXT_BOUNDARY", "BIND_BOUNDARY", "C_SOURCES", "CAP_SITES",
-                 "TEXT_C_ALLOWED", "R16_LOOP_ALLOWED", "BOUNDED_RECURSION")
+                 "TEXT_C_ALLOWED", "R16_LOOP_ALLOWED", "NONTERM_ALLOWED", "G04_ALLOWED", "BOUNDED_RECURSION")
 EXEMPTION_TABLES = GROWTH_TABLES + ("RATCHET",)   # check_paranoid.py PX00 bunlari bosaltir
 
 
@@ -1579,6 +1606,43 @@ def selftest():
     good = got_f == [7, 8, 10, 11]
     print("selftest G18f bicim dizeleri -> %s %s" % (got_f, "ok" if good else "HATA beklenen [7, 8, 10, 11]"))
     ok &= good
+    # R5 NONTERM_ALLOWED: izinli `dosya:fonksiyon` (!ntm basligiyla) sessiz; ayni dosyadaki ikinci metriksiz fonksiyon,
+    # ayni adin baska dosyadaki kopyasi ve !ntm'siz izinli satir R5 verir; kullanilmayan satir G28s'tir.
+    def r5_case(path, text, expect_lines, label):
+        del violations[:]
+        table_use.clear()
+        sx = Src(os.path.join(ROOT, path), text)
+        check_recursion(sx)
+        got_l = sorted(int(re.search(r":(\d+) ", t).group(1)) for r, _, t in violations if r == "R5")
+        good = got_l == expect_lines
+        print("selftest R5 %-44s -> %s %s" % (label, got_l, "ok" if good else "HATA beklenen %s" % expect_lines))
+        return good
+    drive = "fun app_drive{n:int}(w: !W(n)):<!all> void =\n    if app_step(w) then app_drive(w) else ()\n"
+    ok &= r5_case("src/window/events.dats", drive, [], "izinli app_drive (!all)")
+    ok &= r5_case("src/window/events.dats", drive.replace("<!all>", "<!ntm,!exn>"), [], "izinli app_drive (!ntm)")
+    ok &= r5_case("src/window/events.dats",
+                  drive + "\nfun other_drive{n:int}(w: !W(n)):<!all> void =\n    if app_step(w) then other_drive(w) else ()\n",
+                  [4], "ikinci metriksiz fonksiyon reddedilir")
+    ok &= r5_case("src/ui/clone.dats", drive, [1], "ayni ad baska dosyada reddedilir")
+    ok &= r5_case("src/window/events.dats", drive.replace(":<!all>", ""), [1], "izinli ama !ntm etkisi yok -> reddedilir")
+    del violations[:]
+    table_use.clear()
+    check_stale_tables()
+    stale = [t for r, _, t in violations if r == "G28s" and "NONTERM_ALLOWED" in t]
+    print("selftest bayat NONTERM_ALLOWED satiri -> %s" % ("ok" if stale else "HATA"))
+    ok &= bool(stale)
+    # G04_ALLOWED: g1ofg0 izinli dosyada sessiz, baska dosyada G04
+    def g04_case(path, expect):
+        del violations[:]
+        table_use.clear()
+        sx = Src(os.path.join(ROOT, path), "implement{} airlock_int(i) = g1ofg0(i)\n")
+        check_lines(sx)
+        got_g = len([1 for r, _, _ in violations if r == "G04"])
+        good = got_g == expect
+        print("selftest G04 %-30s -> %d %s" % (path, got_g, "ok" if good else "HATA beklenen %d" % expect))
+        return good
+    ok &= g04_case("src/sys/airlock.hats", 0)
+    ok &= g04_case("src/ui/other.hats", 1)
     print("check_rules selftest: %s" % ("GECTI" if ok else "BASARISIZ"))
     return 0 if ok else 1
 

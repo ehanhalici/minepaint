@@ -3,84 +3,96 @@
 // text_seal ile geri `Text(n)`'e doner. Bu dosya Text/TextRaw'i SOYUT gorur (assume yok): bir sarmalayici muhru
 // unutursa `!Text(n)` parametresi cikista geri kazanilamaz ve derleme basarisiz olur. Boylece sscanf/fopen/mkdir/
 // rename/fputs tuketicilerinin NUL onkosulu derleyici tarafindan kanitlanir.
-// snprintf ailesi cprelude.h'deki tipli `static inline` adaptorlerle baglanir (int kapasite -> size_t orada, G18).
+// snprintf ailesi dogrudan `mac#snprintf` ile baglanir (kapasite tamponun statik indeksinden size_t(n); G18).
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
+#include "sys/airlock.hats"
+#include "sys/bounded_int.hats"
 staload "sys/buf.sats"
 staload "sys/fs_io.sats"
 staload "sys/text_io.sats"
 
-extern fun c_snprintf_f{n:pos}(
+// snprintf(3) dogrudan baglanir (C yardimcisi yoktur): degisken argumanli oldugundan her arguman turu icin ayri bir
+// ATS bildirimi vardir (hepsi `mac#snprintf`). Kapasite tamponun statik indeksinden gelen `size_t(n)`'dir (n >= 1);
+// negatif donus (bicimleme hatasi) ATS'te ~1'e indirgenir (fmt_len).
+extern fun c_snprintf_d{n:pos}(
     b: !Text(n) >> TextRaw(n),
-    cap: int(n),
+    cap: size_t(n),
     fmt: string,
     v: double
-): FmtLen = "mac#mp_snprintf_d"
+): int = "mac#snprintf"
 extern fun c_snprintf_i{n:pos}(
     b: !Text(n) >> TextRaw(n),
-    cap: int(n),
+    cap: size_t(n),
     fmt: string,
     v: int
-): FmtLen = "mac#mp_snprintf_int"
-extern fun c_snprintf_fff{n:pos}(
+): int = "mac#snprintf"
+extern fun c_snprintf_ddd{n:pos}(
     b: !Text(n) >> TextRaw(n),
-    cap: int(n),
+    cap: size_t(n),
     fmt: string,
     x: double,
     y: double,
     z: double
-): FmtLen = "mac#mp_snprintf_ddd"
-extern fun c_snprintf_ifff{n:pos}(
+): int = "mac#snprintf"
+extern fun c_snprintf_iddd{n:pos}(
     b: !Text(n) >> TextRaw(n),
-    cap: int(n),
+    cap: size_t(n),
     fmt: string,
     i: int,
     x: double,
     y: double,
     z: double
-): FmtLen = "mac#mp_snprintf_iddd"
+): int = "mac#snprintf"
 extern fun c_snprintf_ss{n:pos}(
     b: !Text(n) >> TextRaw(n),
-    cap: int(n),
+    cap: size_t(n),
     fmt: string,
     s1: string,
     s2: string
-): FmtLen = "mac#mp_snprintf_two_strings"
+): int = "mac#snprintf"
+
+// snprintf donusu: >= 0 yazilmak istenen bayt sayisi, < 0 bicimleme hatasi (-> ~1).
+fn fmt_len(r: int): FmtLen = let
+    val k = airlock_int(r)
+in
+    if k >= 0 then k else ~1
+end
 
 implement mp_snprintf_f{n}(b, cap, fmt, v) = let
-    val r = c_snprintf_f(b, cap, fmt, v)
+    val r = c_snprintf_d(b, g1int2uint_int_size(cap), fmt, v)
     val () = text_seal(b, cap)
 in
-    r
+    fmt_len(r)
 end
 
 implement mp_snprintf_i{n}(b, cap, fmt, v) = let
-    val r = c_snprintf_i(b, cap, fmt, v)
+    val r = c_snprintf_i(b, g1int2uint_int_size(cap), fmt, v)
     val () = text_seal(b, cap)
 in
-    r
+    fmt_len(r)
 end
 
 implement mp_snprintf_fff{n}(b, cap, fmt, x, y, z) = let
-    val r = c_snprintf_fff(b, cap, fmt, x, y, z)
+    val r = c_snprintf_ddd(b, g1int2uint_int_size(cap), fmt, x, y, z)
     val () = text_seal(b, cap)
 in
-    r
+    fmt_len(r)
 end
 
 implement mp_snprintf_ifff{n}(b, cap, fmt, i, x, y, z) = let
-    val r = c_snprintf_ifff(b, cap, fmt, i, x, y, z)
+    val r = c_snprintf_iddd(b, g1int2uint_int_size(cap), fmt, i, x, y, z)
     val () = text_seal(b, cap)
 in
-    r
+    fmt_len(r)
 end
 
 implement mp_format_path{n}(b, cap, s1, s2) = let
-    val r = c_snprintf_ss(b, cap, "%s%s", s1, s2)
+    val r = c_snprintf_ss(b, g1int2uint_int_size(cap), "%s%s", s1, s2)
     val () = text_seal(b, cap)
 in
-    r
+    fmt_len(r)
 end
 
 // Muhurlu satir okuyucu: bildirimi dosya sistemi yuzundedir (sys/fs_io.sats, FS_IO ister); muhur burada, Text

@@ -11,7 +11,7 @@ staload "x11/raw_box.sats"
 staload "x11/x_io.sats"
 
 // xi2.dats okuyucularinin imzasi: ham veri yalniz !RAW_LIVE altinda okunur.
-fn read_raw(pf: !RAW_LIVE | r: MpRaw): int = raw_is_null(r)
+fn read_raw(pf: !RAW_LIVE | r: MpRaw): bool = raw_is_null(r)
 
 fn bad(xio: !X_IO | dpy: !Display, ev: !XEvBuf, r: MpRaw): int = let
     val (pfo | ok) = c_xi2_cookie_get_data(xio | dpy, ev)

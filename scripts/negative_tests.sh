@@ -3,8 +3,8 @@
 #  1) tests/negative/*.dats: her dosya `patsopt -tc` tarafindan REDDEDILMELI ve dosyanin
 #     `// beklenen: <egrep-regex>` satirindaki tani ciktida gorunmeli (baska nedenle dusen derleme gecmez).
 #  2) tests/runtime/*.dats: UYGULAMA ile AYNI ayirici ve bayraklarla derlenir (G25: ATS_MEMALLOC_USER +
-#     src/sys/memalloc.c; -std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O0 -g; cprelude.h
-#     -include; checked_int.cats _ATS_CCOMP_PRELUDE_USER_) ve sys/libc.dats, sys/effect_root.dats,
+#     src/sys/memalloc.c; -std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O0 -g; cmake/c_sysflags.txt
+#     + cprelude.h -include) ve sys/libc.dats, sys/effect_root.dats,
 #     sys/text_io.dats, sys/nzfloat.dats ile baglanir. MINEPAINT_MEMALLOC_TEST_HOOKS YOKTUR (o yalniz tests/alloc).
 #     Dosya basi yonergeler:
 #       // beklenen: <egrep-regex>     stderr'de aranir (zorunlu)
@@ -12,9 +12,10 @@
 #       // ortam: K=V ...              teste verilen ek ortam
 #       // gecici-dizin: evet          MP_TEST_DIR=<bos, yazilabilir gecici dizin>; icinde `ro/` (0555) hazirdir
 #       // kok-ise-atla: evet          root olarak kosuluyorsa (izinler etkisiz) test ATLANIR (yazilir, hata degil)
-#       // baglama-reddi: evet         birim BAGLANAMAMALI (G20/T004 baglama kapisi, sys/checked_int.cats; G03 ikinci
-#                                      assume'un ATSassume cift tanimi); `beklenen` derleyici/baglayici ciktisinda
-#                                      aranir, ikili kosulmaz
+#       // baglama-reddi: evet         birim BAGLANAMAMALI (G03 ikinci assume'un ATSassume cift tanimi; yalniz
+#                                      tests/link_fixtures). `beklenen` derleyici/baglayici ciktisinda aranir, ikili
+#                                      kosulmaz. (Eski int/float baglama-reddi testleri T003/T004 fiksturlerine tasindi:
+#                                      tests/tailcall_fixtures/intop_unproved_*.dats, scripts/check_tailcall.py --selftest)
 #  3) tests/link_fixtures/*.dats: ayni kurallarla (2. bolum); bilerek ihlallidir (G03 ikinci assume), check_ast.py
 #     bu dizini taramaz.
 #     clang yoksa bu bolum atlanir (yazilir).
@@ -26,6 +27,8 @@ set -u
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT" || exit 1
+# shellcheck source=scripts/cflags.sh
+. "$ROOT/scripts/cflags.sh"   # MP_SYSFLAGS: cmake/c_sysflags.txt (tek liste)
 
 if [ -z "${PATSHOME:-}" ]; then
   echo "HATA: PATSHOME tanimli degil (nix-shell icinde calistirin)" >&2
@@ -70,8 +73,8 @@ if command -v clang > /dev/null 2>&1; then
   # CMakeLists.txt: CMAKE_C_FLAGS + CMAKE_C_FLAGS_DEBUG + C99 + minepaint hedef tanimlari.
   CFLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O0 -g
           -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
-          -include src/sys/cprelude.h -DGL_GLEXT_PROTOTYPES -DATS_MEMALLOC_USER
-          '-D_ATS_CCOMP_PRELUDE_USER_="sys/checked_int.cats"' "${SAN[@]}")
+          "${MP_SYSFLAGS[@]}" -include src/sys/cprelude.h -DATS_MEMALLOC_USER
+          "${SAN[@]}")
   COMMON=()
   common_ok=1
   for d in src/sys/libc.dats src/sys/effect_root.dats src/sys/text_io.dats src/sys/nzfloat.dats; do

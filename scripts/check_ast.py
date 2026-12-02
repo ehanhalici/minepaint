@@ -22,7 +22,8 @@ Kurallar (konum yalniz depo icindeki dosyalar icin raporlanir; $PATSHOME prelude
        `prfun`/`prfn` bildirimi (DCKprfun/DCKprfn) agacin hicbir biriminde `primplement` (D2Cimpdec knd=-1) yoksa
   G03  `assume X` (seviye-2'de D2Cignored; ad dugumun kaynak araligindan okunur): X check_rules.ASSUME_OWNERS'ta
        ve sahibi o dosya olmali; ayni ad agacta tam bir kez (konum bazinda tekillestirilir)
-  G04  D2Esym/D2Ecst adi `g1ofg0*`/`g0ofg1*` (ve sablon basligi D2Etmpid icinde ayni adlar)
+  G04  D2Esym/D2Ecst adi `g1ofg0*`/`g0ofg1*` (ve sablon basligi D2Etmpid icinde ayni adlar); konumu
+       check_rules.G04_ALLOWED'deki dosya (src/sys/airlock.hats: airlock_int'in govdesi) olan bulgu sayilmaz
   G05  `case-` (D2Ecasehead CK_case_neg), duz `case` (CK_case), `val-` (D2Cvaldecs VK_val_neg)
   G06  D2Eextfcall, D2Eextmcall, D2Cexndecs (exception); jsonize'in "ignored" dedigi D2Ewhile, D2Efor,
        D2Etrywith, D2Eraise, D2Eeffmask*, D2Evcopyenv, D2Etempenver
@@ -31,8 +32,9 @@ Kurallar (konum yalniz depo icindeki dosyalar icin raporlanir; $PATSHOME prelude
        (src/**.dats|sats|hats) ya da bu aracin birimleri disinda kalan bir dosya okunuyor (include/staload);
        patsopt birimi donusturemedi
   G11  ayni `fun ... and ...` grubundaki cevrim (oz cagri dahil) ve metriksiz uye (D2Elam_met yok); regex
-       R5/G11'in ikinci gorusu. Istisna yoktur: ATS'te sonlanmayan fonksiyon yoktur (olay dongusunun kareleri
-       guvenilen C surucusunde tekrarlanir: src/window/driver.cats).
+       R5/G11'in ikinci gorusu. TEK istisna check_rules.NONTERM_ALLOWED'deki adlandirilmis `dosya:fonksiyon`
+       (src/window/events.dats:app_drive, kare dongusu surucusu) ve yalniz KENDINI cagiran tek dugum olarak;
+       baska her metriksiz ozyineleme (ayni dosyada ikinci bir fonksiyon, baska dosyada ayni ad, `and` grubu) G11/G11x'tir.
   G11x AYRI bildirilmis fonksiyonlar arasi ozyineleme: butun agacin cagri grafinda (dugum = f2undec ya da
        D2Cimpdec, konumla tekil; kenar = govdedeki D2Evar -> ayni birimdeki f2undec, D2Ecst -> agactaki ayni adli
        her implement) tek bir `and` grubuna sigmayan guclu bilesen (ya da kendini cagiran `implement`); metriksiz
@@ -314,6 +316,8 @@ def walk(u, x, loc, cur):
 
 
 def finding(u, rule, loc, msg, via="ast"):
+    if rule == "G04" and loc and relp(loc[0]) in cr.G04_ALLOWED:
+        return   # airlock_int'in govdesi (prelude g1ofg0): check_rules.G04_ALLOWED
     if loc and in_repo(loc[0]):
         u.findings.append((rule, loc, msg, via))
 
@@ -536,6 +540,8 @@ def tree_checks(us, unit_paths):
             d = defs[k]
             if d["metric"]:
                 continue
+            if len(comp) == 1 and "%s:%s" % (relp(k[0]), d["name"]) in cr.NONTERM_ALLOWED:
+                continue   # tek sonlanmayan fonksiyon (check_rules.NONTERM_ALLOWED): kendini cagiran tek dugum
             if d["kind"] == "prim":
                 rule = "G11x"
             else:
@@ -631,7 +637,15 @@ def selftest(jobs):
                 for tok in m.group(1).split():
                     rule, _, tag = tok.partition("@")
                     want[(rule, relp(p), n)] = tag or None
-    rows, nunits, unpaired = run([FIXTURES], jobs, gate_src=FIXTURES)
+    # g11_nonterm.dats: `drive_ok` selftest icin NONTERM_ALLOWED'e (gecici) eklenir ve bulgu vermemeli; ayni dosyadaki
+    # `drive_bad` (metriksiz ikinci fonksiyon) G11 verir. G04_ALLOWED icin de ayni: g04_allowed.hats gecici izinli.
+    saved = (cr.NONTERM_ALLOWED, cr.G04_ALLOWED)
+    cr.NONTERM_ALLOWED = saved[0] + ("tests/ast_fixtures/g11_nonterm.dats:drive_ok",)
+    cr.G04_ALLOWED = saved[1] + ("tests/ast_fixtures/g04_allowed.dats",)
+    try:
+        rows, nunits, unpaired = run([FIXTURES], jobs, gate_src=FIXTURES)
+    finally:
+        cr.NONTERM_ALLOWED, cr.G04_ALLOWED = saved
     got = {(r, p, n): tag for r, p, n, tag, _, _, _ in rows}
     ok = True
     for k in sorted(set(want) - set(got)):

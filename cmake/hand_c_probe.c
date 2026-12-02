@@ -1,6 +1,6 @@
 /* cmake/hand_c_probe.c
    G30 -Werror sondasi: elle yazilmis C'nin uretilen birimlere giren kismi (src/sys/cprelude.h -include; onun ice
-   aldigi x11/event.cats, x11/xi2_raw.cats, window/driver.cats; _ATS_CCOMP_PRELUDE_USER_ = sys/checked_int.cats)
+   aldigi x11/event.cats, x11/xi2_raw.cats; sistem basliklari cmake/c_sysflags.txt bayraklaridir)
    uygulama bayraklari + -Werror -Wconversion -Wsign-conversion -Wfloat-conversion ile derlenir (CMakeLists.txt
    minepaint_hand_c_probe hedefi; scripts/verify.sh). ATS calisma zamani ve prelude CATS basliklari (patsopt'un
    urettigi C ile gelen, projenin yazmadigi kod) yalniz burada uyarisiz tutulur; uretilen C'nin kendi uyari siniflari
@@ -38,6 +38,5 @@
 #include "prelude/CATS/matrix.cats"
 #include "prelude/CATS/matrixptr.cats"
 #pragma clang diagnostic pop
-#include "sys/checked_int.cats"
 int mp_hand_c_probe(void);
 int mp_hand_c_probe(void) { return 0; }

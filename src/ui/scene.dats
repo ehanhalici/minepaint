@@ -9,7 +9,7 @@
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
 staload "sys/buf.sats"
-staload "sys/airlock.sats"
+#include "sys/airlock.hats"
 staload "sys/text_io.sats"
 staload "brushes/brush_group.sats"
 staload "brushes/catalog.sats"

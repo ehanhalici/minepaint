@@ -18,6 +18,8 @@ set -u
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT" || exit 1
+# shellcheck source=scripts/cflags.sh
+. "$ROOT/scripts/cflags.sh"   # MP_SYSFLAGS: cmake/c_sysflags.txt (tek liste)
 
 if [ -z "${PATSHOME:-}" ]; then
   echo "HATA: PATSHOME tanimli degil (nix-shell icinde calistirin)" >&2
@@ -29,8 +31,8 @@ SAN=(${APP_TEST_SANITIZE:-${RUNTIME_TEST_SANITIZE:-}})
 INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/share")
 CFLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O0 -g
         -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
-        -include src/sys/cprelude.h -DGL_GLEXT_PROTOTYPES -DATS_MEMALLOC_USER
-        '-D_ATS_CCOMP_PRELUDE_USER_="sys/checked_int.cats"' "${SAN[@]}")
+        "${MP_SYSFLAGS[@]}" -include src/sys/cprelude.h -DATS_MEMALLOC_USER
+        "${SAN[@]}")
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-app.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 

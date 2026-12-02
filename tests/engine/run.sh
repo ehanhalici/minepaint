@@ -2,7 +2,7 @@
 # Firca motoru altin testi (X sunucusu, GL ve X11 kutuphanesi GEREKMEZ; her zaman kosar).
 #
 # Saf motor (draw_engine) + firca katalogu (brushes) + sys birimleri, uygulama ile AYNI ayirici ve bayraklarla
-# (ATS_MEMALLOC_USER, cprelude.h -include, checked_int.cats, src/sys/memalloc.c) derlenir ve GL kabugunun yerine
+# (ATS_MEMALLOC_USER, cmake/c_sysflags.txt + cprelude.h -include, src/sys/memalloc.c) derlenir ve GL kabugunun yerine
 # gecen kaydedici surucuye (tests/engine/engine_trace.c) baglanir. Baglama komutunda -lX11/-lGL yoktur ve
 # canvas/ui/window/gl/x11/app birimi derlenmez: motor bunlardan bir simge isteseydi baglama basarisiz olurdu.
 # Surucu deterministik bir vurus senaryosu kosar ve her dab'i tam float bitleriyle yazar; izin satir sayisi ve
@@ -19,6 +19,8 @@ set -u
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT" || exit 1
+# shellcheck source=scripts/cflags.sh
+. "$ROOT/scripts/cflags.sh"   # MP_SYSFLAGS: cmake/c_sysflags.txt (tek liste)
 
 if [ -z "${PATSHOME:-}" ]; then
   echo "HATA: PATSHOME tanimli degil (nix-shell icinde calistirin)" >&2
@@ -30,8 +32,8 @@ SAN=(${ENGINE_TEST_SANITIZE:-${RUNTIME_TEST_SANITIZE:-}})
 INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/share")
 CFLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O0 -g
         -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
-        -include src/sys/cprelude.h -DATS_MEMALLOC_USER
-        '-D_ATS_CCOMP_PRELUDE_USER_="sys/checked_int.cats"' "${SAN[@]}")
+        "${MP_SYSFLAGS[@]}" -include src/sys/cprelude.h -DATS_MEMALLOC_USER
+        "${SAN[@]}")
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-engine.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
