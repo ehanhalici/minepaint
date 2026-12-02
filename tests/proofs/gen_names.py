@@ -33,7 +33,7 @@ def main():
         if pfx in text:
             found_pfx = True
         seen = {}
-        for m in re.finditer(r"^(\w+)\((?:atstkind|atstype|void|\))", text, re.M):
+        for m in re.finditer(r"^(\w+)\((?:atstkind|atstype|atsrefarg|void|\))", text, re.M):
             name = m.group(1)
             g = re.match(re.escape(pfx) + r"(\w+?)_056_sats__(\w+)$", name)
             if g:

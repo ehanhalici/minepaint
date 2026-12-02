@@ -56,7 +56,8 @@ T0=$(date +%s)
 # Ispatlarin dayandigi ATS birimleri: C'leri uygulamanin derlemesiyle ayni patsopt bayraklariyla uretilir.
 UNITS=(src/sys/nzfloat.dats src/draw_engine/color.dats src/draw_engine/mapping.dats src/draw_engine/brush.dats
        src/canvas/dab_pure.dats src/canvas/view_pure.dats src/canvas/stroke_pure.dats src/x11/xi2_pure.dats
-       src/ui/layout.dats src/canvas/canvas.dats)
+       src/ui/layout.dats src/canvas/canvas.dats src/ui/session.dats src/ui/state.dats src/ui/palette.dats
+       src/ui/slider_id.dats src/ui/sidebar_state.dats src/brushes/catalog.dats src/effect/need.dats)
 INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/share")
 gen_unit() {
   local d="$1" b
