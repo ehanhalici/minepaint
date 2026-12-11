@@ -35,6 +35,10 @@ void glClear(GLbitfield mask) { REC("glClear %u\n", mask); }
 void glClearColor(GLfloat r, GLfloat g, GLfloat b, GLfloat a) { REC("glClearColor %a %a %a %a\n", r, g, b, a); }
 void glColor3f(GLfloat r, GLfloat g, GLfloat b) { REC("glColor3f %a %a %a\n", r, g, b); }
 void glColor4f(GLfloat r, GLfloat g, GLfloat b, GLfloat a) { REC("glColor4f %a %a %a %a\n", r, g, b, a); }
+void glCopyTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei w,
+                         GLsizei h) {
+  REC("glCopyTexSubImage2D %u %d %d %d %d %d %d %d\n", target, level, xoffset, yoffset, x, y, w, h);
+}
 void glDisable(GLenum cap) { REC("glDisable %u\n", cap); }
 void glEnable(GLenum cap) { REC("glEnable %u\n", cap); }
 void glEnd(void) { REC("glEnd\n"); }

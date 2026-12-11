@@ -102,6 +102,9 @@ run_gate "ui testleri (tests/ui/run.sh)" bash tests/ui/run.sh
 # Olay dongusunun saf adimi: basliksiz altin test (X/GL/canvas/yorumlayici baglanmaz; cozulmus olay ve yanit dizisi
 # -> plan izi tests/app/golden.txt ile bayt bayt ayni, LeakSanitizer temiz).
 run_gate "uygulama adimi testi (tests/app/run.sh)" bash tests/app/run.sh
+# Geri al / yinele defteri (canvas/history_pure): bagimsiz C referans modeline karsi 200 bin islemlik deterministik
+# dizi + halka sarma, yineleme kesme, havuz tahliyesi, tasma, seri tasmasi ve dab blok araligi; ASan + UBSan + LSan.
+run_gate "gecmis defteri testi (tests/history/run.sh)" bash tests/history/run.sh
 # XI2 kalem yolu: gercek xi2/xi2_axis/input + sahte libX11/libXi (X sunucusu gerekmez).
 run_gate "XI2 kosum takimi (scripts/xi2_tests.sh)" bash scripts/xi2_tests.sh
 # Makinece ispatlar (CBMC, bit-kesin IEEE-754 + C anlami): NzF kurucularinin son kosullari ve FLit tablosu, kanitli int

@@ -58,6 +58,16 @@ fun glColor4f(
     b: float,
     a: float
 ):<!exn,!ref,!wrt> void = "mac#glColor4f"
+fun glCopyTexSubImage2D(
+    pf: !GL_IO | target: int,
+    level: int,
+    xoffset: int,
+    yoffset: int,
+    x: int,
+    y: int,
+    width: int,
+    height: int
+):<!exn,!ref,!wrt> void = "mac#glCopyTexSubImage2D"
 fun glDisable(pf: !GL_IO | cap: int):<!exn,!ref,!wrt> void = "mac#glDisable"
 fun glEnable(pf: !GL_IO | cap: int):<!exn,!ref,!wrt> void = "mac#glEnable"
 fun glEnd(pf: !GL_IO | ):<!exn,!ref,!wrt> void = "mac#glEnd"
