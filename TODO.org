@@ -4,7 +4,7 @@
 - [ ] tablet icin basinc eklenecek
 - [X] x-y scroll eklenecek
 - [X] belli limitte z scroll eklenecek
-- [ ] geri al
+- [X] geri al (Ctrl+Z / Ctrl+Shift+Z, duz 1000 kayit halkasi, GPU yama havuzu)
 - [ ] kaydet ve yukle
 
 * kural belgesi (.agents/skills/ats2-safety-guarantees/SKILL.md) uyum calismasi - kalan isler

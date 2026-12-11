@@ -157,7 +157,8 @@ cmake --build "$BUILD_DIR" -j"${MP_BUILD_JOBS:-8}" || exit 1
 ASAN_DIR="${ASAN_BUILD_DIR:-build-verify-asan}"
 cmake -S . -B "$ASAN_DIR" -DCMAKE_BUILD_TYPE=Debug -DMINEPAINT_SANITIZERS=ON > /dev/null || exit 1
 cmake --build "$ASAN_DIR" -j"${MP_BUILD_JOBS:-8}" || exit 1
-# Uctan uca duman testi (bassiz X): Xvfb ve xdotool PATH'te ise kosar, yoksa betik kendisi atlar.
+# Uctan uca duman testi (bassiz X): Xvfb ve xdotool PATH'te ise kosar, yoksa betik kendisi atlar; (h) geri al piksel
+# denetimi icin xwd de gerekir (nix-shell -p xdotool xorg.xwd), yoksa yalniz (h) atlanir.
 bash scripts/app_smoke.sh "$BUILD_DIR/minepaint" "$ASAN_DIR/minepaint" || exit 1
 # Oturum G/C hata enjeksiyonu (LD_PRELOAD shim, gercek ikili; Xvfb/xdotool yoksa atlar). Normal (ASan'siz) ikili: shim libc
 # islevlerini araya girer.

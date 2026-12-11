@@ -691,12 +691,13 @@ hariç):
 | `tests/engine/run.sh` | fırça motoru altın izi: yalnız `draw_engine` + `brushes` + `sys`, X11/GL'siz kaydedici sürücü (`engine_trace.c`); iz 409 513 satır, SHA-256 `golden.txt` ile aynı (ayrım öncesi izle bayt bayt); `aa_unbounded.c` (`DabUnbounded` spesifikasyonu); 0 canlı blok | davranış testi |
 | `tests/canvas/run.sh` | gerçek canvas (saf dosyalar + GL kabuğu) + motor, kaydedici GL (`gl_record.c`, libGL yok); GL izi 2 796 277 satır, altın SHA-256 (ayrım öncesi ağaçla bayt bayt); `dab_limit.c` (`MAX_DABS_PER_MOTION` kesme spesifikasyonu); `dab_limit_report.c` + `limit_report.dats` (uçtan uca: tek dev hareket tavana ulaşır, kare raporu kabuğun saf yolundan — `frame_reject_kind_at`/`frame_reject_due`/`frame_reject_line` — `dab_limit` satırını tam bir kez yazar, sonraki kare boş); 0 canlı blok | davranış testi |
 | `tests/ui/run.sh` | kenar çubuğu GL izi (tüm `ui` birimleri + kaydedici GL; 1 457 974 satır, ayrım öncesi ağaçla bayt bayt) ve GL'siz yerleşim testi (`layout_test.dats`: isabet ↔ çizim dikdörtgeni) | davranış testi |
+| `tests/history/run.sh` | geri al / yinele defteri (`canvas/history_pure`): bağımsız C referans modeline karşı 200 bin işlemlik deterministik dizi + halka sarması (1000 kayıt), yineleme dalı kesme, yama havuzu tahliyesi (16384 yama), taşma, seri numarası taşması ve dab blok aralığı; ASan + UBSan + LSan | davranış testi |
 | `tests/app/run.sh` | olay döngüsünün saf adımı: çözülmüş olay ve yanıt dizisi → plan izi `tests/app/golden.txt` ile aynı (aralık dışı X olayı dahil: `XevOutOfRange` → `canvas=idle`, `FollowRejectInput` ve `x_event` ret satırı); X/GL/canvas/yorumlayıcı bağlanmaz; 0 canlı blok | davranış testi |
 | `scripts/xi2_tests.sh` | gerçek `xi2.dats`/`xi2_pure.dats`/`xi2_axis.dats`/`input.dats` + sahte libX11/libXi (`tests/x11/xi2_harness.c`): cihaz taraması, basınç normalizasyonu, maske sayımı, retler, `RAW_LIVE` tam bir kez serbest; `--san` ASan+UBSan | davranış testi |
 | kapı öz-sınamaları | `check_rules.py`, `check_modules.py`, `check_ast.py`, `check_tailcall.py`, `check_paranoid.py` `--selftest`; `check_paranoid.py --kabul-ozet` (bayat kabul satırı hatadır) | G27, G28 |
 | `scripts/check_paranoid.py` | engelleyici **değildir**: kanıtın kapsamadığı her satırı listeler (tek özet satırı). `ACCEPTED` tablosu boştur; açık (`{acik}`) satır sayısı 0'dır | G29 |
 | CMake derlemesi | `cmake/ATSCompile.cmake`: her birim önce `patsopt -tc`, sonra C üretimi; clang `-Wall -Wextra -Wshadow -pedantic`; `sys/checked_int.cats` her birime eklenir; `ATS_MEMALLOC_USER` | G20, G25, G30 |
-| `scripts/app_smoke.sh` | gerçek ikili başsız X altında (Xvfb + xdotool varsa; yoksa atlanır), senaryolar (a)–(g): oturum yazma/yükleme, bozuk oturum retleri ve 4096 satır tavanı, yazılamayan dizin, temiz çıkışta 0 canlı blok, ekransız açılış, (g) `MINEPAINT_MEMCHECK=3` ile oturum yükleme öncesi / döngü başı / döngü sonu / oturum kaydı sonrası tahsis çağrısı sayısı eşit (başlangıç kurulumundan sonra tahsis yok) | davranış testi |
+| `scripts/app_smoke.sh` | gerçek ikili başsız X altında (Xvfb + xdotool varsa; yoksa atlanır), senaryolar (a)–(h): oturum yazma/yükleme, bozuk oturum retleri ve 4096 satır tavanı, yazılamayan dizin, temiz çıkışta 0 canlı blok, ekransız açılış, (g) `MINEPAINT_MEMCHECK=3` ile oturum yükleme öncesi / döngü başı / döngü sonu / oturum kaydı sonrası tahsis çağrısı sayısı eşit (başlangıç kurulumundan sonra tahsis yok), (h) xwd ile piksel denetimi: Ctrl+Z sonrası görüntü = vuruş öncesi, Ctrl+Shift+Z sonrası = vuruş sonrası (`xorg.xwd` yoksa yalnız (h) atlanır) | davranış testi |
 | `scripts/fault_tests.sh` | gerçek ikili + `LD_PRELOAD` hata enjeksiyonu (`tests/fault/fault_shim.c`): `fputs`/`fflush`/`fsync`/`fclose`/`rename`/`mkdir`/`unlink`/`fgets` hatalarında eski oturum dosyası bayt bayt korunur | davranış testi |
 
 Yeni bir kural ihlalliyken eklenecekse `RULE_MODE`'da `"report"` ile başlar (`[rapor]` önekiyle
@@ -753,7 +754,7 @@ bilerek biçimlendirilmez (kapıların girdisidir).
   - saf modüller (M007): `src/draw_engine`, `src/brushes`, `src/effect`: kabuk/etki yüzü içe
     almaz, `*_IO` adı geçmez;
   - kabuk modüllerinde saf dosyalar (M008): `canvas/*_pure.{sats,dats}` (`view_pure`,
-    `tile_pure`, `dab_pure`, `stroke_pure`), `ui`'nin `render_gl.dats` ve `ui.sats` dışındaki
+    `tile_pure`, `dab_pure`, `stroke_pure`, `history_pure`), `ui`'nin `render_gl.dats` ve `ui.sats` dışındaki
     tüm dosyaları (`layout`, `scene`, `font`, `widgets`, `sidebar_state`, `state`, `palette`,
     `session`, `slider_id`), `window/step_pure.*`, `x11/xi2_pure.*`: etki yüzü, başka kabuk
     dosyası ve `*_IO` adı yok;
