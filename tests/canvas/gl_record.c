@@ -23,13 +23,23 @@
 static unsigned g_next_tex = 1, g_next_fbo = 1;
 long gl_record_calls, gl_record_translates, gl_record_bad_translates;
 int gl_record_mute;
+gl_copy_t gl_copy_log[GL_COPY_LOG_CAP];
+long gl_copy_n;
+static GLuint g_bound_fbo, g_bound_tex;
+void gl_copy_reset(void) { gl_copy_n = 0; }
 
 #define REC(...) (gl_record_calls++, gl_record_mute ? (void)0 : (void)printf(__VA_ARGS__))
 #define OUT(...) (gl_record_mute ? (void)0 : (void)printf(__VA_ARGS__))
 
 void glBegin(GLenum mode) { REC("glBegin %u\n", mode); }
-void glBindFramebuffer(GLenum target, GLuint fb) { REC("glBindFramebuffer %u %u\n", target, fb); }
-void glBindTexture(GLenum target, GLuint tex) { REC("glBindTexture %u %u\n", target, tex); }
+void glBindFramebuffer(GLenum target, GLuint fb) {
+  g_bound_fbo = fb;
+  REC("glBindFramebuffer %u %u\n", target, fb);
+}
+void glBindTexture(GLenum target, GLuint tex) {
+  g_bound_tex = tex;
+  REC("glBindTexture %u %u\n", target, tex);
+}
 void glBlendFunc(GLenum s, GLenum d) { REC("glBlendFunc %u %u\n", s, d); }
 void glClear(GLbitfield mask) { REC("glClear %u\n", mask); }
 void glClearColor(GLfloat r, GLfloat g, GLfloat b, GLfloat a) { REC("glClearColor %a %a %a %a\n", r, g, b, a); }
@@ -37,6 +47,11 @@ void glColor3f(GLfloat r, GLfloat g, GLfloat b) { REC("glColor3f %a %a %a\n", r,
 void glColor4f(GLfloat r, GLfloat g, GLfloat b, GLfloat a) { REC("glColor4f %a %a %a %a\n", r, g, b, a); }
 void glCopyTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffset, GLint x, GLint y, GLsizei w,
                          GLsizei h) {
+  if (gl_copy_n < GL_COPY_LOG_CAP) {
+    gl_copy_t *c = &gl_copy_log[gl_copy_n];
+    c->fbo = g_bound_fbo; c->tex = g_bound_tex; c->xo = xoffset; c->yo = yoffset; c->x = x; c->y = y; c->w = w; c->h = h;
+  }
+  gl_copy_n++;
   REC("glCopyTexSubImage2D %u %d %d %d %d %d %d %d\n", target, level, xoffset, yoffset, x, y, w, h);
 }
 void glDisable(GLenum cap) { REC("glDisable %u\n", cap); }

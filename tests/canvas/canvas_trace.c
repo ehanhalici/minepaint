@@ -32,6 +32,8 @@ void canvas_arena_free(void *ca);
 /* canvas_create: CanvasId(n) = int; havuz kapasitesi ve firca tutamaci ATS tarafinda statik on kosuldur. */
 int canvas_create(int brush, void *ca);
 void cv_history_init(void *ca); /* GL_IO kaniti silinir: yalniz arena */
+void cv_undo(int raw, void *ca);
+void cv_redo(int raw, void *ca);
 void cv_render(int raw, int w, int h, void *ca);
 void cv_on_wheel(int raw, int mx, int my, int dy, void *ca);
 void cv_on_mouse_down(int raw, float mx, float my, int btn, int is_pan, float pressure, double now, void *ca);
@@ -178,6 +180,184 @@ static void fill_layer(void) {
   render(800, 600);
 }
 
+/* --- Geri al / yinele senaryolari (izin SONUNA eklenir: onceki iz bu izin bayt bayt on ekidir) ---
+   Iddialar surucu icinde: glCopyTexSubImage2D gunlugu (gl_record.c) cagri aninda bagli okuma FBO'su ve hedef dokuyla
+   tutulur. Havuz kimlikleri izden bellidir: atlas doku/FBO 1..4 (doku n ile FBO n ayni numara), karalama doku/FBO 5,
+   tile doku/FBO >= 6. Bir vurusun on-goruntu kopyasi (her yama icin 1 kopya): okuma FBO'su = tile FBO, hedef = atlas
+   dokusu (ax, ay), kaynak = tile blogu (px, py). Bir yama takasi (3 kopya, bu sirayla):
+     1) tile bloku -> karalama   : fbo = tile FBO, tex = 5, hedef (0,0), kaynak (px,py)
+     2) atlas yuvasi -> tile bloku: fbo = atlas FBO, tex = tile dokusu, hedef (px,py), kaynak (ax,ay)
+     3) karalama -> atlas yuvasi  : fbo = 5, tex = atlas dokusu, hedef (ax,ay), kaynak (0,0). */
+#define SCRATCH_ID 5u
+#define HIST_ENTRIES 1000
+
+static void hfail(const char *what, long a, long b) {
+  fflush(stdout);
+  fprintf(stderr, "FAIL gecmis: %s (%ld, %ld)\n", what, a, b);
+  exit(1);
+}
+#define HCHECK(c, a, b) do { if (!(c)) hfail(#c, (long)(a), (long)(b)); } while (0)
+
+static gl_copy_t g_claims[GL_COPY_LOG_CAP], g_undo_log[GL_COPY_LOG_CAP];
+
+static int is_atlas(unsigned id) { return id >= 1u && id <= 4u; }
+static int block_ok(int v, int side) { return v >= 0 && v < side && v % 64 == 0; }
+
+/* Bir vurus: on-goruntu kopyalarini (yama sayisi) dondurur ve g_claims'e yazar; her kopya bicimi denetlenir. */
+static long h_stroke(int btn, int n, float x0, float y0, float dx, float dy) {
+  long i, k;
+  gl_copy_reset();
+  stroke(btn, n, x0, y0, dx, dy, 0.016);
+  k = gl_copy_n;
+  HCHECK(k > 0 && k < GL_COPY_LOG_CAP, k, 0); /* vurus kayda gecer: en az 1 yama */
+  for (i = 0; i < k; i++) {
+    gl_copy_t c = gl_copy_log[i];
+    HCHECK(c.fbo >= 6u && is_atlas(c.tex), c.fbo, c.tex);
+    HCHECK(block_ok(c.xo, 4096) && block_ok(c.yo, 4096) && block_ok(c.x, 1024) && block_ok(c.y, 1024), c.xo, c.x);
+    HCHECK(c.w == 64 && c.h == 64, c.w, c.h);
+    g_claims[i] = c;
+  }
+  return k;
+}
+
+/* undo/redo: kopya sayisini dondurur; GL cagrisi sayisini cagri_n'ye yazar. 3 kopya = 1 yama; gunluk g_undo_log'a. */
+static long h_swap(int redo, long *calls) {
+  long c0 = gl_record_calls, k, i;
+  gl_copy_reset();
+  printf("# %s\n", redo ? "redo" : "undo");
+  if (redo) cv_redo(g_raw, g_ca); else cv_undo(g_raw, g_ca);
+  *calls = gl_record_calls - c0;
+  k = gl_copy_n;
+  HCHECK(k < GL_COPY_LOG_CAP, k, 0);
+  for (i = 0; i < k; i++) g_undo_log[i] = gl_copy_log[i];
+  return k;
+}
+
+/* Bir takasin (n yama) 3n kopyasi, claims[0..n) yamalariyla (vurus sirasiyla) birebir uyar. Her yama 5 satirlik 3 grup. */
+static void h_check_swap(long n) {
+  long i;
+  for (i = 0; i < n; i++) {
+    gl_copy_t c = g_claims[i], a = g_undo_log[3 * i], b = g_undo_log[3 * i + 1], d = g_undo_log[3 * i + 2];
+    HCHECK(a.fbo == c.fbo && a.tex == SCRATCH_ID && a.xo == 0 && a.yo == 0 && a.x == c.x && a.y == c.y, i, 1);
+    HCHECK((unsigned)b.fbo == c.tex && is_atlas(b.fbo) && b.tex >= 6u && b.xo == c.x && b.yo == c.y && b.x == c.xo &&
+           b.y == c.yo, i, 2);
+    HCHECK(d.fbo == SCRATCH_ID && d.tex == c.tex && d.xo == c.xo && d.yo == c.yo && d.x == 0 && d.y == 0, i, 3);
+    HCHECK(a.w == 64 && a.h == 64 && b.w == 64 && b.h == 64 && d.w == 64 && d.h == 64, i, 4);
+  }
+}
+
+static gl_copy_t g_saved[GL_COPY_LOG_CAP];
+
+/* undo: vurusun n yamasi 3n kopya (5 GL satiri her kopya); sonra redo ayni 3n kopya, bire bir ayni sirada. */
+static void h_undo_redo_pair(long n) {
+  long calls, k, i;
+  k = h_swap(0, &calls);
+  HCHECK(k == 3 * n && calls == 5 * k, k, n);
+  h_check_swap(n);
+  for (i = 0; i < k; i++) g_saved[i] = g_undo_log[i];
+  k = h_swap(1, &calls);
+  HCHECK(k == 3 * n && calls == 5 * k, k, n);
+  for (i = 0; i < k; i++) {
+    gl_copy_t u = g_saved[i], r = g_undo_log[i];
+    HCHECK(u.fbo == r.fbo && u.tex == r.tex && u.xo == r.xo && u.yo == r.yo && u.x == r.x && u.y == r.y, i, 0);
+  }
+  h_check_swap(n);
+}
+
+static long h_none(int redo) {
+  long calls, k = h_swap(redo, &calls);
+  HCHECK(k == 0 && calls == 0, k, calls); /* sinirda ne GL cagrisi ne kopya */
+  return k;
+}
+
+static void history_scenarios(void) {
+  long n_a, n_b, n_c, n_e, drained = 0, calls, k, i;
+  static long sc[1010];
+  long N = 1005, sum = 0, undone = 0;
+
+  printf("# history\n");
+  cv_apply_startup(g_raw, g_ca);
+  /* kucuk firca, seyrek dab (fill_layer ile ayni ayarlar): vurus basina birkac dab, birkac yama; iz boyutu makul kalir */
+  setting(S_RADIUS_LOG, 2.5f);
+  setting(S_DABS_ACTUAL, 0.2f);
+  setting(7, 0.0f);
+  setting(9, 0.0f);
+
+  /* (d) onceki senaryodan kalan gecmisi bosalt: geri alinabilir kayit sayisi <= HIST_ENTRIES; bos sinirda islem yok. */
+  printf("# history drain\n");
+  for (;;) {
+    k = h_swap(0, &calls);
+    if (k == 0) { HCHECK(calls == 0, calls, 0); break; }
+    HCHECK(k % 3 == 0 && calls == 5 * k, k, calls);
+    drained++;
+    HCHECK(drained <= HIST_ENTRIES, drained, 0);
+  }
+  printf("# drained %ld\n", drained);
+  h_none(0); /* tabanda geri al: islem yok */
+  h_none(0);
+
+  /* (a) vurus, geri al, ileri al; yeni vurus ileri dali keser (kalan yinele artik yok) */
+  printf("# history a\n");
+  n_a = h_stroke(1, 3, 100.0f, 100.0f, 3.0f, 0.0f);
+  h_undo_redo_pair(n_a);
+  h_none(1);          /* tepede yinele: islem yok */
+  h_none(1);
+
+  /* (b) iki vurus, iki geri al, yeni vurus: yinele dali kesildi */
+  printf("# history b\n");
+  n_b = h_stroke(1, 3, 130.0f, 100.0f, 3.0f, 1.0f);
+  {
+    long nb2 = h_stroke(1, 3, 160.0f, 110.0f, 3.0f, 1.0f);
+    k = h_swap(0, &calls); /* en son vurus (B2) */
+    HCHECK(k == 3 * nb2 && calls == 5 * k, k, nb2);
+    h_check_swap(nb2);
+    k = h_swap(0, &calls); /* B1 */
+    HCHECK(k == 3 * n_b && calls == 5 * k, k, n_b);
+  }
+  n_c = h_stroke(1, 3, 115.0f, 105.0f, 3.0f, 0.0f); /* gecmis: [a, C]; B1/B2 artik yok */
+  h_none(1);                                         /* dal kesildi: ileri alinacak bir sey yok */
+  k = h_swap(0, &calls);
+  HCHECK(k == 3 * n_c && calls == 5 * k, k, n_c);
+  h_check_swap(n_c);
+  k = h_swap(0, &calls);                             /* a vurusu hala var */
+  HCHECK(k == 3 * n_a && calls == 5 * k, k, n_a);
+  h_none(0);                                         /* sinir: bos */
+  k = h_swap(1, &calls);
+  HCHECK(k == 3 * n_a && calls == 5 * k, k, n_a);
+  k = h_swap(1, &calls);
+  HCHECK(k == 3 * n_c && calls == 5 * k, k, n_c);
+  h_none(1);                                         /* B1/B2 yineleme icinde yok */
+
+  /* (c) silgi vurusu ve geri al */
+  printf("# history c\n");
+  n_e = h_stroke(3, 3, 100.0f, 100.0f, 3.0f, 0.0f);
+  h_undo_redo_pair(n_e);
+
+  /* (e) halka sarmasi: N > 1000 kucuk vurus; en cok 1000 kayit geri alinir, 1001. geri al islemsiz */
+  printf("# history e\n");
+  for (i = 0; i < N; i++) {
+    sc[i] = h_stroke(1, 3, 100.0f + 3.0f * (float)(i % 10), 100.0f + 3.0f * (float)(i % 7), 3.0f, 0.0f);
+    HCHECK(sc[i] <= 64, sc[i], i);
+  }
+  for (i = N - HIST_ENTRIES; i < N; i++) sum += sc[i];
+  HCHECK(sum < 16384, sum, 0); /* yama havuzu dolmaz: kayit sinirini yalniz halka belirler */
+  for (;;) {
+    long k0 = h_swap(0, &calls);
+    if (k0 == 0) { HCHECK(calls == 0, calls, 0); break; }
+    HCHECK(k0 == 3 * sc[N - 1 - undone], k0, undone); /* en yeni vurus once */
+    undone++;
+    HCHECK(undone <= HIST_ENTRIES, undone, 0);
+  }
+  HCHECK(undone == HIST_ENTRIES, undone, 0);
+  h_none(0); /* 1001. geri al: islem yok */
+  for (i = 0; i < HIST_ENTRIES; i++) {
+    k = h_swap(1, &calls);
+    HCHECK(k == 3 * sc[N - HIST_ENTRIES + i], k, i); /* en eskiden en yeniye */
+  }
+  h_none(1);
+  render(800, 600);
+}
+
 int main(void) {
   void *ba;
   int b, brush, c, g, i;
@@ -263,6 +443,7 @@ int main(void) {
   render(1, 1);
   render(3000, 2000);
   fill_layer();
+  history_scenarios();
 
   canvas_arena_free(g_ca);
   fflush(stdout);

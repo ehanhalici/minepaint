@@ -46,9 +46,9 @@ static long g_lines;
 /* --- Kodlar (app_trace.dats ile ayni) --- */
 enum { K_CONFIGURE, K_CLIENT, K_KEYPRESS, K_KEYRELEASE, K_GENERIC, K_BPRESS, K_BRELEASE, K_MOTION, K_OTHER };
 enum { H_NONE, H_LEFT, H_MIDDLE, H_RIGHT };
-enum { KEY_ESCAPE, KEY_SPACE, KEY_OTHER };
+enum { KEY_ESCAPE, KEY_SPACE, KEY_OTHER, KEY_UNDO, KEY_REDO };
 enum { C_WMDELETE, C_OTHER };
-static const char *ACT[] = {"idle", "down", "move", "up"};
+static const char *ACT[] = {"idle", "down", "move", "up", "undo", "redo"};
 static const char *FOLLOW[] = {"none", "xi2", "peek_space", "reject_input"};
 static const char *SLOT[] = {"unknown", "ignored", "mouse", "stylus", "eraser"};
 static const char *ROUTE[] = {"rescan", "stylus", "eraser", "drop"};
@@ -328,6 +328,42 @@ int main(void) {
   ev("configure_out_of_range", K_CONFIGURE, 70000, 600, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
   ev("configure_negative", K_CONFIGURE, 800, -1, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
   press(100, 120, 1); /* aralik icindeki olay normal islenir */
+  frame();
+  apptest_free(g_b);
+  g_b = NULL;
+
+  /* Geri al / ileri al tuslari (SONA eklenir: onceki cikti bu ciktinin bayt bayt on ekidir). Burada olaylar kabugun
+     kod cozumunden SONRAKI KeyName olarak verilir (KEY_UNDO = Ctrl+z, KEY_REDO = Ctrl+Shift+z); XKeyEvent.state
+     bitlerinin (ControlMask / ShiftMask, Mod2 = NumLock'un yok sayilmasi) cozumu window/events.dats key_name_of'tadir
+     (kabuk birimi, bu testte derlenmez): onu yalniz scripts/app_smoke.sh (xdotool ctrl+z) kapsar. */
+  section("geri al / ileri al tuslari (Ctrl+Z, Ctrl+Shift+Z)");
+  g_b = apptest_new();
+  ev("configure", K_CONFIGURE, 1200, 700, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  OUT("Ctrl+Z: geri al\n");
+  key(K_KEYPRESS, KEY_UNDO, 2000);
+  OUT("Ctrl+Shift+Z: ileri al\n");
+  key(K_KEYPRESS, KEY_REDO, 2010);
+  OUT("Control'suz z: KeyOtherName, eylem yok\n");
+  key(K_KEYPRESS, KEY_OTHER, 2020);
+  OUT("tus birakma: eylem yok\n");
+  key(K_KEYRELEASE, KEY_UNDO, 2030);
+  key(K_KEYRELEASE, KEY_REDO, 2040);
+  OUT("sol dugme basili: Ctrl+Z ve Ctrl+Shift+Z yok sayilir\n");
+  press(100, 120, 1);
+  key(K_KEYPRESS, KEY_UNDO, 2050);
+  key(K_KEYPRESS, KEY_REDO, 2060);
+  motion(110, 125, H_LEFT);
+  release(110, 125, 1);
+  OUT("dugme birakildi: Ctrl+Z yeniden calisir\n");
+  key(K_KEYPRESS, KEY_UNDO, 2070);
+  OUT("orta ve sag dugme basili: yok sayilir\n");
+  press(120, 130, 2);
+  key(K_KEYPRESS, KEY_UNDO, 2080);
+  release(120, 130, 2);
+  press(130, 140, 3);
+  key(K_KEYPRESS, KEY_REDO, 2090);
+  release(130, 140, 3);
+  key(K_KEYPRESS, KEY_REDO, 2100);
   frame();
   apptest_free(g_b);
   g_b = NULL;

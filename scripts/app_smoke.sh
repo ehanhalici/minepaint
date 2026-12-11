@@ -4,7 +4,8 @@
 # Kullanim:
 #   scripts/app_smoke.sh [--ubsan] <ikili> [<asan-ikili>]
 #   Ornek (xdotool yalniz nixpkgs'ten gelir; Xvfb /run/current-system/sw/bin'dedir):
-#     nix-shell -p xdotool --run "nix-shell --run 'bash scripts/app_smoke.sh build-verify/minepaint build-verify-asan/minepaint'"
+#     nix-shell -p xdotool xorg.xwd --run "nix-shell --run 'bash scripts/app_smoke.sh build-verify/minepaint build-verify-asan/minepaint'"
+#   (xorg.xwd yalniz (h) geri al piksel denetimi icindir; PATH'te xwd yoksa YALNIZ (h) atlanir, acik mesajla.)
 #   <asan-ikili>: cmake -DMINEPAINT_SANITIZERS=ON ile (ASan + LeakSanitizer + UBSan) derlenmis ikinci ikili (scripts/verify.sh
 #   onu ayri bir dizinde, birinciden SONRA derler). Sizinti/bellek iddialari (e), (f2), (g) onunla kosar:
 #   LSAN_OPTIONS=suppressions=tests/lsan.supp (yalniz ucuncu taraf kutuphane cerceveleri); sizinti = sureç sifirdan farkli
@@ -13,7 +14,7 @@
 #   UBSan derlemesiyle (her `runtime error:` satiri kosuyu dusurur; bu kip yalniz UBSAN_OPTIONS ekler, denetim her
 #   kipte acik):
 #     nix-shell --run 'cmake -S . -B build-ubsan -DMINEPAINT_UBSAN=ON && cmake --build build-ubsan -j'
-#     nix-shell -p xdotool --run "nix-shell --run 'bash scripts/app_smoke.sh --ubsan build-ubsan/minepaint'"
+#     nix-shell -p xdotool xorg.xwd --run "nix-shell --run 'bash scripts/app_smoke.sh --ubsan build-ubsan/minepaint'"
 #
 # Xvfb ya da xdotool PATH'te yoksa ATLANIR (acik mesaj, cikis 0). Gercek HOME'a ve :0'a HIC dokunulmaz: her kosu kendi
 # gecici HOME'unu kullanir (uygulama ~/.config/minepaint/session.conf yazar), Xvfb :90..:189 arasindaki bos bir
@@ -42,6 +43,10 @@
 #      zamani sayaci DEGIL: scripts/check_tailcall.py T006 app_step/session_load/session_save'in cagri cizgesinde tahsis
 #      eden cagri olmadigini statik kanitlar.) Kenar cubugu icerigi dahil (swatch, ton, renk alani, kaydirici, sifirla,
 #      grup sekmeleri ve firca LISTESI)
+#  (h) geri al / yinele piksel denetimi (xwd ile pencere goruntusu): vurus oncesi A, vurustan sonra B, `ctrl+z` sonrasi C,
+#      `ctrl+shift+z` sonrasi D, Control'suz `z` sonrasi E. A != B (vurus gorunur), C == A bayt bayt (geri al), D == B
+#      (yinele), E == D (Control'suz z islemsiz); rc=0, bos stderr. Her tusun ardindan birkac kare beklenir (uygulama her
+#      karede yeniden cizer). xwd yoksa yalniz (h) atlanir.
 set -u
 
 UBSAN=0
@@ -77,7 +82,7 @@ command -v Xvfb > /dev/null 2>&1 || missing="$missing Xvfb"
 command -v xdotool > /dev/null 2>&1 || missing="$missing xdotool"
 if [ -n "$missing" ]; then
   echo "app_smoke: ATLANDI: PATH'te yok:$missing"
-  echo "  calistirmak icin: nix-shell -p xdotool --run \"nix-shell --run 'bash scripts/app_smoke.sh $BIN'\""
+  echo "  calistirmak icin: nix-shell -p xdotool xorg.xwd --run \"nix-shell --run 'bash scripts/app_smoke.sh $BIN'\""
   echo "  (Xvfb: /run/current-system/sw/bin/Xvfb)"
   exit 0
 fi
@@ -515,6 +520,57 @@ if [ "$RUN_RC" -eq 0 ] && [ ! -s "$WORK/g.err" ] && [ "$saved" -eq 1 ] && saniti
 else
   bad "(g) ASan+LSan olay yollari: rc=$RUN_RC, stderr $(wc -l < "$WORK/g.err") satir, oturum yazildi=$saved"
   show_err g
+fi
+
+# ---------------------------------------------------------------------------------------------- (h)
+# Geri al / yinele piksel denetimi: xwd (X11 pencere dokumu) ile dort goruntu + Control'suz z. xdotool `key --window`
+# XSendEvent ile Control/Shift durum bitlerini olay icinde tasir (window/events.dats key_name_of bu bitleri cozer).
+# Goruntuler ayni pencereden ayni boyutta alindigi icin baslik alanlari da ayni; bayt bayt karsilastirilir.
+SNAP_WAIT=0.5   # bir tustan / vurustan sonra beklenen sure (uygulama kare dongusu: birkac yuz kare)
+snap() { # snap W ETIKET
+  sleep "$SNAP_WAIT"
+  DISPLAY="$SMOKE_DISPLAY" xwd -id "$1" -silent -out "$WORK/h_$2.xwd" >> "$WORK/xwd.log" 2>&1
+}
+input_undo() {
+  local w="$1"
+  snap "$w" before
+  stroke "$w" 200 250 10 3 25
+  snap "$w" after
+  XDO key --window "$w" ctrl+z
+  snap "$w" undo
+  XDO key --window "$w" ctrl+shift+z
+  snap "$w" redo
+  XDO key --window "$w" z
+  snap "$w" plainz
+}
+if command -v xwd > /dev/null 2>&1; then
+  HH="$(new_home home_h)"
+  if [ -s "$DEFAULTS" ]; then
+    mkdir -p "$HH/.config/minepaint"
+    cp "$DEFAULTS" "$(conf_of "$HH")"
+  fi
+  run_app h "$HH" input_undo
+  h_ok=1
+  [ "$RUN_RC" -eq 0 ] || { h_ok=0; note "rc=$RUN_RC (beklenen 0)"; }
+  [ ! -s "$WORK/h.err" ] || { h_ok=0; note "stderr bos degil"; }
+  for f in before after undo redo plainz; do
+    [ -s "$WORK/h_$f.xwd" ] || { h_ok=0; note "goruntu yok: $f (xwd.log: $(head -c 200 "$WORK/xwd.log" 2> /dev/null))"; }
+  done
+  if [ "$h_ok" -eq 1 ]; then
+    cmp -s "$WORK/h_before.xwd" "$WORK/h_after.xwd" && { h_ok=0; note "vurus ekrani degistirmedi (before == after)"; }
+    cmp -s "$WORK/h_before.xwd" "$WORK/h_undo.xwd" || { h_ok=0; note "Ctrl+Z sonrasi goruntu vurus oncesinden farkli"; }
+    cmp -s "$WORK/h_after.xwd" "$WORK/h_redo.xwd" || { h_ok=0; note "Ctrl+Shift+Z sonrasi goruntu vurus sonrasindan farkli"; }
+    cmp -s "$WORK/h_redo.xwd" "$WORK/h_plainz.xwd" || { h_ok=0; note "Control'suz z goruntuyu degistirdi"; }
+  fi
+  sanitizer_clean h || h_ok=0
+  if [ "$h_ok" -eq 1 ]; then
+    ok "(h) geri al / yinele: Ctrl+Z goruntusu = vurus oncesi, Ctrl+Shift+Z = vurus sonrasi, vurus gorunur, Control'suz z islemsiz; rc=0, bos stderr"
+  else
+    bad "(h) geri al / yinele piksel denetimi"
+    show_err h
+  fi
+else
+  echo "atla (h) geri al piksel denetimi: PATH'te xwd yok (nix-shell -p xdotool xorg.xwd ...)"
 fi
 
 echo "app_smoke: total=$total fail=$fail"

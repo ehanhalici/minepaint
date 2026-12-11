@@ -7,5 +7,11 @@
 # (glBindFramebuffer tile, glBindTexture atlas, glCopyTexSubImage2D ... 64 64, iki baglama sifirlamasi; 335052 grup).
 # Denetim: kurulum ve gruplar cikarilip doku/FBO adlari 5 geri kaydirilinca 2796277 satir,
 # sha256 e03c8e46fa86917da2150e95a3e3607cf4deb4b210f09ac1b6cbc038d8dad576 (onceki altin) ile bayt bayt ayni.
-lines 4471597
-sha256 67f8b6d9e5ee56f6867107aac437b5604124951ff661c21bb9ec7af012474168
+# 2026-12-11 (geri al/yinele senaryolari, onayli yeniden uretim): yeni iz = onceki iz + SONA eklenen `# history ...`
+# bolumu (canvas_trace.c history_scenarios; 683503 satir): once kalan gecmis bosaltilir (3 kayit), bos sinirda geri al
+# islemsiz; (a) vurus/geri al/ileri al; (b) iki vurus, iki geri al, yeni vurus (ileri dal kesilir, yinele islemsiz);
+# (c) silgi vurusu geri al/ileri al; (e) 1005 kucuk vurus ile halka sarmasi: tam 1000 kayit geri alinir, 1001. geri al
+# ve ileri alin sonrasi islemsiz. Iddialar suruculerin icinde (yama basi 3 kopya, karalama/atlas/tile kimlikleri).
+# Denetim: yeni izin ilk 4471597 satiri (head -n 4471597) onceki altinla (sha256 67f8b6d9...4168) bayt bayt ayni.
+lines 5155100
+sha256 b060edd0f323b5847621b5f82388c4141da1a4051de6bd18b7ba70e50de4bf01

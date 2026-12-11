@@ -116,6 +116,10 @@ fn key_of(k: int): KeyName =
         KeyEscape()
     else if k = 1 then
         KeySpace()
+    else if k = 3 then
+        KeyUndo()
+    else if k = 4 then
+        KeyRedo()
     else
         KeyOtherName()
 
@@ -131,6 +135,8 @@ fn act_code(a: CanvasAct): int =
     | CanvasDown() => 1
     | CanvasMove() => 2
     | CanvasUp() => 3
+    | CanvasUndo() => 4
+    | CanvasRedo() => 5
 
 fn follow_code(f: Follow): int =
     case+ f of
