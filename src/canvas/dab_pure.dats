@@ -99,13 +99,22 @@ in
 end
 
 // --- Tile koordinatlari: float dunya koordinatindan tipli araliga BIR kez cevrilir ---
-// floorf(v / 1024) float'tir; int'e donusum yalniz sonlu ve [-TILE_COORD_MAX, TILE_COORD_MAX] icindeyse yapilir
-// (NaN iki karsilastirmayi da yanlis yapar; sonsuz ve dev deger aralik disidir: C'de tanimsiz float->int yok).
+// v + offset float'ta hesaplanir (eski ifadenin ic kismi); piksel tabani float_floor_try ile BIR kez tamsayiya cevrilir
+// (NaN, sonsuz ve |taban| > TILE_PX_LIM aralik disidir: C'de tanimsiz float->int yok), tile = taban / 1024 (taban bolmesi,
+// bounded_fdiv1024). Ust sinir TILE_COORD_MAX tile'inin son pikselidir (TILE_COORD_MAX * 1024 + 1023); alt sinir tile
+// -TILE_COORD_MAX - 1'e dusen pikselleri de alir, bu tile asagida tamsayi karsilastirmayla reddedilir.
 // Aralik disi koordinat @(false, 0) ile reddedilir (sessiz kirpma yok).
-fn tile_coord_of(v: float):<> @(bool, TileCoord) = float_trunc_try(v, TILE_COORD_MAX)
+#define TILE_PX_LIM 1073742847
 
-fn tile_floor(v: float, offset: float):<> float =
-    floorf(nzf_div(f_add(v, offset), posf_lit(FL_1024())))
+fn tile_of(v: float, offset: float):<> @(bool, TileCoord) = let
+    val @(ok, px) = float_floor_try(f_add(v, offset), TILE_PX_LIM)
+    val t = bounded_fdiv1024(px)
+in
+    if ok * (t >= ~TILE_COORD_MAX) * (t <= TILE_COORD_MAX) then
+        @(true, t)
+    else
+        @(false, 0)
+end
 
 // Bir dab'in eksen basina en cok kac tile kapladigi: motorun en buyuk dab'i (yaricap 1000, silgide 4 kat) 9
 // tile'a sigar. Daha genis aralik (bozuk yaricap) dab'i reddeder; tile dongusu boylece sinirli kalir.
@@ -116,10 +125,10 @@ fn tile_floor(v: float, offset: float):<> float =
 typedef TileBounds = @(bool, TileCoord, TileCoord, TileCoord, TileCoord)
 
 fn calc_tile_bounds(x: float, y: float, actual_radius: float):<> TileBounds = let
-    val @(ok0, min_tx) = tile_coord_of(tile_floor(x, ~actual_radius))
-    val @(ok1, max_tx) = tile_coord_of(tile_floor(x, actual_radius))
-    val @(ok2, min_ty) = tile_coord_of(tile_floor(y, ~actual_radius))
-    val @(ok3, max_ty) = tile_coord_of(tile_floor(y, actual_radius))
+    val @(ok0, min_tx) = tile_of(x, ~actual_radius)
+    val @(ok1, max_tx) = tile_of(x, actual_radius)
+    val @(ok2, min_ty) = tile_of(y, ~actual_radius)
+    val @(ok3, max_ty) = tile_of(y, actual_radius)
     val narrow = (max_tx - min_tx <= DAB_TILE_SPAN_MAX) * (max_ty - min_ty <= DAB_TILE_SPAN_MAX)
 in
     if ok0 * ok1 * ok2 * ok3 * narrow then

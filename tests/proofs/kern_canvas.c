@@ -6,15 +6,20 @@
 #include "canvas_dab_pure_dats.c"
 #define TCM 1048576 /* TILE_COORD_MAX (canvas/layer_box.sats) */
 
-typedef __typeof__(L_canvas_dab_pure__tile_coord_of(0.0f)) bint;
+typedef __typeof__(L_canvas_dab_pure__tile_of(0.0f, 0.0f)) bint;
 typedef __typeof__(L_canvas_dab_pure__calc_tile_bounds(0.0f, 0.0f, 0.0f)) tbounds;
 
-/* tile_coord_of: her float icin tanimsiz float->int yok, kabulde [-TCM, TCM] ve kesme. */
+/* tile_of(v, 0): her float icin tanimsiz float->int yok, kabulde [-TCM, TCM] ve tile = floor(v / 1024); kabul <->
+   -TCM * 1024 <= v < (TCM + 1) * 1024 (eski floorf(v / 1024) + kesme ozelligi ayni). */
 void p_tile_coord_of(void) {
   float v = nondet_float();
-  bint r = L_canvas_dab_pure__tile_coord_of(v);
-  MP_CHECK(r.atslab__1 >= -TCM && r.atslab__1 <= TCM, "tile_coord_of in [-TCM, TCM]");
-  MP_CHECK(r.atslab__0 == (v >= -(float)TCM && v <= (float)TCM), "kabul <-> aralik");
+  bint r = L_canvas_dab_pure__tile_of(v, 0.0f);
+  int t = r.atslab__1;
+  MP_CHECK(t >= -TCM && t <= TCM, "tile_of in [-TCM, TCM]");
+  MP_CHECK(r.atslab__0 == ((double)v >= -(double)TCM * 1024.0 && (double)v < ((double)TCM + 1.0) * 1024.0),
+           "kabul <-> aralik");
+  MP_CHECK(r.atslab__0 || t == 0, "ret 0");
+  MP_CHECK(!r.atslab__0 || ((double)t * 1024.0 <= (double)v && (double)v < (double)t * 1024.0 + 1024.0), "taban");
   MP_END();
 }
 
