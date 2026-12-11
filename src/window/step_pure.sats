@@ -29,6 +29,8 @@ datatype XevKind =
 datatype KeyName =
     | KeyEscape
     | KeySpace
+    | KeyUndo
+    | KeyRedo
     | KeyOtherName
 
 // ClientMessage verisi: uygulamanin WM_DELETE_WINDOW atomu mu (kabuk atomu karsilastirir).
@@ -111,12 +113,14 @@ fun app_drain_plan(r: Reply(nk_pending, PendingCount)):<> DrainPlan = "ext#app_d
 
 // --- Olay ---
 // Canvas'a GL ile cizen eylem (kabuk GL_IO ile yapar): koordinatlar float pencere koordinati, btn X tus numarasi,
-// pan 0/1, pressure kalem basinci, now olay saati. CanvasIdle iken diger alanlar okunmaz.
+// pan 0/1, pressure kalem basinci, now olay saati. CanvasIdle, CanvasUndo ve CanvasRedo iken diger alanlar okunmaz.
 datatype CanvasAct =
     | CanvasIdle
     | CanvasDown
     | CanvasMove
     | CanvasUp
+    | CanvasUndo
+    | CanvasRedo
 
 typedef CanvasCmd = @{
     act = CanvasAct,

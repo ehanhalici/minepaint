@@ -105,11 +105,20 @@ fn on_client_message(m: &AppModel, c: ClientMsg):<!wrt> void =
     | ClientWmDelete() => m.phase := PhaseQuit()
     | ClientOtherMsg() => ()
 
-fn on_key_press(m: &AppModel, key: KeyName):<!wrt> void =
+// Geri al / ileri al: fare ya da kalem tusu basiliyken (vurus suruyor) yok sayilir.
+fn undo_cmd(m: &AppModel, act: CanvasAct, now: double):<> CanvasCmd =
+    if btn_is_none(m.current_mouse_btn) then
+        @{act = act, x = 0.0f, y = 0.0f, btn = 0, pan = 0, pressure = 0.0f, now = now}
+    else
+        canvas_idle(now)
+
+fn on_key_press(m: &AppModel, key: KeyName, now: double):<!wrt> CanvasCmd =
     case+ key of
-    | KeyEscape() => m.phase := PhaseQuit()
-    | KeySpace() => m.space_key := KeyDown()
-    | KeyOtherName() => ()
+    | KeyEscape() => (m.phase := PhaseQuit(); canvas_idle(now))
+    | KeySpace() => (m.space_key := KeyDown(); canvas_idle(now))
+    | KeyUndo() => undo_cmd(m, CanvasUndo(), now)
+    | KeyRedo() => undo_cmd(m, CanvasRedo(), now)
+    | KeyOtherName() => canvas_idle(now)
 
 // Bosluk birakildi: X basili tutulan tus icin ayni zaman damgali KeyRelease + KeyPress cifti uretir; karar kuyruga
 // bakistan sonra (app_on_peek) verilir.
@@ -117,6 +126,8 @@ fn on_key_release(key: KeyName):<> Follow =
     case+ key of
     | KeySpace() => FollowPeekSpace()
     | KeyEscape() => FollowNone()
+    | KeyUndo() => FollowNone()
+    | KeyRedo() => FollowNone()
     | KeyOtherName() => FollowNone()
 
 // --- Fare tekerlegi ---
@@ -352,7 +363,7 @@ in
     case+ ev.kind of
     | XevConfigure() => (on_configure(m, ev.w, ev.h); plan_idle(ev))
     | XevClient() => (on_client_message(m, ev.client); plan_idle(ev))
-    | XevKeyPress() => (on_key_press(m, ev.key); plan_idle(ev))
+    | XevKeyPress() => plan_of(on_key_press(m, ev.key, ev.now), FollowNone(), ev)
     | XevKeyRelease() => plan_of(canvas_idle(ev.now), on_key_release(ev.key), ev)
     | XevGeneric() => plan_of(canvas_idle(ev.now), FollowXi2(), ev)
     | XevButtonPress() => plan_of(on_button_press(m, ev, canvas, ca, inp, u), FollowNone(), ev)
@@ -369,6 +380,8 @@ fn key_is_space(k: KeyName):<> bool =
     case+ k of
     | KeySpace() => true
     | KeyEscape() => false
+    | KeyUndo() => false
+    | KeyRedo() => false
     | KeyOtherName() => false
 
 // Kuyruktaki olay ayni zaman damgali bir bosluk basmasi mi (X'in otomatik tekrar cifti).

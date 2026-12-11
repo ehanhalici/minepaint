@@ -9,6 +9,7 @@
 // Xlib `Time`, `Window`, `Atom` `unsigned long`'dur; `Bool` `int`'tir.
 typedef XKeyEvent = $extype_struct "XKeyEvent" of {
     type = int,
+    state = uint,
     time = ulint
 }
 

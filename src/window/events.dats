@@ -42,6 +42,9 @@ macdef MotionNotify = $extval(int, "MotionNotify")
 macdef GenericEvent = $extval(int, "GenericEvent")
 macdef XK_Escape = $extval(ulint, "XK_Escape")
 macdef XK_space = $extval(ulint, "XK_space")
+macdef XK_z = $extval(ulint, "XK_z")
+macdef ControlMask = $extval(uint, "ControlMask")
+macdef ShiftMask = $extval(uint, "ShiftMask")
 macdef Button1Mask = $extval(uint, "Button1Mask")
 macdef Button2Mask = $extval(uint, "Button2Mask")
 macdef Button3Mask = $extval(uint, "Button3Mask")
@@ -69,12 +72,19 @@ fn xev_kind_of(t: int):<> XevKind =
     else
         XevOther()
 
-fn key_name_of(ks: ulint):<> KeyName =
+// Ctrl+Z geri al, Ctrl+Shift+Z ileri al: yalniz Control ve Shift bitleri sinanir (Lock/Mod2 vb. yok sayilir).
+// XLookupKeysym indeks 0 Shift basili iken de XK_z verir.
+fn key_name_of(ks: ulint, state: uint):<> KeyName =
     if ks = XK_Escape then
         KeyEscape()
     else if ks = XK_space then
         KeySpace()
-    else
+    else if ks = XK_z && g0uint_land_uint(state, ControlMask) != 0U then (
+        if g0uint_land_uint(state, ShiftMask) != 0U then
+            KeyRedo()
+        else
+            KeyUndo()
+    ) else
         KeyOtherName()
 
 // Hareketteki basili tus (oncelik: orta > sag > sol).
@@ -133,9 +143,9 @@ fn decode_xevent(ev: &XEvent, wm: ulint, now: double):<!exn,!ref,!wrt> XInput = 
         | XevConfigure() => decode_size(ev.xconfigure.width, ev.xconfigure.height, r)
         | XevClient() => r.client := client_msg_of(client_atom(ev), wm)
         | XevKeyPress() =>
-            (r.key := key_name_of(XLookupKeysym(ev.xkey, 0)); r.key_time := ev.xkey.time)
+            (r.key := key_name_of(XLookupKeysym(ev.xkey, 0), ev.xkey.state); r.key_time := ev.xkey.time)
         | XevKeyRelease() =>
-            (r.key := key_name_of(XLookupKeysym(ev.xkey, 0)); r.key_time := ev.xkey.time)
+            (r.key := key_name_of(XLookupKeysym(ev.xkey, 0), ev.xkey.state); r.key_time := ev.xkey.time)
         | XevGeneric() => ()
         | XevButtonPress() =>
             (r.button := button_number(ev); decode_pos(ev.xbutton.x, ev.xbutton.y, r))
@@ -164,7 +174,7 @@ fn decode_peek(ev: &XEvent):<!exn,!ref,!wrt> PeekInfo =
     | XevKeyPress() => @{
             present = true,
             is_press = true,
-            key = key_name_of(XLookupKeysym(ev.xkey, 0)),
+            key = key_name_of(XLookupKeysym(ev.xkey, 0), ev.xkey.state),
             key_time = ev.xkey.time
         }
     | XevConfigure() => peek_other()
@@ -273,6 +283,8 @@ fn perform_canvas{n,nb:int}(
     | CanvasDown() => cv_on_mouse_down(gio | canvas, c.x, c.y, c.btn, c.pan, c.pressure, c.now, ca)
     | CanvasMove() => cv_on_mouse_move(gio | canvas, c.x, c.y, c.btn, c.pan, c.pressure, c.now, ca)
     | CanvasUp() => cv_on_mouse_up(gio | canvas, c.x, c.y, c.btn, c.pan, ca)
+    | CanvasUndo() => cv_undo(gio | canvas, ca)
+    | CanvasRedo() => cv_redo(gio | canvas, ca)
 
 fn perform_peek_space(
     xio: !X_IO, logio: !LOG_IO | app: !MpApp,
