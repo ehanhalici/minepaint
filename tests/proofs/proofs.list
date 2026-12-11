@@ -23,7 +23,7 @@ nzf.nzf_val|nzfloat.c|p_nzf_val||| nzf_val: bit bit kimlik
 nzf.nzf_div|nzfloat.c|p_nzf_div||| nzf_div(a, b: NzF(>=0)): bolen hic +-0 degil
 nzf.dlit_div|nzfloat.c|p_dlit_div||| dlit_div(a: her double, l: n>0): bolen hic +-0 degil
 nzf.dbl_range_div|nzfloat.c|p_dbl_range_div||| dbl_range_div(her num, range): bolen hic +-0 degil, kol <-> sinif (<=0 / >0 / NaN), range<=0 kolunda sonuc num, NaN kolunda NaN
-nzf.float_trunc_try|nzfloat.c|p_float_trunc_try||| float_trunc_try(x: her float, 0<=m<=2^24): tanimsiz donusum yok, sonuc [-m,m], kabul <-> -m<=x<=m, sifira dogru kesme
+nzf.float_trunc_try|nzfloat.c|p_float_trunc_try||| float_trunc_try(x: her float, 0<=m<=2^24): tanimsiz donusum yok, sonuc [-m,m], kabul <-> -m<=x<=m, sifira dogru kesme [EMEKLI ADAYI 2026-12-12: src'de kullanicisi kalmadi (dab_pure D3 df55a25, history_pure D2 9037833 float_floor_try/float_floor_sat'a gecti); ispat yerinde kalir]
 nzf.float_trunc_sat|nzfloat.c|p_float_trunc_sat||| float_trunc_sat(x: her float, 1<=hi<=2^24): tanimsiz donusum yok, sonuc [0,hi], doyma kollari
 nzf.float_floor_try|nzfloat.c|p_float_floor_try||| float_floor_try(x: her float, 0<=m<=2^30+1024): tanimsiz donusum yok, sonuc [-m,m], kabul <-> floor(x) in [-m,m] (NaN disinda her x), kabulde k <= x < k+1, NaN ret
 nzf.float_floor_sat|nzfloat.c|p_float_floor_sat||| float_floor_sat(x: her float, 0<=m<=2^30+1024): tanimsiz donusum yok, sonuc [-m,m], bool <-> NaN degil, NaN -> 0, taban -m altinda -m, m ustunde m, araliktta k <= x < k+1
@@ -61,7 +61,7 @@ k.eval_segment_not_nan|kern_mapping.c|p_eval_segment_not_nan|src/sys/nzfloat.dat
 k.clamp_radius|kern_brush.c|p_clamp_radius|src/sys/nzfloat.dats|| brush clamp_radius: her float -> [0.2, 1000] ya da NaN (yalniz NaN girdi), kollar
 k.step_fraction_div|kern_brush.c|p_step_fraction_div|src/sys/nzfloat.dats|| brush step_fraction: her girdide bolen hic +-0 degil
 k.step_fraction_range|kern_brush.c|p_step_fraction_range|src/sys/nzfloat.dats|| brush step_fraction: moved in [0,1), 0<=todo<=1e6, moved+todo >= 1 (float) -> step in (0,1], frac in [0, 2] (ulasilir: moved=1-2^-24, todo=2^-25). guclu ozellik frac<=1 YANLIS: karsi ornek moved=0.517513 (0x3F047BC2), todo=0.482487 (0x3EF7087B); nextup(1) da YANLIS: moved=0.996094, todo=0x3B7FFF95 (float yuvarlamasi)
-k.tile_coord_of|kern_canvas.c|p_tile_coord_of|src/sys/nzfloat.dats|-D MP_UNIT_DAB| dab_pure tile_coord_of: her float, tanimsiz donusum yok, [-TCM,TCM], kabul <-> aralik
+k.tile_coord_of|kern_canvas.c|p_tile_coord_of|src/sys/nzfloat.dats|-D MP_UNIT_DAB| dab_pure tile_of(v, 0) (eski tile_coord_of): her float, tanimsiz donusum yok, [-TCM,TCM], kabul <-> -TCM*1024 <= v < (TCM+1)*1024, kabulde taban [tile araligi ve 1024 taban bolmesi tipte kanitli (src/canvas/dab_pure.dats tile_of, bounded_fdiv1024); taban anlami nzf.float_floor_try'da: EMEKLI ADAYI, yerinde kalir]
 k.calc_tile_bounds|kern_canvas.c|p_calc_tile_bounds|src/sys/nzfloat.dats|-D MP_UNIT_DAB| dab_pure calc_tile_bounds: her (x,y,r), UB yok, gecerliyse aralik ve genislik <= 16, r >= 0 -> min <= max
 k.wheel_zoom|kern_canvas.c|p_wheel_zoom|src/sys/nzfloat.dats|-D MP_UNIT_VIEW| view_pure wheel_zoom: PosF ve NaN degil -> [0.02, 50] (tumevarimsal Zoom degismezi)
 k.view_finite|kern_canvas.c|p_view_finite|src/sys/nzfloat.dats|-D MP_UNIT_VIEW| view_pure view_rect/stroke_input/wheel_camera: zoom [0.02,50], |kamera|,|fare| <= 1e30 -> sonlu [SINIR: 1e30, tipte degil]
