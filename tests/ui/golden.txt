@@ -3,5 +3,5 @@
 # hesap ile GL cagrisini ayni islevde yaparken), ayni senaryo ve ortak kaydedici GL (tests/canvas/gl_record.c, %a).
 # Ayrimdan sonraki agacin izi bayt bayt aynidir. Degistirmek kenar cubugunun cizimini (piksel/renk/cagri sirasi)
 # degistirmek demektir: gerekce ister.
-lines 1457974
-sha256 bbd34809a0ac34d9edbc4bf90d2201bdcc13f32354efb61f74ef7958d456eed4
+lines 1465740
+sha256 b5e1984e23c0d6e3e016d90e4305dfcd11c0d2fbea49c1427ce64ad1d4912ba9

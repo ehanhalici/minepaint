@@ -257,7 +257,7 @@ static void events(void *b) {
     click(b, 15.0f + 31.0f * (float)i, y, 1);
     drag(b, -50.0f, y);
     drag(b, 400.0f, y);
-    drag(b, 20.0f + 26.25f * (float)i, y);
+    drag(b, 20.0f + 26.0f * (float)i, y);
     up(b);
     render(b, "after-slider", 774.0f, 250.0f, 768);
   }
@@ -285,7 +285,7 @@ static void events(void *b) {
 /* Isabet taramasi: her noktada tik (durum degisir; deterministik) + birakma; tekerlek ayrica taranir. */
 static void sweep(void *b) {
   float x, y;
-  for (y = -4.0f; y <= 800.0f; y += 3.5f)
+  for (y = -4.0f; y <= 800.0f; y += 3.0f)
     for (x = -6.0f; x <= 256.0f; x += 4.0f) {
       int r = uibox_mouse_down(b, x, y, 1, CR, CA);
       int d = uibox_mouse_up(b, CR, CA);
