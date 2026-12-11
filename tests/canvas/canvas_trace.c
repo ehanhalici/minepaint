@@ -31,6 +31,7 @@ void *canvas_arena_new(void *ba);
 void canvas_arena_free(void *ca);
 /* canvas_create: CanvasId(n) = int; havuz kapasitesi ve firca tutamaci ATS tarafinda statik on kosuldur. */
 int canvas_create(int brush, void *ca);
+void cv_history_init(void *ca); /* GL_IO kaniti silinir: yalniz arena */
 void cv_render(int raw, int w, int h, void *ca);
 void cv_on_wheel(int raw, int mx, int my, int dy, void *ca);
 void cv_on_mouse_down(int raw, float mx, float my, int btn, int is_pan, float pressure, double now, void *ca);
@@ -191,6 +192,7 @@ int main(void) {
   g_ca = canvas_arena_new(ba);
   c = canvas_create(brush, g_ca);
   g_raw = c;
+  cv_history_init(g_ca); /* geri al GPU havuzu (acilista bir kez): 5 doku + 5 FBO */
 
   render(800, 600);
   stroke(1, 40, 100.0f, 120.0f, 9.0f, 2.0f, 0.012);

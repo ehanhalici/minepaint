@@ -43,3 +43,6 @@ fun layer_bind_tile(
     la: !LayerArena
 ):<!exn,!ref,!wrt> void = "ext#layer_bind_tile"
 fun layer_unbind_tile(gio: !GL_IO | ):<!exn,!ref,!wrt> void = "ext#layer_unbind_tile"
+
+// Tile'in GL adlari @(doku, FBO) (geri al / yinele gecmisi tile bloklarini kopyalarken okur; GL cagrisi yok).
+fun layer_tile_gl(tile: TileIx, la: !LayerArena):<> @(uint, uint) = "ext#layer_tile_gl"

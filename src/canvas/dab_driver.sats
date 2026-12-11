@@ -7,6 +7,7 @@ staload "draw_engine/brush_view.sats"
 staload "canvas/surface_target.sats"
 staload "canvas/layer_view.sats"
 staload "canvas/dab_pure.sats"
+staload "canvas/history_pure.sats"
 
 // Hareket basina dab tavani (SPESIFIKASYON, yakit degil): tek bir hareket (girdi ornegi) en cok
 // MAX_DABS_PER_MOTION dab cizer. Motor daha fazlasini isterse hareket kesilir: motor hareketi tutarli bitirir
@@ -28,5 +29,7 @@ fun brush_stroke_draw{b,nb:nat | b < nb}(
     dtime: double,
     viewzoom: float,
     ba: !BrushArena(nb),
-    la: !LayerArena
+    la: !LayerArena,
+    hs: !Hist,
+    hg: HistGl
 ):<!exn,!ref,!wrt> DabLimit

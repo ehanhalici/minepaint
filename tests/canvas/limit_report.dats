@@ -40,6 +40,7 @@ implement limit_report_frame(ca) =
         @{
             canvas = cv_take_rejects(ca),
             canvas_input = cv_take_input_reject(ca),
+            history_overflow = cv_take_history_overflow(ca),
             ui = @{panel_size = false, wheel_input = false, text_clip = false}
         },
         0

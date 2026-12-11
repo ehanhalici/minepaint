@@ -435,6 +435,7 @@ implement frame_reject_due(r, k) =
     | RejectSidebarPanel() => r.ui.panel_size
     | RejectSidebarWheel() => r.ui.wheel_input
     | RejectSidebarText() => r.ui.text_clip
+    | RejectHistoryOverflow() => r.history_overflow
 
 implement frame_reject_kind_at(k) =
     case+ k of
@@ -442,7 +443,8 @@ implement frame_reject_kind_at(k) =
     | 1 => RejectCanvasInput()
     | 2 => RejectSidebarPanel()
     | 3 => RejectSidebarWheel()
-    | k => RejectSidebarText()
+    | 4 => RejectSidebarText()
+    | k => RejectHistoryOverflow()
 
 implement frame_reject_line(k) =
     case+ k of
@@ -456,6 +458,8 @@ implement frame_reject_line(k) =
         "{\"level\":\"warn\",\"event\":\"sidebar_wheel\",\"status\":\"rejected\",\"reason\":\"out_of_range\",\"fallback\":\"no_scroll\"}"
     | RejectSidebarText() =>
         "{\"level\":\"warn\",\"event\":\"sidebar_text\",\"status\":\"rejected\",\"reason\":\"text_too_long\",\"fallback\":\"truncate\"}"
+    | RejectHistoryOverflow() =>
+        "{\"level\":\"warn\",\"event\":\"history_overflow\",\"status\":\"rejected\",\"reason\":\"stroke_exceeds_patch_pool\",\"fallback\":\"clear_history\"}"
 
 // --- Cikis ---
 // Okuma hatasi ya da tavanda kesilmis dosya varken cikis onceki dosyanin uzerine yazmaz (SavePolicy).

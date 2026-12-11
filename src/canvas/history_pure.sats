@@ -176,6 +176,28 @@ fun hist_serial(h: !Hist):<> [s:nat] int(s)
 // Seri numarasini ileri atlatir (yalniz sayac tasmasini sinamak icin; n mevcut seriden buyuk degilse etkisizdir).
 fun hist_serial_jump(h: !Hist, n: [s:nat] int(s)):<!wrt> void
 
+// --- GPU havuzunun GL adlari (saf veri) ---
+// Kabuk (canvas/canvas.dats cv_history_init) acilista 4 atlas dokusu (4096x4096 RGBA8) + her birine FBO ve 1 karalama
+// dokusu (64x64 RGBA8) + FBO'su kurar; adlar bu duz degerde tutulur (kopyalanabilir, GL kanitsiz). Adlarin gecerliligi
+// tipte tasinmaz (kuruluncaya dek hepsi 0 = GL'in "baglama yok" adi: hist_gl_none).
+typedef HistGl = @{
+    tex0 = uint,
+    tex1 = uint,
+    tex2 = uint,
+    tex3 = uint,
+    fbo0 = uint,
+    fbo1 = uint,
+    fbo2 = uint,
+    fbo3 = uint,
+    scratch_tex = uint,
+    scratch_fbo = uint
+}
+
+fun hist_gl_none():<> HistGl
+// Atlas a'nin dokusu / FBO'su (karar saftir: kabuk GL_IO tutan govdede karsilastirma yapmaz).
+fun hist_gl_tex(g: HistGl, a: AtlasIx):<> uint
+fun hist_gl_fbo(g: HistGl, a: AtlasIx):<> uint
+
 // --- Dab geometrisi: bir dab'in bir tile'da yazabilecegi bloklar ---
 // Kapali blok araligi [bx0, bx1] x [by0, by1] (FBO piksel uzayi); any = false ise dab tile'a degmez (araliklar 0).
 typedef BlockRange = @{

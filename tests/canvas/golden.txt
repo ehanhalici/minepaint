@@ -1,6 +1,11 @@
-# tests/canvas/run.sh altin degeri: canvas_trace.c GL izinin satir sayisi ve SHA-256'si (iz git'te tutulmaz, ~88 MB).
+# tests/canvas/run.sh altin degeri: canvas_trace.c GL izinin satir sayisi ve SHA-256'si (iz git'te tutulmaz, ~140 MB).
 # Uretim: canvas'in saf cekirdek / GL kabugu ayrimindan ONCEKI agac (HEAD b79c565) + ayni kaydedici GL ve senaryo
 # (CANVAS_TEST_ONLY_TRACE=1). Ayrim sonrasi agac bayt bayt ayni izi uretir. Degistirmek canvas'in GL davranisini
 # degistirmek demektir: gerekce ister.
-lines 2796277
-sha256 e03c8e46fa86917da2150e95a3e3607cf4deb4b210f09ac1b6cbc038d8dad576
+# 2026-12-11 (geri al GPU havuzu, onayli yeniden uretim): yeni iz = eski iz + acilista 60 satirlik havuz kurulumu
+# (4 atlas 4096x4096 + 1 karalama 64x64, her biri doku + FBO) + her ilk blok dokunusunda 5 satirlik on-goruntu grubu
+# (glBindFramebuffer tile, glBindTexture atlas, glCopyTexSubImage2D ... 64 64, iki baglama sifirlamasi; 335052 grup).
+# Denetim: kurulum ve gruplar cikarilip doku/FBO adlari 5 geri kaydirilinca 2796277 satir,
+# sha256 e03c8e46fa86917da2150e95a3e3607cf4deb4b210f09ac1b6cbc038d8dad576 (onceki altin) ile bayt bayt ayni.
+lines 4471597
+sha256 67f8b6d9e5ee56f6867107aac437b5604124951ff661c21bb9ec7af012474168

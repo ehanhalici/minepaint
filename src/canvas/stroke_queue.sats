@@ -8,6 +8,7 @@ staload "draw_engine/brush_view.sats"
 staload "canvas/layer_view.sats"
 staload "canvas/dab_pure.sats"
 staload "canvas/stroke_pure.sats"
+staload "canvas/history_pure.sats"
 
 // Vurus basi: firca isinlanir (slow tracking gecici olarak 0, sifir sureli ornek), yeni vurus baslar.
 fun stroke_queue_teleport{nb:int}(
@@ -16,7 +17,9 @@ fun stroke_queue_teleport{nb:int}(
     x: float,
     y: float,
     ba: !BrushArena(nb),
-    la: !LayerArena
+    la: !LayerArena,
+    hs: !Hist,
+    hg: HistGl
 ):<!exn,!ref,!wrt> DabLimit = "ext#stroke_queue_teleport"
 // Noktayi pencereye ekler; segment hazirsa alt adimlarini fircaya verir. Yeni pencere ve dab tavani sonucu doner.
 fun stroke_queue_step{nb:int}(
@@ -26,5 +29,7 @@ fun stroke_queue_step{nb:int}(
     w: StrokeWindow,
     pt: StrokePoint,
     ba: !BrushArena(nb),
-    la: !LayerArena
+    la: !LayerArena,
+    hs: !Hist,
+    hg: HistGl
 ):<!exn,!ref,!wrt> @(StrokeWindow, DabLimit) = "ext#stroke_queue_step"

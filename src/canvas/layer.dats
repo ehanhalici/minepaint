@@ -166,6 +166,15 @@ in
     r
 end
 
+// Tile'in GL adlari @(doku, FBO): salt okuma.
+implement layer_tile_gl(e, la) = let
+    val+ @LAYER_BOX(ls) = la
+    val r = @(arrayptr_get_at(ls.g_tex, e), arrayptr_get_at(ls.g_fbo, e))
+    prval () = fold@(la)
+in
+    r
+end
+
 // --- Tile Cizim Baglantisi (FBO + Projeksiyon) ---
 fn tile_ortho(gio: !GL_IO | o: TileOrtho):<!exn,!ref,!wrt> void =
     glOrtho(gio | o.left, o.right, o.bottom, o.top, ~1.0, 1.0)

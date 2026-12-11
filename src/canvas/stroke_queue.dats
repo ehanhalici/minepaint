@@ -12,6 +12,7 @@ staload "canvas/surface_target.sats"
 staload "canvas/layer_box.sats"
 staload "canvas/dab_pure.sats"
 staload "canvas/stroke_pure.sats"
+staload "canvas/history_pure.sats"
 staload "canvas/stroke_queue.sats"
 staload "draw_engine/brush_view.sats"
 staload "canvas/layer_view.sats"
@@ -26,10 +27,12 @@ fn send_stroke_to_engine{nb:int}(
     p: StrokePoint,
     dtime: double,
     ba: !BrushArena(nb),
-    la: !LayerArena
+    la: !LayerArena,
+    hs: !Hist,
+    hg: HistGl
 ):<!exn,!ref,!wrt> DabLimit =
     if tgt.ready then
-        brush_stroke_draw(gio | brush, tgt, p.x, p.y, p.pressure, dtime, zoom, ba, la)
+        brush_stroke_draw(gio | brush, tgt, p.x, p.y, p.pressure, dtime, zoom, ba, la, hs, hg)
     else
         WithinLimit()
 
@@ -43,7 +46,9 @@ fun emit_steps{nb:int}{st:pos | st <= 100}{i:nat | i <= st + 1} .<st+1-i>. (
     i: int(i),
     acc: DabLimit,
     ba: !BrushArena(nb),
-    la: !LayerArena
+    la: !LayerArena,
+    hs: !Hist,
+    hg: HistGl
 ):<!exn,!ref,!wrt> DabLimit =
     if i <= steps then let
         val lim = send_stroke_to_engine(
@@ -53,10 +58,12 @@ fun emit_steps{nb:int}{st:pos | st <= 100}{i:nat | i <= st + 1} .<st+1-i>. (
             segment_point(seg, steps, i),
             seg.sub_dtime,
             ba,
-            la
+            la,
+            hs,
+            hg
         )
     in
-        emit_steps(gio | tgt, brush, zoom, seg, steps, i + 1, limit_join(acc, lim), ba, la)
+        emit_steps(gio | tgt, brush, zoom, seg, steps, i + 1, limit_join(acc, lim), ba, la, hs, hg)
     end else
         acc
 
@@ -66,29 +73,31 @@ fn emit_segment{nb:int}(
     zoom: float,
     seg: Segment,
     ba: !BrushArena(nb),
-    la: !LayerArena
+    la: !LayerArena,
+    hs: !Hist,
+    hg: HistGl
 ):<!exn,!ref,!wrt> DabLimit = let
     val steps = seg.steps
 in
-    emit_steps(gio | tgt, brush, zoom, seg, steps, 1, WithinLimit(), ba, la)
+    emit_steps(gio | tgt, brush, zoom, seg, steps, 1, WithinLimit(), ba, la, hs, hg)
 end
 
-implement stroke_queue_teleport(gio | tgt, brush, x, y, ba, la) = let
+implement stroke_queue_teleport(gio | tgt, brush, x, y, ba, la, hs, hg) = let
     val saved_tracking = minepaint_brush_get_base_value(brush, SetSlowTracking(), ba)
     val () = minepaint_brush_set_base_value(brush, SetSlowTracking(), 0.0f, ba)
     val () = minepaint_brush_reset(brush, ba)
-    val lim = brush_stroke_draw(gio | brush, tgt, x, y, 0.0f, 0.0, 1.0f, ba, la)
+    val lim = brush_stroke_draw(gio | brush, tgt, x, y, 0.0f, 0.0, 1.0f, ba, la, hs, hg)
     val () = minepaint_brush_new_stroke(brush, ba)
     val () = minepaint_brush_set_base_value(brush, SetSlowTracking(), saved_tracking, ba)
 in
     lim
 end
 
-implement stroke_queue_step(gio | tgt, brush, zoom, w, pt, ba, la) = let
+implement stroke_queue_step(gio | tgt, brush, zoom, w, pt, ba, la, hs, hg) = let
     val @(ready, seg, w2) = stroke_window_push(w, pt)
 in
     if ready then
-        @(w2, emit_segment(gio | tgt, brush, zoom, seg, ba, la))
+        @(w2, emit_segment(gio | tgt, brush, zoom, seg, ba, la, hs, hg))
     else
         @(w2, WithinLimit())
 end

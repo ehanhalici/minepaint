@@ -18,6 +18,8 @@ staload "canvas/tile_pure.sats"
 staload "canvas/view_pure.sats"
 staload "canvas/stroke_pure.sats"
 staload "canvas/dab_pure.sats"
+staload "canvas/history_pure.sats"
+staload "canvas/gl_surface.sats"
 staload "canvas/canvas_id.sats"
 staload "canvas/canvas.sats"
 staload "canvas/canvas_view.sats"
@@ -82,7 +84,9 @@ fn fresh_record{nb:int}(brush: BrushIx(nb)):<> canvas_state_record(nb) =
 
 // Canvas arenasi (G25: surec omurlu global yok): canvas kayitlari ve alt arenalarin (katman, firca) dogrusal sahibi;
 // vurus penceresi her canvas kaydinda duz bir kayittir. g_dab_limit / g_input_range raporlanmamis retlerdir
-// (cv_take_rejects / cv_take_input_reject). g_count = n olusturulan canvas sayisidir ve kutunun statik indeksidir
+// (cv_take_rejects / cv_take_input_reject); g_hist_overflow da raporlanmamis bir rettir (cv_take_history_overflow).
+// g_hist geri al / yinele defteridir (hist_new acilista her seyi bir kez ayirir), g_hgl GPU havuzunun GL adlari
+// (cv_history_init kurar; o zamana dek hist_gl_none). g_count = n olusturulan canvas sayisidir ve kutunun statik indeksidir
 // (0 <= n <= CANVAS_CAP): canvas'lar yok edilmez, yuvalar sirayla verilir, yani tutamac c yasiyor <=> c < n ve bu
 // olgu tutamacin tipindedir (CanvasIn(n)). CanvasBox(n, nb) CanvasArena(n, nb)'nin (canvas.sats) temsilidir;
 // disarida soyuttur. nb (firca sayisi) arena omru boyunca sabittir (canvas arenasi firca olusturmaz) ve kayitlardaki
@@ -93,7 +97,10 @@ vtypedef CanvasRec(n:int,nb:int) = @{
     g_layers = LayerArena,
     g_brushes = BrushArena(nb),
     g_dab_limit = DabLimit,
-    g_input_range = bool
+    g_input_range = bool,
+    g_hist = Hist,
+    g_hgl = HistGl,
+    g_hist_overflow = bool
 }
 
 datavtype CanvasBox(int,int) =
@@ -116,7 +123,10 @@ in
         g_layers = layer_arena_new(),
         g_brushes = ba,
         g_dab_limit = WithinLimit(),
-        g_input_range = false
+        g_input_range = false,
+        g_hist = hist_new(),
+        g_hgl = hist_gl_none(),
+        g_hist_overflow = false
     })
 end
 
@@ -126,6 +136,7 @@ implement canvas_arena_free(ca) = let
     val+ ~CANVAS_BOX(cs) = ca
     val () = arrayptr_free(cs.g_canvas)
     val () = layer_arena_free(cs.g_layers)
+    val () = hist_free(cs.g_hist)
 in
     brush_arena_free(cs.g_brushes)
 end
@@ -299,6 +310,16 @@ end
 fn note_limit{n,nb:int}(lim: DabLimit, cs: &CanvasRec(n, nb)):<!wrt> void =
     cs.g_dab_limit := limit_join(cs.g_dab_limit, lim)
 
+// Gecmis tasmasi (tek vurus havuza sigmadi) arenada biriktirilir (cv_take_history_overflow bir kez raporlar).
+fn note_history_overflow{n,nb:int}(cs: &CanvasRec(n, nb)):<!wrt> void = cs.g_hist_overflow := true
+
+// Vurus kaydi gecmise islenir (hist_commit); tasma ret verisidir (G14: canvas log yazmaz).
+fn commit_history{n,nb:int}(cs: &CanvasRec(n, nb)):<!wrt> void =
+    case+ hist_commit(cs.g_hist) of
+    | CommitNone() => ()
+    | CommitEntry() => ()
+    | CommitOverflow() => note_history_overflow(cs)
+
 fn canvas_start_stroke{n,nb:int}(
     gio: !GL_IO | h: CIx,
     mx: float,
@@ -310,6 +331,10 @@ fn canvas_start_stroke{n,nb:int}(
 ):<!exn,!ref,!wrt> void = let
     val s = cget(h, cs)
     val inp = stroke_input(mx, my, pressure, s.cam_x, s.cam_y, s.zoom)
+    // Birakilmadan yeniden basilirsa acik vurus once kayda gecer (cizilmis pikseller geri alinabilir kalir; yama
+    // almamissa CommitNone). Sonra gecmis vurusu ilk dab'dan (teleport dahil) ONCE acilir.
+    val () = commit_history(cs)
+    val () = hist_begin(cs.g_hist)
     val () = note_limit(
         stroke_queue_teleport{nb}(
             gio | tgt_of{nb}(h, s),
@@ -317,7 +342,9 @@ fn canvas_start_stroke{n,nb:int}(
             inp.wx,
             inp.wy,
             cs.g_brushes,
-            cs.g_layers
+            cs.g_layers,
+            cs.g_hist,
+            cs.g_hgl
         ),
         cs
     )
@@ -411,7 +438,9 @@ fn canvas_drag_stroke{n,nb:int}(
         s.win,
         pt,
         cs.g_brushes,
-        cs.g_layers
+        cs.g_layers,
+        cs.g_hist,
+        cs.g_hgl
     )
     val () = note_limit(lim, cs)
 in
@@ -465,6 +494,7 @@ end
 fn canvas_finish_stroke{n,nb:int}(h: CIx, cs: &CanvasRec(n, nb)):<!wrt> void = let
     val s = cget(h, cs)
     val () = minepaint_brush_reset(s.brush, cs.g_brushes)
+    val () = commit_history(cs)
 in
     cput(
         h,
@@ -605,4 +635,131 @@ implement cv_take_input_reject(ca) = let
     prval () = fold@(ca)
 in
     r
+end
+
+// Raporlanmamis gecmis tasmasi (canvas.sats cv_take_history_overflow): okunur ve temizlenir.
+implement cv_take_history_overflow(ca) = let
+    val+ @CANVAS_BOX(cs) = ca
+    val r = cs.g_hist_overflow
+    val () = cs.g_hist_overflow := false
+    prval () = fold@(ca)
+in
+    r
+end
+
+// --- Geri al / yinele GPU havuzu (acilista BIR kez) ---
+// Bos dokuyu (size x size RGBA8, veri yok) ve ona bagli FBO'yu kurar. Havuz dokulari okunmadan once yazilir (atlas yuvasi
+// ClaimSlot kopyasiyla, karalama dokusu takasin ilk adimiyla), bu yuzden temizlenmez. Tile dokusundan farki: baslangicta
+// glClear yok. Donusten once doku ve FBO baglamalari 0'dir.
+fn make_pool_texture(gio: !GL_IO | size: int):<!exn,!ref,!wrt> @(uint, uint) = let
+    val tex_id = gl_gen_texture(gio | )
+    val () = glBindTexture(gio | GL_TEXTURE_2D, tex_id)
+    val () = glTexImage2D(
+        gio | GL_TEXTURE_2D,
+        0,
+        GL_RGBA,
+        size,
+        size,
+        0,
+        GL_RGBA,
+        GL_UNSIGNED_BYTE,
+        the_null_ptr
+    )
+    val () = glTexParameteri(gio | GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
+    val () = glTexParameteri(gio | GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+    val () = glTexParameteri(gio | GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
+    val () = glTexParameteri(gio | GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
+    val fbo_id = gl_gen_framebuffer(gio | )
+    val () = glBindFramebuffer(gio | GL_FRAMEBUFFER, fbo_id)
+    val () =
+        glFramebufferTexture2D(gio | GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex_id, 0)
+    val () = glBindFramebuffer(gio | GL_FRAMEBUFFER, 0u)
+    val () = glBindTexture(gio | GL_TEXTURE_2D, 0u)
+in
+    @(tex_id, fbo_id)
+end
+
+// 4 atlas (4096x4096: 4096 yama) sirayla, sonra karalama (64x64).
+fn make_history_gl(gio: !GL_IO | ):<!exn,!ref,!wrt> HistGl = let
+    val @(t0, f0) = make_pool_texture(gio | 4096)
+    val @(t1, f1) = make_pool_texture(gio | 4096)
+    val @(t2, f2) = make_pool_texture(gio | 4096)
+    val @(t3, f3) = make_pool_texture(gio | 4096)
+    val @(st, sf) = make_pool_texture(gio | 64)
+in
+    @{
+        tex0 = t0,
+        tex1 = t1,
+        tex2 = t2,
+        tex3 = t3,
+        fbo0 = f0,
+        fbo1 = f1,
+        fbo2 = f2,
+        fbo3 = f3,
+        scratch_tex = st,
+        scratch_fbo = sf
+    }
+end
+
+implement cv_history_init(gio | ca) = let
+    val+ @CANVAS_BOX(cs) = ca
+    val () = cs.g_hgl := make_history_gl(gio | )
+    prval () = fold@(ca)
+in
+    ()
+end
+
+// --- Geri al / yinele: yama takasi ---
+// Bir yama: tile blogu -> karalama, atlas yuvasi -> tile blogu, karalama -> atlas yuvasi. Koordinatlar ve atlas adlari
+// saf hist_patch_at / hist_gl_* sonuclaridir (aritmetik ve karar yoktur). Tile blogu FBO uzayindadir (once-goruntusu
+// kopyasiyla ayni konum: canvas/history_pure.sats).
+fn swap_patch(gio: !GL_IO | p: PatchInfo, hg: HistGl, la: !LayerArena):<!exn,!ref,!wrt> void = let
+    val @(tile_tex, tile_fbo) = layer_tile_gl(p.tile, la)
+    val () = gl_copy_block(gio | tile_fbo, hg.scratch_tex, 0, 0, p.px, p.py)
+    val () = gl_copy_block(gio | hist_gl_fbo(hg, p.atlas), tile_tex, p.px, p.py, p.ax, p.ay)
+in
+    gl_copy_block(gio | hg.scratch_fbo, hist_gl_tex(hg, p.atlas), p.ax, p.ay, 0, 0)
+end
+
+// Kayit yamalari k = i .. pcount - 1 (olcu pcount - i); yama sirasi onemsiz (bir kaydin yamalari cakismaz: damga).
+fun swap_range{c:nat | c <= PATCH_CAP}{k:nat | k <= c} .<c-k>. (
+    gio: !GL_IO | ps: PatchIx,
+    pcount: int(c),
+    k: int(k),
+    hs: !Hist,
+    hg: HistGl,
+    la: !LayerArena
+):<!exn,!ref,!wrt> void =
+    if k < pcount then let
+        val () = swap_patch(gio | hist_patch_at(hs, ps, k), hg, la)
+    in
+        swap_range(gio | ps, pcount, k + 1, hs, hg, la)
+    end else
+        ()
+
+fn swap_entry(
+    gio: !GL_IO | r: EntryRange,
+    hs: !Hist,
+    hg: HistGl,
+    la: !LayerArena
+):<!exn,!ref,!wrt> void =
+    if r.found then
+        swap_range(gio | r.pstart, r.pcount, 0, hs, hg, la)
+    else
+        ()
+
+implement cv_undo(gio | c, ca) = let
+    val+ @CANVAS_BOX(cs) = ca
+    val () = swap_entry(gio | hist_undo(cs.g_hist), cs.g_hist, cs.g_hgl, cs.g_layers)
+    prval () = fold@(ca)
+in
+    ()
+end
+
+implement cv_redo(gio | c, ca) = let
+    val+ @CANVAS_BOX(cs) = ca
+    val () = swap_entry(gio | hist_redo(cs.g_hist), cs.g_hist, cs.g_hgl, cs.g_layers)
+    prval () = fold@(ca)
+in
+    ()
 end

@@ -392,6 +392,7 @@ fn take_frame_rejects{n,nb:int}(r: &WorldRec(n, nb)):<!wrt> FrameRejects =
     @{
         canvas = cv_take_rejects(r.ca),
         canvas_input = cv_take_input_reject(r.ca),
+        history_overflow = cv_take_history_overflow(r.ca),
         ui = widgets_take_rejects(r.ui)
     }
 
@@ -458,6 +459,8 @@ fn run_app{c,n,nb:nat | c < n}(
     u: UiState
 ):<!ntm,!exn,!ref,!wrt>(LOG_IO, CLOCK_IO, FS_IO | WindowRun(n, nb)) = let
     var sb: SessionBufs = session_bufs_new()
+    // Geri al GPU havuzu: GL baglami etkinken (app_create) olay dongusunden once BIR kez kurulur; sonra ne ayrilir ne birakilir.
+    val () = cv_history_init(gio | ca)
     // Olay degerleri kutunun icinde, tanimsiz baslar (XEvent?): ilk okuma XNextEvent/XPeekEvent'tir.
     var ev0: XEvent?
     val w = WORLD{n,nb}(

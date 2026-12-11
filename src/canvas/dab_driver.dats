@@ -10,6 +10,7 @@ staload "draw_engine/brush_view.sats"
 staload "canvas/surface_target.sats"
 staload "canvas/layer_view.sats"
 staload "canvas/dab_pure.sats"
+staload "canvas/history_pure.sats"
 staload "canvas/gl_surface.sats"
 staload "canvas/dab_driver.sats"
 
@@ -21,15 +22,17 @@ fun dab_loop{b,nb:nat | b < nb}{k:nat | k <= MAX_DABS_PER_MOTION} .<k>. (
     tgt: MpTarget,
     m: Motion,
     ba: !BrushArena(nb),
-    la: !LayerArena
+    la: !LayerArena,
+    hs: !Hist,
+    hg: HistGl
 ):<!exn,!ref,!wrt> @(Motion, DabLimit) =
     if minepaint_brush_motion_pending(m) then
         if k > 0 then let
             val @(d, next) = minepaint_brush_motion_step(b, m, ba)
             // Cizim sonucu yoktur (gl_surface.sats draw_dab_on: void): firca durumu cizimden bagimsiz ilerler.
-            val () = draw_dab_on(gio | tgt, d, la)
+            val () = draw_dab_on(gio | tgt, d, la, hs, hg)
         in
-            dab_loop(gio | k - 1, b, tgt, next, ba, la)
+            dab_loop(gio | k - 1, b, tgt, next, ba, la, hs, hg)
         end else
             @(m, LimitHit())
     else
@@ -50,21 +53,23 @@ fn motion_draw{b,nb:nat | b < nb}(
     dtime: double,
     viewzoom: float,
     ba: !BrushArena(nb),
-    la: !LayerArena
+    la: !LayerArena,
+    hs: !Hist,
+    hg: HistGl
 ):<!exn,!ref,!wrt> DabLimit = let
     val m0 = minepaint_brush_motion_begin(b, x, y, pressure, dtime, viewzoom, ba)
-    val @(m1, lim) = dab_loop(gio | MAX_DABS_PER_MOTION, b, tgt, m0, ba, la)
+    val @(m1, lim) = dab_loop(gio | MAX_DABS_PER_MOTION, b, tgt, m0, ba, la, hs, hg)
     val () = minepaint_brush_motion_finish(b, m1, ba)
     val () = after_motion(b, lim, ba)
 in
     lim
 end
 
-implement brush_stroke_draw(gio | b, tgt, x, y, pressure, dtime, viewzoom, ba, la) =
+implement brush_stroke_draw(gio | b, tgt, x, y, pressure, dtime, viewzoom, ba, la, hs, hg) =
     case+ minepaint_brush_stroke_kind(b, dtime, ba) of
     | StrokeRestart() => let
             val () = minepaint_brush_restart(b, x, y, pressure, ba)
         in
             WithinLimit()
         end
-    | StrokeMotion() => motion_draw(gio | b, tgt, x, y, pressure, dtime, viewzoom, ba, la)
+    | StrokeMotion() => motion_draw(gio | b, tgt, x, y, pressure, dtime, viewzoom, ba, la, hs, hg)
