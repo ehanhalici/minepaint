@@ -23,53 +23,53 @@ event configure
   model win=1200x700 phase=running space=up btn=0
 == fare vurusu (basincsiz)
 event button_press
-  plan canvas=down x=100 y=120 btn=1 pan=0 pressure=0.800000012 now=10 follow=none
+  plan canvas=down x=100 y=120 btn=1 pan=0 pressure=0.800000012 now=1000 follow=none
   model win=1200x700 phase=running space=up btn=1
 event motion
-  plan canvas=move x=130 y=140 btn=1 pan=0 pressure=0.800000012 now=10.01 follow=none
+  plan canvas=move x=130 y=140 btn=1 pan=0 pressure=0.800000012 now=1000.01 follow=none
   model win=1200x700 phase=running space=up btn=1
 event button_release
-  plan canvas=up x=130 y=140 btn=1 pan=0 pressure=0 now=10.01 follow=none
+  plan canvas=up x=130 y=140 btn=1 pan=0 pressure=0 now=1000.01 follow=none
   model win=1200x700 phase=running space=up btn=0
 event motion
   plan canvas=idle follow=none
   model win=1200x700 phase=running space=up btn=0
 == tablet: kalem basinci, silgi ucu, zaman asimi
 event button_press
-  plan canvas=down x=200 y=200 btn=1 pan=0 pressure=0.419999987 now=20 follow=none
+  plan canvas=down x=200 y=200 btn=1 pan=0 pressure=0.419999987 now=1010 follow=none
   model win=1200x700 phase=running space=up btn=1
 event motion
-  plan canvas=move x=210 y=205 btn=1 pan=0 pressure=0.660000026 now=20.01 follow=none
+  plan canvas=move x=210 y=205 btn=1 pan=0 pressure=0.660000026 now=1010.01 follow=none
   model win=1200x700 phase=running space=up btn=1
 event button_release
-  plan canvas=up x=210 y=205 btn=1 pan=0 pressure=0 now=20.01 follow=none
+  plan canvas=up x=210 y=205 btn=1 pan=0 pressure=0 now=1010.01 follow=none
   model win=1200x700 phase=running space=up btn=0
 event button_press
-  plan canvas=down x=220 y=220 btn=3 pan=0 pressure=0.300000012 now=20.01 follow=none
+  plan canvas=down x=220 y=220 btn=3 pan=0 pressure=0.300000012 now=1010.01 follow=none
   model win=1200x700 phase=running space=up btn=3
 event motion
-  plan canvas=move x=230 y=225 btn=3 pan=0 pressure=0.300000012 now=20.01 follow=none
+  plan canvas=move x=230 y=225 btn=3 pan=0 pressure=0.300000012 now=1010.01 follow=none
   model win=1200x700 phase=running space=up btn=3
 event button_release
-  plan canvas=up x=230 y=225 btn=3 pan=0 pressure=0 now=20.01 follow=none
+  plan canvas=up x=230 y=225 btn=3 pan=0 pressure=0 now=1010.01 follow=none
   model win=1200x700 phase=running space=up btn=3
 event button_press
-  plan canvas=down x=240 y=240 btn=3 pan=0 pressure=0.00999999978 now=20.01 follow=none
+  plan canvas=down x=240 y=240 btn=3 pan=0 pressure=0.00999999978 now=1010.01 follow=none
   model win=1200x700 phase=running space=up btn=3
 event button_release
-  plan canvas=up x=240 y=240 btn=3 pan=0 pressure=0 now=20.01 follow=none
+  plan canvas=up x=240 y=240 btn=3 pan=0 pressure=0 now=1010.01 follow=none
   model win=1200x700 phase=running space=up btn=3
 event button_press
-  plan canvas=down x=250 y=250 btn=3 pan=0 pressure=1 now=20.01 follow=none
+  plan canvas=down x=250 y=250 btn=3 pan=0 pressure=1 now=1010.01 follow=none
   model win=1200x700 phase=running space=up btn=3
 event button_release
-  plan canvas=up x=250 y=250 btn=3 pan=0 pressure=0 now=20.01 follow=none
+  plan canvas=up x=250 y=250 btn=3 pan=0 pressure=0 now=1010.01 follow=none
   model win=1200x700 phase=running space=up btn=3
 event button_press
-  plan canvas=down x=260 y=260 btn=3 pan=0 pressure=0.800000012 now=20.61 follow=none
+  plan canvas=down x=260 y=260 btn=3 pan=0 pressure=0.800000012 now=1010.61 follow=none
   model win=1200x700 phase=running space=up btn=3
 event button_release
-  plan canvas=up x=260 y=260 btn=3 pan=0 pressure=0 now=20.61 follow=none
+  plan canvas=up x=260 y=260 btn=3 pan=0 pressure=0 now=1010.61 follow=none
   model win=1200x700 phase=running space=up btn=3
 == tekerlek ve orta tus pan
 event button_press
@@ -84,38 +84,38 @@ event button_release
   plan canvas=idle follow=none
   model win=1200x700 phase=running space=up btn=3
 event button_press
-  plan canvas=down x=310 y=310 btn=2 pan=1 pressure=0.800000012 now=20.61 follow=none
+  plan canvas=down x=310 y=310 btn=2 pan=1 pressure=0.800000012 now=1010.61 follow=none
   model win=1200x700 phase=running space=up btn=2
 event motion
-  plan canvas=move x=320 y=330 btn=2 pan=1 pressure=0.800000012 now=20.61 follow=none
+  plan canvas=move x=320 y=330 btn=2 pan=1 pressure=0.800000012 now=1010.61 follow=none
   model win=1200x700 phase=running space=up btn=2
 event button_release
   plan canvas=idle follow=none
   model win=1200x700 phase=running space=up btn=2
 event button_release
-  plan canvas=up x=320 y=330 btn=2 pan=1 pressure=0 now=20.61 follow=none
+  plan canvas=up x=320 y=330 btn=2 pan=1 pressure=0 now=1010.61 follow=none
   model win=1200x700 phase=running space=up btn=0
 event button_press
-  plan canvas=down x=330 y=330 btn=3 pan=0 pressure=0.800000012 now=20.61 follow=none
+  plan canvas=down x=330 y=330 btn=3 pan=0 pressure=0.800000012 now=1010.61 follow=none
   model win=1200x700 phase=running space=up btn=3
 event motion
-  plan canvas=move x=340 y=340 btn=3 pan=0 pressure=0.800000012 now=20.61 follow=none
+  plan canvas=move x=340 y=340 btn=3 pan=0 pressure=0.800000012 now=1010.61 follow=none
   model win=1200x700 phase=running space=up btn=3
 event button_release
-  plan canvas=up x=340 y=340 btn=3 pan=0 pressure=0 now=20.61 follow=none
+  plan canvas=up x=340 y=340 btn=3 pan=0 pressure=0 now=1010.61 follow=none
   model win=1200x700 phase=running space=up btn=0
 == bosluk tusu ve otomatik tekrar cifti
 event key_press
   plan canvas=idle follow=none
   model win=1200x700 phase=running space=down btn=0
 event button_press
-  plan canvas=down x=400 y=400 btn=1 pan=1 pressure=0.800000012 now=20.61 follow=none
+  plan canvas=down x=400 y=400 btn=1 pan=1 pressure=0.800000012 now=1010.61 follow=none
   model win=1200x700 phase=running space=down btn=1
 event motion
-  plan canvas=move x=410 y=410 btn=1 pan=1 pressure=0.800000012 now=20.61 follow=none
+  plan canvas=move x=410 y=410 btn=1 pan=1 pressure=0.800000012 now=1010.61 follow=none
   model win=1200x700 phase=running space=down btn=1
 event button_release
-  plan canvas=up x=410 y=410 btn=1 pan=1 pressure=0 now=20.61 follow=none
+  plan canvas=up x=410 y=410 btn=1 pan=1 pressure=0 now=1010.61 follow=none
   model win=1200x700 phase=running space=down btn=0
 event key_release
   plan canvas=idle follow=peek_space
@@ -175,15 +175,15 @@ event button_press
   plan canvas=idle follow=none
   model win=1200x700 phase=running space=up btn=1
 event button_release
-  plan canvas=up x=1175 y=25 btn=1 pan=0 pressure=0 now=20.61 follow=none
+  plan canvas=up x=1175 y=25 btn=1 pan=0 pressure=0 now=1010.61 follow=none
   model win=1200x700 phase=running space=up btn=0
 frame
   frame render=floating_toggle canvas=1200x700 viewport=1200x700 ortho=1200x700 sidebar_x=950 sidebar_w=250 win_wf=1200 now=20.61 sleep_usec=10000 continue=1
 event button_press
-  plan canvas=down x=1100 y=330 btn=1 pan=0 pressure=0.800000012 now=20.61 follow=none
+  plan canvas=down x=1100 y=330 btn=1 pan=0 pressure=0.800000012 now=1010.61 follow=none
   model win=1200x700 phase=running space=up btn=1
 event button_release
-  plan canvas=up x=1100 y=330 btn=1 pan=0 pressure=0 now=20.61 follow=none
+  plan canvas=up x=1100 y=330 btn=1 pan=0 pressure=0 now=1010.61 follow=none
   model win=1200x700 phase=running space=up btn=0
 event motion
   plan canvas=idle follow=none
@@ -194,7 +194,7 @@ event button_press
   plan canvas=idle follow=none
   model win=1200x700 phase=running space=up btn=1
 event button_release
-  plan canvas=up x=1190 y=20 btn=1 pan=0 pressure=0 now=21.61 follow=none
+  plan canvas=up x=1190 y=20 btn=1 pan=0 pressure=0 now=1011.61 follow=none
   model win=1200x700 phase=running space=up btn=0
 frame
   frame render=sidebar canvas=950x700 viewport=1200x700 ortho=1200x700 sidebar_x=950 sidebar_w=250 win_wf=1200 now=21.61 sleep_usec=10000 continue=1
@@ -286,7 +286,7 @@ event configure_negative
   log {"level":"warn","event":"x_event","status":"rejected","reason":"coord_out_of_range","fallback":"skip_event"}
   model win=1200x700 phase=running space=up btn=0
 event button_press
-  plan canvas=down x=100 y=120 btn=1 pan=0 pressure=0.800000012 now=21.61 follow=none
+  plan canvas=down x=100 y=120 btn=1 pan=0 pressure=0.800000012 now=1011.61 follow=none
   model win=1200x700 phase=running space=up btn=1
 frame
   frame render=sidebar canvas=950x700 viewport=1200x700 ortho=1200x700 sidebar_x=950 sidebar_w=250 win_wf=1200 now=21.61 sleep_usec=10000 continue=1
@@ -315,7 +315,7 @@ event key_release
   model win=1200x700 phase=running space=up btn=0
 sol dugme basili: Ctrl+Z ve Ctrl+Shift+Z yok sayilir
 event button_press
-  plan canvas=down x=100 y=120 btn=1 pan=0 pressure=0.800000012 now=21.61 follow=none
+  plan canvas=down x=100 y=120 btn=1 pan=0 pressure=0.800000012 now=1011.61 follow=none
   model win=1200x700 phase=running space=up btn=1
 event key_press
   plan canvas=idle follow=none
@@ -324,10 +324,10 @@ event key_press
   plan canvas=idle follow=none
   model win=1200x700 phase=running space=up btn=1
 event motion
-  plan canvas=move x=110 y=125 btn=1 pan=0 pressure=0.800000012 now=21.61 follow=none
+  plan canvas=move x=110 y=125 btn=1 pan=0 pressure=0.800000012 now=1011.61 follow=none
   model win=1200x700 phase=running space=up btn=1
 event button_release
-  plan canvas=up x=110 y=125 btn=1 pan=0 pressure=0 now=21.61 follow=none
+  plan canvas=up x=110 y=125 btn=1 pan=0 pressure=0 now=1011.61 follow=none
   model win=1200x700 phase=running space=up btn=0
 dugme birakildi: Ctrl+Z yeniden calisir
 event key_press
@@ -335,22 +335,22 @@ event key_press
   model win=1200x700 phase=running space=up btn=0
 orta ve sag dugme basili: yok sayilir
 event button_press
-  plan canvas=down x=120 y=130 btn=2 pan=1 pressure=0.800000012 now=21.61 follow=none
+  plan canvas=down x=120 y=130 btn=2 pan=1 pressure=0.800000012 now=1011.61 follow=none
   model win=1200x700 phase=running space=up btn=2
 event key_press
   plan canvas=idle follow=none
   model win=1200x700 phase=running space=up btn=2
 event button_release
-  plan canvas=up x=120 y=130 btn=2 pan=1 pressure=0 now=21.61 follow=none
+  plan canvas=up x=120 y=130 btn=2 pan=1 pressure=0 now=1011.61 follow=none
   model win=1200x700 phase=running space=up btn=0
 event button_press
-  plan canvas=down x=130 y=140 btn=3 pan=0 pressure=0.800000012 now=21.61 follow=none
+  plan canvas=down x=130 y=140 btn=3 pan=0 pressure=0.800000012 now=1011.61 follow=none
   model win=1200x700 phase=running space=up btn=3
 event key_press
   plan canvas=idle follow=none
   model win=1200x700 phase=running space=up btn=3
 event button_release
-  plan canvas=up x=130 y=140 btn=3 pan=0 pressure=0 now=21.61 follow=none
+  plan canvas=up x=130 y=140 btn=3 pan=0 pressure=0 now=1011.61 follow=none
   model win=1200x700 phase=running space=up btn=0
 event key_press
   plan canvas=redo x=0 y=0 btn=0 pan=0 pressure=0 now=21.61 follow=none

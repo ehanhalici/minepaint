@@ -13,6 +13,7 @@
 #include "sys/arena.hats"
 #include "sys/bounded_int.hats"
 staload "effect/need.sats"
+staload "sys/nzfloat.sats"
 staload "window/input.sats"
 staload "canvas/canvas_id.sats"
 staload "canvas/canvas.sats"
@@ -211,13 +212,14 @@ extern fun apptest_event{n,nb:int}(
     key_time: ulint,
     client: int,
     now: double,
+    xms: ulint,
     cr: CanvasIn(n),
     ca: !CanvasArena(n, nb)
 ): void = "ext#apptest_event"
 
 // Senaryonun x/y'si kabugun decode_xevent'i gibi aralik tiplerine ayristirilir: ConfigureNotify'da boyut (w/h),
 // digerlerinde konum. Aralik disi deger olayi XevOutOfRange yapar (kabuktaki ile ayni yol).
-implement apptest_event(b, kind, x, y, button, held, key, key_time, client, now, cr, ca) = let
+implement apptest_event(b, kind, x, y, button, held, key, key_time, client, now, xms, cr, ca) = let
     val+ @APPBOX(t) = b
     val k0 = kind_of(kind)
     val @(okx, px) = screen_pos_try(x)
@@ -237,7 +239,11 @@ implement apptest_event(b, kind, x, y, button, held, key, key_time, client, now,
         key = key_of(key),
         key_time = key_time,
         client = client_of(client),
-        now = now
+        now = now,
+        xtime = dlit_div(
+            g0int2float_lint_double(g0uint2int_uint_lint(g0uint2uint_ulint_uint(xms))),
+            FL_1000()
+        )
     }: XInput
     val p = app_on_event(t.model, @{kind = 4, body = ev}, cr, ca, t.inp, t.ui)
     val c = p.canvas

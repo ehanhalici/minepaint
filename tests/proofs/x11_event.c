@@ -49,6 +49,7 @@ void p_event_readers(void) {
 
   int kind, w = 0, h = 0, x = 0, y = 0, button = 0, held = HB_NONE, key = KN_OTHER, client = CM_OTHER;
   unsigned long ktime = 0;
+  double xt = 0.0; /* X olay zamani (s): yalniz ButtonPress/ButtonRelease/MotionNotify; Time CARD32 ms */
   int keyed = 0;
   if (t == ConfigureNotify) {
     kind = XK_CONF;
@@ -66,11 +67,13 @@ void p_event_readers(void) {
     kind = XK_GEN;
   } else if (t == ButtonPress || t == ButtonRelease) {
     kind = t == ButtonPress ? XK_BPRESS : XK_BREL;
+    xt = (double)(unsigned)ev.xbutton.time / 1000.0;
     button = (int)ev.xbutton.button;
     if (in_pos(ev.xbutton.x) && in_pos(ev.xbutton.y)) x = ev.xbutton.x, y = ev.xbutton.y;
     else kind = XK_OOR;
   } else if (t == MotionNotify) {
     kind = XK_MOTION;
+    xt = (double)(unsigned)ev.xmotion.time / 1000.0;
     unsigned st = ev.xmotion.state;
     held = (st & Button2Mask) ? HB_MIDDLE : (st & Button3Mask) ? HB_RIGHT : (st & Button1Mask) ? HB_LEFT : HB_NONE;
     if (in_pos(ev.xmotion.x) && in_pos(ev.xmotion.y)) x = ev.xmotion.x, y = ev.xmotion.y;
@@ -87,6 +90,7 @@ void p_event_readers(void) {
   MP_CHECK(r.atslab__key_time == ktime, "key_time = xkey.time (yalniz tus olayi)");
   MP_CHECK(g_ks_calls == keyed, "XLookupKeysym yalniz tus olayinda ve bir kez");
   MP_CHECK(d_bits(r.atslab__now) == d_bits(now), "now degismeden tasinir");
+  MP_CHECK(d_bits(r.atslab__xtime) == d_bits(xt), "xtime = (CARD32 ms) / 1000 saniye (yalniz buton/hareket olayi; digerleri 0.0)");
 
   /* decode_peek: yalniz KeyPress tus alanlarini okur; digerleri present=true, is_press=false */
   g_ks_calls = 0;

@@ -20,7 +20,7 @@ void *apptest_new(void);
 void apptest_free(void *b);
 void apptest_model(void *b);
 void apptest_event(void *b, int kind, int x, int y, int button, int held, int key, unsigned long key_time, int client,
-                   double now, int cr, void *ca);
+                   double now, unsigned long xms, int cr, void *ca);
 void apptest_peek(void *b, unsigned long release_time, int present, int is_press, int key, unsigned long key_time);
 void apptest_tool(void *b, int eraser, float p, double now);
 void apptest_pending(int raw);
@@ -119,7 +119,8 @@ enum { CR = 0 };
 
 static void ev(const char *what, int kind, int x, int y, int button, int held, int key, unsigned long t, int client) {
   OUT("event %s\n", what);
-  apptest_event(g_b, kind, x, y, button, held, key, t, client, g_now, CR, NULL);
+  /* X sunucu olay zamani (ms): saatten ayri bir taban; ayni 10 ms adimi */
+  apptest_event(g_b, kind, x, y, button, held, key, t, client, g_now, 1000000UL + (unsigned long)((g_now - 10.0) * 1000.0 + 0.5), CR, NULL);
 }
 static void press(int x, int y, int b) { ev("button_press", K_BPRESS, x, y, b, H_NONE, KEY_OTHER, 0, C_OTHER); }
 static void release(int x, int y, int b) { ev("button_release", K_BRELEASE, x, y, b, H_NONE, KEY_OTHER, 0, C_OTHER); }

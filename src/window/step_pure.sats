@@ -40,7 +40,11 @@ datatype ClientMsg =
 
 // Cozulmus olay. Alanlarin anlami ture gore: ConfigureNotify w/h = yeni pencere genislik/yukseklik; tus ve hareket
 // olaylari x/y = pencere koordinati; button = ham X tus numarasi (ButtonPress/Release); held = hareketteki basili
-// tus maskesi (MotionNotify); key/key_time = KeyPress/KeyRelease; client = ClientMessage verisi. now = olay okundugu andaki saat (CLOCK_IO, kabukta okunur).
+// tus maskesi (MotionNotify); key/key_time = KeyPress/KeyRelease; client = ClientMessage verisi. now = olay okundugu andaki saat (CLOCK_IO, kabukta okunur; kare zamanlamasi, arayuz animasyonu ve kalem zaman asimi icin).
+// xtime = X sunucusunun olay zamani (saniye; ButtonPress/ButtonRelease/MotionNotify'un `time` alani, milisaniye / 1000, sinirda BIR kez
+// cozulur; baska turde 0.0). Vurus zamani YALNIZ bundan gelir: kuyrukta birikmis hareket olaylari okuma anindan degil olusma
+// anindan zamanlanir. Sunucu zamani CARD32 oldugundan ~49.7 gunde sarar: sarmada ya da geri giden zamanda vurus ici gecen sure
+// negatif olur ve canvas/stroke_pure.dats segment_of onu 0.1 ms'ye kirpar (mevcut kirpma).
 // Kullanilmayan alanlar sifir/varsayilan degerdir ve o turde okunmaz.
 // Boyut ve konum X'ten gelen C int'leridir; kabuk (window/events.dats decode_xevent) onlari sinirda BIR kez aralik
 // tiplerine ayristirir (sys/screen_px.sats: boyut [0, SCREEN_PX_MAX], konum [-SCREEN_PX_MAX, SCREEN_PX_MAX]; X
@@ -58,7 +62,8 @@ typedef XInput = @{
     key = KeyName,
     key_time = ulint,
     client = ClientMsg,
-    now = double
+    now = double,
+    xtime = double
 }
 
 fun xinput_blank(k: XevKind, now: double):<> XInput = "ext#xinput_blank"
@@ -113,7 +118,7 @@ fun app_drain_plan(r: Reply(nk_pending, PendingCount)):<> DrainPlan = "ext#app_d
 
 // --- Olay ---
 // Canvas'a GL ile cizen eylem (kabuk GL_IO ile yapar): koordinatlar float pencere koordinati, btn X tus numarasi,
-// pan 0/1, pressure kalem basinci, now olay saati. CanvasIdle, CanvasUndo ve CanvasRedo iken diger alanlar okunmaz.
+// pan 0/1, pressure kalem basinci, now = CanvasDown/CanvasMove/CanvasUp'ta X olay zamani (XInput.xtime), digerlerinde saat. CanvasIdle, CanvasUndo ve CanvasRedo iken diger alanlar okunmaz.
 datatype CanvasAct =
     | CanvasIdle
     | CanvasDown

@@ -17,6 +17,7 @@ typedef XButtonEvent = $extype_struct "XButtonEvent" of {
     type = int,
     x = int,
     y = int,
+    time = ulint,
     button = uint
 }
 
@@ -24,6 +25,7 @@ typedef XMotionEvent = $extype_struct "XMotionEvent" of {
     type = int,
     x = int,
     y = int,
+    time = ulint,
     state = uint
 }
 

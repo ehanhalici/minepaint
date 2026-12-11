@@ -29,7 +29,8 @@ implement xinput_blank(k, now) =
         key = KeyOtherName(),
         key_time = 0UL,
         client = ClientOtherMsg(),
-        now = now
+        now = now,
+        xtime = 0.0
     }
 
 // Pencere durumunun baslangic degeri (pencere app_create ile 1000x600 acilir; kenar cubugu 250 piksel).
@@ -204,6 +205,7 @@ fn press_on_canvas(
     bx: ScreenPos,
     by: ScreenPos,
     now: double,
+    xtime: double,
     inp: !InputState,
     u: &UiState
 ):<!wrt> CanvasCmd =
@@ -217,7 +219,7 @@ fn press_on_canvas(
             btn = mouse_btn_code(btn),
             pan = pan_flag_of(btn, m.space_key),
             pressure = input_get_pressure(now, inp),
-            now = now
+            now = xtime
         }
 
 fn press_routed{n,nb:int}(
@@ -227,6 +229,7 @@ fn press_routed{n,nb:int}(
     bx: ScreenPos,
     by: ScreenPos,
     now: double,
+    xtime: double,
     ca: !CanvasArena(n, nb),
     inp: !InputState,
     u: &UiState
@@ -237,7 +240,7 @@ in
         press_in_sidebar(m, canvas, btn, bx, by, ca, u);
         canvas_idle(now)
     ) else
-        press_on_canvas(m, btn, bx, by, now, inp, u)
+        press_on_canvas(m, btn, bx, by, now, xtime, inp, u)
 end
 
 // Ham tus kalem ucuna gore eslenir (silgi ucu sol -> sag), sonra tekerlek ya da basma olarak yonlendirilir.
@@ -259,7 +262,7 @@ in
     case+ wheel_or_button(btn) of
     | WheelStep() =>
         (on_wheel(m, canvas, ev.x, ev.y, wheel_direction(btn), ca, u); canvas_idle(now))
-    | PlainButton() => press_routed(m, canvas, btn, ev.x, ev.y, now, ca, inp, u)
+    | PlainButton() => press_routed(m, canvas, btn, ev.x, ev.y, now, ev.xtime, ca, inp, u)
 end
 
 // --- Tus birakma ---
@@ -284,7 +287,7 @@ in
             btn = mouse_btn_code(cur_btn),
             pan = pan_flag_of(cur_btn, m.space_key),
             pressure = 0.0f,
-            now = ev.now
+            now = ev.xtime
         }
     else
         canvas_idle(ev.now)
@@ -334,7 +337,7 @@ in
             btn = mouse_btn_code(eff_btn),
             pan = pan_flag_of(btn, m.space_key),
             pressure = input_get_pressure(now, inp),
-            now = now
+            now = ev.xtime
         }
 end
 

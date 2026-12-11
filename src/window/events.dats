@@ -17,6 +17,7 @@
 staload "sys/fs_io.sats"
 staload "gl/gl_io.sats"
 staload "sys/clock_io.sats"
+staload "sys/nzfloat.sats"
 staload "sys/log_io.sats"
 staload "window/window.sats"
 
@@ -134,6 +135,10 @@ fn client_atom(ev: &XEvent):<> ulint = g0int2uint_lint_ulint(ev.xclient.data.l.[
 // X buton numarasi (1..5 ve ustu) kucuk bir isaretsiz sayidir (CARD8); saf adim int olarak ayristirir (input.dats).
 fn button_number(ev: &XEvent):<> int = g0uint2int_uint_int(ev.xbutton.button)
 
+// X sunucu zamani (Time = CARD32 milisaniye, ulint icinde): uint (32 bit, protokol genisligi) -> lint -> double saniye; tek yerde.
+fn x_time_seconds(t: ulint):<> double =
+    dlit_div(g0int2float_lint_double(g0uint2int_uint_lint(g0uint2uint_ulint_uint(t))), FL_1000())
+
 // Her tur yalniz kendi alanlarini okur (diger alanlar xinput_blank varsayilanidir).
 fn decode_xevent(ev: &XEvent, wm: ulint, now: double):<!exn,!ref,!wrt> XInput = let
     val k = xev_kind_of(ev.type)
@@ -143,17 +148,32 @@ fn decode_xevent(ev: &XEvent, wm: ulint, now: double):<!exn,!ref,!wrt> XInput = 
         | XevConfigure() => decode_size(ev.xconfigure.width, ev.xconfigure.height, r)
         | XevClient() => r.client := client_msg_of(client_atom(ev), wm)
         | XevKeyPress() =>
-            (r.key := key_name_of(XLookupKeysym(ev.xkey, 0), ev.xkey.state); r.key_time := ev.xkey.time)
+            (
+                r.key := key_name_of(XLookupKeysym(ev.xkey, 0), ev.xkey.state);
+                r.key_time := ev.xkey.time
+            )
         | XevKeyRelease() =>
-            (r.key := key_name_of(XLookupKeysym(ev.xkey, 0), ev.xkey.state); r.key_time := ev.xkey.time)
+            (
+                r.key := key_name_of(XLookupKeysym(ev.xkey, 0), ev.xkey.state);
+                r.key_time := ev.xkey.time
+            )
         | XevGeneric() => ()
         | XevButtonPress() =>
-            (r.button := button_number(ev); decode_pos(ev.xbutton.x, ev.xbutton.y, r))
+            (
+                r.button := button_number(ev);
+                r.xtime := x_time_seconds(ev.xbutton.time);
+                decode_pos(ev.xbutton.x, ev.xbutton.y, r)
+            )
         | XevButtonRelease() =>
-            (r.button := button_number(ev); decode_pos(ev.xbutton.x, ev.xbutton.y, r))
+            (
+                r.button := button_number(ev);
+                r.xtime := x_time_seconds(ev.xbutton.time);
+                decode_pos(ev.xbutton.x, ev.xbutton.y, r)
+            )
         | XevMotion() =>
             (
                 r.held := held_button_of_mask(ev.xmotion.state);
+                r.xtime := x_time_seconds(ev.xmotion.time);
                 decode_pos(ev.xmotion.x, ev.xmotion.y, r)
             )
         | XevOther() => ()
