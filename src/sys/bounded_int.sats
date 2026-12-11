@@ -20,6 +20,23 @@ fun{} bounded_div{i:nat}{j:pos}(x: int(i), y: int(j)):<> [q:int | q == i / j] in
 // Kalan: bolunen dogal, bolen pozitif; sonuc tipte [0, j).
 fun{} bounded_nmod{i:nat}{j:pos}(x: int(i), y: int(j)):<> [r:nat | r < j] int(r)
 
+// Taban bolmesi (isaretli bolunen, sabit pozitif bolen): sonuc q, bolen * q <= x < bolen * q + bolen ile belirlidir
+// (sifira degil EKSI SONSUZA yuvarlar: -1 / 64 = -1). Tile (1024 piksel) ve 64x64 blok koordinati icin; sabit bolende
+// dogrusal kisit, cozucu kanitlar.
+fun{} bounded_fdiv64{i:int | INT_MIN <= i; i <= INT_MAX}(
+    x: int(i)
+):<> [q:int | 64 * q <= i; i < 64 * q + 64] int(q)
+fun{} bounded_fdiv1024{i:int | INT_MIN <= i; i <= INT_MAX}(
+    x: int(i)
+):<> [q:int | 1024 * q <= i; i < 1024 * q + 1024] int(q)
+// Kirpma: lo <= hi iken sonuc tipte [lo, hi]; x <= lo -> lo, x >= hi -> hi, degilse x (sessiz kirpma: cagiran anlami
+// yorumda belirtir).
+fun{} bounded_clamp{i,lo,hi:int | lo <= hi}(
+    x: int(i),
+    lo: int(lo),
+    hi: int(hi)
+):<> [k:int | lo <= k; k <= hi] int(k)
+
 // --- Ekran araligi ayristiricilari (sys/screen_px.sats) ---
 // X olayindan gelen tamsayi canvas/ui girisinde BIR kez aralik tipine cevrilir; aralik disi deger @(false, 0)'dir
 // (gorunur ret: cagiran bool'u denetler ve reti veri olarak kabuga dondurur; sessiz kirpma yok).

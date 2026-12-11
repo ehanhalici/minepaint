@@ -280,6 +280,40 @@ void p_float_trunc_try(void) { /* {m:nat | m <= 2^24} */
   MP_END();
 }
 
+/* Taban: floorf(x) sonlu ve [-m, m]'deyse floor(x); CBMC'nin floorf modeli (ARAC). m <= 2^30 + 1024. */
+void p_float_floor_try(void) { /* {m:nat | m <= 2^30 + 1024} */
+  float x = nondet_float();
+  int m = nondet_int();
+  MP_ASSUME_TYPE(m >= 0 && m <= 1073742848);
+  bool_int r = S_float_floor_try(x, m);
+  int k = r.atslab__1;
+  /* floor(x) in [-m, m] <-> -m <= x < m + 1 (double'da kesin: m <= 2^30 + 1024); NaN disinda her x (+-inf dahil) */
+  int in = (double)x >= -(double)m && (double)x < (double)m + 1.0;
+  MP_CHECK(-m <= k && k <= m, "float_floor_try: sonuc [-m, m]");
+  MP_CHECK(r.atslab__0 || k == 0, "float_floor_try: ret 0");
+  MP_CHECK(!r.atslab__0 || ((double)k <= x && x < (double)k + 1.0), "float_floor_try: kabulde taban (k <= x < k + 1)");
+  MP_CHECK(!(f_isnan(x)) || !r.atslab__0, "float_floor_try: NaN reddedilir");
+  MP_CHECK(f_isnan(x) || r.atslab__0 == in, "float_floor_try: kabul <-> floor(x) in [-m, m]");
+  MP_END();
+}
+
+/* Doyurmali taban: NaN -> (false, 0); floor(x) < -m -> -m; floor(x) > m -> m; degilse floor(x). m <= 2^30 + 1024. */
+void p_float_floor_sat(void) { /* {m:nat | m <= 2^30 + 1024} */
+  float x = nondet_float();
+  int m = nondet_int();
+  MP_ASSUME_TYPE(m >= 0 && m <= 1073742848);
+  bool_int r = S_float_floor_sat(x, m);
+  int k = r.atslab__1;
+  MP_CHECK(-m <= k && k <= m, "float_floor_sat: sonuc [-m, m]");
+  MP_CHECK(r.atslab__0 == !f_isnan(x), "float_floor_sat: bool <-> NaN degil");
+  MP_CHECK(!f_isnan(x) || k == 0, "float_floor_sat: NaN -> 0");
+  MP_CHECK(f_isnan(x) || !((double)x < -(double)m) || k == -m, "float_floor_sat: x < -m -> -m");
+  MP_CHECK(f_isnan(x) || !((double)x >= (double)m + 1.0) || k == m, "float_floor_sat: floor(x) > m -> m");
+  MP_CHECK(f_isnan(x) || !((double)x >= -(double)m && (double)x < (double)m + 1.0) || ((double)k <= x && x < (double)k + 1.0),
+           "float_floor_sat: aralikta taban");
+  MP_END();
+}
+
 void p_float_trunc_sat(void) { /* {hi:pos | hi <= 2^24} */
   float x = nondet_float();
   int hi = nondet_int();

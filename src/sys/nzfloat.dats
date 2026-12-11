@@ -6,6 +6,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
+staload "sys/libc.sats"
 staload "sys/nzfloat.sats"
 
 // NzF(s) = float. Degismez (x bu float): s >= 0 -> x != +-0 ya da NaN; s >= 1 -> ayrica ~(x <= 0);
@@ -196,6 +197,47 @@ in
         else
             @(false, 0)
     end else
+        @(false, 0)
+end
+
+// Taban: floorf(x) sonlu ve [-m, m] float araligindaysa C donusumu tanimlidir (m <= 2^30 + 1024: lim <= 2^30 + 1024, int'e sigar);
+// NaN iki karsilastirmayi da yanlis yapar, +-inf aralik disidir. Sonuc yine airlock_int + ayni int sinir karsilastirmasiyla
+// tipe yukseltilir (lim yuvarlandiysa k sinirin disinda olabilir: yanlis kol ret verir).
+implement float_floor_try{m}(x, m) = let
+    val lim = g0int2float_int_float(m)
+    val fl = floorf(x)
+in
+    if (fl >= ~lim) * (fl <= lim) then let
+        val k = airlock_int(g0float2int_float_int(fl))
+    in
+        if (k >= ~m) * (k <= m) then
+            @(true, k)
+        else
+            @(false, 0)
+    end else
+        @(false, 0)
+end
+
+// Doyurmali taban: floorf(x) float araligindaysa donusum (kesin deger, yuvarlanan lim icin int sinir karsilastirmasi doyurur);
+// aralik disi kollar doyma degeridir; kalan (iki karsilastirma da yanlis) yalniz NaN'dir.
+implement float_floor_sat{m}(x, m) = let
+    val lim = g0int2float_int_float(m)
+    val fl = floorf(x)
+in
+    if (fl >= ~lim) * (fl <= lim) then let
+        val k = airlock_int(g0float2int_float_int(fl))
+    in
+        if k < ~m then
+            @(true, ~m)
+        else if k > m then
+            @(true, m)
+        else
+            @(true, k)
+    end else if fl < ~lim then
+        @(true, ~m)
+    else if fl > lim then
+        @(true, m)
+    else
         @(false, 0)
 end
 

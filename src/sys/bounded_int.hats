@@ -52,6 +52,23 @@ implement{} bounded_div(x, y) = mp_proved_div_int(x, y)
 
 implement{} bounded_nmod(x, y) = mp_proved_nmod_int(x, y)
 
+// Taban bolmesi: x >= 0 -> x / d; x < 0 -> -((-x - 1) / d) - 1 (-x - 1 = ~(x + 1) <= INT_MAX: INT_MIN dahil tasmaz).
+implement{} bounded_fdiv64(x) =
+    if x >= 0 then
+        bounded_div(x, 64)
+    else
+        bounded_sub(bounded_neg(bounded_div(bounded_neg(bounded_add(x, 1)), 64)), 1)
+
+implement{} bounded_fdiv1024(x) =
+    if x >= 0 then
+        bounded_div(x, 1024)
+    else
+        bounded_sub(bounded_neg(bounded_div(bounded_neg(bounded_add(x, 1)), 1024)), 1)
+
+implement{} bounded_clamp(x, lo, hi) =
+    (* clamp: tip kurucusu; cagiranin belirttigi [lo, hi] araligina oturtur, ret anlami yok *)
+    if x <= lo then lo else if x >= hi then hi else x
+
 // Negatif sinirlar bounded_neg ile hesaplanir (tasmasi kanitli; T003).
 implement{} screen_extent_try(i) = let
     val k = airlock_int(i)

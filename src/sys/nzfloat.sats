@@ -118,6 +118,20 @@ fun float_trunc_try{m:nat | m <= 16777216}(
     x: float,
     m: int(m)
 ):<> @(bool, [k:int | ~m <= k; k <= m] int(k))
+// Taban (floor) donusumu: floorf(x) sonlu ve -m <= floorf(x) <= m ise @(true, floor(x)) (tipte [-m, m]; negatif kesirde
+// sifirdan UZAGA, yani -0.5 -> -1); NaN / sonsuz / aralik disi @(false, 0). Donusum floorf sonucu uzerindedir (libc.sats
+// floorf, mevcut baglama; yeni C mantigi yok). m <= 2^30 + 1024 (1073742848; float'ta kesin): her tamsayi sinir float'ta en cok bu degere yuvarlanir, yani
+// donusum int araligindadir ve kabul <-> floor(x) in [-m, m] kesindir (en yakina yuvarlama monotondur).
+fun float_floor_try{m:nat | m <= 1073742848}(
+    x: float,
+    m: int(m)
+):<> @(bool, [k:int | ~m <= k; k <= m] int(k))
+// Doyurmali taban: bool = "NaN degil". NaN -> @(false, 0); floor(x) < -m (-inf dahil) -> @(true, -m); floor(x) > m (+inf dahil)
+// -> @(true, m); degilse @(true, floor(x)). Sonuc tipte [-m, m]; float_floor_try ile ayni sinir ve donusum kosulu.
+fun float_floor_sat{m:nat | m <= 1073742848}(
+    x: float,
+    m: int(m)
+):<> @(bool, [k:int | ~m <= k; k <= m] int(k))
 // Doyurmali kesme: 0 <= x < hi ise trunc(x); x >= hi ise hi; x < 0 ya da NaN ise 0. Sonuc tipte [0, hi].
 fun float_trunc_sat{hi:pos | hi <= 16777216}(x: float, hi: int(hi)):<> natLte(hi)
 
