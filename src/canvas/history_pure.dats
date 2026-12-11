@@ -483,47 +483,37 @@ implement hist_gl_fbo(g, a) =
 // pay kayan nokta yuvarlamasini ve yarim piksel tarama kenarini ortuler.
 #define DAB_BLOCK_MARGIN 2.0f
 
-fn blk_of(v: float):<> BlockIx = let
-    val @(ok, k) = float_trunc_try(v, 1024)
+// Kenar payli sinirlar float'ta hesaplanir (ayni islemler, ayni sira); her biri BIR kez doyurmali tabana cevrilir
+// (sys/nzfloat.sats float_floor_sat: NaN -> bool false; +-inf ve dev degerler +-BLOCK_PX_LIM'e doyar).
+#define BLOCK_PX_LIM 1073742848
+
+typedef BlockPx = [k:int | ~1073742848 <= k; k <= 1073742848] int(k)
+
+fn blk_of(v: BlockPx):<> BlockIx = let
+    (* clamp: tile disina tasan kenar tile sinirina kirpilir; kirpma yazilan bloklari azaltmaz, disk tile ile kesisiyor *)
+    val c = bounded_clamp(v, 0, 1023)
 in
-    if ok then (
-        if k >= 0 then let
-            val q = k / BLOCK
-        in
-            if q < BLOCKS_PER_SIDE then
-                q
-            else
-                BLOCKS_PER_SIDE - 1
-        end else
-            0
-    ) else
-        0
+    bounded_fdiv64(c)
 end
 
 fn no_blocks():<> BlockRange = @{any = false, bx0 = 0, bx1 = 0, by0 = 0, by1 = 0}
 
-// Tile icindeki [lo, hi] piksel araligi bir tile'a degiyor mu (NaN: hayir).
-fn span_hits(lo: float, hi: float):<> bool = (hi >= 0.0f) * (lo < 1024.0f) * (lo <= hi)
-
-(* clamp: tile disina tasan kenar tile sinirina kirpilir; kirpma yazilan bloklari azaltmaz, disk tile ile kesisiyor *)
-fn span_lo(lo: float):<> float = if lo < 0.0f then 0.0f else lo
-
-(* clamp: ust kenar son pikselde (1023) kirpilir; ayni gerekce *)
-fn span_hi(hi: float):<> float = if hi > 1023.0f then 1023.0f else hi
+// Tile icindeki [lo, hi] piksel araligi bir tile'a degiyor mu.
+fn span_hits(lo: BlockPx, hi: BlockPx):<> bool = (hi >= 0) * (lo < 1024) * (lo <= hi)
 
 implement disk_blocks(lx, ly, r) = let
-    val lo_x = lx - r - DAB_BLOCK_MARGIN
-    val hi_x = lx + r + DAB_BLOCK_MARGIN
-    val lo_y = ly - r - DAB_BLOCK_MARGIN
-    val hi_y = ly + r + DAB_BLOCK_MARGIN
+    val @(ok0, lo_x) = float_floor_sat(lx - r - DAB_BLOCK_MARGIN, BLOCK_PX_LIM)
+    val @(ok1, hi_x) = float_floor_sat(lx + r + DAB_BLOCK_MARGIN, BLOCK_PX_LIM)
+    val @(ok2, lo_y) = float_floor_sat(ly - r - DAB_BLOCK_MARGIN, BLOCK_PX_LIM)
+    val @(ok3, hi_y) = float_floor_sat(ly + r + DAB_BLOCK_MARGIN, BLOCK_PX_LIM)
 in
-    if span_hits(lo_x, hi_x) * span_hits(lo_y, hi_y) then
+    if ok0 * ok1 * ok2 * ok3 * span_hits(lo_x, hi_x) * span_hits(lo_y, hi_y) then
         @{
             any = true,
-            bx0 = blk_of(span_lo(lo_x)),
-            bx1 = blk_of(span_hi(hi_x)),
-            by0 = blk_of(span_lo(lo_y)),
-            by1 = blk_of(span_hi(hi_y))
+            bx0 = blk_of(lo_x),
+            bx1 = blk_of(hi_x),
+            by0 = blk_of(lo_y),
+            by1 = blk_of(hi_y)
         }
     else
         no_blocks()
