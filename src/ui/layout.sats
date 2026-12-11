@@ -38,7 +38,7 @@ fun slider_value_x(ox: float, sw: float):<> float = "ext#ui_slider_value_x"
 fun brush_panel_rect(ox: float, sw: float, sh: float):<> Rect = "ext#ui_brush_panel_rect"
 fun reset_rect(ox: float):<> Rect = "ext#ui_reset_rect"
 fun tab_rect{t:nat | t < 8}(ox: float, t: int(t)):<> Rect = "ext#ui_tab_rect"
-fun brush_row_rect{r:nat}(ox: float, row: int(r)):<> Rect = "ext#ui_brush_row_rect"
+fun brush_row_rect{r:nat | r <= 3610}(ox: float, row: int(r)):<> Rect = "ext#ui_brush_row_rect"
 fun toggle_rect(win_w: float):<> Rect = "ext#ui_toggle_rect"
 // Daire dilimi i'nin kose noktasi (20 dilim, 21 kose: i = 20 ilk koseyi kapatir).
 fun circle_vertex{i:nat | i <= 20}(
@@ -52,32 +52,45 @@ fun circle_vertex{i:nat | i <= 20}(
 #define LIST_VISIBLE_MAX 3609
 fun list_visible(sh: ScreenExtent):<> [n:pos | n <= LIST_VISIBLE_MAX] int(n) = "ext#list_visible"
 
-// --- Isabet testleri (panel yerel koordinati, sabit panel genisligi) ---
-fun in_rect(mx: float, my: float, r: Rect):<> bool = "ext#ui_in_rect"
-fun hit_collapse(mx: float, my: float):<> bool = "ext#ui_hit_collapse"
-fun hit_hue(mx: float, my: float):<> bool = "ext#ui_hit_hue"
-fun hit_sv(mx: float, my: float):<> bool = "ext#ui_hit_sv"
-fun hit_reset(mx: float, my: float):<> bool = "ext#ui_hit_reset"
-fun hit_swatch(mx: float, my: float):<> @(bool, [i:nat | i < 12] int(i)) = "ext#ui_hit_swatch"
-fun hit_slider(mx: float, my: float):<> @(bool, SliderId) = "ext#ui_hit_slider"
-fun hit_tab(mx: float, my: float):<> @(bool, BrushGroup) = "ext#ui_hit_tab"
+// --- Isabet testleri (panel yerel tamsayi koordinati ScreenPos / LocalPx, sabit panel genisligi) ---
+// Karar tamsayidir: yerlesim tamsayi dikdortgenlerden (layout.dats *_irect) gelir; cizim kayan dikdortgenleri ayni
+// tamsayilardan turetilir (ox + i2f(alan)), yani "cizilen dikdortgenin icindeki nokta isabet eder" yapiyla dogrudur.
+fun hit_collapse(mx: LocalPx, my: ScreenPos):<> bool = "ext#ui_hit_collapse"
+fun hit_hue(mx: LocalPx, my: ScreenPos):<> bool = "ext#ui_hit_hue"
+fun hit_sv(mx: LocalPx, my: ScreenPos):<> bool = "ext#ui_hit_sv"
+fun hit_reset(mx: LocalPx, my: ScreenPos):<> bool = "ext#ui_hit_reset"
+fun hit_swatch(mx: LocalPx, my: ScreenPos):<> @(bool, [i:nat | i < 12] int(i)) = "ext#ui_hit_swatch"
+fun hit_slider(mx: LocalPx, my: ScreenPos):<> @(bool, SliderId) = "ext#ui_hit_slider"
+fun hit_tab(mx: LocalPx, my: ScreenPos):<> @(bool, BrushGroup) = "ext#ui_hit_tab"
 // Firca listesi satiri: panel yuksekligi ph, kaydirma ve gruptaki firca sayisi n ile; bos satir isabet degil.
 // Bulunan indeks tipte [0, n) araligindadir.
 fun hit_brush_row{n:nat}(
-    mx: float,
-    my: float,
+    mx: LocalPx,
+    my: ScreenPos,
     ph: ScreenExtent,
     scroll: ScrollPos,
     n: int(n)
 ):<> @(bool, [k:nat | k < n || k == 0] int(k)) = "ext#ui_hit_brush_row"
-fun hit_brush_window(mx: float, my: float, sh: float):<> bool = "ext#ui_hit_brush_window"
-fun hit_floating_toggle(mx: float, my: float, win_w: float):<> bool = "ext#ui_hit_floating_toggle"
-fun hit_edge_zone(mx: float, my: float, win_w: float):<> bool = "ext#ui_hit_edge_zone"
+fun hit_brush_window(
+    mx: LocalPx,
+    my: ScreenPos,
+    sh: ScreenExtent
+):<> bool = "ext#ui_hit_brush_window"
+fun hit_floating_toggle(
+    mx: ScreenPos,
+    my: ScreenPos,
+    win_w: ScreenExtent
+):<> bool = "ext#ui_hit_floating_toggle"
+fun hit_edge_zone(
+    mx: ScreenPos,
+    my: ScreenPos,
+    win_w: ScreenExtent
+):<> bool = "ext#ui_hit_edge_zone"
 // Ton cubugu / SV kutusu / kaydirici izinde yatay konum -> oran: track_ratio kirpmaz (kaydirici), track_frac [0, 1]'e
 // oturtur (ton/SV: iz disinda uca oturur, surukleme); sv_value_at SV kutusunda dikey konum -> deger.
-fun track_ratio(mx: float):<> float = "ext#ui_track_ratio"
-fun track_frac(mx: float):<> float = "ext#ui_track_frac"
-fun sv_value_at(my: float):<> float = "ext#ui_sv_value_at"
+fun track_ratio(mx: LocalPx):<> float = "ext#ui_track_ratio"
+fun track_frac(mx: LocalPx):<> float = "ext#ui_track_frac"
+fun sv_value_at(my: ScreenPos):<> float = "ext#ui_sv_value_at"
 
 // Kenar uzerinde gezinme sonrasi 1 saniyelik pencere: yuzen dugme gorunur ve tiklanabilir; son 0.3 sn solar.
 fun toggle_window_open(dt: double):<> bool = "ext#ui_toggle_window_open"
@@ -97,8 +110,8 @@ datatype HitTarget =
     | HitBrush
 
 fun sidebar_hit_probe{n:nat}(
-    mx: float,
-    my: float,
+    mx: LocalPx,
+    my: ScreenPos,
     ph: ScreenExtent,
     scroll: ScrollPos,
     nbrush: int(n)

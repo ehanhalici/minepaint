@@ -73,8 +73,8 @@ k.catmull_t0|kern_canvas.c|p_catmull_t0|src/sys/nzfloat.dats|-D MP_UNIT_STROKE| 
 # k.catmull_t1|kern_canvas.c|p_catmull_t1|src/sys/nzfloat.dats|-D MP_UNIT_STROKE| stroke_pure catmull(t=1): |v|<=1e30 -> |catmull(1) - v2| <= K ulp(max|v|), NaN degil (K: bkz. kern_canvas.c). guclu ozellik catmull(1)==v2 YANLIS: karsi ornek v0=v1=v2=v3=-1.9999999 (0xBFFFFFFF); v2'ye gore ulp siniri da YANLIS: v0=v1=v3=-2, v2=-0 (float yuvarlamasi/iptal)
 k.catmull_t1_coarse|kern_canvas.c|p_catmull_t1_coarse|src/sys/nzfloat.dats|-D MP_UNIT_STROKE| stroke_pure catmull(t=1): |v|<=1e30 -> sonuc sonlu, |catmull(1) - v2| <= 64 max|v| (K ulp siniri BEKLIYOR, yukarida)
 k.pressure_normalize|kern_xi2.c|p_pressure_normalize|src/sys/nzfloat.dats|| xi2_pure pressure_normalize: her double, [0,1] ya da NaN; sonlu girdi/farklarda NaN yok
-k.hit_swatch|kern_layout.c|p_hit_swatch|src/sys/nzfloat.dats|--unwind 14| layout hit_swatch <-> swatch_rect: her float imlec, isabet == ilk kapsayan cizim kutusu
-k.track_sv|kern_layout.c|p_track_sv|src/sys/nzfloat.dats|| layout track_frac/sv_value_at: ScreenPos -> [0,1]; her float -> [0,1] ya da NaN<-NaN
+k.hit_swatch|kern_layout.c|p_hit_swatch|src/sys/nzfloat.dats|--unwind 14| layout hit_swatch <-> swatch_rect: her LocalPx x ScreenPos tamsayi imlec, isabet == ilk kapsayan cizim kutusu
+k.track_sv|kern_layout.c|p_track_sv|src/sys/nzfloat.dats|| layout track_frac/sv_value_at: LocalPx / ScreenPos tamsayi imlec -> [0,1] (NaN yok)
 # --- P3 sinir ayristiricilari (dis int -> aralik tipi; uretilen C): her girdide UB yok, kabul <-> aralik, deger = girdi, ret 0 ---
 p3.ix_try|parsers.c|p_ix_try||| arena.hats ix_try{n:pos}(i, n): her i ve her n > 0 icin kabul <-> 0 <= i < n, kabulde i, retde 0 (birim ui/layout)
 p3.nat_try|parsers.c|p_nat_try||| arena.hats nat_try(i): her i icin kabul <-> i >= 0, kabulde i, retde 0

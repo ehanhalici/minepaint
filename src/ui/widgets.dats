@@ -66,8 +66,8 @@ fn click_of(
 // Bolgeler ayriktir; sira eski dagiticiyla aynidir (daralt, ornek, ton, SV, kaydirici, sifirla, sekme, liste). Kayan
 // yuk (track_frac/sv_value_at/track_ratio) eskisi gibi yalniz secilen kolda hesaplanir.
 fn classify_click{n:nat}(
-    mx: float,
-    my: float,
+    mx: LocalPx,
+    my: ScreenPos,
     ph: ScreenExtent,
     scroll: ScrollPos,
     nbrush: int(n)
@@ -320,7 +320,7 @@ end
 implement widgets_on_wheel(mx, my, dy, u) = let
     val ph = u.panel_h
 in
-    if hit_brush_window(mx, my, g0int2float(ph)) then let
+    if hit_brush_window(mx, my, ph) then let
         val () = wheel_scroll(dy, u)
     in
         1

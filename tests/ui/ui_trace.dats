@@ -69,8 +69,8 @@ end
 
 extern fun uibox_mouse_down{n,nb:int}(
     b: !UiBox,
-    mx: float,
-    my: float,
+    mx: int,
+    my: int,
     btn: int,
     cr: CanvasIn(n),
     ca: !CanvasArena(n, nb)
@@ -78,7 +78,14 @@ extern fun uibox_mouse_down{n,nb:int}(
 
 implement uibox_mouse_down(b, mx, my, btn, cr, ca) = let
     val @UiBox(u) = b
-    val r = widgets_on_mouse_down_consumed(mx, my, btn, cr, ca, u)
+    val @(ok_x, px) = screen_pos_try(mx)
+    val @(ok_y, py) = screen_pos_try(my)
+    val r = (
+        if ok_x * ok_y then
+            widgets_on_mouse_down_consumed(px, py, btn, cr, ca, u)
+        else
+            ~1
+    ): int
     prval () = fold@(b)
 in
     r
@@ -86,15 +93,22 @@ end
 
 extern fun uibox_mouse_move{n,nb:int}(
     b: !UiBox,
-    mx: float,
-    my: float,
+    mx: int,
+    my: int,
     cr: CanvasIn(n),
     ca: !CanvasArena(n, nb)
 ): int = "ext#uibox_mouse_move"
 
 implement uibox_mouse_move(b, mx, my, cr, ca) = let
     val @UiBox(u) = b
-    val r = widgets_on_mouse_move_consumed(mx, my, cr, ca, u)
+    val @(ok_x, px) = screen_pos_try(mx)
+    val @(ok_y, py) = screen_pos_try(my)
+    val r = (
+        if ok_x * ok_y then
+            widgets_on_mouse_move_consumed(px, py, cr, ca, u)
+        else
+            ~1
+    ): int
     prval () = fold@(b)
 in
     r
@@ -118,12 +132,12 @@ end
 // Senaryonun tekerlek adimi |dy| > 1 olabilir; ui tekerlek adimini tipte [-1, 1] alir (kabuk boyle uretir). |dy| adim
 // ayni yonde birer birer verilir: kaydirma konumu min(max(s + dy, 0), en_buyuk) ile ayni sonuca varir (oturtma
 // monoton); donus son adimin donusudur (isabet konumu ve panel adimlar arasinda degismez).
-extern fun uibox_wheel(b: !UiBox, mx: float, my: float, dy: int): int = "ext#uibox_wheel"
+extern fun uibox_wheel(b: !UiBox, mx: int, my: int, dy: int): int = "ext#uibox_wheel"
 
 fun wheel_steps{k:nat | k <= 64} .<k>. (
     k: int(k),
-    mx: float,
-    my: float,
+    mx: LocalPx,
+    my: ScreenPos,
     d: int,
     u: &UiState,
     last: int
@@ -135,13 +149,17 @@ fun wheel_steps{k:nat | k <= 64} .<k>. (
     end else
         last
 
-implement uibox_wheel(b, mx, my, dy) = let
+implement uibox_wheel(b, mx_i, my_i, dy) = let
     val @UiBox(u) = b
+    val @(ok_x, mx) = screen_pos_try(mx_i)
+    val @(ok_y, my) = screen_pos_try(my_i)
     val @(ok_up, up) = ix_try(dy, 65)
     val @(ok_d, sd) = screen_pos_try(dy)
     val @(ok_dn, dn) = ix_try((if ok_d then ~sd else 0): int, 65)
     val r = (
-        if dy = 0 then
+        if not(ok_x * ok_y) then
+            ~1
+        else if dy = 0 then
             widgets_on_wheel(mx, my, 0, u)
         else if ok_up then
             wheel_steps(up, mx, my, 1, u, 0)
@@ -157,15 +175,22 @@ end
 
 extern fun uibox_edge_hover(
     b: !UiBox,
-    mx: float,
-    my: float,
-    win_w: float,
+    mx: int,
+    my: int,
+    win_w: int,
     t: double
 ): void = "ext#uibox_edge_hover"
 
 implement uibox_edge_hover(b, mx, my, win_w, t) = let
     val @UiBox(u) = b
-    val () = widgets_on_edge_hover(mx, my, win_w, t, u)
+    val @(ok_x, px) = screen_pos_try(mx)
+    val @(ok_y, py) = screen_pos_try(my)
+    val @(ok_w, w) = screen_extent_try(win_w)
+    val () =
+        if ok_x * ok_y * ok_w then
+            widgets_on_edge_hover(px, py, w, t, u)
+        else
+            ()
     prval () = fold@(b)
 in
     ()
@@ -173,15 +198,23 @@ end
 
 extern fun uibox_click_toggle(
     b: !UiBox,
-    mx: float,
-    my: float,
-    win_w: float,
+    mx: int,
+    my: int,
+    win_w: int,
     t: double
 ): int = "ext#uibox_click_toggle"
 
 implement uibox_click_toggle(b, mx, my, win_w, t) = let
     val @UiBox(u) = b
-    val r = widgets_try_click_floating_toggle(mx, my, win_w, t, u)
+    val @(ok_x, px) = screen_pos_try(mx)
+    val @(ok_y, py) = screen_pos_try(my)
+    val @(ok_w, w) = screen_extent_try(win_w)
+    val r = (
+        if ok_x * ok_y * ok_w then
+            widgets_try_click_floating_toggle(px, py, w, t, u)
+        else
+            0
+    ): int
     val s = widgets_sidebar_shown(u)
     prval () = fold@(b)
 in

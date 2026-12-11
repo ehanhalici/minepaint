@@ -14,3 +14,6 @@ typedef ScreenExtent = [n:nat | n <= SCREEN_PX_MAX] int(n)
 typedef ScreenPos = [x:int | ~SCREEN_PX_MAX <= x; x <= SCREEN_PX_MAX] int(x)
 // Tekerlek adimi: ~1 yukari, 1 asagi (kabuk window/step_pure.dats wheel_direction bu tipte uretir).
 typedef WheelStep = [d:int | ~1 <= d; d <= 1] int(d)
+// Kenar cubugu yerel imlec konumu: ScreenPos - kenar cubugunun sol kenari (iki [-SCREEN_PX_MAX, SCREEN_PX_MAX] farki):
+// [-2 * SCREEN_PX_MAX, 2 * SCREEN_PX_MAX]. ScreenPos bu tipin altkumesidir.
+typedef LocalPx = [x:int | ~131070 <= x; x <= 131070] int(x)

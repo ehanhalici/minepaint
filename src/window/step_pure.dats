@@ -83,7 +83,7 @@ typedef SidebarX = [s:int | ~SCREEN_PX_MAX <= s; s <= SCREEN_PX_MAX] int(s)
 fn sidebar_x_of(m: &AppModel):<> SidebarX = m.win_w - m.sidebar_w
 
 // Imlecin kenar cubuguna gore konumu (ScreenPos - SidebarX): |deger| <= 2 * SCREEN_PX_MAX, tasmasiz.
-fn sidebar_local_x(m: &AppModel, bx: ScreenPos):<> int = bx - sidebar_x_of(m)
+fn sidebar_local_x(m: &AppModel, bx: ScreenPos):<> LocalPx = bx - sidebar_x_of(m)
 
 fn in_sidebar(m: &AppModel, x: int, u: &UiState):<> bool =
     widgets_sidebar_shown(u) && (x >= sidebar_x_of(m))
@@ -142,7 +142,7 @@ fn on_wheel{n,nb:int}(
 ):<!wrt> void =
     if not(in_sidebar(m, bx, u)) then
         cv_on_wheel(canvas, bx, by, dy, ca)
-    else if widgets_on_wheel(i2f(sidebar_local_x(m, bx)), i2f(by), dy, u) > 0 then
+    else if widgets_on_wheel(sidebar_local_x(m, bx), by, dy, u) > 0 then
         ()
     else
         cv_on_wheel(canvas, bx, by, dy, ca)
@@ -182,28 +182,27 @@ fn press_in_sidebar{n,nb:int}(
     u: &UiState
 ):<!wrt> void =
     if btn_is_left(btn) then
-        widgets_on_mouse_down(
-            i2f(sidebar_local_x(m, bx)),
-            i2f(by),
-            mouse_btn_code(btn),
-            canvas,
-            ca,
-            u
-        )
+        widgets_on_mouse_down(sidebar_local_x(m, bx), by, mouse_btn_code(btn), canvas, ca, u)
     else
         ()
 
-fn floating_toggle_clicked(m: &AppModel, bx: int, by: int, now: double, u: &UiState):<!wrt> bool =
+fn floating_toggle_clicked(
+    m: &AppModel,
+    bx: ScreenPos,
+    by: ScreenPos,
+    now: double,
+    u: &UiState
+):<!wrt> bool =
     if widgets_sidebar_shown(u) then
         false
     else
-        widgets_try_click_floating_toggle(i2f(bx), i2f(by), i2f(m.win_w), now, u) > 0
+        widgets_try_click_floating_toggle(bx, by, m.win_w, now, u) > 0
 
 fn press_on_canvas(
     m: &AppModel,
     btn: MouseBtn,
-    bx: int,
-    by: int,
+    bx: ScreenPos,
+    by: ScreenPos,
     now: double,
     inp: !InputState,
     u: &UiState
@@ -318,7 +317,7 @@ fn motion_drag_widget{n,nb:int}(
     my: ScreenPos,
     ca: !CanvasArena(n, nb),
     u: &UiState
-):<!wrt> void = widgets_on_mouse_move(i2f(sidebar_local_x(m, mx)), i2f(my), canvas, ca, u)
+):<!wrt> void = widgets_on_mouse_move(sidebar_local_x(m, mx), my, canvas, ca, u)
 
 fn motion_on_canvas(m: &AppModel, ev: XInput, inp: !InputState):<> CanvasCmd = let
     val now = ev.now
@@ -347,7 +346,7 @@ fn on_motion{n,nb:int}(
     inp: !InputState,
     u: &UiState
 ):<!wrt> CanvasCmd = let
-    val () = widgets_on_edge_hover(i2f(ev.x), i2f(ev.y), i2f(m.win_w), ev.now, u)
+    val () = widgets_on_edge_hover(ev.x, ev.y, m.win_w, ev.now, u)
 in
     if widgets_is_dragging(u) > 0 then (
         motion_drag_widget(m, canvas, ev.x, ev.y, ca, u);

@@ -19,6 +19,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Imlec tamsayidir: kesirli ornek nokta dikdortgenin (tamsayi kenarli) icinde kaldigi icin tabani da icindedir. */
+static int px(float v) { return (int)floorf(v); }
+
 #define DL(n) void n(void);
 #include "ui_dl.h"
 #undef DL
@@ -34,10 +37,10 @@ typedef struct {
 void lt_scene(float sx, float sw, int sh, int swatch, int group, int scroll, int brush);
 void lt_toggle(float win_w, double now, double hover);
 void lt_text(float x, float y, float scale, const char *s);
-int lt_probe(float mx, float my, int ph, int scroll, int n);
-int lt_hit_toggle(float mx, float my, float win_w);
-int lt_hit_edge(float mx, float my, float win_w);
-int lt_hit_window(float mx, float my, float sh);
+int lt_probe(int mx, int my, int ph, int scroll, int n);
+int lt_hit_toggle(int mx, int my, int win_w);
+int lt_hit_edge(int mx, int my, int win_w);
+int lt_hit_window(int mx, int my, int sh);
 Rect lt_rect_collapse(float right);
 Rect lt_rect_swatch(float ox, int i);
 Rect lt_rect_hue(float ox, float sw);
@@ -127,7 +130,7 @@ static void hits_inside(Rect r, int expect, int ph, int scroll, int n, const cha
       float mx = r.x + r.w * (float)a / 6.0f, my = r.y + r.h * (float)b / 6.0f;
       if (a == 6) mx = r.x + r.w;
       if (b == 6) my = r.y + r.h;
-      check(lt_probe(mx, my, ph, scroll, n) == expect, what, idx, a * 10 + b);
+      check(lt_probe(px(mx), px(my), ph, scroll, n) == expect, what, idx, a * 10 + b);
     }
 }
 
@@ -183,12 +186,12 @@ static void hit_vs_render(void) {
     check(drawn(p), "firca paneli", 0, -1);
     for (a = 0; a <= 8; a++)
       for (b = 0; b <= 8; b++)
-        check(lt_hit_window(p.x + p.w * (float)a / 8.0f, p.y + p.h * (float)b / 8.0f, (float)sh), "tekerlek bolgesi", a, b);
+        check(lt_hit_window(px(p.x + p.w * (float)a / 8.0f), px(p.y + p.h * (float)b / 8.0f), sh), "tekerlek bolgesi", a, b);
   }
   /* bos alan: baslik ve panel arka plani hicbir widget'a isabet etmez */
-  check(lt_probe(5.0f, 5.0f, sh, 0, n) == 0, "bos alan (5,5)", 0, 0);
-  check(lt_probe(100.0f, 30.0f, sh, 0, n) == 0, "baslik", 0, 0);
-  check(lt_probe(100.0f, 500.0f, sh, 0, n) == 0, "FIRCALAR basligi", 0, 0);
+  check(lt_probe(5, 5, sh, 0, n) == 0, "bos alan (5,5)", 0, 0);
+  check(lt_probe(100, 30, sh, 0, n) == 0, "baslik", 0, 0);
+  check(lt_probe(100, 500, sh, 0, n) == 0, "FIRCALAR basligi", 0, 0);
 }
 
 static void toggle_vs_render(void) {
@@ -205,8 +208,8 @@ static void toggle_vs_render(void) {
         float mx = r.x + r.w * (float)a / 6.0f, my = r.y + r.h * (float)b / 6.0f;
         if (a == 6) mx = r.x + r.w;
         if (b == 6) my = r.y + r.h;
-        check(lt_hit_toggle(mx, my, ws[j]), "yuzen dugme isabeti", (int)j, a * 10 + b);
-        check(lt_hit_edge(mx, my, ws[j]), "dugme kenar bolgesinde (gezinme acik kalir)", (int)j, a * 10 + b);
+        check(lt_hit_toggle(px(mx), px(my), (int)ws[j]), "yuzen dugme isabeti", (int)j, a * 10 + b);
+        check(lt_hit_edge(px(mx), px(my), (int)ws[j]), "dugme kenar bolgesinde (gezinme acik kalir)", (int)j, a * 10 + b);
       }
     ncmd = 0;
     lt_toggle(ws[j], 12.0, 10.0);

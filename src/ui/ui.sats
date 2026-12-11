@@ -103,31 +103,31 @@ fun widgets_render(
 // yuzu (*_consumed: ayni etki, ek olarak 1 = olay bir arayuz ogesine dustu / surukleme suruyordu; tests/ui ui_trace).
 // Tuketilme bilgisi etkiden bagimsiz saf bir yuklemdir (tiklama turu / surukleme turu), iki yuz ayni etkiyi yapar.
 fun widgets_on_mouse_down{n,nb:int}(
-    mx: float,
-    my: float,
+    mx: LocalPx,
+    my: ScreenPos,
     btn: int,
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
 ):<!wrt> void = "ext#widgets_on_mouse_down"
 fun widgets_on_mouse_down_consumed{n,nb:int}(
-    mx: float,
-    my: float,
+    mx: LocalPx,
+    my: ScreenPos,
     btn: int,
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
 ):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_on_mouse_down_consumed"
 fun widgets_on_mouse_move{n,nb:int}(
-    mx: float,
-    my: float,
+    mx: LocalPx,
+    my: ScreenPos,
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
 ):<!wrt> void = "ext#widgets_on_mouse_move"
 fun widgets_on_mouse_move_consumed{n,nb:int}(
-    mx: float,
-    my: float,
+    mx: LocalPx,
+    my: ScreenPos,
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
@@ -139,23 +139,23 @@ fun widgets_on_mouse_up{n,nb:int}(
 ):<!wrt> void = "ext#widgets_on_mouse_up"
 fun widgets_is_dragging(u: &UiState):<> [b:nat | b <= 1] int(b) = "ext#widgets_is_dragging"
 fun widgets_on_wheel(
-    mx: float,
-    my: float,
+    mx: LocalPx,
+    my: ScreenPos,
     dy: int,
     u: &UiState
 ):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_on_wheel"
 fun widgets_sidebar_shown(u: &UiState):<> bool = "ext#widgets_sidebar_shown"
 fun widgets_on_edge_hover(
-    mx: float,
-    my: float,
-    win_w: float,
+    mx: ScreenPos,
+    my: ScreenPos,
+    win_w: ScreenExtent,
     cur_time: double,
     u: &UiState
 ):<!wrt> void = "ext#widgets_on_edge_hover"
 fun widgets_try_click_floating_toggle(
-    mx: float,
-    my: float,
-    win_w: float,
+    mx: ScreenPos,
+    my: ScreenPos,
+    win_w: ScreenExtent,
     cur_time: double,
     u: &UiState
 ):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_try_click_floating_toggle"

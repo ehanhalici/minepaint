@@ -145,15 +145,17 @@ fn target_code(t: HitTarget): [c:nat | c <= 8] int(c) =
     | HitTab() => 7
     | HitBrush() => 8
 
-extern fun lt_probe(mx: float, my: float, ph: int, scroll: int, n: int): int = "ext#lt_probe"
+extern fun lt_probe(mx: int, my: int, ph: int, scroll: int, n: int): int = "ext#lt_probe"
 
 implement lt_probe(mx, my, ph, scroll, n) = let
+    val @(ok_x, px) = screen_pos_try(mx)
+    val @(ok_y, py) = screen_pos_try(my)
     val @(ok_h, h) = screen_extent_try(ph)
     val @(ok_s, sc) = ix_try(scroll, BRUSH_LIST_MAX + 1)
     val @(ok_n, c) = ix_try(n, BRUSH_LIST_MAX + 1)
 in
-    if ok_h * ok_s * ok_n then let
-        val @(t, k) = sidebar_hit_probe(mx, my, h, sc, c)
+    if ok_x * ok_y * ok_h * ok_s * ok_n then let
+        val @(t, k) = sidebar_hit_probe(px, py, h, sc, c)
     in
         if k <= 1000000 then
             target_code(t) * 1000 + k
@@ -163,17 +165,44 @@ in
         ~1
 end
 
-extern fun lt_hit_toggle(mx: float, my: float, win_w: float): bool = "ext#lt_hit_toggle"
+extern fun lt_hit_toggle(mx: int, my: int, win_w: int): bool = "ext#lt_hit_toggle"
 
-implement lt_hit_toggle(mx, my, win_w) = hit_floating_toggle(mx, my, win_w)
+implement lt_hit_toggle(mx, my, win_w) = let
+    val @(ok_x, px) = screen_pos_try(mx)
+    val @(ok_y, py) = screen_pos_try(my)
+    val @(ok_w, w) = screen_extent_try(win_w)
+in
+    if ok_x * ok_y * ok_w then
+        hit_floating_toggle(px, py, w)
+    else
+        false
+end
 
-extern fun lt_hit_edge(mx: float, my: float, win_w: float): bool = "ext#lt_hit_edge"
+extern fun lt_hit_edge(mx: int, my: int, win_w: int): bool = "ext#lt_hit_edge"
 
-implement lt_hit_edge(mx, my, win_w) = hit_edge_zone(mx, my, win_w)
+implement lt_hit_edge(mx, my, win_w) = let
+    val @(ok_x, px) = screen_pos_try(mx)
+    val @(ok_y, py) = screen_pos_try(my)
+    val @(ok_w, w) = screen_extent_try(win_w)
+in
+    if ok_x * ok_y * ok_w then
+        hit_edge_zone(px, py, w)
+    else
+        false
+end
 
-extern fun lt_hit_window(mx: float, my: float, sh: float): bool = "ext#lt_hit_window"
+extern fun lt_hit_window(mx: int, my: int, sh: int): bool = "ext#lt_hit_window"
 
-implement lt_hit_window(mx, my, sh) = hit_brush_window(mx, my, sh)
+implement lt_hit_window(mx, my, sh) = let
+    val @(ok_x, px) = screen_pos_try(mx)
+    val @(ok_y, py) = screen_pos_try(my)
+    val @(ok_h, h) = screen_extent_try(sh)
+in
+    if ok_x * ok_y * ok_h then
+        hit_brush_window(px, py, h)
+    else
+        false
+end
 
 // Cizim dikdortgenleri (layout.sats; sahnenin kullandigi islevlerin aynisi).
 extern fun lt_rect_collapse(right: float): Rect = "ext#lt_rect_collapse"
@@ -228,7 +257,7 @@ end
 extern fun lt_rect_row(ox: float, row: int): Rect = "ext#lt_rect_row"
 
 implement lt_rect_row(ox, row) = let
-    val @(ok, k) = nat_try(row)
+    val @(ok, k) = ix_try(row, 3611)
 in
     if ok then
         brush_row_rect(ox, k)

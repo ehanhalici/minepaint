@@ -67,12 +67,12 @@ void *uibox_new(void);
 void uibox_free(void *b);
 void uibox_render(void *b, float sx, float sy, float sw, int sh);
 void uibox_render_toggle(void *b, float win_w, double t);
-int uibox_mouse_down(void *b, float mx, float my, int btn, int cr, void *ca);
-int uibox_mouse_move(void *b, float mx, float my, int cr, void *ca);
+int uibox_mouse_down(void *b, int mx, int my, int btn, int cr, void *ca);
+int uibox_mouse_move(void *b, int mx, int my, int cr, void *ca);
 int uibox_mouse_up(void *b, int cr, void *ca);
-int uibox_wheel(void *b, float mx, float my, int dy);
-void uibox_edge_hover(void *b, float mx, float my, float win_w, double t);
-int uibox_click_toggle(void *b, float mx, float my, float win_w, double t);
+int uibox_wheel(void *b, int mx, int my, int dy);
+void uibox_edge_hover(void *b, int mx, int my, int win_w, double t);
+int uibox_click_toggle(void *b, int mx, int my, int win_w, double t);
 void uibox_set_hsv(void *b, float h, float s, float v);
 void uibox_set_rgb(void *b, float r, float g, float bl);
 void uibox_set_slider(void *b, int k, float v);
@@ -103,12 +103,12 @@ static void state_line(void *b) {
 }
 
 static void click(void *b, float mx, float my, int btn) {
-  int r = uibox_mouse_down(b, mx, my, btn, CR, CA);
+  int r = uibox_mouse_down(b, (int)mx, (int)my, btn, CR, CA);
   OUT("# down %08x %08x %d -> %d\n", fb(mx), fb(my), btn, r);
 }
 
 static void drag(void *b, float mx, float my) {
-  int r = uibox_mouse_move(b, mx, my, CR, CA);
+  int r = uibox_mouse_move(b, (int)mx, (int)my, CR, CA);
   OUT("# move %08x %08x -> %d\n", fb(mx), fb(my), r);
 }
 
@@ -194,7 +194,7 @@ static void toggle(void *b) {
   OUT("# toggle while shown\n");
   uibox_render_toggle(b, 1024.0f, 100.0);
   uibox_set_shown(b, 0);
-  uibox_edge_hover(b, 1010.0f, 500.0f, 1024.0f, 100.0);
+  uibox_edge_hover(b, 1010, 500, 1024, 100.0);
   for (j = 0; j < sizeof ws / sizeof ws[0]; j++)
     for (i = 0; i < sizeof dts / sizeof dts[0]; i++) {
       OUT("# toggle w=%08x dt=%a\n", fb(ws[j]), dts[i]);
@@ -209,9 +209,9 @@ static void toggle(void *b) {
     for (a = 0; a < sizeof hx / sizeof hx[0]; a++)
       for (c = 0; c < sizeof hy / sizeof hy[0]; c++) {
         t += 3.0;
-        uibox_edge_hover(b, hx[a], hy[c], 1024.0f, t);
+        uibox_edge_hover(b, (int)hx[a], (int)hy[c], 1024, t);
         OUT("# hover %08x %08x click-toggle -> %d\n", fb(hx[a]), fb(hy[c]),
-            uibox_click_toggle(b, 990.0f, 20.0f, 1024.0f, t + 0.5));
+            uibox_click_toggle(b, 990, 20, 1024, t + 0.5));
         uibox_set_shown(b, 0);
       }
   }
@@ -221,9 +221,9 @@ static void toggle(void *b) {
     size_t a, c;
     for (a = 0; a < sizeof cx / sizeof cx[0]; a++)
       for (c = 0; c < sizeof cy / sizeof cy[0]; c++) {
-        uibox_edge_hover(b, 1020.0f, 300.0f, 1024.0f, 500.0);
+        uibox_edge_hover(b, 1020, 300, 1024, 500.0);
         OUT("# toggle-click %08x %08x -> %d\n", fb(cx[a]), fb(cy[c]),
-            uibox_click_toggle(b, cx[a], cy[c], 1024.0f, 500.2));
+            uibox_click_toggle(b, (int)cx[a], (int)cy[c], 1024, 500.2));
         uibox_set_shown(b, 0);
       }
   }
@@ -267,8 +267,8 @@ static void events(void *b) {
     up(b);
     click(b, 30.0f, 568.0f + 18.0f * (float)i + 9.0f, 1);
     up(b);
-    OUT("# wheel %d\n", uibox_wheel(b, 100.0f, 600.0f, 3));
-    OUT("# wheel %d\n", uibox_wheel(b, 100.0f, 600.0f, -1));
+    OUT("# wheel %d\n", uibox_wheel(b, 100, 600, 3));
+    OUT("# wheel %d\n", uibox_wheel(b, 100, 600, -1));
     render(b, "after-tab", 774.0f, 250.0f, 768);
   }
   /* sifirlama, sag tus, daraltma */
@@ -287,14 +287,14 @@ static void sweep(void *b) {
   float x, y;
   for (y = -4.0f; y <= 800.0f; y += 3.0f)
     for (x = -6.0f; x <= 256.0f; x += 4.0f) {
-      int r = uibox_mouse_down(b, x, y, 1, CR, CA);
+      int r = uibox_mouse_down(b, (int)x, (int)y, 1, CR, CA);
       int d = uibox_mouse_up(b, CR, CA);
       OUT("# hit %08x %08x -> %d %d\n", fb(x), fb(y), r, d);
       uibox_set_shown(b, 1);
     }
   state_line(b);
   for (y = 470.0f; y <= 800.0f; y += 7.0f)
-    for (x = 0.0f; x <= 250.0f; x += 5.0f) OUT("# wheelhit %08x %08x -> %d\n", fb(x), fb(y), uibox_wheel(b, x, y, 1));
+    for (x = 0.0f; x <= 250.0f; x += 5.0f) OUT("# wheelhit %08x %08x -> %d\n", fb(x), fb(y), uibox_wheel(b, (int)x, (int)y, 1));
   render(b, "after-sweep", 774.0f, 250.0f, 768);
 }
 
