@@ -23,11 +23,17 @@ KeySym XLookupKeysym(XKeyEvent *ev, int idx) {
 
 /* step_pure.sats / input.sats kurucu sirasi */
 enum { XK_CONF, XK_CLIENT, XK_KPRESS, XK_KREL, XK_GEN, XK_BPRESS, XK_BREL, XK_MOTION, XK_OTHER, XK_OOR };
-enum { KN_ESC, KN_SPACE, KN_OTHER };
+enum { KN_ESC, KN_SPACE, KN_UNDO, KN_REDO, KN_OTHER }; /* step_pure.sats KeyName kurucu sirasi */
 enum { CM_DELETE, CM_OTHER };
 enum { HB_NONE, HB_LEFT, HB_MIDDLE, HB_RIGHT };
 
-static int kname(unsigned long ks) { return ks == XK_Escape ? KN_ESC : ks == XK_space ? KN_SPACE : KN_OTHER; }
+/* Bagimsiz kehanet: Escape, bosluk; z + Control -> geri al, z + Control + Shift -> ileri al (yalniz bu iki bit). */
+static int kname(unsigned long ks, unsigned st) {
+  if (ks == XK_Escape) return KN_ESC;
+  if (ks == XK_space) return KN_SPACE;
+  if (ks == XK_z && (st & ControlMask)) return (st & ShiftMask) ? KN_REDO : KN_UNDO;
+  return KN_OTHER;
+}
 static int in_ext(int v) { return v >= 0 && v <= 65535; }
 static int in_pos(int v) { return v >= -65535 && v <= 65535; }
 
@@ -54,7 +60,7 @@ void p_event_readers(void) {
   } else if (t == KeyPress || t == KeyRelease) {
     kind = t == KeyPress ? XK_KPRESS : XK_KREL;
     keyed = 1;
-    key = kname(g_ks);
+    key = kname(g_ks, ev.xkey.state);
     ktime = ev.xkey.time;
   } else if (t == GenericEvent) {
     kind = XK_GEN;
@@ -88,7 +94,7 @@ void p_event_readers(void) {
   int press = (t == KeyPress);
   MP_CHECK(p.atslab__present, "peek: olay var");
   MP_CHECK((p.atslab__is_press ? 1 : 0) == press, "peek: is_press <-> KeyPress");
-  MP_CHECK(p.atslab__key == TAG(press ? kname(g_ks) : KN_OTHER), "peek: key");
+  MP_CHECK(p.atslab__key == TAG(press ? kname(g_ks, ev.xkey.state) : KN_OTHER), "peek: key");
   MP_CHECK(p.atslab__key_time == (press ? (unsigned long)ev.xkey.time : 0UL), "peek: key_time");
   MP_CHECK(g_ks_calls == press, "peek: XLookupKeysym yalniz KeyPress'te");
   MP_END();
