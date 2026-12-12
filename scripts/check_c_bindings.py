@@ -32,6 +32,12 @@ Kurallar:
        ATS tamsayi tipi T'nin araligina sigmiyor (derleme zamani _Static_assert ile denetlenir); T tamsayi degilse B006.
        Ayrica ATS `int` / bounded_int.hats'in `atspre_g0int_*_int32` baglamalari icin sizeof(int) == 4 ve
        atstype_int32'nin `int` olmasi (LP64) derleme zamaninda denetlenir; saglanmazsa B007 (int_genislik).
+  B009 etki eki iddiasi: ATS'te gerceklenmeyen her `ext#`/`mac#` baglamasi, etki eki "tum etkiler"den azini iddia ediyorsa
+       (`:<>`, `:<!wrt>` ya da `!exn,!ref,!wrt` disinda herhangi bir acik kume) EFFECT_CLAIMS tablosunda ATS adiyla yer almali
+       ve eki tablodaki satirla birebir ayni olmali (satir basina C tarafinin dogrulugu icin saglamasi gereken sozlesme notu
+       zorunlu). Tabloda olmayan ya da eki farkli baglama engelleyici ihlaldir; eslesen baglamasi kalmayan (ya da kapsam
+       disina cikan) satir bayat satirdir (B009). Etki eki olmayan (tum etkiler) ve `:<!exn,!ref,!wrt>` (projenin G/C
+       baglamalari icin tum-etki yazimi; `!ntm` ATS'in C govdesi icin denetlemedigi etkidir) kapsam disidir.
 Ayni genislikte isaret farki yalniz not olarak sayilir (`--notlar` ile yazilir).
 Kip: RULE_MODE; `--strict` hepsini engelleyici yapar. `--ozet` kural basina sayi verir.
 """
@@ -53,11 +59,86 @@ SRC = os.path.join(ROOT, "src")
 
 # Tum kurallar engelleyicidir (ihlal 0). Yeni kural ihlalliyken eklenecekse "report" ile baslar.
 RULE_MODE = {"B001": "block", "B002": "block", "B003": "block", "B004": "block", "B005": "block", "B006": "block",
-             "B007": "block", "B008": "block"}
+             "B007": "block", "B008": "block", "B009": "block"}
 
 # Fonksiyon-benzeri makroya bilincli baglamalar: C adi -> gerekce. Artik makro olmayan satir hatadir.
 C_MACRO_BINDINGS = {
 }
+
+# B009: etki eki "tum etkiler"den az olan (yani `:<>`, `:<!wrt>` ya da baska bir acik kume) ve ATS'te gerceklenmeyen
+# baglamalarin tek tablosu. Anahtar: ATS adi (C adi degil: sscanf_*, c_snprintf_* ve atspre_* makrolari birden cok farkli
+# ATS imzasinin ayni C adina baglanir; her imzanin etki iddiasi ayri olculur). Deger: (izinli etki eki, C tarafinin iddiayi
+# dogru kilmak icin saglamasi gereken sozlesme). Ek, tablodaki metinle birebir ayni olmali; baska bir ek (ornegin `:<>` yerine
+# `:<!wrt>` ya da tersi) yazilmis baglama engelleyici ihlaldir.
+FULL_EFFECT = "!exn,!ref,!wrt"   # projenin G/C baglamalari icin tum-etki yazimi; kapsam disi
+_LIBM = (":<>", "errno yazabilir (math-errno acik), ATS okumaz; libm ATS'e tasinacak (Faz 6, kullanici karari)")
+_NULLCMP = (":<>", "prelude atspre_ptr_is_null/isnot_null: yalniz isaretci degerini karsilastirir; bellege dokunmaz")
+_PTRADD = (":<>", "prelude atspre_add_ptr_bsz: yalniz adres aritmetigi (ofs tipte 0); bellege dokunmaz")
+_PROVED = (":<>", "prelude atspre_g0int_*_int32: saf int32 aritmetigi; tasma/sifira bolme ATS tipinde onlenmis (sys/bounded_int.hats)")
+_NZF = (":<>", "prelude atspre_g0float_div_*: saf IEEE bolme; sifira bolmeyi NzF tipi onler, yazma yok")
+_SSCANF = (":<!wrt>", "yalniz &-argumanlara ve errno'ya yazar; bicim <-> arguman uyumu guvenilir (B003-B005 yalniz sayi/genislik denetler)")
+_SNPRINTF = (":<!wrt>", "yalniz verilen tampona (en cok n bayt) yazar; bicim <-> arguman uyumunu G18f denetler")
+_GETTER = (":<>", "Display alanini okuyan istemci tarafi islev (sunucuya gitmez); odunc alinan canli Display ister")
+EFFECT_CLAIMS = {
+    # libm (sys/libc.sats)
+    "expf": _LIBM, "logf": _LIBM, "fabsf": _LIBM, "fmodf": _LIBM, "powf": _LIBM, "hypotf": _LIBM, "cosf": _LIBM,
+    "sinf": _LIBM, "sqrtf": _LIBM, "floorf": _LIBM,
+    # sscanf / snprintf / dizge / bellek kopyalama
+    "sscanf_i": _SSCANF, "sscanf_f": _SSCANF, "sscanf_fff": _SSCANF, "sscanf_ifff": _SSCANF,
+    "c_snprintf_d": _SNPRINTF, "c_snprintf_i": _SNPRINTF, "c_snprintf_ddd": _SNPRINTF, "c_snprintf_iddd": _SNPRINTF,
+    "c_snprintf_ss": _SNPRINTF,
+    "c_strnlen": (":<>", "NUL'la biten dizgeyi en cok cap bayt okur; yazmaz (ATS string her zaman NUL'ludur)"),
+    "c_strncpy": (":<!wrt>", "en cok n bayt yazar, dizge n'den uzunsa NUL eklemez (ATS tarafi muhurler); yalniz dst'ye yazar"),
+    "strcasestr": (":<>", "yalniz okur; sonuc yerel ayara (locale) bagli buyuk/kucuk harf eslemesi; NUL'lu dizge ister"),
+    "strcasestr_buf": (":<>", "yalniz okur; yerel ayara bagli; Text(n) son bayti tipte NUL (sys/buf.sats text_v), okuma tamponu asmaz"),
+    "c_memcpy": (":<!wrt>", "yalniz dst'ye n bayt yazar; src/dst ortusmez (G31 denetler)"),
+    # ayirici
+    "c_mem_calloc": (":<!wrt>", "sifirlanmis blok dondurur; basarisizlikta C degil ATS calisma zamani cikar (ATS_MEMALLOC_LIBC politikasi: exit(1)), NULL donmez"),
+    "c_mem_free": (":<!wrt>", "yalniz c_mem_calloc'tan gelen blogu serbest birakir (sahiplik tipte); baska bellege dokunmaz"),
+    "XIFreeDeviceInfo": (":<!wrt>", "istemci tarafi serbest birakma (sunucuya gitmez); DevListAt tuketilir"),
+    # prelude makrolari / isaretci yardimcilari
+    "file_is_open": _NULLCMP, "c_file_drop_null": _NULLCMP, "display_isnot_null": _NULLCMP, "display_drop_null": _NULLCMP,
+    "vis_isnot_null": _NULLCMP, "vis_drop_null": _NULLCMP, "devlist_isnot_null": _NULLCMP, "devlist_drop_null": _NULLCMP,
+    "glctx_isnot_null": _NULLCMP, "glctx_drop_null": _NULLCMP,
+    "vis_addr": _PTRADD, "devlist_addr": _PTRADD,
+    "mp_proved_add_int": _PROVED, "mp_proved_sub_int": _PROVED, "mp_proved_mul_int": _PROVED, "mp_proved_neg_int": _PROVED,
+    "mp_proved_div_int": _PROVED, "mp_proved_nmod_int": _PROVED,
+    "mp_nzf_div_float": _NZF, "mp_nzf_div_double": _NZF,
+    # Xlib okuyucular
+    "XDefaultScreen": _GETTER, "XRootWindow": _GETTER, "XDefaultRootWindow": _GETTER,
+}
+
+
+def effect_claim(b):
+    """Baglamanin B009 kapsamindaki etki eki (`:<..>` metni) ya da None (tum etkiler / ek yok)."""
+    eff = b[8]
+    if eff is None or eff in (FULL_EFFECT, "!all", "all"):
+        return None
+    return ":<%s>" % eff
+
+
+def check_effect_claims(binds, table):
+    """B009; dondurur [(kural, dosya, metin)]."""
+    res = []
+    live = {}
+    for b in binds:
+        claim = effect_claim(b)
+        if claim is None:
+            continue
+        live.setdefault(b[3], []).append((b, claim))
+        row = table.get(b[3])
+        where = "%s:%d %s -> %s" % (b[0], b[1], b[3], b[4])
+        if row is None:
+            res.append(("B009", b[0], "B009 %s: %s etki eki EFFECT_CLAIMS tablosunda yok (sozlesme notuyla eklenmeli)" % (where, claim)))
+        elif row[0] != claim:
+            res.append(("B009", b[0], "B009 %s: etki eki %s, tablodaki izinli ek %s" % (where, claim, row[0])))
+    for name in sorted(table):
+        if name not in live:
+            res.append(("B009", "", "B009 EFFECT_CLAIMS bayat satir: %s eslesen kapsam ici baglama yok (kalkti, ATS'te gerceklendi ya da tum-etki oldu)" % name))
+        elif not table[name][1].strip():
+            res.append(("B009", "", "B009 EFFECT_CLAIMS satiri %s: sozlesme notu bos" % name))
+    return res
+
 
 INT_W = {
     "int": 32, "uint": 32, "bool": 32, "sint": 16, "usint": 16, "char": 8, "uchar": 8, "schar": 8, "byte": 8,
@@ -157,6 +238,8 @@ def parse_decl(text):
     rest = text[j + 1:]
     rm = re.match(r"\s*:\s*(.*)$", rest, re.S)
     ret = rm.group(1) if rm else "void"
+    em = re.match(r"^<([^>]*)>\s*", ret)
+    effect = re.sub(r"\s+", "", em.group(1)) if em else None   # B009: `:<>` -> "", `:<!wrt>` -> "!wrt", yoksa None
     ret = re.sub(r"^<[^>]*>\s*", "", ret)   # etki eki `:<>` / `:<!wrt>` donus tipinin parcasi degildir
     parts = split_top(params, "|")
     params = parts[-1]
@@ -165,7 +248,7 @@ def parse_decl(text):
     for p in plist:
         kv = split_top(p, ":")
         types.append(kv[1].strip() if len(kv) > 1 and re.match(r"^\s*\w+\s*$", kv[0]) else p)
-    return name, types, ret.strip(), tyvars
+    return name, types, ret.strip(), tyvars, effect
 
 
 class AtsTypes:
@@ -285,17 +368,17 @@ def collect_bindings(srcs):
             if vm:
                 # C sabitine/degiskenine baglanan deger: `val NAME: T = "mac#C"`
                 line = code.count("\n", 0, k) + 1
-                out.append((r, line, m.group(1), vm.group(1), m.group(2) or vm.group(1), None, vm.group(2).strip(), {}))
+                out.append((r, line, m.group(1), vm.group(1), m.group(2) or vm.group(1), None, vm.group(2).strip(), {}, None))
                 continue
             parsed = parse_decl(decl)
             if not parsed:
                 continue
-            name, ptypes, ret, tyvars = parsed
+            name, ptypes, ret, tyvars, effect = parsed
             cname = m.group(2) or name
             line = code.count("\n", 0, k) + 1
             if name in impl:
                 exported.add(cname)
-            out.append((r, line, m.group(1), name, cname, ptypes, ret, tyvars))
+            out.append((r, line, m.group(1), name, cname, ptypes, ret, tyvars, effect))
     # ATS'te gerceklenen (ya da ATS'in disa verdigi C adina baglanan) bildirimler ATS<->ATS'tir: sonda disi.
     res = [b for b in out if b[3] not in impl and b[4] not in impl and b[4] not in exported]
     return res
@@ -583,6 +666,30 @@ typedef ev = $extype_struct "XEvent" of { type = int, xkey = tv }
 """, "")}
 B008_BAD_EXPECT = sorted(["tv_sec", "type", "time", "display", "nosuch", "l", "xkey"])
 
+# B009 oz-sinama fiksturu: uydurma ATS kaynagi ve uydurma tablo. `ok_*` satirlari sessiz kalmali; `bad_*` ve bayat satir
+# tam birer kez raporlanmali.
+B009_FIXTURE = {"fixture/b009.sats": ("""
+fun ok_pure(x: float):<> float = "mac#ok_pure_c"
+fun ok_wrt(p: ptr):<!wrt> void = "mac#ok_wrt_c"
+fun ok_io(p: ptr):<!exn,!ref,!wrt> void = "mac#ok_io_c"
+fun ok_all(p: ptr): void = "mac#ok_all_c"
+fun ok_impl(x: float):<> float = "ext#ok_impl"
+implement ok_impl(x) = x
+fun bad_unlisted(x: float):<> float = "mac#bad_unlisted_c"
+fun bad_diff(p: ptr):<!wrt> void = "mac#bad_diff_c"
+""", """
+fun ok_pure(x: float):<> float = "mac#ok_pure_c"
+fun ok_wrt(p: ptr):<!wrt> void = "mac#ok_wrt_c"
+fun ok_io(p: ptr):<!exn,!ref,!wrt> void = "mac#ok_io_c"
+fun ok_all(p: ptr): void = "mac#ok_all_c"
+fun ok_impl(x: float):<> float = "ext#ok_impl"
+implement ok_impl(x) = x
+fun bad_unlisted(x: float):<> float = "mac#bad_unlisted_c"
+fun bad_diff(p: ptr):<!wrt> void = "mac#bad_diff_c"
+""")}
+B009_TABLE = {"ok_pure": (":<>", "n"), "ok_wrt": (":<!wrt>", "n"), "bad_diff": (":<>", "n"), "ghost_row": (":<>", "n"),
+              "ok_all": (":<>", "n")}
+
 
 def selftest():
     """B007 int genislik denetiminin ates ettigini kanitlar: gercek makinede sessiz, beklenen genislik 8 sanilinca
@@ -611,6 +718,16 @@ def selftest():
     print("selftest B007 int(N) sabitleme: dogru=%d (beklenen 0), yanlis=%d (beklenen 2) %s" % (
         len(ev_good), len(ev_bad), "ok" if ok_e else "HATA"))
     ok = ok and ok_e
+    b9 = check_effect_claims(collect_bindings(B009_FIXTURE), B009_TABLE)
+    b9_real = check_effect_claims(collect_bindings(load_ats()), EFFECT_CLAIMS)
+    for _, _, t in b9:
+        print("selftest B009 yanlis: " + t)
+    ok_9 = not b9_real and len(b9) == 4 and all(r == "B009" for r, _, _ in b9) and \
+        sum("bayat" in t for _, _, t in b9) == 2 and sum("tablosunda yok" in t for _, _, t in b9) == 1 and \
+        sum("izinli ek" in t for _, _, t in b9) == 1
+    print("selftest B009 etki_iddiasi: gercek_agac=%d (beklenen 0), fikstur=%d (beklenen 4: yok 1, farkli 1, bayat 2) %s" % (
+        len(b9_real), len(b9), "ok" if ok_9 else "HATA"))
+    ok = ok and ok_9
     print("check_c_bindings --selftest: %s" % ("OK" if ok else "BASARISIZ"))
     return 0 if ok else 1
 
@@ -629,7 +746,7 @@ def main(argv):
     with tempfile.TemporaryDirectory() as td:
         funcs, typedefs, macros = c_side(td)
         ext_res = check_extvals(extvals, td) + check_int_width(td) + check_extype_structs(structs, td)
-    out = list(ext_res)
+    out = list(ext_res) + check_effect_claims(binds, EFFECT_CLAIMS)
     notes = []
 
     def add(rule, b, msg):
@@ -637,7 +754,7 @@ def main(argv):
 
     seen_macro = set()
     for b in binds:
-        r, line, kind, name, cname, ptypes, ret, tyvars = b
+        r, line, kind, name, cname, ptypes, ret, tyvars, effect = b
         ty.tyvars = tyvars
         target = cname
         mk = macros.get(target)
