@@ -42,9 +42,15 @@ fun{} bounded_clamp{i,lo,hi:int | lo <= hi}(
 // (gorunur ret: cagiran bool'u denetler ve reti veri olarak kabuga dondurur; sessiz kirpma yok).
 staload "sys/screen_px.sats"
 
-fun{} screen_extent_try(i: int):<> @(bool, ScreenExtent)
-fun{} screen_pos_try(i: int):<> @(bool, ScreenPos)
-fun{} wheel_step_try(i: int):<> @(bool, WheelStep)
+// Ret kolunda dolgu degeri bayrakla tipte bagli (b || k == 0; deger her uc aralikta da 0'dir).
+typedef ScreenExtentTry = [b:bool][k:nat | k <= SCREEN_PX_MAX; b || k == 0] @(bool(b), int(k))
+typedef ScreenPosTry =
+    [b:bool][k:int | ~SCREEN_PX_MAX <= k; k <= SCREEN_PX_MAX; b || k == 0] @(bool(b), int(k))
+typedef WheelStepTry = [b:bool][k:int | ~1 <= k; k <= 1; b || k == 0] @(bool(b), int(k))
+
+fun{} screen_extent_try(i: int):<> ScreenExtentTry
+fun{} screen_pos_try(i: int):<> ScreenPosTry
+fun{} wheel_step_try(i: int):<> WheelStepTry
 
 overload +with bounded_add of 30
 overload -with bounded_sub of 30
