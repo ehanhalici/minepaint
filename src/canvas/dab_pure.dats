@@ -106,7 +106,12 @@ end
 // Aralik disi koordinat @(false, 0) ile reddedilir (sessiz kirpma yok).
 #define TILE_PX_LIM 1073742847
 
-fn tile_of(v: float, offset: float):<> @(bool, TileCoord) = let
+// Tipte: reddedilirse (false) koordinat 0'dir (b || c == 0).
+fn tile_of(v: float, offset: float):<> [b:bool][c:int |
+    ~TILE_COORD_MAX <= c;
+    c <= TILE_COORD_MAX;
+    b || c == 0
+] @(bool(b), int(c)) = let
     val @(ok, px) = float_floor_try(f_add(v, offset), TILE_PX_LIM)
     val t = bounded_fdiv1024(px)
 in
@@ -122,7 +127,22 @@ end
 
 // Dab'in kapladigi tile dikdortgeni: @(gecerli_mi, min_tx, max_tx, min_ty, max_ty). Gecersizse (aralik disi /
 // NaN koordinat ya da asiri genis dab) @(false, 0, 0, 0, 0).
-typedef TileBounds = @(bool, TileCoord, TileCoord, TileCoord, TileCoord)
+// Tipte: gecersizse dort koordinat da 0'dir (b || c == 0).
+typedef TileBounds =
+    [b:bool][x0,x1,y0,y1:int |
+        ~TILE_COORD_MAX <= x0;
+        x0 <= TILE_COORD_MAX;
+        ~TILE_COORD_MAX <= x1;
+        x1 <= TILE_COORD_MAX;
+        ~TILE_COORD_MAX <= y0;
+        y0 <= TILE_COORD_MAX;
+        ~TILE_COORD_MAX <= y1;
+        y1 <= TILE_COORD_MAX;
+        b || x0 == 0;
+        b || x1 == 0;
+        b || y0 == 0;
+        b || y1 == 0
+    ] @(bool(b), int(x0), int(x1), int(y0), int(y1))
 
 fn calc_tile_bounds(x: float, y: float, actual_radius: float):<> TileBounds = let
     val @(ok0, min_tx) = tile_of(x, ~actual_radius)
