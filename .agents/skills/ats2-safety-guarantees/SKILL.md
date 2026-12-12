@@ -911,6 +911,7 @@ bilerek biçimlendirilmez (kapıların girdisidir).
 | G14 | Bir kez ayrıştır + görünür ret | Var: `nat_try`/`ix_try`/`screen_*_try`/`xi2_*_try`/`float_trunc_try`; G14b (gerekçesiz kırpma), G14c (`rejected` logunda `reason`/`fallback`). Log satırının yazılması zorlanmaz; gerekçenin doğruluğu denetlenmez. |
 | G15 | Aralık tipli dönüş | Var: G15 açık `.sats` yüzünde çıplak `: int` dönüş 0. Tutamaçlar soyut (`CanvasId`, `BrushId`); ekran tamsayıları aralık tipli (`ScreenExtent`, `ScreenPos`, `WheelStep`). Diğer parametrelerdeki çıplak `int` zorlanmaz (PX21 listeler). |
 | G16 | C bağlamaları yalnız sınırda | Var: R1 (`%{` yok), G16 `BIND_BOUNDARY`, R9/R11/R14/R4. |
+| G32 | ATS-gerçekli C adı tek bildirimli | Var: G32 `check_single_decl`: `implement` edilen bir C/ATS adının ikinci `ext#`/`mac#` bildirimi (bir .dats içindeki `extern fun` dahil) engellenir; yeniden bildirim imzayı değiştirip etki kanıtını yoktan üretirdi. Muafiyet tablosu yok; fikstür `tests/rule_fixtures/g32_redecl.dats`. |
 | G17 | C dosya listesi, döngüsüz sınır C | Var: G17 `C_SOURCES` (6 dosya), R16 (`for/while` yalnız `airlock_cstr_len` ve `mp_app_drive`). |
 | G18 | C bağlama imzaları | Var: `check_c_bindings.py` (B001–B007), G18f `snprintf` biçim ↔ argüman. Aynı genişlikte işaret farkı yalnız nottur; anlam (sahiplik, dizi uzunluğu, NULL) denetlenmez; `sscanf` biçimleri G18f dışındadır. |
 | G19 | AST ikinci görüşü | Var: `check_ast.py` (G01–G06, G06b, G11, G11x, G19). Statik yapılar (`castvwtp`, `$solver_assert`, `$extype`) ve joker kollar AST'ye ulaşmaz; regex kapısında kalır. |

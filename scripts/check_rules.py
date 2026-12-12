@@ -94,6 +94,12 @@ Kurallar (garanti adli; .agents/skills/ats2-safety-guarantees/SKILL.md G01..G30)
        (src/x11/xlib_copy.dats) icinde gecebilir; orada da baglama tam olarak sahibin imzasidir
        (`{a:t0p}(dst: &a? >> a, src: ptr, n: size_t(sizeof(a)))`, uzunluk hedef tipe statik bagli) ve tek
        bildirimdir. Baska dosyadan memcpy baglamak / c_memcpy cagirmak ihlaldir (sarmalayicilar: xlib_copy.sats).
+  G32  ATS'te `implement` edilen her C adinin TEK baglama bildirimi vardir (kendi bildirimi, normalde .sats'ta). Ayni C adini
+       ya da ayni ATS adini ikinci kez `ext#`/`mac#` ile bildirmek (bir .dats'taki `extern fun` dahil) ya da ATS'te gerceklenen
+       bir C adini baska bir ATS adiyla baglamak ihlaldir: yeniden bildirim imzayi degistirip etki kanitini yoktan uretir
+       (`extern fun forge_gl():<> (GL_IO | void) = "ext#env_open"`). Muafiyet tablosu yok. C kutuphanesi baglamalari (iki ATS adi,
+       ayni `mac#glXMakeCurrent`, ATS'te gerceklenmeyen) etkilenmez. ext# olmayan ATS islevlerinin uretilen C adlari
+       (`_057_..._056_sats__ad__N`) hic baglanamaz. Fikstur: tests/rule_fixtures/g32_redecl.dats
   G28  muafiyet tablolarinin (GROWTH_TABLES) ve rules.toml ratchet sayilarinin git HEAD'e gore BUYUMESI. Yalniz
        `--strict` ya da MINEPAINT_FREEZE_STRICT=1 ile engeller: mesru bir muafiyet eklemek mumkun kalir ama
        gorunur bir adimdir (rapor satiri + inceleme). HEAD'de olmayan tablo bos sayilir.
@@ -147,6 +153,7 @@ RULE_MODE = {
     "G14b": "block",
     "G14c": "block",
     "G31": "block",
+    "G32": "block",
     "G28": "report",    # HEAD'e gore tablo buyumesi: yalniz --strict / MINEPAINT_FREEZE_STRICT=1 ile engeller
     "G28r": "block",
     "G28s": "block",
@@ -1291,6 +1298,33 @@ def check_bindings(srcs):
                 table_use["BIND_BOUNDARY"][r] += 1
 
 
+# G32: ATS'te implement edilen C adinin tek baglama bildirimi. `impl` ATS adlari; bir bildirimin ATS adi ya da C adi
+# impl'deyse onun C adi "gerceklenen" sayilir; gerceklenen her anahtara (ATS adi ya da C adi) bagli bildirim sayisi 1 olmali.
+MANGLED_C_RE = re.compile(r"^_057_|_056_[sd]ats__")
+
+
+def check_single_decl(srcs):
+    impl = ats_implemented(srcs)
+    decls = []
+    for path, s in srcs.items():
+        if s.ats:
+            for line, name, kind, cname in binding_decls(s):
+                decls.append((path, line, name, cname, kind))
+    # iki ayri ad uzayi: gerceklenen C adlari (implement edilen ATS adinin kendi bildiriminin C adi) ve gerceklenen ATS adlari
+    c_keys = set(c for _, _, n, c, _ in decls if n in impl)
+    for what, keys, col in (("C adi", c_keys, 3), ("ATS adi", set(n for _, _, n, _, _ in decls if n in impl), 2)):
+        for key in sorted(keys):
+            ds = [d for d in decls if d[col] == key]
+            for path, line, name, cname, kind in ds[1:]:
+                report("G32", path, line, "ATS'te gerceklenen %s `%s` ikinci baglama bildirimi (%s#%s, ATS adi %s; ilk bildirim %s:%d)"
+                       % (what, key, kind, cname, name, rel(ds[0][0]), ds[0][1]), srcs[path].raw[line - 1])
+    # ext# olmayan ATS islevlerinin uretilen C adlari (`_057_<yol>_056_sats__<ad>__<n>`) da ATS'te gerceklenir: baglanamaz
+    for path, line, name, cname, kind in decls:
+        if MANGLED_C_RE.search(cname):
+            report("G32", path, line, "%s#%s ATS'in uretilen C adidir (ATS'te gerceklenen islev baglanamaz)" % (kind, cname),
+                   srcs[path].raw[line - 1])
+
+
 # G17: src/ altinda elle yazilmis C YOKTUR. Muafiyet listesi yoktur: .c/.cats/.h uzantili her dosya ihlaldir
 # (tests/rule_fixtures/g17_hand_c.c bunu oz-sinamada sinar).
 def check_c_sources(srcs):
@@ -1503,6 +1537,7 @@ def run_checks(srcs):
     check_bodiless_prfun(srcs)
     check_bindings(srcs)
     check_text_bindings(srcs)
+    check_single_decl(srcs)
     check_memcpy_binding(srcs)
     check_c_sources(srcs)
 
@@ -1534,7 +1569,7 @@ def selftest():
     HEAD buyume denetimleri uydurma girdilerle sinanir."""
     global SRC, RATCHET, BOUNDED_RECURSION, EXT_BOUNDARY
     ok = True
-    new_rules = ("G12", "G14b", "G14c", "R3", "R18", "G03d", "G26", "R19", "G31", "G17")
+    new_rules = ("G12", "G14b", "G14c", "R3", "R18", "G03d", "G26", "R19", "G31", "G17", "G32")
     SRC = FIXTURE_DIR
     srcs = load_srcs()
     want = set()
