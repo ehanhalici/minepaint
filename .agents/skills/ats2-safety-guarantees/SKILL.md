@@ -685,7 +685,7 @@ hariç):
 | `scripts/check_modules.py` | M001–M008: modül sınırları, ham yüz içe alanlar (M005, tablo boş), etki kökü ve tek açılış (M006), saf çekirdek modülleri (M007), kabuk modülü içinde saf/kabuk ayrımı (M008); `--selftest` | G21, G22, G24 |
 | `scripts/check_ast.py` | `patsopt --jsonize-2` AST'sinde aynı yasaklar; regex kapısının kaçırdığı (`gate=MISSED`) hatadır; tüm ağaç çağrı grafında metriksiz çevrim (G11x) | G19, G11 |
 | `scripts/check_c_bindings.py` | B001–B007: her `mac#`/`ext#` bağlamasının parametre sayısı, tip sınıfı ve genişliği clang AST'siyle; `$extval` tamsayı sabitlerinin değeri ATS tipine sığar (B007) | G18 |
-| `scripts/check_tailcall.py` | T001: üretilen ve elle yazılmış C'nin çağrı grafiğinde öz/karşılıklı özyineleme yok; T002: C'si üretilemeyen birim ihlaldir; T003: `src/` altındaki hiçbir birimin C'sinde prelude işaretli tamsayı işlemi yok; T004: `sys/nzfloat.dats` dışındaki hiçbir birimin C'sinde kayan bölme (`atspre_g0float_div_*`, `mp_nzf_div_*`) yok; T005: her `ATSassume` simgesi tam bir birimde, o da `ASSUME_OWNERS` sahibi, sayı 17, `_ATS_CCOMP_ASSUME_CHECK_NONE_` tanımsız; `--selftest` | G12, G20, G03 |
+| `scripts/check_tailcall.py` | T001: üretilen ve elle yazılmış C'nin çağrı grafiğinde öz/karşılıklı özyineleme yok; T002: C'si üretilemeyen birim ihlaldir; T003: `src/` altındaki hiçbir birimin C'sinde prelude işaretli tamsayı işlemi yok; T004: `sys/nzfloat.dats` dışındaki hiçbir birimin C'sinde kayan bölme (`atspre_g0float_div_*`, `mp_nzf_div_*`) yok; T005: her `ATSassume` simgesi tam bir birimde, o da `ASSUME_OWNERS` sahibi, sayı `ASSUME_OWNERS` boyu (bugün 9), `_ATS_CCOMP_ASSUME_CHECK_NONE_` tanımsız; `--selftest` | G12, G20, G03 |
 | `scripts/negative_tests.sh` | `tests/negative/*.dats` (68) derlenmemeli ve beklenen tanıyı vermeli; `tests/runtime/*.dats` (13): 8'i bağlanmamalı (`int_*_unproved`, G20; `float_div_unproved`, T004), 5'i beklenen çıkış kodu ve satırla bitmeli; `tests/link_fixtures/*.dats` (2): ikinci `assume` derlenmemeli/bağlanmamalı (G03, `ATSassume` çift tanımı) | G27 |
 | `tests/alloc/run.sh` | 6 ayırıcı testi: dengeli tahsis 0 canlı blok, sızıntı raporu, tahsis hatası, `calloc` taşması, çift / NULL serbest bırakma | G25 |
 | `tests/engine/run.sh` | fırça motoru altın izi: yalnız `draw_engine` + `brushes` + `sys`, X11/GL'siz kaydedici sürücü (`engine_trace.c`); iz 409 513 satır, SHA-256 `golden.txt` ile aynı (ayrım öncesi izle bayt bayt); `aa_unbounded.c` (`DabUnbounded` spesifikasyonu); 0 canlı blok | davranış testi |
@@ -721,22 +721,27 @@ bilerek biçimlendirilmez (kapıların girdisidir).
   `ATSassume(<sats yolu>__X)` yazar, çalışma zamanı başlığı bunu ilklendirilmiş global tanıma açar; aynı tipin
   ikinci `assume`'u aynı birimde derleme (`redefinition`), aynı ikiliye bağlanan başka birimde bağlama
   (`multiple definition`) hatasıdır (`tests/link_fixtures/assume_*.dats`, T005).
-- **On yedi `assume` (G03, ad → tek sahip dosya, her ad tam bir kez):**
-  - temsil (8): `Display`, `GlCtx`, `Vis` (`window/window.dats`, `= ptr`); `DevList`
-    (`x11/xi2.dats`, `= ptr`); `FileP(l)` (`= ptr(l)`; açık dosya `File = [l:agz] FileP(l)`, başarısız
-    `fopen` `l <= null`: kutusuz, `file_is_open` ile ayrılır), `Buf`, `Text`, `TextRaw` (`sys/libc.dats`,
-    `[l:agz] ptr l`; B1/B2/T1 değişmezleri `assume` satırında yazılı);
-  - etki kanıtı (2): `WIN_IO`, `ENV_IO`;
-  - tutamaç (2): `CanvasId` (`canvas/canvas.dats`), `BrushId` (`draw_engine/brush.dats`),
-    `abst@ype X(i) = int`, temsil `int(i)`;
-  - durum sahibi (4): `CanvasArena(n, nb)` (`canvas/canvas.dats`), `BrushArena(n)`
-    (`draw_engine/brush.dats`), `LayerArena` (`canvas/layer.dats`), `Xi2State` (`x11/xi2.dats`);
-    kurucusu gizli `datavtype` kutusu;
-  - kayan ön koşul (1): `NzF(s) = float` (`sys/nzfloat.dats`).
+- **Dokuz `assume` (G03, ad → tek sahip dosya, her ad tam bir kez; Faz 5 tablosu, 2026-12-12):** temsil
+  `assume`'u kalmadı (eski `Display`, `GlCtx`, `Vis`, `DevList`, `FileP` adres indeksli C tutamaçları; `Text`/`TextRaw`
+  saydam). Her satırın değişmezi ve gerekçesi kaynakta `assume`'un üstünde ayrıntılı yazılıdır; tablo özetidir.
 
-  Her `assume`'un üstünde DEĞİŞMEZ ve İNDİRGENEMEZ gerekçesi yazılıdır. Tek sahiplik: Python kapıları (G03, R2,
-  `check_ast.py` G03) + araç zinciri (`ATSassume` çift tanımı derleme/bağlama hatası; T005 simge ↔ sahip eşlemesi). `MpApp`, `InputState`,
-  `UiState` ve modül içi arenalar (`MapArena`, `RngArena`) saydamdır (`assume` yok).
+  | `assume` | Sahip | Değişmez | Neden indirgenemez | Koruyan makine denetimi |
+  |---|---|---|---|---|
+  | `NzF(s) = float` | `sys/nzfloat.dats` | s ≥ 0: x ≠ ±0; s ≥ 1: ayrıca ¬(x ≤ 0); s ≥ 2: ayrıca ¬(x < 1); s = −1/−2 aralık sınıfları (NaN her sınıfta olabilir) | ATS statikleri float değeri bilmez; olgu yalnız soyut tipin tek sahibinde kurulabilir | CBMC P1 (`tests/proofs` `nzf.*`: kurucu son koşulları), G03f (`FLit` metin ↔ indeks), T004 (kayan bölme yalnız sahipte), negatif `float_*`, `link_fixtures/assume_dup_nzf.dats` |
+  | `ENV_IO(k)` | `sys/effect_root.dats` | LOG/CLOCK/FS kanıtları süreç başına bir kez `env_open`'da üretilir, `env_close`'da tüketilir | Ortamı "açan" bir C çağrısı yok; kanıtı döndüren bağlama uydurulmuş olurdu. Gizli temsil yalnız abstype + assume ile | `effect_forge_fs`, `effect_kind_mix`, `effect_owner_wrong_view`, `effect_drop_outside_owner`, R18, G32 (yeniden bildirimle kanıt uydurma), T005 |
+  | `WIN_IO(k)` | `window/window.dats` | X_IO var ⇔ ekran açık; GL_IO var ⇔ GL bağlamı geçerli | Kaldırılabilirdi (XOpenDisplay/glXCreateContext kanıt döndürür), ama güven tipten bağlama satırlarına taşınırdı: kullanıcı kararıyla kalır (2026-12-12) | `effect_forge_gl`, `gl_without_cap`, `x_io_with_fs_io`, `effect_drop_outside_owner`, R18, G32, T005 |
+  | `CanvasId(c) = int(c)` | `canvas/canvas.dats` | değer c'dir; yalnız `canvas_create` üretir | Geçerlilik indekste; korunan şey köken. Saydam tip (int, kayıt sarmalayıcı, fantom indeks) tamsayıdan uydurmayı, tür karıştırmayı ve tutamaç aritmetiğini kabul eder (denendi) | `handle_int_forge`, `handle_canvas_as_brush`, `handle_canvas_beyond_count`, `handle_layer_forge`, `handle_layer_as_brush`, T005 |
+  | `BrushId(b) = int(b)` | `draw_engine/brush.dats` | değer b'dir; yalnız `minepaint_brush_new` ve `brush_first` üretir | aynı (köken) | `handle_brush_as_canvas`, `handle_brush_beyond_count`, `handle_int_forge`, T005 |
+  | `CanvasArena(n, nb)` | `canvas/canvas.dats` | c < n ⇒ kayıt `canvas_create` ile kurulmuş; katman yuvası c bu canvas'ın; `g_brushes` kayıtlardaki tutamaçların arenası | Alanların hepsi dışarıda üretilebilir; saydam kurucu keyfi n ile kutu uydurmaya izin verirdi | `arena_count_forge`, `arena_leak`, `arena_use_after_free`, T005 |
+  | `BrushArena(n)` | `draw_engine/brush.dats` | b < n ⇒ yuva `brush_create` ile kurulmuş; eğri/rng arenaları bu fırçaların | aynı (sayaç ve diziler uydurulabilir) | `arena_count_forge`, `arena_leak`, `arena_use_after_free`, T005 |
+  | `LayerArena` | `canvas/layer.dats` | tile karması `g_tx/g_ty` ile tutarlı; doku/FBO adları geçerli GL bağlamında | Yalnız "CanvasArena içinde mühürlü" savı + lint ile kalkardı (tip garantisinden lint'e düşüş): kullanıcı kararıyla kalır | T005; dolaylı: `CanvasArena` negatif testleri |
+  | `Xi2State` | `x11/xi2.dats` | opcode/devs/rejs X sunucusu sorgularının sonucu; yalnız xi2.dats yazar | Kabı `MpApp` saydam; kutuyu saydam yapmak sahte Xi2Box'ı mümkün kılar, `MpApp`'i soyut yapmak bir assume ekleyip birini kaldırır (net sıfır) | T005; G25 (süreç ömürlü global yok) |
+
+  Hedef: eski plan "≤ 5" diyordu; Faz 5 incelemesi (2026-12-12) sahtecilik koruması tipte kaldıkça tabanın 9 olduğunu
+  gösterdi. Hedef "her `assume` değişmez + makine denetimiyle bu tabloda" olarak düzeltildi (kullanıcı kararı). Tek
+  sahiplik: Python kapıları (G03, R2, `check_ast.py` G03) + araç zinciri (`ATSassume` çift tanımı derleme/bağlama hatası;
+  T005 simge ↔ sahip eşlemesi). `MpApp`, `InputState`, `UiState` ve modül içi arenalar (`MapArena`, `RngArena`)
+  saydamdır (`assume` yok).
 - **Sonsuz döngü ve yakıt yok (G11):** ATS'te sonlanmayan fonksiyon yoktur; R5'in ve G11'in
   istisnası yoktur. Fırça kabuğu `canvas/dab_driver.dats` `dab_loop` toplamdır: ölçü kalan dab
   bütçesidir, `MAX_DABS_PER_MOTION` = 65536 (`canvas/dab_driver.sats`) bir **spesifikasyondur**:
