@@ -21,5 +21,15 @@
 # (geri al/yinele: ek yama takaslari; 4 render: 239 ek tile dortgeni), 72 blok eski - silme (hepsi fill_layer icinde:
 # satir sonu segmentleri tile acar, katman MAX_TILES'a daha erken dolar, sonraki hareketler tile acamaz; glGenTextures
 # toplami 4101 iki izde de ayni); aciklanamayan blok yok.
-lines 5844455
-sha256 9007c01a2fce16486dbb92dadb10e694e72789a93f2c18a79480c7ff55651c61
+# 2026-12-12 (ham cizgi onizlemesi + birakmada yumusatma yetismesi, onayli yeniden uretim): boya vurusu biterken slow
+# tracking gecici 0 iken S'den sonraki ham noktalar fircaya verilir (`# up` bloklarinda ek dab/on-goruntu satirlari);
+# (e) senaryosunda vurus basina hareket 3 -> 2 (yetisme yamalari son 1000 vurusu PATCH_CAP ustune cikariyordu; kullanici
+# onayli); sona `# preview` bolumu eklendi (vurus ortasi render'larda onizleme cagrilari, silgide ve birakmadan sonra yok).
+# Denetim (iki agaca brush_live_reset'te RNG sifirlayan tek satir eklenip): `# preview` oncesi ve (e) bolumu disinda
+# isaret dizisi ayni; 1613 blok ayni, 9 blok eski + ekleme (geri al/yinele yama takaslari, render tile dortgenleri),
+# 67 blok eski - silme (hepsi fill_layer icinde; katman MAX_TILES'a daha erken dolar; glGenTextures toplami 4101 ayni);
+# aciklanamayan blok yok. (e): 1005 vurus, 1002 geri al, 1001 ileri al ayni; hareket 3015 -> 2010. Bosaltmada kalan
+# kayit 3 -> 2: izden vurus basina talep sayilarindan defter yeniden oynatildi, kalanlar iki izde de tam tutar
+# ([2752, 3700, 7353] ve [2752, 7800]); yenide bir onceki kayit (fill vurusu, yetisme ile 8436 yama) havuza sigmaz.
+lines 7847430
+sha256 1cb587eeb30431b41d479b38fa8cbdd54ff6cc96593f3d3c6b6661423ebc8f40

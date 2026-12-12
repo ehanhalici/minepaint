@@ -14,6 +14,7 @@ staload "canvas/dab_pure.sats"
 staload "canvas/view_pure.sats"
 staload "canvas/stroke_pure.sats"
 staload "canvas/history_pure.sats"
+staload "canvas/preview_pure.sats"
 staload "canvas/stroke_queue.sats"
 staload "draw_engine/brush_view.sats"
 staload "canvas/layer_view.sats"
@@ -126,4 +127,98 @@ implement stroke_queue_finish(gio | tgt, brush, zoom, w, inp, elapsed, ba, la, h
     val lim_f = emit_if(gio | f, tgt, brush, zoom, seg_f, ba, la, hs, hg)
 in
     limit_join(lim_r, lim_f)
+end
+
+// Yetisme: kuyruk noktalari j = 0 .. n - 1 (olcu n - j), her biri kendi basinci ve sure farkiyla.
+fun catch_points{nb:int}{n:nat | n <= PREVIEW_CAP}{j:nat | j <= n} .<n-j>. (
+    gio: !GL_IO | tgt: MpTarget,
+    brush: BrushIx(nb),
+    zoom: float,
+    pv: !Preview,
+    path: PvPath,
+    n: int(n),
+    j: int(j),
+    acc: DabLimit,
+    ba: !BrushArena(nb),
+    la: !LayerArena,
+    hs: !Hist,
+    hg: HistGl
+):<!exn,!ref,!wrt> DabLimit =
+    if j < n then let
+        val @(pt, dt) = preview_catch_point(pv, path, j)
+        val lim = send_stroke_to_engine(gio | tgt, brush, zoom, pt, dt, ba, la, hs, hg)
+    in
+        catch_points(
+            gio | tgt,
+            brush,
+            zoom,
+            pv,
+            path,
+            n,
+            j + 1,
+            limit_join(acc, lim),
+            ba,
+            la,
+            hs,
+            hg
+        )
+    end else
+        acc
+
+// Birakma ornegi gerekiyorsa (plan.release) gonderilir; degilse tavan asilmamistir.
+fn catch_release{nb:int}(
+    gio: !GL_IO | release: bool,
+    tgt: MpTarget,
+    brush: BrushIx(nb),
+    zoom: float,
+    pv: !Preview,
+    rx: float,
+    ry: float,
+    t_release: double,
+    ba: !BrushArena(nb),
+    la: !LayerArena,
+    hs: !Hist,
+    hg: HistGl
+):<!exn,!ref,!wrt> DabLimit =
+    if release then let
+        val @(pt, dt) = preview_release_point(pv, rx, ry, t_release)
+    in
+        send_stroke_to_engine(gio | tgt, brush, zoom, pt, dt, ba, la, hs, hg)
+    end else
+        WithinLimit()
+
+// Plan verildikten sonra (slow tracking zaten 0): kuyruk noktalari, sonra birakma ornegi.
+fn catch_plan_run{nb:int}(
+    gio: !GL_IO | plan: PvCatch,
+    tgt: MpTarget,
+    brush: BrushIx(nb),
+    zoom: float,
+    pv: !Preview,
+    rx: float,
+    ry: float,
+    t_release: double,
+    ba: !BrushArena(nb),
+    la: !LayerArena,
+    hs: !Hist,
+    hg: HistGl
+):<!exn,!ref,!wrt> DabLimit = let
+    val n = preview_tail_len(plan.path)
+    val lim_t =
+        catch_points(gio | tgt, brush, zoom, pv, plan.path, n, 0, WithinLimit(), ba, la, hs, hg)
+    val lim_r =
+        catch_release(gio | plan.release, tgt, brush, zoom, pv, rx, ry, t_release, ba, la, hs, hg)
+in
+    limit_join(lim_t, lim_r)
+end
+
+implement stroke_queue_catchup(gio | tgt, brush, zoom, pv, rx, ry, t_release, ba, la, hs, hg) = let
+    val @(sx, sy) = minepaint_brush_smoothed(brush, ba)
+    val () = preview_advance(pv, sx, sy)
+    val plan = preview_catch_plan(pv, sx, sy, rx, ry)
+    val saved_tracking = minepaint_brush_get_base_value(brush, SetSlowTracking(), ba)
+    val () = minepaint_brush_set_base_value(brush, SetSlowTracking(), 0.0f, ba)
+    val lim = catch_plan_run(gio | plan, tgt, brush, zoom, pv, rx, ry, t_release, ba, la, hs, hg)
+    val () = minepaint_brush_set_base_value(brush, SetSlowTracking(), saved_tracking, ba)
+in
+    lim
 end

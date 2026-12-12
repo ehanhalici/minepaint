@@ -18,6 +18,8 @@ implement minepaint_brush_set_base_value(b, id, v, ba) = brush_live_set_base_val
 
 implement minepaint_brush_get_base_value(b, id, ba) = brush_live_get_base_value(b, id, ba)
 
+implement minepaint_brush_smoothed(b, ba) = brush_live_smoothed(b, ba)
+
 implement minepaint_brush_apply_startup(b, ba) = brush_live_apply_startup(b, ba)
 
 implement minepaint_brush_stroke_kind(b, dtime, ba) = brush_live_stroke_kind(b, dtime, ba)

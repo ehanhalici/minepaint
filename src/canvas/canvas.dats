@@ -12,11 +12,13 @@ staload "gl/gl_io.sats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 staload "draw_engine/color.sats"
+staload "draw_engine/helpers.sats"
 staload "canvas/stroke_queue.sats"
 staload "canvas/layer_view.sats"
 staload "canvas/tile_pure.sats"
 staload "canvas/view_pure.sats"
 staload "canvas/stroke_pure.sats"
+staload "canvas/preview_pure.sats"
 staload "canvas/dab_pure.sats"
 staload "canvas/history_pure.sats"
 staload "canvas/gl_surface.sats"
@@ -100,7 +102,9 @@ vtypedef CanvasRec(n:int,nb:int) = @{
     g_input_range = bool,
     g_hist = Hist,
     g_hgl = HistGl,
-    g_hist_overflow = bool
+    g_hist_overflow = bool,
+    g_preview = Preview,
+    g_preview_on = bool
 }
 
 datavtype CanvasBox(int,int) =
@@ -126,7 +130,9 @@ in
         g_input_range = false,
         g_hist = hist_new(),
         g_hgl = hist_gl_none(),
-        g_hist_overflow = false
+        g_hist_overflow = false,
+        g_preview = preview_new(),
+        g_preview_on = false
     })
 end
 
@@ -137,6 +143,7 @@ implement canvas_arena_free(ca) = let
     val () = arrayptr_free(cs.g_canvas)
     val () = layer_arena_free(cs.g_layers)
     val () = hist_free(cs.g_hist)
+    val () = preview_free(cs.g_preview)
 in
     brush_arena_free(cs.g_brushes)
 end
@@ -206,6 +213,100 @@ end
 // cv_take_rejects ile bir kez raporlanir (canvas.sats CanvasRejects.input_range).
 fn note_input_reject{n,nb:int}(cs: &CanvasRec(n, nb)):<!wrt> void = cs.g_input_range := true
 
+// --- Ham cizgi onizlemesi (canvas/preview_pure.sats) ---
+// Dikdortgenler: segment j = 0 .. n - 1 (olcu n - j), tek glBegin(GL_QUADS) icinde.
+fun draw_preview_quads{n:nat | n <= PREVIEW_CAP}{j:nat | j <= n} .<n-j>. (
+    gio: !GL_IO | pv: !Preview,
+    path: PvPath,
+    r: float,
+    n: int(n),
+    j: int(j)
+):<!exn,!ref,!wrt> void =
+    if j < n then let
+        val q = preview_quad(pv, path, j, r)
+        val () = glVertex2f(gio | q.x0, q.y0)
+        val () = glVertex2f(gio | q.x1, q.y1)
+        val () = glVertex2f(gio | q.x2, q.y2)
+        val () = glVertex2f(gio | q.x3, q.y3)
+    in
+        draw_preview_quads(gio | pv, path, r, n, j + 1)
+    end else
+        ()
+
+// Yelpaze koseleri v = 0 .. PREVIEW_FAN_VERTS - 1.
+fun draw_fan_verts{v:nat | v <= PREVIEW_FAN_VERTS} .<PREVIEW_FAN_VERTS-v>. (
+    gio: !GL_IO | cx: float,
+    cy: float,
+    r: float,
+    v: int(v)
+):<!exn,!ref,!wrt> void =
+    if v < PREVIEW_FAN_VERTS then let
+        val @(x, y) = preview_fan_vertex(cx, cy, r, v)
+        val () = glVertex2f(gio | x, y)
+    in
+        draw_fan_verts(gio | cx, cy, r, v + 1)
+    end else
+        ()
+
+// Yuvarlak eklem/uc: nokta j = 0 .. n (olcu n + 1 - j), her biri bir GL_TRIANGLE_FAN.
+fun draw_preview_fans{n:nat | n <= PREVIEW_CAP}{j:nat | j <= n + 1} .<n+1-j>. (
+    gio: !GL_IO | pv: !Preview,
+    path: PvPath,
+    r: float,
+    n: int(n),
+    j: int(j)
+):<!exn,!ref,!wrt> void =
+    if j <= n then let
+        val @(cx, cy) = preview_point(pv, path, j)
+        val () = glBegin(gio | GL_TRIANGLE_FAN)
+        val () = draw_fan_verts(gio | cx, cy, r, 0)
+        val () = glEnd(gio | )
+    in
+        draw_preview_fans(gio | pv, path, r, n, j + 1)
+    end else
+        ()
+
+fn draw_preview_path{n,nb:int}(
+    gio: !GL_IO | brush: BrushIx(nb),
+    path: PvPath,
+    cs: &CanvasRec(n, nb)
+):<!exn,!ref,!wrt> void = let
+    val r =
+        preview_radius(minepaint_brush_get_base_value(brush, SetRadiusLogarithmic(), cs.g_brushes))
+    val a = preview_alpha(minepaint_brush_get_base_value(brush, SetOpaque(), cs.g_brushes))
+    val @(cr, cg, cb) = engine_hsv_to_rgb(
+        minepaint_brush_get_base_value(brush, SetColorH(), cs.g_brushes),
+        minepaint_brush_get_base_value(brush, SetColorS(), cs.g_brushes),
+        minepaint_brush_get_base_value(brush, SetColorV(), cs.g_brushes)
+    )
+    val m = preview_tail_len(path)
+    val () = glEnable(gio | GL_BLEND)
+    val () = glBlendFunc(gio | GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+    val () = glColor4f(gio | cr, cg, cb, a)
+    val () = glBegin(gio | GL_QUADS)
+    val () = draw_preview_quads(gio | cs.g_preview, path, r, m, 0)
+    val () = glEnd(gio | )
+in
+    draw_preview_fans(gio | cs.g_preview, path, r, m, 0)
+end
+
+// Onizleme yalniz acik boya vurusunda cizilir (g_preview_on). Yol: yumusatilmis firca konumundan kalemin son ham noktasina;
+// motor kalemi yakalamissa (kuyruk yok) hicbir sey cizilmez. Dunya donusumu (kamera, yakinlastirma) zaten kuruludur;
+// katman piksellerine dokunulmaz.
+fn render_preview{n,nb:int}(gio: !GL_IO | h: CIx, cs: &CanvasRec(n, nb)):<!exn,!ref,!wrt> void =
+    if cs.g_preview_on then let
+        val s = cget(h, cs)
+        val @(sx, sy) = minepaint_brush_smoothed(s.brush, cs.g_brushes)
+        val () = preview_advance(cs.g_preview, sx, sy)
+        val path = preview_path(cs.g_preview, sx, sy)
+    in
+        if preview_has_tail(path) then
+            draw_preview_path(gio | s.brush, path, cs)
+        else
+            ()
+    end else
+        ()
+
 // --- Çizim Render Fonksiyonu ---
 fn render_canvas{n,nb:int}(
     gio: !GL_IO | h: CIx,
@@ -219,6 +320,7 @@ fn render_canvas{n,nb:int}(
     val () = glTranslatef(gio | s.cam_x, s.cam_y, 0.0f)
     val () = glScalef(gio | nzf_val(s.zoom), nzf_val(s.zoom), 1.0f)
     val () = draw_layer_content(gio | h, canvas_w, canvas_h, cs)
+    val () = render_preview(gio | h, cs)
 in
     glPopMatrix(gio | )
 end
@@ -320,6 +422,18 @@ fn commit_history{n,nb:int}(cs: &CanvasRec(n, nb)):<!wrt> void =
     | CommitEntry() => ()
     | CommitOverflow() => note_history_overflow(cs)
 
+// Onizleme halkasi vurus basinda sifirlanir ve ilk ham nokta itilir; yalniz boya vurusunda acilir (silgide kapali).
+fn begin_preview{n,nb:int}(
+    inp: StrokeInput,
+    btn: ButtonCode,
+    cs: &CanvasRec(n, nb)
+):<!wrt> void = let
+    val () = preview_reset(cs.g_preview)
+    val () = preview_push(cs.g_preview, inp.wx, inp.wy, inp.pressure, 0.0)
+in
+    cs.g_preview_on := preview_wanted(mode_of_button(btn))
+end
+
 fn canvas_start_stroke{n,nb:int}(
     gio: !GL_IO | h: CIx,
     mx: float,
@@ -335,6 +449,7 @@ fn canvas_start_stroke{n,nb:int}(
     // almamissa CommitNone). Sonra gecmis vurusu ilk dab'dan (teleport dahil) ONCE acilir.
     val () = commit_history(cs)
     val () = hist_begin(cs.g_hist)
+    val () = begin_preview(inp, btn, cs)
     val () = note_limit(
         stroke_queue_teleport{nb}(
             gio | tgt_of{nb}(h, s),
@@ -418,6 +533,13 @@ in
     )
 end
 
+// Motor her olayda ilerler: imlec de olay basina S'ye yetisir (kare cizilmeden birakilsa bile yetisme dogru kuyrugu bulur).
+fn advance_preview{n,nb:int}(brush: BrushIx(nb), cs: &CanvasRec(n, nb)):<!wrt> void = let
+    val @(sx, sy) = minepaint_brush_smoothed(brush, cs.g_brushes)
+in
+    preview_advance(cs.g_preview, sx, sy)
+end
+
 fn canvas_drag_stroke{n,nb:int}(
     gio: !GL_IO | h: CIx,
     mx: float,
@@ -443,6 +565,8 @@ fn canvas_drag_stroke{n,nb:int}(
         cs.g_hgl
     )
     val () = note_limit(lim, cs)
+    val () = preview_push(cs.g_preview, pt.x, pt.y, pt.pressure, pt.time)
+    val () = advance_preview(s.brush, cs)
 in
     cput(
         h,
@@ -490,6 +614,38 @@ in
     r
 end
 
+// Bir boya vurusu biterken yumusatilmis firca kalemin gerisinde kalmis olabilir: onizleme acikken S'den sonraki ham
+// noktalar ve birakma noktasi, slow tracking 0 iken ayni gecmis kaydina islenir (stroke_queue_catchup); sonra onizleme
+// kapanir. Silgi vuruslarinda onizleme kapali oldugundan yetisme de yoktur.
+fn catch_up_smoothing{n,nb:int}(
+    gio: !GL_IO | h: CIx,
+    s: canvas_state_record(nb),
+    inp: StrokeInput,
+    elapsed: double,
+    cs: &CanvasRec(n, nb)
+):<!exn,!ref,!wrt> void =
+    if cs.g_preview_on then let
+        val () = note_limit(
+            stroke_queue_catchup{nb}(
+                gio | tgt_of{nb}(h, s),
+                s.brush,
+                nzf_val(s.zoom),
+                cs.g_preview,
+                inp.wx,
+                inp.wy,
+                elapsed,
+                cs.g_brushes,
+                cs.g_layers,
+                cs.g_hist,
+                cs.g_hgl
+            ),
+            cs
+        )
+    in
+        cs.g_preview_on := false
+    end else
+        ()
+
 // Vurus sonu: birakma noktasi ve pencerede kalan segment (stroke_pure.sats stroke_window_finish) fircaya verilir
 // (spline birakma noktasina ulasir; dab'lar hala acik gecmis kaydina yazilir), sonra firca sifirlanir ve kayit islenir.
 fn canvas_finish_stroke{n,nb:int}(
@@ -500,14 +656,16 @@ fn canvas_finish_stroke{n,nb:int}(
     cs: &CanvasRec(n, nb)
 ):<!exn,!ref,!wrt> void = let
     val s = cget(h, cs)
+    val inp = stroke_input(mx, my, 0.0f, s.cam_x, s.cam_y, s.zoom)
+    val elapsed = stroke_elapsed(now, s.last_time)
     val () = note_limit(
         stroke_queue_finish{nb}(
             gio | tgt_of{nb}(h, s),
             s.brush,
             nzf_val(s.zoom),
             s.win,
-            stroke_input(mx, my, 0.0f, s.cam_x, s.cam_y, s.zoom),
-            stroke_elapsed(now, s.last_time),
+            inp,
+            elapsed,
             cs.g_brushes,
             cs.g_layers,
             cs.g_hist,
@@ -515,6 +673,7 @@ fn canvas_finish_stroke{n,nb:int}(
         ),
         cs
     )
+    val () = catch_up_smoothing(gio | h, s, inp, elapsed, cs)
     val () = minepaint_brush_reset(s.brush, cs.g_brushes)
     val () = commit_history(cs)
 in

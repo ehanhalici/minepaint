@@ -18,6 +18,8 @@ fun brush_live_get_base_value{b,n:nat | b < n}(
     id: SettingId,
     ba: !BrushArena(n)
 ):<!wrt> float
+// Yumusatilmis (slow tracking) firca konumu: motor durumu StX/StY, dunya koordinati. Salt okuma.
+fun brush_live_smoothed{b,n:nat | b < n}(b: BrushId(b), ba: !BrushArena(n)):<!wrt> @(float, float)
 fun brush_live_apply_startup{b,n:nat | b < n}(b: BrushId(b), ba: !BrushArena(n)):<!wrt> void
 // Saf adim arayuzu (brush_view.sats minepaint_brush_stroke_kind / restart / motion_*): etki kaniti yok.
 fun brush_live_stroke_kind{b,n:nat | b < n}(

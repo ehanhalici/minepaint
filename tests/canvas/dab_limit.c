@@ -16,6 +16,7 @@
  *  dolu havuzda cagri derlenmez: tests/negative/canvas_create_pool_full.dats.)
  * Her iddia `ok   ...` ya da `FAIL ...` satiri yazar; cikis kodu FAIL varsa 1.
  */
+#include <math.h>
 #include <stdio.h>
 
 #include "gl_record.h"
@@ -46,7 +47,8 @@ CanvasRejects cv_take_rejects(void *ca);
 #undef DL
 
 #define MAX_DABS_PER_MOTION 65536L
-enum { S_RADIUS_LOG = 3, S_HARDNESS = 4, S_ANTI_ALIASING = 6, S_DABS_BASIC = 7, S_DABS_ACTUAL = 8, S_DABS_SECOND = 9 };
+enum { S_RADIUS_LOG = 3, S_HARDNESS = 4, S_ANTI_ALIASING = 6, S_DABS_BASIC = 7, S_DABS_ACTUAL = 8, S_DABS_SECOND = 9,
+       S_SLOW_TRACKING = 31 };
 
 static int g_total, g_fail;
 static void check(int cond, const char *what, long got) {
@@ -64,6 +66,69 @@ static long moved(float x, float y) {
   g_now += 0.005;
   cv_on_mouse_move(g_raw, x, y, 1, 0, 0.5f, g_now, g_ca);
   return gl_record_translates - t0;
+}
+
+static long render_calls(void) {
+  long c0 = gl_record_calls;
+  cv_render(g_raw, 800, 600, g_ca);
+  return gl_record_calls - c0;
+}
+
+/* Hizli, hafif kivrimli bir vurus (btn 1 = boya, 3 = silgi: silgide onizleme ve yetisme yoktur). Doner: toplam dab;
+ * *up = yalniz birakma olayinin cizdigi dab (vurus sonu segmenti + yumusatma yetismesi); *mid / *post = vurus ortasinda
+ * (son harekette) ve birakmadan sonra bir karenin GL cagri sayisi (aradaki fark: ham cizgi onizlemesi). */
+static long smooth_stroke(int btn, float smooth, long *up, long *mid, long *post) {
+  long t_start = gl_record_translates, t_up;
+  int i;
+  cv_set_brush_setting(g_raw, S_SLOW_TRACKING, smooth, g_ca);
+  g_now += 0.5;
+  cv_on_mouse_down(g_raw, 200.0f, 200.0f, btn, 0, 0.5f, g_now, g_ca);
+  for (i = 1; i <= 14; i++) {
+    g_now += 0.008;
+    cv_on_mouse_move(g_raw, 200.0f + 14.0f * (float)i, 200.0f + 20.0f * sinf(0.5f * (float)i), btn, 0, 0.5f, g_now, g_ca);
+  }
+  *mid = render_calls();
+  g_now += 0.008;
+  t_up = gl_record_translates;
+  cv_on_mouse_up(g_raw, 200.0f + 14.0f * 14.0f, 200.0f + 20.0f * sinf(7.0f), btn, 0, g_now, g_ca);
+  *up = gl_record_translates - t_up;
+  *post = render_calls();
+  return gl_record_translates - t_start;
+}
+
+/* Birakmada yumusatma yetismesi (canvas/stroke_queue.sats stroke_queue_catchup): SMOOTH = 0'da firca zaten birakma
+ * noktasindadir, boya vurusu silgi vurusuyla (yetisme yok) ayni sayida dab cizer; SMOOTH = 3'te yetisme dab ekler ve ne
+ * hareket tavanina ne dab_limit retine takilir. */
+static void catch_up_checks(void) {
+  long up_paint0, up_erase0, up_paint3, up_erase3, tot_paint3, tot_erase3, tot_paint0, tot_erase0;
+  long mid_p0, post_p0, mid_e0, post_e0, mid_p3, post_p3, mid_e3, post_e3;
+  CanvasRejects rj;
+  cv_set_brush_setting(g_raw, S_RADIUS_LOG, 2.0f, g_ca);
+  cv_set_brush_setting(g_raw, S_HARDNESS, 0.8f, g_ca);
+  cv_set_brush_setting(g_raw, S_ANTI_ALIASING, 1.0f, g_ca);
+  cv_set_brush_setting(g_raw, S_DABS_ACTUAL, 2.0f, g_ca);
+  (void)cv_take_rejects(g_ca);
+  tot_paint0 = smooth_stroke(1, 0.0f, &up_paint0, &mid_p0, &post_p0);
+  tot_erase0 = smooth_stroke(3, 0.0f, &up_erase0, &mid_e0, &post_e0);
+  check(tot_paint0 > 0 && up_paint0 > 0, "SMOOTH 0: vurus ve birakma dab cizer", up_paint0);
+  check(up_paint0 == up_erase0 && tot_paint0 == tot_erase0,
+        "SMOOTH 0: yetisme ek dab eklemez (boya == silgi, birakma dab'i)", up_paint0 - up_erase0);
+  tot_paint3 = smooth_stroke(1, 3.0f, &up_paint3, &mid_p3, &post_p3);
+  tot_erase3 = smooth_stroke(3, 3.0f, &up_erase3, &mid_e3, &post_e3);
+  check(up_paint3 > up_erase3 && tot_paint3 > tot_erase3, "SMOOTH 3: yetisme dab ekler (boya > silgi, birakma dab'i)",
+        up_paint3 - up_erase3);
+  check(up_paint3 < MAX_DABS_PER_MOTION && tot_paint3 < MAX_DABS_PER_MOTION, "SMOOTH 3: yetisme dab tavaninin altinda",
+        up_paint3);
+  rj = cv_take_rejects(g_ca);
+  check(rj.dab_limit == 0, "yetisme dab_limit retine takilmaz", rj.dab_limit);
+  /* ham cizgi onizlemesi: boya vurusunda vurus ortasindaki kare (motor kalemin gerisinde) birakma sonrasi kareden cok GL
+   * cagrisi tasir (SMOOTH 0'da da: spline penceresi iki noktayi bekletir); silgide onizleme yok, kare sayilari esit. */
+  check(mid_p3 > post_p3 && mid_p0 > post_p0, "boya vurusu ortasinda onizleme cizilir, birakmadan sonra yok",
+        mid_p3 - post_p3);
+  check(mid_e3 == post_e3 && mid_e0 == post_e0, "silgi vurusunda onizleme cizilmez", mid_e3 - post_e3);
+  check(mid_p3 - post_p3 > mid_p0 - post_p0, "SMOOTH 3'te kuyruk SMOOTH 0'dakinden uzun (daha cok onizleme cagrisi)",
+        (mid_p3 - post_p3) - (mid_p0 - post_p0));
+  check(gl_record_bad_translates == 0, "yetisme sonrasi tum otelemeler sonlu", gl_record_bad_translates);
 }
 
 int main(void) {
@@ -143,6 +208,8 @@ int main(void) {
   cv_on_mouse_up(g_raw, 700.0f, 620.0f, 1, 0, g_now, g_ca);
   check(normal > 0 && normal < MAX_DABS_PER_MOTION, "sinirsiz dab'dan sonra ayni vurus normal boyar", normal);
   check(gl_record_bad_translates == 0, "sinirsiz dab sonrasi tum otelemeler sonlu", gl_record_bad_translates);
+
+  catch_up_checks();
 
   canvas_arena_free(g_ca);
   printf("dab_limit: %d iddia, %d FAIL\n", g_total, g_fail);

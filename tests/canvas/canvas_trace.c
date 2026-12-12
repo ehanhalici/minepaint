@@ -336,7 +336,9 @@ static void history_scenarios(void) {
   /* (e) halka sarmasi: N > 1000 kucuk vurus; en cok 1000 kayit geri alinir, 1001. geri al islemsiz */
   printf("# history e\n");
   for (i = 0; i < N; i++) {
-    sc[i] = h_stroke(1, 3, 100.0f + 3.0f * (float)(i % 10), 100.0f + 3.0f * (float)(i % 7), 3.0f, 0.0f);
+    /* 2 hareket (eskiden 3): birakmadaki yumusatma yetismesi (stroke_queue_catchup) vurus basina birkac yama ekler; 3
+     * hareketle son 1000 vurusun yamalari yama havuzunu (PATCH_CAP = 16384) asar ve en eski kayitlar atilirdi. */
+    sc[i] = h_stroke(1, 2, 100.0f + 3.0f * (float)(i % 10), 100.0f + 3.0f * (float)(i % 7), 3.0f, 0.0f);
     HCHECK(sc[i] <= 64, sc[i], i);
   }
   for (i = N - HIST_ENTRIES; i < N; i++) sum += sc[i];
@@ -356,6 +358,63 @@ static void history_scenarios(void) {
   }
   h_none(1);
   render(800, 600);
+}
+
+/* --- Ham cizgi onizlemesi (canvas/preview_pure.sats): vurus ortasinda kareler --- */
+static long prev_render(void) {
+  long c0 = gl_record_calls;
+  render(800, 600);
+  return gl_record_calls - c0;
+}
+
+/* Hizli yarim daire (merkez (300, 420), r = 120; ust noktadan alt noktaya), dugme basili duraklama kareleri, ikinci yarim
+ * daire ayni baslangic noktasinda kapanir, vurus ortasi kare, birakma, birakma sonrasi kare. btn 1 boya, 3 silgi. */
+static void preview_stroke(int btn, float smooth, int expect_preview) {
+  int i;
+  long pause1, pause2, pause3, mid, post;
+  printf("# preview btn=%d smooth=%a\n", btn, smooth);
+  setting(S_SLOW_TRACKING, smooth);
+  g_now += 0.5;
+  down(300.0f, 300.0f, btn, 0, 0.5f);
+  for (i = 1; i <= 15; i++) {
+    float a = 3.14159265f * (float)i / 15.0f;
+    g_now += 0.004;
+    move(300.0f + 120.0f * sinf(a), 420.0f - 120.0f * cosf(a), btn, 0, 0.5f);
+  }
+  pause1 = prev_render();
+  pause2 = prev_render();
+  pause3 = prev_render();
+  g_now += 0.7;
+  for (i = 16; i <= 30; i++) {
+    float a = 3.14159265f * (float)i / 15.0f;
+    g_now += 0.004;
+    move(300.0f + 120.0f * sinf(a), 420.0f - 120.0f * cosf(a), btn, 0, 0.5f);
+  }
+  mid = prev_render();
+  g_now += 0.004;
+  up(300.0f, 300.0f, btn, 0);
+  post = prev_render();
+  HCHECK(pause1 == pause2 && pause2 == pause3, pause1, pause2); /* duraklamada kare ayni (hareket yok) */
+  HCHECK(mid >= post, mid, post);
+  if (expect_preview) {
+    HCHECK(pause1 > post, pause1, post); /* duraklamada onizleme cagrilari var, birakmadan sonra yok */
+    HCHECK(mid > post, mid, post);
+  } else {
+    HCHECK(pause1 == post && mid == post, pause1, post); /* silgi: onizleme yok */
+  }
+}
+
+static void preview_scenarios(void) {
+  int i;
+  printf("# preview\n");
+  cv_apply_startup(g_raw, g_ca);
+  setting(S_RADIUS_LOG, 2.0f);
+  cv_set_brush_color(g_raw, 0.9f, 0.4f, 0.1f, g_ca);
+  /* yakin plan: gorunen tile sayisi az kalir (fill_layer tum katmani doldurdu; kare basina iz boyutu kucuk olsun) */
+  for (i = 0; i < 12; i++) wheel(400, 300, -1);
+  preview_stroke(1, 3.0f, 1);
+  preview_stroke(3, 3.0f, 0);
+  preview_stroke(1, 0.0f, 1);
 }
 
 int main(void) {
@@ -444,6 +503,7 @@ int main(void) {
   render(3000, 2000);
   fill_layer();
   history_scenarios();
+  preview_scenarios();
 
   canvas_arena_free(g_ca);
   fflush(stdout);

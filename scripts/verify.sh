@@ -105,6 +105,9 @@ run_gate "uygulama adimi testi (tests/app/run.sh)" bash tests/app/run.sh
 # Geri al / yinele defteri (canvas/history_pure): bagimsiz C referans modeline karsi 200 bin islemlik deterministik
 # dizi + halka sarma, yineleme kesme, havuz tahliyesi, tasma, seri tasmasi ve dab blok araligi; ASan + UBSan + LSan.
 run_gate "gecmis defteri testi (tests/history/run.sh)" bash tests/history/run.sh
+# Onizleme halkasi ve geometrisi (canvas/preview_pure): bagimsiz C referans modeline karsi halka sarma, en yakin nokta,
+# kuyruk, dikdortgen, daire yelpazesi, yaricap/opaklik ve birakma yetisme plani; ASan + UBSan + LSan.
+run_gate "onizleme testi (tests/preview/run.sh)" bash tests/preview/run.sh
 # XI2 kalem yolu: gercek xi2/xi2_axis/input + sahte libX11/libXi (X sunucusu gerekmez).
 run_gate "XI2 kosum takimi (scripts/xi2_tests.sh)" bash scripts/xi2_tests.sh
 # Makinece ispatlar (CBMC, bit-kesin IEEE-754 + C anlami): NzF kurucularinin son kosullari ve FLit tablosu, kanitli int

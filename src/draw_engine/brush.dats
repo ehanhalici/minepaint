@@ -916,6 +916,14 @@ in
     r
 end
 
+implement brush_live_smoothed(b, ba) = let
+    val+ @BRUSH_BOX(_, bs) = ba
+    val r = @(st_get(b, StX(), bs), st_get(b, StY(), bs))
+    prval () = fold@(ba)
+in
+    r
+end
+
 implement brush_live_apply_startup(b, ba) = let
     val+ @BRUSH_BOX(_, bs) = ba
     val () = brush_apply_startup(b, bs)
