@@ -11,3 +11,6 @@ fun fm_fabsf(x: float):<> float
 fun fm_floorf(x: float):<> float
 // expf(x): glibc 2.42 __expf_fma ile bit bit ayni (tasma/alttan tasma kollari dahil; errno yok).
 fun fm_expf(x: float):<> float
+// sqrtf(x): derleyici yerlesigi __builtin_sqrtf; -fno-math-errno ile tek vsqrtss komutu (IEEE dogru yuvarlanmis karekok,
+// libm sqrtf ile tum girdilerde bit bit ayni; errno yok).
+fun fm_sqrtf(x: float):<> float

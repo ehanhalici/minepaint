@@ -15,6 +15,10 @@ staload "sys/fmath.sats"
 
 // Derleyici yerlesigi: -mfma (cmake/c_sysflags.txt, zorunlu) altinda tek vfmadd komutu; libm'e dusmez, errno yazmaz.
 extern fun mp_fma(a: double, b: double, c: double):<> double = "mac#__builtin_fma"
+// Derleyici yerlesigi: -fno-math-errno (cmake/c_sysflags.txt) altinda libm geri donusu olmadan tek vsqrtss komutu.
+extern fun mp_sqrtf(x: float):<> float = "mac#__builtin_sqrtf"
+
+implement fm_sqrtf(x) = mp_sqrtf(x)
 
 implement fm_fabsf(x) = if x <= 0.0f then 0.0f - x else x
 

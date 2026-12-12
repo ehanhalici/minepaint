@@ -91,9 +91,9 @@ void p_view_finite(void) {
 #elif defined(MP_UNIT_STROKE)
 #include "canvas_stroke_pure_dats.c"
 
-/* libm sozlesmeleri: sqrtf/powf sonucu herhangi bir float (en kotu durum); adim sayisi her sonuc icin tanimli. */
-float powf(float x, float y) { (void)x, (void)y; return nondet_float(); }
-float sqrtf(float x) { (void)x; return nondet_float(); }
+/* sqrt sozlesmesi: sys/fmath.dats fm_sqrtf -> __builtin_sqrtf (tek vsqrtss); sonucu herhangi bir float (en kotu durum,
+   NaN/inf dahil); adim sayisi her sonuc icin tanimli. CBMC'de yerlesigin govdesi yoktur: burada verilir. */
+float __builtin_sqrtf(float x) { (void)x; return nondet_float(); }
 
 typedef __typeof__(S_stroke_window_empty().atslab__p0) spoint; /* StrokePoint */
 typedef __typeof__(L_canvas_stroke_pure__calc_step_count(0.0f, S_stroke_window_empty().atslab__p0,

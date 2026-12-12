@@ -6,7 +6,7 @@
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
 #include "sys/airlock.hats"
-staload "sys/libc.sats"
+staload "sys/fmath.sats"
 staload "canvas/view_pure.sats"
 staload "sys/nzfloat.sats"
 staload "canvas/stroke_pure.sats"
@@ -81,7 +81,8 @@ fn step_count_of(c: StepCandidate):<> StepCount = if c = 0 then 1 else if c = 10
 fn calc_step_count(dt_f: float, p1: StrokePoint, p2: StrokePoint):<> @(StepCount, double) = let
     val dx = f_sub(p2.x, p1.x)
     val dy = f_sub(p2.y, p1.y)
-    val dist = sqrtf(f_add(powf(dx, 2.0f), powf(dy, 2.0f)))
+    // powf(d, 2.0f) yerine d * d: clang -O3 powf(x, 2) cagrisini zaten x * x'e cevirirdi (ayni bitler, uygulama ikilisi).
+    val dist = fm_sqrtf(f_add(f_mul(dx, dx), f_mul(dy, dy)))
     val steps_t = step_candidate(nzf_div(dt_f, posf_lit(FL_0_01())))
     val steps_d = step_candidate(nzf_div(dist, posf_lit(FL_1())))
     // Adim sayisi zaman ve mesafe adaylarinin buyugudur (adim sayisi spesifikasyonu step_count_of'ta).

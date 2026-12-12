@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sys/fmath libm portlarinin kapsamli testi: her tek argumanli port (fm_fabsf, fm_floorf, fm_expf) TUM 2^32 binary32
+# sys/fmath libm portlarinin kapsamli testi: her tek argumanli port (fm_fabsf, fm_floorf, fm_expf, fm_sqrtf) TUM 2^32 binary32
 # girdide host libm (glibc 2.42, x86-64-v3 FMA ifunc kolu) ile bit bit karsilastirilir (NaN yukleri dahil).
 #
 # sys/fmath.dats + bagimliliklari (sys/nzfloat.dats) + tests/fmath/fmath_glue.dats (C adli sarmalayicilar) uygulama ile

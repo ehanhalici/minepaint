@@ -13,6 +13,10 @@
 # ikilisi (Release) bu bayrakla ve bayraksiz BAYT BAYT aynidir (uretilen C'de birlestirilen ifade yok); ama test suruculeri
 # (tests/engine/engine_trace.c `x0 + 3.1f * i` ...) birlestirilip girdileri degistirirdi. Tek FMA kaynagi acik mp_fma'dir.
 -ffp-contract=off
+# -fno-math-errno: ATS errno'yu hic okumaz (libm sonucu yalniz donus degeridir); bayrakla derleyici libm cagrilarinin errno
+# yan etkisini varsaymaz, __builtin_sqrt/__builtin_sqrtf libm geri donusu olmadan tek vsqrtsd/vsqrtss komutuna iner
+# (sys/fmath.dats) ve B009 :<> iddiasi C tarafinda da tam dogru olur.
+-fno-math-errno
 -D_GNU_SOURCE
 -DGL_GLEXT_PROTOTYPES
 -DATS_MEMALLOC_LIBC

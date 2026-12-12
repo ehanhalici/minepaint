@@ -16,11 +16,13 @@
 float t_fm_fabsf(float);
 float t_fm_floorf(float);
 float t_fm_expf(float);
+float t_fm_sqrtf(float);
 
 typedef float (*fn1)(float);
 static fn1 volatile ref_fabsf = fabsf;
 static fn1 volatile ref_floorf = floorf;
 static fn1 volatile ref_expf = expf;
+static fn1 volatile ref_sqrtf = sqrtf;
 
 #define NTHREADS 16
 
@@ -91,6 +93,7 @@ int main(void) {
   total++; fail += !check("fm_fabsf", t_fm_fabsf, ref_fabsf, 1, (UINT64_C(1) << 23) - 1);
   total++; fail += !check("fm_floorf", t_fm_floorf, ref_floorf, 0, 0);
   total++; fail += !check("fm_expf", t_fm_expf, ref_expf, 0, 0);
+  total++; fail += !check("fm_sqrtf", t_fm_sqrtf, ref_sqrtf, 0, 0);
   fprintf(stderr, "fmath_tests: total=%d fail=%d\n", total, fail);
   return fail != 0;
 }
