@@ -7,6 +7,7 @@ staload "canvas/surface_target.sats"
 staload "draw_engine/brush_view.sats"
 staload "canvas/layer_view.sats"
 staload "canvas/dab_pure.sats"
+staload "canvas/view_pure.sats"
 staload "canvas/stroke_pure.sats"
 staload "canvas/history_pure.sats"
 
@@ -33,3 +34,19 @@ fun stroke_queue_step{nb:int}(
     hs: !Hist,
     hg: HistGl
 ):<!exn,!ref,!wrt> @(StrokeWindow, DabLimit) = "ext#stroke_queue_step"
+// Vurus sonu (canvas/stroke_pure.sats stroke_window_finish): birakma noktasi ve pencerede kalan segment fircaya verilir;
+// spline penceresi birakma noktasina ulasir. `inp` birakma konumunun dunya girdisi, `elapsed` birakma olayinin vurus
+// basindan beri suresidir. Yumusatilmis firca konumu (slow tracking, SMOOTH) birakma noktasinin gerisinde kalabilir; ona
+// yetistirme yapilmaz. Pencereyi cagiran sifirlar; dab tavani sonucu doner.
+fun stroke_queue_finish{nb:int}(
+    gio: !GL_IO | tgt: MpTarget,
+    brush: BrushIx(nb),
+    zoom: float,
+    w: StrokeWindow,
+    inp: StrokeInput,
+    elapsed: double,
+    ba: !BrushArena(nb),
+    la: !LayerArena,
+    hs: !Hist,
+    hg: HistGl
+):<!exn,!ref,!wrt> DabLimit = "ext#stroke_queue_finish"

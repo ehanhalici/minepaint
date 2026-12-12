@@ -23,7 +23,7 @@ int canvas_create(int brush, void *ca);
 void cv_render(int raw, int w, int h, void *ca);
 void cv_on_mouse_down(int raw, float mx, float my, int btn, int is_pan, float pressure, double now, void *ca);
 void cv_on_mouse_move(int raw, float mx, float my, int btn, int is_pan, float pressure, double now, void *ca);
-void cv_on_mouse_up(int raw, float mx, float my, int btn, int is_pan, void *ca);
+void cv_on_mouse_up(int raw, float mx, float my, int btn, int is_pan, double now, void *ca);
 void cv_set_brush_setting(int raw, int id, float v, void *ca);
 void limit_report_frame(void *ca);
 
@@ -103,7 +103,7 @@ int main(void) {
     now += 0.005;
     cv_on_mouse_move(raw, 102.0f + 6.0f * (float)b, 100.0f + 2.0f * (float)b, 1, 0, 0.5f, now, ca);
   }
-  cv_on_mouse_up(raw, 170.0f, 120.0f, 1, 0, ca);
+  cv_on_mouse_up(raw, 170.0f, 120.0f, 1, 0, now, ca);
   frame(ca);
   check(g_lines == 0, "normal boyamada kare raporu bos", g_lines);
 

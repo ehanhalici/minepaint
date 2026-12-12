@@ -490,9 +490,31 @@ in
     r
 end
 
-// Vurus sonu: pencerede kalan (en cok 3) nokta segment olusturamaz, cizilmeden birakilir (stroke_pure.sats).
-fn canvas_finish_stroke{n,nb:int}(h: CIx, cs: &CanvasRec(n, nb)):<!wrt> void = let
+// Vurus sonu: birakma noktasi ve pencerede kalan segment (stroke_pure.sats stroke_window_finish) fircaya verilir
+// (spline birakma noktasina ulasir; dab'lar hala acik gecmis kaydina yazilir), sonra firca sifirlanir ve kayit islenir.
+fn canvas_finish_stroke{n,nb:int}(
+    gio: !GL_IO | h: CIx,
+    mx: float,
+    my: float,
+    now: double,
+    cs: &CanvasRec(n, nb)
+):<!exn,!ref,!wrt> void = let
     val s = cget(h, cs)
+    val () = note_limit(
+        stroke_queue_finish{nb}(
+            gio | tgt_of{nb}(h, s),
+            s.brush,
+            nzf_val(s.zoom),
+            s.win,
+            stroke_input(mx, my, 0.0f, s.cam_x, s.cam_y, s.zoom),
+            stroke_elapsed(now, s.last_time),
+            cs.g_brushes,
+            cs.g_layers,
+            cs.g_hist,
+            cs.g_hgl
+        ),
+        cs
+    )
     val () = minepaint_brush_reset(s.brush, cs.g_brushes)
     val () = commit_history(cs)
 in
@@ -514,18 +536,26 @@ in
     )
 end
 
-fn mouse_up_at{n,nb:int}(h: CIx, btn: ButtonCode, pan: bool, cs: &CanvasRec(n, nb)):<!wrt> void =
+fn mouse_up_at{n,nb:int}(
+    gio: !GL_IO | h: CIx,
+    mx: float,
+    my: float,
+    btn: ButtonCode,
+    pan: bool,
+    now: double,
+    cs: &CanvasRec(n, nb)
+):<!exn,!ref,!wrt> void =
     case+ route_up(btn, pan) of
     | RoutePan() => ()
-    | RouteStroke() => canvas_finish_stroke(h, cs)
+    | RouteStroke() => canvas_finish_stroke(gio | h, mx, my, now, cs)
     | RouteIgnore() => ()
 
-implement cv_on_mouse_up(gio | h, mx, my, btn, is_pan, ca) = let
+implement cv_on_mouse_up(gio | h, mx, my, btn, is_pan, now, ca) = let
     val+ @CANVAS_BOX(cs) = ca
     val @(ok, b) = button_code_try(btn)
     val r =
         if ok then
-            mouse_up_at(h, b, ret_pos(is_pan), cs)
+            mouse_up_at(gio | h, mx, my, b, ret_pos(is_pan), now, cs)
         else
             note_input_reject(cs)
     prval () = fold@(ca)

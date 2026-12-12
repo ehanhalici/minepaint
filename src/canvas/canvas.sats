@@ -66,6 +66,7 @@ fun cv_on_mouse_up{n,nb:int}(
     my: float,
     btn: int,
     is_pan: int,
+    now: double,
     ca: !CanvasArena(n, nb)
 ):<!exn,!ref,!wrt> void = "ext#cv_on_mouse_up"
 fun cv_set_brush_color{n,nb:int}(

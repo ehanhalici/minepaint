@@ -13,5 +13,13 @@
 # (c) silgi vurusu geri al/ileri al; (e) 1005 kucuk vurus ile halka sarmasi: tam 1000 kayit geri alinir, 1001. geri al
 # ve ileri alin sonrasi islemsiz. Iddialar suruculerin icinde (yama basi 3 kopya, karalama/atlas/tile kimlikleri).
 # Denetim: yeni izin ilk 4471597 satiri (head -n 4471597) onceki altinla (sha256 67f8b6d9...4168) bayt bayt ayni.
-lines 5155100
-sha256 b060edd0f323b5847621b5f82388c4141da1a4051de6bd18b7ba70e50de4bf01
+# 2026-12-12 (vurus sonu segmenti, onayli yeniden uretim): birakmada pencerede kalan son Catmull-Rom segmenti (son nokta
+# kopyasi p3) cizilir; eskiden `# up` bloklari bostu, simdi 1079'u dab/on-goruntu satiri tasir. Firca RNG'si vuruslar
+# arasi surdugu icin sonraki dab'lar kayar; bayt farki yerine yapisal denetim: iki agaca da brush_live_reset'te RNG'yi
+# sifirlayan tek satir eklenip izler karsilastirildi (bloklar `# ...` isaretleriyle; doku/FBO kimlikleri ve atlas
+# koordinatlari normallestirilerek): isaret dizisi ayni; `# up` disinda 5628 blok ayni, 2014 blok eski + ekleme
+# (geri al/yinele: ek yama takaslari; 4 render: 239 ek tile dortgeni), 72 blok eski - silme (hepsi fill_layer icinde:
+# satir sonu segmentleri tile acar, katman MAX_TILES'a daha erken dolar, sonraki hareketler tile acamaz; glGenTextures
+# toplami 4101 iki izde de ayni); aciklanamayan blok yok.
+lines 5844455
+sha256 9007c01a2fce16486dbb92dadb10e694e72789a93f2c18a79480c7ff55651c61

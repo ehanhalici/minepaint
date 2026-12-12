@@ -3,10 +3,11 @@
 //
 // Pencere DUZ bir kayittir (StrokeWindow; tutamac, dugum arenasi ve tahsis yok): en cok 3 bekleyen nokta. Her yeni
 // noktada (stroke_window_push) pencere 4 noktaya ulasirsa p0, p1, p2, p3 segmenti hazirdir: p1 -> p2 arasi
-// segment_point ile alt adimlara bolunur ve en eski nokta dusurulur (yine 3 nokta). Vurus sonunda kalan (en cok 3)
-// nokta cizilmeden birakilir. Bu, eski dugum arenali kuyrukla (stroke_queue.dats, STROKE_CAP havuzu) ayni segment
-// dizisidir; havuz tukenmesi, olu tutamac ve bos-liste tasmasi durumlari tipte yoktur. Gerceklemesi
-// canvas/stroke_pure.dats.
+// segment_point ile alt adimlara bolunur ve en eski nokta dusurulur (yine 3 nokta). Vurus sonunda (stroke_window_finish)
+// birakma noktasi son nokta olarak eklenir (konumu son noktadan farkliysa) ve pencerede kalan son segment, son noktanin
+// kopyasi p3 olarak (standart Catmull-Rom uc islemi) cizilir; boylece spline birakma noktasina ulasir. Baslangicta
+// p0 -> p1 segmenti segment olarak cizilmez (ilk dab teleport'tur, firca motoru p0'dan ilk alt adima dogrusal gider).
+// Havuz tukenmesi, olu tutamac ve bos-liste tasmasi durumlari tipte yoktur. Gerceklemesi canvas/stroke_pure.dats.
 staload "canvas/view_pure.sats"
 
 typedef StrokePoint = @{
@@ -44,6 +45,16 @@ typedef Segment = @{
 
 // Noktayi ekler: @(segment_hazir_mi, segment, yeni_pencere). Hazir degilse segment kullanilmaz.
 fun stroke_window_push(w: StrokeWindow, pt: StrokePoint):<> @(bool, Segment, StrokeWindow)
+// Vurus sonu: @(r, seg_r, f, seg_f). Birakma noktasi (dunya konumu inp.wx, inp.wy; basinc son noktadan; zaman `elapsed` =
+// birakma olayinin vurus basindan beri suresi) konumu son noktadan farkliysa once normal bir nokta gibi eklenir (r: bu
+// eklemeyle hazir olan segment, seg_r); sonra pencerede kalan segment (f, seg_f) son noktanin kopyasi p3 ile cizilir:
+// 3 nokta p1 -> p2 (p0, p1, p2, p2); 2 nokta p0 -> p1 (p0, p0, p1, p1); 0-1 nokta (tiklama) segment yok. Konum
+// ayniysa (cogu zaman) nokta eklenmez ve birakma zamani kullanilmaz. Bos pencere: iki bayrak da false.
+fun stroke_window_finish(
+    w: StrokeWindow,
+    inp: StrokeInput,
+    elapsed: double
+):<> @(bool, Segment, bool, Segment)
 // Segmentin i. alt adim noktasi (t = i / steps, i in [1, steps]).
 fun segment_point{st:pos | st <= 100}{i:nat | i <= st}(
     seg: Segment,

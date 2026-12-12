@@ -11,6 +11,7 @@ staload "draw_engine/setting_id.sats"
 staload "canvas/surface_target.sats"
 staload "canvas/layer_box.sats"
 staload "canvas/dab_pure.sats"
+staload "canvas/view_pure.sats"
 staload "canvas/stroke_pure.sats"
 staload "canvas/history_pure.sats"
 staload "canvas/stroke_queue.sats"
@@ -100,4 +101,29 @@ in
         @(w2, emit_segment(gio | tgt, brush, zoom, seg, ba, la, hs, hg))
     else
         @(w2, WithinLimit())
+end
+
+// Hazir bayragi true ise segment fircaya verilir; degilse tavan asilmamistir.
+fn emit_if{nb:int}(
+    gio: !GL_IO | ready: bool,
+    tgt: MpTarget,
+    brush: BrushIx(nb),
+    zoom: float,
+    seg: Segment,
+    ba: !BrushArena(nb),
+    la: !LayerArena,
+    hs: !Hist,
+    hg: HistGl
+):<!exn,!ref,!wrt> DabLimit =
+    if ready then
+        emit_segment(gio | tgt, brush, zoom, seg, ba, la, hs, hg)
+    else
+        WithinLimit()
+
+implement stroke_queue_finish(gio | tgt, brush, zoom, w, inp, elapsed, ba, la, hs, hg) = let
+    val @(r, seg_r, f, seg_f) = stroke_window_finish(w, inp, elapsed)
+    val lim_r = emit_if(gio | r, tgt, brush, zoom, seg_r, ba, la, hs, hg)
+    val lim_f = emit_if(gio | f, tgt, brush, zoom, seg_f, ba, la, hs, hg)
+in
+    limit_join(lim_r, lim_f)
 end

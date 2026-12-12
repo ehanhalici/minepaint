@@ -38,7 +38,7 @@ void cv_render(int raw, int w, int h, void *ca);
 void cv_on_wheel(int raw, int mx, int my, int dy, void *ca);
 void cv_on_mouse_down(int raw, float mx, float my, int btn, int is_pan, float pressure, double now, void *ca);
 void cv_on_mouse_move(int raw, float mx, float my, int btn, int is_pan, float pressure, double now, void *ca);
-void cv_on_mouse_up(int raw, float mx, float my, int btn, int is_pan, void *ca);
+void cv_on_mouse_up(int raw, float mx, float my, int btn, int is_pan, double now, void *ca);
 void cv_set_brush_color(int raw, float r, float g, float b, void *ca);
 void cv_set_brush_setting(int raw, int id, float v, void *ca);
 void cv_apply_startup(int raw, void *ca);
@@ -74,7 +74,7 @@ static void move(float x, float y, int btn, int pan, float p) {
 }
 static void up(float x, float y, int btn, int pan) {
   printf("# up %a %a %d %d\n", x, y, btn, pan);
-  cv_on_mouse_up(g_raw, x, y, btn, pan, g_ca);
+  cv_on_mouse_up(g_raw, x, y, btn, pan, g_now, g_ca);
 }
 static void wheel(int x, int y, int dy) {
   printf("# wheel %d %d %d\n", x, y, dy);

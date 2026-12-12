@@ -31,7 +31,7 @@ int canvas_create(int brush, void *ca);
 void cv_render(int raw, int w, int h, void *ca);
 void cv_on_mouse_down(int raw, float mx, float my, int btn, int is_pan, float pressure, double now, void *ca);
 void cv_on_mouse_move(int raw, float mx, float my, int btn, int is_pan, float pressure, double now, void *ca);
-void cv_on_mouse_up(int raw, float mx, float my, int btn, int is_pan, void *ca);
+void cv_on_mouse_up(int raw, float mx, float my, int btn, int is_pan, double now, void *ca);
 void cv_set_brush_setting(int raw, int id, float v, void *ca);
 typedef struct {
   int dab_limit; /* ATS bool = int */
@@ -109,7 +109,7 @@ int main(void) {
   normal = 0;
   for (i = 1; i <= 20; i++) normal += moved(102.0f + 6.0f * (float)i, 100.0f + 2.0f * (float)i);
   check(normal > 0 && normal < MAX_DABS_PER_MOTION, "sonraki ornekler normal boyar", normal);
-  cv_on_mouse_up(g_raw, 220.0f, 140.0f, 1, 0, g_ca);
+  cv_on_mouse_up(g_raw, 220.0f, 140.0f, 1, 0, g_now, g_ca);
   rj = cv_take_rejects(g_ca);
   check(rj.dab_limit == 0, "normal boyamada ret yok", rj.dab_limit);
 
@@ -118,7 +118,7 @@ int main(void) {
   cv_on_mouse_down(g_raw, 300.0f, 300.0f, 1, 0, 0.5f, g_now, g_ca);
   normal = 0;
   for (i = 1; i <= 20; i++) normal += moved(300.0f + 5.0f * (float)i, 300.0f - 3.0f * (float)i);
-  cv_on_mouse_up(g_raw, 400.0f, 240.0f, 1, 0, g_ca);
+  cv_on_mouse_up(g_raw, 400.0f, 240.0f, 1, 0, g_now, g_ca);
   check(normal > 0 && normal < MAX_DABS_PER_MOTION, "yeni vurus normal boyar", normal);
   rj = cv_take_rejects(g_ca);
   check(rj.dab_limit == 0, "yeni vurusta ret yok", rj.dab_limit);
@@ -140,7 +140,7 @@ int main(void) {
   cv_set_brush_setting(g_raw, S_RADIUS_LOG, 2.0f, g_ca);
   normal = 0;
   for (i = 21; i <= 40; i++) normal += moved(500.0f + 5.0f * (float)i, 500.0f + 3.0f * (float)i);
-  cv_on_mouse_up(g_raw, 700.0f, 620.0f, 1, 0, g_ca);
+  cv_on_mouse_up(g_raw, 700.0f, 620.0f, 1, 0, g_now, g_ca);
   check(normal > 0 && normal < MAX_DABS_PER_MOTION, "sinirsiz dab'dan sonra ayni vurus normal boyar", normal);
   check(gl_record_bad_translates == 0, "sinirsiz dab sonrasi tum otelemeler sonlu", gl_record_bad_translates);
 

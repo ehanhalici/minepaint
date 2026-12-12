@@ -302,7 +302,7 @@ fn perform_canvas{n,nb:int}(
     | CanvasIdle() => ()
     | CanvasDown() => cv_on_mouse_down(gio | canvas, c.x, c.y, c.btn, c.pan, c.pressure, c.now, ca)
     | CanvasMove() => cv_on_mouse_move(gio | canvas, c.x, c.y, c.btn, c.pan, c.pressure, c.now, ca)
-    | CanvasUp() => cv_on_mouse_up(gio | canvas, c.x, c.y, c.btn, c.pan, ca)
+    | CanvasUp() => cv_on_mouse_up(gio | canvas, c.x, c.y, c.btn, c.pan, c.now, ca)
     | CanvasUndo() => cv_undo(gio | canvas, ca)
     | CanvasRedo() => cv_redo(gio | canvas, ca)
 

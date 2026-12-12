@@ -124,6 +124,51 @@ in
         @(false, unused_segment(pt), @{n = 1, p0 = pt, p1 = w.p1, p2 = w.p2})
 end
 
+// Penceredeki son nokta (bos pencerede p0 = origin).
+fn last_point(w: StrokeWindow):<> StrokePoint = let
+    val n = w.n
+in
+    if n >= 3 then
+        w.p2
+    else if n = 2 then
+        w.p1
+    else
+        w.p0
+end
+
+fn same_xy(p: StrokePoint, x: float, y: float):<> bool = g0float_eq(p.x, x) && g0float_eq(p.y, y)
+
+// Pencerede cizilmemis kalan son segment (vurus sonu): son noktanin kopyasi p3 (3 nokta) ya da p0 ve p3 (2 nokta).
+fn window_flush(w: StrokeWindow):<> @(bool, Segment) = let
+    val n = w.n
+in
+    if n >= 3 then
+        @(true, segment_of(w.p0, w.p1, w.p2, w.p2))
+    else if n = 2 then
+        @(true, segment_of(w.p0, w.p0, w.p1, w.p1))
+    else
+        @(false, unused_segment(w.p0))
+end
+
+implement stroke_window_finish(w, inp, elapsed) = let
+    val last = last_point(w)
+    val rel = @{x = inp.wx, y = inp.wy, pressure = last.pressure, time = elapsed}
+    val nothing = unused_segment(last)
+in
+    if w.n = 0 then
+        @(false, nothing, false, nothing)
+    else if same_xy(last, inp.wx, inp.wy) then let
+        val @(f, seg_f) = window_flush(w)
+    in
+        @(false, nothing, f, seg_f)
+    end else let
+        val @(r, seg_r, w2) = stroke_window_push(w, rel)
+        val @(f, seg_f) = window_flush(w2)
+    in
+        @(r, seg_r, f, seg_f)
+    end
+end
+
 // Parametre t = i / steps (steps tipte [1, 100]: bolen posf_of_pos, i2f ile ayni donusum).
 fn spline_t{st:pos | st <= 100}{i:nat}(i: int(i), steps: int(st)):<> float =
     nzf_div(i2f(i), posf_of_pos(steps))
