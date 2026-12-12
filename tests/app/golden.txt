@@ -357,3 +357,82 @@ event key_press
   model win=1200x700 phase=running space=up btn=0
 frame
   frame render=sidebar canvas=950x700 viewport=1200x700 ortho=1200x700 sidebar_x=950 sidebar_w=250 win_wf=1200 now=21.61 sleep_usec=10000 continue=1
+== bekleme tiki (app_tick_plan)
+event configure
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=0
+vurus yok: tik yok
+  plan canvas=idle follow=none
+sol basma: o karede tik yok (basma kare bayragini kurar)
+event button_press
+  plan canvas=down x=100 y=120 btn=1 pan=0 pressure=0.800000012 now=1011.69 follow=none
+  model win=1200x700 phase=running space=up btn=1
+  plan canvas=idle follow=none
+esik: son olaydan 10 ms ve 29 ms sonra tik yok, 30 ms ve sonrasi var (HOLD_TICK_AFTER = 0.030 s, saat)
+  plan canvas=idle follow=none
+  plan canvas=idle follow=none
+  plan canvas=tick x=0 y=0 btn=0 pan=0 pressure=0 now=1011.72 follow=none
+hareketsiz kareler: esikten sonra her karede tik, zaman = son olay zamani + gecen saat
+  plan canvas=tick x=0 y=0 btn=0 pan=0 pressure=0 now=1011.76 follow=none
+  plan canvas=tick x=0 y=0 btn=0 pan=0 pressure=0 now=1011.805 follow=none
+hareket: o karede ve 10 ms sonraki karede tik yok, 40 ms sonra var (zaman cifti yenilenir)
+event motion
+  plan canvas=move x=140 y=160 btn=1 pan=0 pressure=0.800000012 now=1011.845 follow=none
+  model win=1200x700 phase=running space=up btn=1
+  plan canvas=idle follow=none
+  plan canvas=idle follow=none
+  plan canvas=tick x=0 y=0 btn=0 pan=0 pressure=0 now=1011.885 follow=none
+  plan canvas=tick x=0 y=0 btn=0 pan=0 pressure=0 now=1011.925 follow=none
+saat geri gider: bekleme esigi saglanmaz, tik yok
+  plan canvas=idle follow=none
+pan (bosluk basili) hareketi: kare bayragini kurar, zaman cifti yenilenmez
+event key_press
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=down btn=1
+event motion
+  plan canvas=move x=150 y=170 btn=1 pan=1 pressure=0.800000012 now=1011.965 follow=none
+  model win=1200x700 phase=running space=down btn=1
+  plan canvas=idle follow=none
+  plan canvas=tick x=0 y=0 btn=0 pan=0 pressure=0 now=1012.005 follow=none
+birakma: tik biter
+event button_release
+  plan canvas=up x=150 y=170 btn=1 pan=1 pressure=0 now=1012.045 follow=none
+  model win=1200x700 phase=running space=down btn=0
+event key_release
+  plan canvas=idle follow=peek_space
+  model win=1200x700 phase=running space=down btn=0
+  peek keep
+  model win=1200x700 phase=running space=up btn=0
+  plan canvas=idle follow=none
+  plan canvas=idle follow=none
+orta tus (pan) basili: tik yok
+event button_press
+  plan canvas=down x=160 y=180 btn=2 pan=1 pressure=0.800000012 now=1012.085 follow=none
+  model win=1200x700 phase=running space=up btn=2
+  plan canvas=idle follow=none
+  plan canvas=idle follow=none
+event button_release
+  plan canvas=up x=160 y=180 btn=2 pan=1 pressure=0 now=1012.165 follow=none
+  model win=1200x700 phase=running space=up btn=0
+sag tus (silgi) vurusu: tik var
+event button_press
+  plan canvas=down x=170 y=190 btn=3 pan=0 pressure=0.800000012 now=1012.205 follow=none
+  model win=1200x700 phase=running space=up btn=3
+  plan canvas=idle follow=none
+  plan canvas=tick x=0 y=0 btn=0 pan=0 pressure=0 now=1012.285 follow=none
+event button_release
+  plan canvas=up x=170 y=190 btn=3 pan=0 pressure=0 now=1012.285 follow=none
+  model win=1200x700 phase=running space=up btn=0
+  plan canvas=idle follow=none
+kenar cubugunda basma: canvas vurusu yok, tik yok
+event button_press
+  cv_set_brush_color 0 3f266666 3e800000 3f59999a
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=1
+  plan canvas=idle follow=none
+  plan canvas=idle follow=none
+event button_release
+  plan canvas=up x=1150 y=100 btn=1 pan=0 pressure=0 now=1012.405 follow=none
+  model win=1200x700 phase=running space=up btn=0
+frame
+  frame render=sidebar canvas=950x700 viewport=1200x700 ortho=1200x700 sidebar_x=950 sidebar_w=250 win_wf=1200 now=22.405 sleep_usec=10000 continue=1

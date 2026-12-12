@@ -95,7 +95,14 @@ typedef AppModel = @{
     sidebar_w = ScreenExtent,
     phase = AppPhase,
     space_key = KeyState,
-    current_mouse_btn = MouseBtn
+    current_mouse_btn = MouseBtn,
+    // Bekleme tiki durumu (app_tick_plan): tutulan vurus (boya/silgi; pan degil) var mi, son hareketin X olay zamani ve o olay
+    // okundugundaki saat (iki ayri zaman tabani: vurus zamani X'ten, kare zamanlamasi saatten; tik zamani bu cifttan
+    // hesaplanir), bu karede canvas'a hareket/basma gitti mi (tik yalniz hareketsiz karede).
+    hold_on = bool,
+    hold_xtime = double,
+    hold_clock = double,
+    hold_moved = bool
 }
 
 fun app_model_init():<> AppModel = "ext#app_model_init"
@@ -118,7 +125,7 @@ fun app_drain_plan(r: Reply(nk_pending, PendingCount)):<> DrainPlan = "ext#app_d
 
 // --- Olay ---
 // Canvas'a GL ile cizen eylem (kabuk GL_IO ile yapar): koordinatlar float pencere koordinati, btn X tus numarasi,
-// pan 0/1, pressure kalem basinci, now = CanvasDown/CanvasMove/CanvasUp'ta X olay zamani (XInput.xtime), digerlerinde saat. CanvasIdle, CanvasUndo ve CanvasRedo iken diger alanlar okunmaz.
+// pan 0/1, pressure kalem basinci, now = CanvasDown/CanvasMove/CanvasUp'ta X olay zamani (XInput.xtime), digerlerinde saat. CanvasTick (bekleme tiki, yalniz app_tick_plan uretir): now = vurus zaman tabaninda (X olay zamani tabani) tik zamani, diger alanlar okunmaz. CanvasIdle, CanvasUndo ve CanvasRedo iken diger alanlar okunmaz.
 datatype CanvasAct =
     | CanvasIdle
     | CanvasDown
@@ -126,6 +133,7 @@ datatype CanvasAct =
     | CanvasUp
     | CanvasUndo
     | CanvasRedo
+    | CanvasTick
 
 typedef CanvasCmd = @{
     act = CanvasAct,
@@ -207,6 +215,12 @@ fun app_frame_plan(
 ):<> FramePlan = "ext#app_frame_plan"
 
 // Kare sonrasi karar (C surucusune donen deger): Running = devam, Quit = dongu biter.
+// Bekleme tiki (zaman surucusu): her karede olaylar bosaltildiktan SONRA, cizimden ONCE bir kez cagrilir (`now` karenin saat
+// ornegi). Vurus tutuluyorsa (boya/silgi), bu karede canvas'a hareket ya da basma gitmediyse ve son vurus olayindan (Down/Move) beri en az HOLD_TICK_AFTER (0.030 s, saat) gectiyse CanvasTick doner:
+// now = hold_xtime + (now - hold_clock) (son hareketin X zamani + o andan beri gecen saat suresi; en az hold_xtime), degilse
+// CanvasIdle. Kare bayragini (hold_moved) sifirlar. Vurus yok / pan iken hep CanvasIdle.
+fun app_tick_plan(m: &AppModel, now: double):<!wrt> CanvasCmd = "ext#app_tick_plan"
+
 fun app_continues(m: &AppModel):<> bool = "ext#app_continues"
 
 // --- Kare retleri (kare cizildikten sonra kabuk okur ve loglar) ---

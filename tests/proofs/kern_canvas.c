@@ -1,5 +1,5 @@
-/* tests/proofs/kern_canvas.c: src/canvas/{dab_pure,view_pure,stroke_pure,preview_pure}.dats saf cekirdekleri (uretilen C).
-   Ayni TU'ya tek uretilen birim girer: MP_UNIT_DAB / MP_UNIT_VIEW / MP_UNIT_STROKE / MP_UNIT_PREVIEW (manifest -D). */
+/* tests/proofs/kern_canvas.c: src/canvas/{dab_pure,view_pure,stroke_pure}.dats saf cekirdekleri (uretilen C). Ayni TU'ya
+   tek uretilen birim girer: MP_UNIT_DAB / MP_UNIT_VIEW / MP_UNIT_STROKE (manifest -D). */
 #include "proof.h"
 
 #if defined(MP_UNIT_DAB)
@@ -167,35 +167,6 @@ void p_catmull_t1_coarse(void) {
   if (fabs_f(v2) > M) M = fabs_f(v2);
   if (fabs_f(v3) > M) M = fabs_f(v3);
   MP_CHECK(f_finite(r) && fabs_f(r - v2) <= 64.0f * M, "catmull(t=1) sonlu, |catmull(1) - v2| <= 64 M");
-  MP_END();
-}
-
-#elif defined(MP_UNIT_PREVIEW)
-#include "canvas_preview_pure_dats.c"
-
-/* slot_of(hd, i): halka dizi yuvasi (head + i) mod PREVIEW_CAP; hd [0, 255], i [0, 512] (PvIx, natLte(2 * PREVIEW_CAP)):
-   sonuc dizi indeksi olarak sinir icindedir ([0, 255]) ve tam modul degeridir. */
-void p_pv_slot_of(void) {
-  int hd = nondet_int(), i = nondet_int();
-  MP_ASSUME_TYPE(hd >= 0 && hd < 256 && i >= 0 && i <= 512);
-  int r = L_canvas_preview_pure__slot_of(hd, i);
-  MP_CHECK(r >= 0 && r < 256, "slot_of dizi indeksi [0, 255]");
-  MP_CHECK(r == (hd + i) % 256, "slot_of == (head + i) mod 256");
-  MP_END();
-}
-
-/* preview_fan_vertex(cx, cy, r, v): v [0, 13] (natLte(PREVIEW_FAN + 1)); yigin cember tablosu her v icin sinir icinde
-   indekslenir (CBMC --bounds-check), merkez v = 0'da girdinin kendisidir ve sonlu girdide (|.| <= 1e30) kose sonludur. */
-typedef __typeof__(S_preview_fan_vertex(0.0f, 0.0f, 0.0f, 0)) fanv;
-void p_pv_fan_vertex(void) {
-  float cx = nondet_float(), cy = nondet_float(), r = nondet_float();
-  int v = nondet_int();
-  MP_ASSUME_TYPE(v >= 0 && v <= 13);
-  MP_ASSUME_EXTERNAL(f_finite(cx) && f_finite(cy) && f_finite(r) && cx <= 1e30f && cx >= -1e30f && cy <= 1e30f &&
-                     cy >= -1e30f && r <= 1e30f && r >= -1e30f);
-  fanv f = S_preview_fan_vertex(cx, cy, r, v);
-  MP_CHECK(v != 0 || (f_bits(f.atslab__0) == f_bits(cx) && f_bits(f.atslab__1) == f_bits(cy)), "v = 0: merkez");
-  MP_CHECK(f_finite(f.atslab__0) && f_finite(f.atslab__1), "kose sonlu");
   MP_END();
 }
 #endif

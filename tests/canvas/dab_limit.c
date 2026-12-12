@@ -34,6 +34,12 @@ void cv_on_mouse_down(int raw, float mx, float my, int btn, int is_pan, float pr
 void cv_on_mouse_move(int raw, float mx, float my, int btn, int is_pan, float pressure, double now, void *ca);
 void cv_on_mouse_up(int raw, float mx, float my, int btn, int is_pan, double now, void *ca);
 void cv_set_brush_setting(int raw, int id, float v, void *ca);
+void cv_stroke_tick(int raw, double now, void *ca);
+float cv_get_brush_setting(int raw, int id, void *ca);
+typedef struct {
+  float x, y;
+} Smoothed;
+Smoothed minepaint_brush_smoothed(int b, void *ba); /* salt okuma: motorun yumusatilmis konumu (StX, StY) */
 typedef struct {
   int dab_limit; /* ATS bool = int */
 } CanvasRejects;
@@ -57,8 +63,8 @@ static void check(int cond, const char *what, long got) {
   printf("%s dab_limit: %s (%ld)\n", cond ? "ok  " : "FAIL", what, got);
 }
 
-static int g_raw;
-static void *g_ca;
+static int g_raw, g_brush;
+static void *g_ca, *g_ba;
 static double g_now = 50.0;
 
 static long moved(float x, float y) {
@@ -68,67 +74,120 @@ static long moved(float x, float y) {
   return gl_record_translates - t0;
 }
 
-static long render_calls(void) {
-  long c0 = gl_record_calls;
-  cv_render(g_raw, 800, 600, g_ca);
-  return gl_record_calls - c0;
+/* Bekleme tiki ve birakma yetismesi: tik dab tavanina ve ret verisine normal yoldan tabidir; yetisme SETTLE_MAX_STEPS (32)
+ * adimla sinirlidir, tavana takilmaz; yetistikten sonra firca birakma noktasinin 0.5 dunya pikseli icindedir (kamera 0,
+ * yakinlastirma 1: dunya = ekran konumu). */
+static long tick_dabs(double dt) {
+  long t0 = gl_record_translates;
+  g_now += dt;
+  cv_stroke_tick(g_raw, g_now, g_ca);
+  return gl_record_translates - t0;
 }
 
-/* Hizli, hafif kivrimli bir vurus (btn 1 = boya, 3 = silgi: silgide onizleme ve yetisme yoktur). Doner: toplam dab;
- * *up = yalniz birakma olayinin cizdigi dab (vurus sonu segmenti + yumusatma yetismesi); *mid / *post = vurus ortasinda
- * (son harekette) ve birakmadan sonra bir karenin GL cagri sayisi (aradaki fark: ham cizgi onizlemesi). */
-static long smooth_stroke(int btn, float smooth, long *up, long *mid, long *post) {
-  long t_start = gl_record_translates, t_up;
+static double dist_to(float x, float y) {
+  Smoothed s = minepaint_brush_smoothed(g_brush, g_ba);
+  return sqrt((double)(s.x - x) * (double)(s.x - x) + (double)(s.y - y) * (double)(s.y - y));
+}
+
+/* Hizli dogru vurus (8 hareket, 4 ms) ve hemen birakma: doner birakmanin dab sayisi; *gap = birakma oncesi firca-imlec uzakligi. */
+static long fast_release(float smooth, double *gap, double *after) {
+  long t0, d;
   int i;
   cv_set_brush_setting(g_raw, S_SLOW_TRACKING, smooth, g_ca);
   g_now += 0.5;
-  cv_on_mouse_down(g_raw, 200.0f, 200.0f, btn, 0, 0.5f, g_now, g_ca);
-  for (i = 1; i <= 14; i++) {
-    g_now += 0.008;
-    cv_on_mouse_move(g_raw, 200.0f + 14.0f * (float)i, 200.0f + 20.0f * sinf(0.5f * (float)i), btn, 0, 0.5f, g_now, g_ca);
+  cv_on_mouse_down(g_raw, 100.0f, 400.0f, 1, 0, 0.5f, g_now, g_ca);
+  for (i = 1; i <= 8; i++) {
+    g_now += 0.004;
+    cv_on_mouse_move(g_raw, 100.0f + 40.0f * (float)i, 400.0f, 1, 0, 0.5f, g_now, g_ca);
   }
-  *mid = render_calls();
-  g_now += 0.008;
-  t_up = gl_record_translates;
-  cv_on_mouse_up(g_raw, 200.0f + 14.0f * 14.0f, 200.0f + 20.0f * sinf(7.0f), btn, 0, g_now, g_ca);
-  *up = gl_record_translates - t_up;
-  *post = render_calls();
-  return gl_record_translates - t_start;
+  *gap = dist_to(420.0f, 400.0f);
+  t0 = gl_record_translates;
+  g_now += 0.004;
+  cv_on_mouse_up(g_raw, 420.0f, 400.0f, 1, 0, g_now, g_ca);
+  d = gl_record_translates - t0;
+  *after = dist_to(420.0f, 400.0f);
+  return d;
 }
 
-/* Birakmada yumusatma yetismesi (canvas/stroke_queue.sats stroke_queue_catchup): SMOOTH = 0'da firca zaten birakma
- * noktasindadir, boya vurusu silgi vurusuyla (yetisme yok) ayni sayida dab cizer; SMOOTH = 3'te yetisme dab ekler ve ne
- * hareket tavanina ne dab_limit retine takilir. */
-static void catch_up_checks(void) {
-  long up_paint0, up_erase0, up_paint3, up_erase3, tot_paint3, tot_erase3, tot_paint0, tot_erase0;
-  long mid_p0, post_p0, mid_e0, post_e0, mid_p3, post_p3, mid_e3, post_e3;
+static void tick_checks(void) {
+  long d, d0, sum, sum_last;
+  double gap, after, gap0, after0;
+  int i;
   CanvasRejects rj;
   cv_set_brush_setting(g_raw, S_RADIUS_LOG, 2.0f, g_ca);
   cv_set_brush_setting(g_raw, S_HARDNESS, 0.8f, g_ca);
   cv_set_brush_setting(g_raw, S_ANTI_ALIASING, 1.0f, g_ca);
   cv_set_brush_setting(g_raw, S_DABS_ACTUAL, 2.0f, g_ca);
+  cv_set_brush_setting(g_raw, S_DABS_BASIC, 0.0f, g_ca);
+  cv_set_brush_setting(g_raw, S_DABS_SECOND, 0.0f, g_ca);
   (void)cv_take_rejects(g_ca);
-  tot_paint0 = smooth_stroke(1, 0.0f, &up_paint0, &mid_p0, &post_p0);
-  tot_erase0 = smooth_stroke(3, 0.0f, &up_erase0, &mid_e0, &post_e0);
-  check(tot_paint0 > 0 && up_paint0 > 0, "SMOOTH 0: vurus ve birakma dab cizer", up_paint0);
-  check(up_paint0 == up_erase0 && tot_paint0 == tot_erase0,
-        "SMOOTH 0: yetisme ek dab eklemez (boya == silgi, birakma dab'i)", up_paint0 - up_erase0);
-  tot_paint3 = smooth_stroke(1, 3.0f, &up_paint3, &mid_p3, &post_p3);
-  tot_erase3 = smooth_stroke(3, 3.0f, &up_erase3, &mid_e3, &post_e3);
-  check(up_paint3 > up_erase3 && tot_paint3 > tot_erase3, "SMOOTH 3: yetisme dab ekler (boya > silgi, birakma dab'i)",
-        up_paint3 - up_erase3);
-  check(up_paint3 < MAX_DABS_PER_MOTION && tot_paint3 < MAX_DABS_PER_MOTION, "SMOOTH 3: yetisme dab tavaninin altinda",
-        up_paint3);
+
+  /* birakma yetismesi */
+  d0 = fast_release(0.0f, &gap0, &after0);
+  d = fast_release(3.0f, &gap, &after);
+  check(after0 <= 0.5, "SMOOTH 0: spline penceresi bosalinca firca birakma noktasinda (yetisme adimi gerekmez)", (long)(after0 * 1000.0));
+  check(gap > 0.5 && gap > gap0, "SMOOTH 3: hizli vurusta firca imlecin gerisinde (SMOOTH 0'dan fazla)", (long)gap);
+  check(after <= 0.5, "SMOOTH 3: birakmadan sonra firca birakma noktasinin 0.5 px icinde", (long)(after * 1000.0));
+  check(d > d0 && d < MAX_DABS_PER_MOTION, "SMOOTH 3: yetisme dab ekler, tavanin altinda", d - d0);
   rj = cv_take_rejects(g_ca);
   check(rj.dab_limit == 0, "yetisme dab_limit retine takilmaz", rj.dab_limit);
-  /* ham cizgi onizlemesi: boya vurusunda vurus ortasindaki kare (motor kalemin gerisinde) birakma sonrasi kareden cok GL
-   * cagrisi tasir (SMOOTH 0'da da: spline penceresi iki noktayi bekletir); silgide onizleme yok, kare sayilari esit. */
-  check(mid_p3 > post_p3 && mid_p0 > post_p0, "boya vurusu ortasinda onizleme cizilir, birakmadan sonra yok",
-        mid_p3 - post_p3);
-  check(mid_e3 == post_e3 && mid_e0 == post_e0, "silgi vurusunda onizleme cizilmez", mid_e3 - post_e3);
-  check(mid_p3 - post_p3 > mid_p0 - post_p0, "SMOOTH 3'te kuyruk SMOOTH 0'dakinden uzun (daha cok onizleme cagrisi)",
-        (mid_p3 - post_p3) - (mid_p0 - post_p0));
-  check(gl_record_bad_translates == 0, "yetisme sonrasi tum otelemeler sonlu", gl_record_bad_translates);
+  /* cok uzak hedef + cok agir yumusatma: 32 adimda yetisemeyebilir, yine sonlu ve sinirli */
+  d = fast_release(100.0f, &gap, &after);
+  check(d < MAX_DABS_PER_MOTION && gl_record_bad_translates == 0, "agir yumusatmada yetisme sinirli ve sonlu", d);
+  rj = cv_take_rejects(g_ca);
+  check(rj.dab_limit == 0, "agir yumusatmada ret yok", rj.dab_limit);
+  cv_set_brush_setting(g_raw, S_SLOW_TRACKING, 0.0f, g_ca);
+
+  /* tik: vurus yokken islemsiz */
+  d = tick_dabs(0.01);
+  check(d == 0, "vurus yokken tik dab cizmez", d);
+  /* tik: SMOOTH 3'te firca imlece yaklasir, yetisince dab cizmez (dab/saniye 40: tik zamana bagli dab basmaz) */
+  cv_set_brush_setting(g_raw, S_DABS_SECOND, 40.0f, g_ca);
+  cv_set_brush_setting(g_raw, S_SLOW_TRACKING, 3.0f, g_ca);
+  g_now += 0.5;
+  cv_on_mouse_down(g_raw, 100.0f, 500.0f, 1, 0, 0.5f, g_now, g_ca);
+  for (i = 1; i <= 8; i++) {
+    g_now += 0.004;
+    cv_on_mouse_move(g_raw, 100.0f + 40.0f * (float)i, 500.0f, 1, 0, 0.5f, g_now, g_ca);
+  }
+  sum = 0;
+  sum_last = 0;
+  for (i = 0; i < 40; i++) {
+    d = tick_dabs(0.01);
+    sum += d;
+    if (i >= 30) sum_last += d;
+  }
+  check(sum > 0, "SMOOTH 3: bekleme tikleri dab cizer (firca imlece yaklasir)", sum);
+  check(sum_last == 0, "SMOOTH 3: yetisince tikler dab cizmez", sum_last);
+  check(dist_to(420.0f, 500.0f) <= 0.5, "SMOOTH 3: tiklerden sonra firca imlecin 0.5 px icinde", (long)(dist_to(420.0f, 500.0f) * 1000.0));
+  d = tick_dabs(2.0); /* uzun ara tek tikte: segment tavani 100 adim, sonlu ve sinirli */
+  check(d >= 0 && d < MAX_DABS_PER_MOTION && gl_record_bad_translates == 0, "uzun aralikli tik sonlu ve sinirli", d);
+  cv_on_mouse_up(g_raw, 420.0f, 500.0f, 1, 0, g_now, g_ca);
+  check(cv_get_brush_setting(g_raw, S_DABS_SECOND, g_ca) == 40.0f, "tik ve yetisme dab/saniye degerini geri yazar", (long)cv_get_brush_setting(g_raw, S_DABS_SECOND, g_ca));
+  cv_set_brush_setting(g_raw, S_DABS_SECOND, 0.0f, g_ca);
+  /* tik: pan'da islemsiz */
+  cv_on_mouse_down(g_raw, 300.0f, 300.0f, 1, 1, 0.0f, g_now, g_ca);
+  d = tick_dabs(0.01);
+  check(d == 0, "pan'da tik dab cizmez", d);
+  cv_on_mouse_up(g_raw, 300.0f, 300.0f, 1, 1, g_now, g_ca);
+  cv_set_brush_setting(g_raw, S_SLOW_TRACKING, 0.0f, g_ca);
+
+  /* tik: dab tavani normal yoldan: yogun firca, ilk segment tikle hazir olur ve tavanda kesilir */
+  cv_set_brush_setting(g_raw, S_RADIUS_LOG, -1.0f, g_ca);
+  cv_set_brush_setting(g_raw, S_DABS_ACTUAL, 1e6f, g_ca);
+  g_now += 0.5;
+  cv_on_mouse_down(g_raw, 600.0f, 100.0f, 1, 0, 0.5f, g_now, g_ca);
+  g_now += 0.005;
+  cv_on_mouse_move(g_raw, 600.5f, 100.0f, 1, 0, 0.5f, g_now, g_ca);
+  g_now += 0.005;
+  cv_on_mouse_move(g_raw, 601.0f, 100.0f, 1, 0, 0.5f, g_now, g_ca);
+  d = tick_dabs(0.005);
+  check(d == MAX_DABS_PER_MOTION, "tik tavanda kesilir (tam MAX_DABS_PER_MOTION dab)", d);
+  rj = cv_take_rejects(g_ca);
+  check(rj.dab_limit != 0, "tik dab_limit ret verisi uretir", rj.dab_limit);
+  cv_on_mouse_up(g_raw, 601.0f, 100.0f, 1, 0, g_now, g_ca);
+  (void)cv_take_rejects(g_ca);
+  check(gl_record_bad_translates == 0, "tik ve yetisme sonrasi tum otelemeler sonlu", gl_record_bad_translates);
 }
 
 int main(void) {
@@ -147,6 +206,8 @@ int main(void) {
   g_ca = canvas_arena_new(ba);
   c = canvas_create(brush, g_ca);
   g_raw = c;
+  g_brush = brush;
+  g_ba = ba;
   cv_render(g_raw, 800, 600, g_ca); /* katman */
 
   /* yogun firca: kucuk yaricap, yaricap basina 1e6 dab */
@@ -209,7 +270,7 @@ int main(void) {
   check(normal > 0 && normal < MAX_DABS_PER_MOTION, "sinirsiz dab'dan sonra ayni vurus normal boyar", normal);
   check(gl_record_bad_translates == 0, "sinirsiz dab sonrasi tum otelemeler sonlu", gl_record_bad_translates);
 
-  catch_up_checks();
+  tick_checks();
 
   canvas_arena_free(g_ca);
   printf("dab_limit: %d iddia, %d FAIL\n", g_total, g_fail);

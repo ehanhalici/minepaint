@@ -21,15 +21,12 @@
 # (geri al/yinele: ek yama takaslari; 4 render: 239 ek tile dortgeni), 72 blok eski - silme (hepsi fill_layer icinde:
 # satir sonu segmentleri tile acar, katman MAX_TILES'a daha erken dolar, sonraki hareketler tile acamaz; glGenTextures
 # toplami 4101 iki izde de ayni); aciklanamayan blok yok.
-# 2026-12-12 (ham cizgi onizlemesi + birakmada yumusatma yetismesi, onayli yeniden uretim): boya vurusu biterken slow
-# tracking gecici 0 iken S'den sonraki ham noktalar fircaya verilir (`# up` bloklarinda ek dab/on-goruntu satirlari);
-# (e) senaryosunda vurus basina hareket 3 -> 2 (yetisme yamalari son 1000 vurusu PATCH_CAP ustune cikariyordu; kullanici
-# onayli); sona `# preview` bolumu eklendi (vurus ortasi render'larda onizleme cagrilari, silgide ve birakmadan sonra yok).
-# Denetim (iki agaca brush_live_reset'te RNG sifirlayan tek satir eklenip): `# preview` oncesi ve (e) bolumu disinda
-# isaret dizisi ayni; 1613 blok ayni, 9 blok eski + ekleme (geri al/yinele yama takaslari, render tile dortgenleri),
-# 67 blok eski - silme (hepsi fill_layer icinde; katman MAX_TILES'a daha erken dolar; glGenTextures toplami 4101 ayni);
-# aciklanamayan blok yok. (e): 1005 vurus, 1002 geri al, 1001 ileri al ayni; hareket 3015 -> 2010. Bosaltmada kalan
-# kayit 3 -> 2: izden vurus basina talep sayilarindan defter yeniden oynatildi, kalanlar iki izde de tam tutar
-# ([2752, 3700, 7353] ve [2752, 7800]); yenide bir onceki kayit (fill vurusu, yetisme ile 8436 yama) havuza sigmaz.
-lines 7847430
-sha256 1cb587eeb30431b41d479b38fa8cbdd54ff6cc96593f3d3c6b6661423ebc8f40
+# 2026-12-12 (zamanla ilerleyen motor: bekleme tiki + birakmada yetisme, onayli yeniden uretim): birakmada yumusatilmis
+# firca birakma noktasina 16 ms'lik adimlarla (en cok 32, 0.5 px) yetisir (`# up` bloklarinda ek dab/on-goruntu satirlari);
+# sona `# tick` bolumu eklendi (cv_stroke_tick ile bekleme, SMOOTH 3/0, silgi, pan). Denetim (iki agaca brush_live_reset'te
+# RNG sifirlayan tek satir eklenip, `# tick` oncesi): isaret dizisi ayni; 5636 blok ayni, 2011 blok eski + ekleme (geri
+# al/yinele yama takaslari, render tile dortgenleri), 67 blok eski - silme (hepsi fill_layer icinde; katman MAX_TILES'a daha
+# erken dolar; glGenTextures toplami 4101 ayni); aciklanamayan blok yok. Bosaltmada kalan kayit 3 -> 2: izden vurus basina
+# talep sayilariyla defter yeniden oynatildi, kalanlar iki izde de tam tutar ([2752, 3700, 7353] ve [5064, 7800]).
+lines 6935700
+sha256 4a1074a61fda8cfe591fbbb8e2830b1ed1184c22c7008fd4ee36670eea1865e4

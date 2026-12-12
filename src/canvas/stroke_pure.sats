@@ -61,3 +61,14 @@ fun segment_point{st:pos | st <= 100}{i:nat | i <= st}(
     steps: int(st),
     i: int(i)
 ):<> StrokePoint
+
+// Zaman surucusu (bekleme tiki): penceredeki SON girdi noktasi ayni dunya konumu ve basinciyla, zamani `elapsed` (vurus
+// basindan beri) olarak doner: @(pencere bos degil mi, nokta). Bu nokta normal bir nokta gibi pencereye itilirse yinelenen
+// nokta uzunluksuz segment uretir (konum ayni, sure pozitif: alt adim sayisi sureden gelir) ve penceredeki tutulu noktalari
+// siraya cikarir. Bos pencerede (vurus yok / pan) false.
+fun stroke_hold_point(w: StrokeWindow, elapsed: double):<> @(bool, StrokePoint)
+// Birakmada yetisme hedefi: birakma konumu (inp.wx, inp.wy) ve penceredeki son noktanin basinci: @(pencere bos degil mi,
+// nokta). Zaman alani 0.0'dir (yetisme adimlari sabit sure verir).
+fun stroke_settle_target(w: StrokeWindow, inp: StrokeInput):<> @(bool, StrokePoint)
+// Yumusatilmis firca konumu (sx, sy) hedefe 0.5 dunya pikseli icinde mi (uzaklik karesi <= 0.25).
+fun settle_reached(sx: float, sy: float, t: StrokePoint):<> bool

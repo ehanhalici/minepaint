@@ -41,7 +41,11 @@ implement app_model_init() =
         sidebar_w = 250,
         phase = PhaseRunning(),
         space_key = KeyUp(),
-        current_mouse_btn = BtnNone()
+        current_mouse_btn = BtnNone(),
+        hold_on = false,
+        hold_xtime = 0.0,
+        hold_clock = 0.0,
+        hold_moved = false
     }
 
 // --- Kare basi ---
@@ -358,10 +362,45 @@ in
         motion_on_canvas(m, ev, inp)
 end
 
+// --- Bekleme tiki durumu ---
+// Plan bir vurus (boya/silgi) komutu mu: pan degil ve orta tus degil (canvas/view_pure.dats route_down ile ayni karar).
+fn is_stroke_cmd(c: CanvasCmd):<> bool = (c.pan = 0) && not(btn_is_middle(mouse_btn_of_code(c.btn)))
+
+// Planlanan canvas komutu bekleme tiki durumuna islenir: basma vurus baslatir ya da bitirir, hareket kare bayragini kurar
+// ve (vurus hareketiyse) zaman ciftini yeniler, birakma vurusu bitirir. `now` olayin okundugu saat.
+fn track_hold(m: &AppModel, c: CanvasCmd, now: double):<!wrt> void =
+    case+ c.act of
+    | CanvasDown() =>
+        (
+            m.hold_on := is_stroke_cmd(c);
+            m.hold_xtime := c.now;
+            m.hold_clock := now;
+            m.hold_moved := true
+        )
+    | CanvasMove() => (
+            m.hold_moved := true;
+            if m.hold_on && is_stroke_cmd(c) then
+                (m.hold_xtime := c.now; m.hold_clock := now)
+            else
+                ()
+        )
+    | CanvasUp() => m.hold_on := false
+    | CanvasIdle() => ()
+    | CanvasUndo() => ()
+    | CanvasRedo() => ()
+    | CanvasTick() => ()
+
+fn tracked(m: &AppModel, p: EventPlan):<!wrt> EventPlan = (track_hold(m, p.canvas, p.now); p)
+
 // --- Olay dagitimi ---
-implement app_on_event(m, r, canvas, ca, inp, u) = let
-    val ev = r.body
-in
+fn dispatch_event{n,nb:int}(
+    m: &AppModel,
+    ev: XInput,
+    canvas: CanvasIn(n),
+    ca: !CanvasArena(n, nb),
+    inp: !InputState,
+    u: &UiState
+):<!wrt> EventPlan =
     case+ ev.kind of
     | XevConfigure() => (on_configure(m, ev.w, ev.h); plan_idle(ev))
     | XevClient() => (on_client_message(m, ev.client); plan_idle(ev))
@@ -373,6 +412,43 @@ in
     | XevMotion() => plan_of(on_motion(m, ev, canvas, ca, inp, u), FollowNone(), ev)
     | XevOther() => plan_idle(ev)
     | XevOutOfRange() => plan_of(canvas_idle(ev.now), FollowRejectInput(), ev)
+
+implement app_on_event(m, r, canvas, ca, inp, u) =
+    tracked(m, dispatch_event(m, r.body, canvas, ca, inp, u))
+
+// Tik zamani: son hareketin X zamani + o andan beri gecen saat suresi (saat geri giderse son hareketin zamani).
+fn tick_time(m: &AppModel, now: double):<> double = let
+    val dt = now - m.hold_clock
+in
+    if dt > 0.0 then
+        m.hold_xtime + dt
+    else
+        m.hold_xtime
+end
+
+// Bekleme esigi (SPESIFIKASYON): son vurus olayindan (Down/Move) beri en az bu kadar saat suresi (saniye) gectiyse tik
+// planlanir; daha once degil (hizli hareket arasindaki bos kareler tik almaz). Esikten sonra her bos karede tik surer.
+#define HOLD_TICK_AFTER 0.030
+
+fn hold_idle_long_enough(m: &AppModel, now: double):<> bool =
+    (now - m.hold_clock) >= HOLD_TICK_AFTER
+
+implement app_tick_plan(m, now) = let
+    val due = m.hold_on && not(m.hold_moved) && hold_idle_long_enough(m, now)
+    val () = m.hold_moved := false
+in
+    if due then
+        @{
+            act = CanvasTick(),
+            x = 0.0f,
+            y = 0.0f,
+            btn = 0,
+            pan = 0,
+            pressure = 0.0f,
+            now = tick_time(m, now)
+        }
+    else
+        canvas_idle(now)
 end
 
 implement event_reject_line() = "{\"level\":\"warn\",\"event\":\"x_event\",\"status\":\"rejected\",\"reason\":\"coord_out_of_range\",\"fallback\":\"skip_event\"}"

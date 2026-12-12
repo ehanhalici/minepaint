@@ -10,7 +10,6 @@ staload "canvas/dab_pure.sats"
 staload "canvas/view_pure.sats"
 staload "canvas/stroke_pure.sats"
 staload "canvas/history_pure.sats"
-staload "canvas/preview_pure.sats"
 
 // Vurus basi: firca isinlanir (slow tracking gecici olarak 0, sifir sureli ornek), yeni vurus baslar.
 fun stroke_queue_teleport{nb:int}(
@@ -38,7 +37,7 @@ fun stroke_queue_step{nb:int}(
 // Vurus sonu (canvas/stroke_pure.sats stroke_window_finish): birakma noktasi ve pencerede kalan segment fircaya verilir;
 // spline penceresi birakma noktasina ulasir. `inp` birakma konumunun dunya girdisi, `elapsed` birakma olayinin vurus
 // basindan beri suresidir. Yumusatilmis firca konumu (slow tracking, SMOOTH) birakma noktasinin gerisinde kalabilir; ona
-// yetistirme yapilmaz. Pencereyi cagiran sifirlar; dab tavani sonucu doner.
+// stroke_queue_settle yetistirir (cagiran finish'ten sonra cagirir). Pencereyi cagiran sifirlar; dab tavani sonucu doner.
 fun stroke_queue_finish{nb:int}(
     gio: !GL_IO | tgt: MpTarget,
     brush: BrushIx(nb),
@@ -51,21 +50,36 @@ fun stroke_queue_finish{nb:int}(
     hs: !Hist,
     hg: HistGl
 ):<!exn,!ref,!wrt> DabLimit = "ext#stroke_queue_finish"
-// Vurus sonunda yumusatma yetismesi (canvas/preview_pure.sats): yumusatilmis firca konumu S (stroke_queue_finish'ten sonra)
-// birakma noktasinin (rx, ry) gerisindeyse slow tracking gecici olarak 0 yapilir (stroke_queue_teleport kalibi; reset ve
-// yeni vurus YOK), S'den sonraki ham noktalar ve gerekirse birakma noktasi (vurus basindan beri `t_release` s) kendi
-// basinc ve sure farklariyla normal yoldan (gecmis talebi ve dab tavani gecerli, ayni gecmis kaydi) fircaya verilir ve ayar
-// geri yuklenir. S zaten birakma noktasindaysa (SMOOTH = 0) hicbir sey gonderilmez. Dab tavani sonucu doner.
-fun stroke_queue_catchup{nb:int}(
+
+// Birakmada yetisme (SPESIFIKASYON): yumusatilmis firca konumu birakma noktasina SETTLE_RADIUS (0.5 dunya pikseli,
+// canvas/stroke_pure.sats settle_reached) icine girene kadar birakma noktasi sabit SETTLE_STEP_DTIME (0.016 s) adimlarla
+// fircaya verilir, en cok SETTLE_MAX_STEPS adim. Zaten yetismisse (SMOOTH = 0 dahil) hic adim atilmaz. `w` finish'ten ONCE
+// alinan pencere (hedef: birakma konumu, basinc: son noktanin); bos pencerede islemsiz. Dab tavani sonucu doner.
+#define SETTLE_MAX_STEPS 32
+#define SETTLE_STEP_DTIME 0.016
+fun stroke_queue_settle{nb:int}(
     gio: !GL_IO | tgt: MpTarget,
     brush: BrushIx(nb),
     zoom: float,
-    pv: !Preview,
-    rx: float,
-    ry: float,
-    t_release: double,
+    w: StrokeWindow,
+    inp: StrokeInput,
     ba: !BrushArena(nb),
     la: !LayerArena,
     hs: !Hist,
     hg: HistGl
-):<!exn,!ref,!wrt> DabLimit = "ext#stroke_queue_catchup"
+):<!exn,!ref,!wrt> DabLimit = "ext#stroke_queue_settle"
+
+// Bekleme tiki girisi: stroke_queue_step ile ayni, ama motor cagrilari sirasinda dab/saniye (SetDabsPerSecond) gecici 0'dir
+// (tik sentetik zamandir: durgun imlecte zamana bagli dab basilmaz; yalniz yumusatma ve spline bosalmasi cizer). Deger
+// sonra geri yazilir. Hareketler (stroke_queue_step) etkilenmez. Birakma yetismesi (stroke_queue_settle) ayni kurali uygular.
+fun stroke_queue_tick{nb:int}(
+    gio: !GL_IO | tgt: MpTarget,
+    brush: BrushIx(nb),
+    zoom: float,
+    w: StrokeWindow,
+    pt: StrokePoint,
+    ba: !BrushArena(nb),
+    la: !LayerArena,
+    hs: !Hist,
+    hg: HistGl
+):<!exn,!ref,!wrt> @(StrokeWindow, DabLimit) = "ext#stroke_queue_tick"

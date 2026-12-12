@@ -39,6 +39,11 @@ void cv_on_wheel(int raw, int mx, int my, int dy, void *ca);
 void cv_on_mouse_down(int raw, float mx, float my, int btn, int is_pan, float pressure, double now, void *ca);
 void cv_on_mouse_move(int raw, float mx, float my, int btn, int is_pan, float pressure, double now, void *ca);
 void cv_on_mouse_up(int raw, float mx, float my, int btn, int is_pan, double now, void *ca);
+void cv_stroke_tick(int raw, double now, void *ca);
+typedef struct {
+  int dab_limit; /* ATS bool = int */
+} CanvasRejects;
+CanvasRejects cv_take_rejects(void *ca);
 void cv_set_brush_color(int raw, float r, float g, float b, void *ca);
 void cv_set_brush_setting(int raw, int id, float v, void *ca);
 void cv_apply_startup(int raw, void *ca);
@@ -53,7 +58,7 @@ float cv_get_brush_setting(int raw, int id, void *ca);
 #undef DL
 
 /* setting_id.dats setting_ix */
-enum { S_OPAQUE = 0, S_RADIUS_LOG = 3, S_HARDNESS = 4, S_DABS_ACTUAL = 8, S_SLOW_TRACKING = 31,
+enum { S_OPAQUE = 0, S_RADIUS_LOG = 3, S_HARDNESS = 4, S_DABS_BASIC = 7, S_DABS_ACTUAL = 8, S_DABS_SECOND = 9, S_SLOW_TRACKING = 31,
        S_ELLIPSE_RATIO = 56, S_ELLIPSE_ANGLE = 57 };
 
 static int g_raw;
@@ -336,9 +341,7 @@ static void history_scenarios(void) {
   /* (e) halka sarmasi: N > 1000 kucuk vurus; en cok 1000 kayit geri alinir, 1001. geri al islemsiz */
   printf("# history e\n");
   for (i = 0; i < N; i++) {
-    /* 2 hareket (eskiden 3): birakmadaki yumusatma yetismesi (stroke_queue_catchup) vurus basina birkac yama ekler; 3
-     * hareketle son 1000 vurusun yamalari yama havuzunu (PATCH_CAP = 16384) asar ve en eski kayitlar atilirdi. */
-    sc[i] = h_stroke(1, 2, 100.0f + 3.0f * (float)(i % 10), 100.0f + 3.0f * (float)(i % 7), 3.0f, 0.0f);
+    sc[i] = h_stroke(1, 3, 100.0f + 3.0f * (float)(i % 10), 100.0f + 3.0f * (float)(i % 7), 3.0f, 0.0f);
     HCHECK(sc[i] <= 64, sc[i], i);
   }
   for (i = N - HIST_ENTRIES; i < N; i++) sum += sc[i];
@@ -360,61 +363,133 @@ static void history_scenarios(void) {
   render(800, 600);
 }
 
-/* --- Ham cizgi onizlemesi (canvas/preview_pure.sats): vurus ortasinda kareler --- */
-static long prev_render(void) {
-  long c0 = gl_record_calls;
-  render(800, 600);
-  return gl_record_calls - c0;
+/* --- Bekleme tiki ve birakma yetismesi (izin SONUNA eklenir: onceki iz davranis degisikligi disinda bu izin on ekidir;
+   `# tick` isaretleri). Iddialar surucu icinde: dab sayisi = glTranslatef sayisi (gl_record_translates). ---
+   Senaryo: hizli yarim daire (12 hareket, 4 ms arayla, yaricap 150), duraklama (cv_stroke_tick, 10 ms arayla), devam, birakma.
+   SMOOTH 3 (boya), SMOOTH 0 kontrolu (boya) ve silgi (SMOOTH 3). Tik, yalniz vurus tutulurken (pencere bos degilken) etkilidir. */
+static int g_tick_fail;
+#define TCHECK(c, a) do { if (!(c)) { g_tick_fail++; printf("# tick FAIL %s (%ld)\n", #c, (long)(a)); \
+                                       fprintf(stderr, "tick FAIL %s (%ld)\n", #c, (long)(a)); } } while (0)
+
+static long tick_dabs(double dt) {
+  long t0 = gl_record_translates;
+  g_now += dt;
+  printf("# tick %a\n", g_now);
+  cv_stroke_tick(g_raw, g_now, g_ca);
+  return gl_record_translates - t0;
 }
 
-/* Hizli yarim daire (merkez (300, 420), r = 120; ust noktadan alt noktaya), dugme basili duraklama kareleri, ikinci yarim
- * daire ayni baslangic noktasinda kapanir, vurus ortasi kare, birakma, birakma sonrasi kare. btn 1 boya, 3 silgi. */
-static void preview_stroke(int btn, float smooth, int expect_preview) {
+static long move_dabs(float x, float y, int btn, double dt) {
+  long t0 = gl_record_translates;
+  g_now += dt;
+  move(x, y, btn, 0, 0.6f);
+  return gl_record_translates - t0;
+}
+
+#define TK_N 40
+/* Bir vurus: yarim daire, TK_N tik, devam, TK_N tik daha (g_tk2), birakma. tk[i] = i. tikin dab sayisi; *rel = birakmanin
+   dab sayisi (iki duraklama da yetistirdigi icin 0 beklenir). */
+static long g_tk2[TK_N];
+static void tick_stroke(int btn, float smooth, long *tk, long *before, long *after, long *rel) {
+  long *tk2 = g_tk2;
   int i;
-  long pause1, pause2, pause3, mid, post;
-  printf("# preview btn=%d smooth=%a\n", btn, smooth);
+  long t0;
+  CanvasRejects rj;
+  const float cx = 400.0f, cy = 300.0f, r = 150.0f;
   setting(S_SLOW_TRACKING, smooth);
   g_now += 0.5;
-  down(300.0f, 300.0f, btn, 0, 0.5f);
-  for (i = 1; i <= 15; i++) {
-    float a = 3.14159265f * (float)i / 15.0f;
-    g_now += 0.004;
-    move(300.0f + 120.0f * sinf(a), 420.0f - 120.0f * cosf(a), btn, 0, 0.5f);
+  t0 = gl_record_translates;
+  down(cx + r, cy, btn, 0, 0.6f);
+  for (i = 1; i <= 12; i++) {
+    float a = 3.14159265f * (float)i / 12.0f;
+    move_dabs(cx + r * cosf(a), cy + r * sinf(a), btn, 0.004);
   }
-  pause1 = prev_render();
-  pause2 = prev_render();
-  pause3 = prev_render();
-  g_now += 0.7;
-  for (i = 16; i <= 30; i++) {
-    float a = 3.14159265f * (float)i / 15.0f;
-    g_now += 0.004;
-    move(300.0f + 120.0f * sinf(a), 420.0f - 120.0f * cosf(a), btn, 0, 0.5f);
-  }
-  mid = prev_render();
+  *before = gl_record_translates - t0;
+  for (i = 0; i < TK_N; i++) tk[i] = tick_dabs(0.010);
+  t0 = gl_record_translates;
+  for (i = 1; i <= 6; i++) move_dabs(cx - r - 12.0f * (float)i, cy + 20.0f * (float)i, btn, 0.004);
+  *after = gl_record_translates - t0;
+  for (i = 0; i < TK_N; i++) tk2[i] = tick_dabs(0.010);
+  t0 = gl_record_translates;
   g_now += 0.004;
-  up(300.0f, 300.0f, btn, 0);
-  post = prev_render();
-  HCHECK(pause1 == pause2 && pause2 == pause3, pause1, pause2); /* duraklamada kare ayni (hareket yok) */
-  HCHECK(mid >= post, mid, post);
-  if (expect_preview) {
-    HCHECK(pause1 > post, pause1, post); /* duraklamada onizleme cagrilari var, birakmadan sonra yok */
-    HCHECK(mid > post, mid, post);
-  } else {
-    HCHECK(pause1 == post && mid == post, pause1, post); /* silgi: onizleme yok */
-  }
+  up(cx - r - 72.0f, cy + 120.0f, btn, 0);
+  *rel = gl_record_translates - t0;
+  printf("# tick per-tick dabs, pause 1:");
+  for (i = 0; i < TK_N; i++) printf(" %ld", tk[i]);
+  printf("\n# tick per-tick dabs, pause 2:");
+  for (i = 0; i < TK_N; i++) printf(" %ld", tk2[i]);
+  printf("\n");
+  rj = cv_take_rejects(g_ca);
+  TCHECK(rj.dab_limit == 0, rj.dab_limit);
 }
 
-static void preview_scenarios(void) {
+static long sum_range(const long *a, int lo, int hi) {
+  long s = 0;
   int i;
-  printf("# preview\n");
+  for (i = lo; i < hi; i++) s += a[i];
+  return s;
+}
+
+static void tick_scenarios(void) {
+  long tk[TK_N], before, after, rel, extra;
+  int i;
+  printf("# tick\n");
   cv_apply_startup(g_raw, g_ca);
+  for (i = 0; i < 28; i++) wheel(400, 300, -1); /* katman dolu senaryosundan sonra yakinlastirma 1'e doner */
   setting(S_RADIUS_LOG, 2.0f);
-  cv_set_brush_color(g_raw, 0.9f, 0.4f, 0.1f, g_ca);
-  /* yakin plan: gorunen tile sayisi az kalir (fill_layer tum katmani doldurdu; kare basina iz boyutu kucuk olsun) */
-  for (i = 0; i < 12; i++) wheel(400, 300, -1);
-  preview_stroke(1, 3.0f, 1);
-  preview_stroke(3, 3.0f, 0);
-  preview_stroke(1, 0.0f, 1);
+  setting(S_HARDNESS, 0.8f);
+  setting(S_DABS_ACTUAL, 2.0f);
+  /* dab/saniye varsayilan (40) kalir: tikler ve yetisme zamana bagli dab basmaz (stroke_queue_tick), yalniz hareket basar */
+  render(800, 600);
+
+  printf("# tick smooth3 paint\n");
+  tick_stroke(1, 3.0f, tk, &before, &after, &rel);
+  printf("# tick smooth3 paint: before=%ld first_ticks=%ld,%ld,%ld ticks_total=%ld last10=%ld after=%ld ticks2_total=%ld rel=%ld\n", before,
+         tk[0], tk[1], tk[2], sum_range(tk, 0, TK_N), sum_range(tk, TK_N - 10, TK_N), after, sum_range(g_tk2, 0, TK_N), rel);
+  TCHECK(before > 0, before);
+  TCHECK(sum_range(tk, 0, TK_N) > 0, sum_range(tk, 0, TK_N));  /* duraklamada cizgi imlece yaklasir */
+  TCHECK(tk[0] > 0, tk[0]);
+  TCHECK(sum_range(tk, TK_N - 10, TK_N) == 0, sum_range(tk, TK_N - 10, TK_N)); /* yetisti: son 10 tik dab cizmez */
+  TCHECK(rel == 0, rel);                                                       /* yetismis firca: birakma dab eklemez */
+
+  printf("# tick smooth0 paint\n");
+  tick_stroke(1, 0.0f, tk, &before, &after, &rel);
+  printf("# tick smooth0 paint: before=%ld first_ticks=%ld,%ld,%ld ticks_total=%ld last10=%ld after=%ld ticks2_total=%ld rel=%ld\n", before,
+         tk[0], tk[1], tk[2], sum_range(tk, 0, TK_N), sum_range(tk, TK_N - 10, TK_N), after, sum_range(g_tk2, 0, TK_N), rel);
+  TCHECK(before > 0, before);
+  TCHECK(sum_range(tk, 3, TK_N) == 0, sum_range(tk, 3, TK_N)); /* yalniz spline penceresinin tutulu noktalari bosalir */
+  TCHECK(rel == 0, rel);
+
+  printf("# tick smooth3 erase\n");
+  tick_stroke(3, 3.0f, tk, &before, &after, &rel);
+  printf("# tick smooth3 erase: before=%ld first_ticks=%ld,%ld,%ld ticks_total=%ld last10=%ld after=%ld ticks2_total=%ld rel=%ld\n", before,
+         tk[0], tk[1], tk[2], sum_range(tk, 0, TK_N), sum_range(tk, TK_N - 10, TK_N), after, sum_range(g_tk2, 0, TK_N), rel);
+  TCHECK(sum_range(tk, 0, TK_N) > 0, sum_range(tk, 0, TK_N));
+  TCHECK(sum_range(tk, TK_N - 10, TK_N) == 0, sum_range(tk, TK_N - 10, TK_N));
+  TCHECK(rel == 0, rel);
+
+  /* Bekleme yok: hizli vurus hemen birakilir; SMOOTH 3'te firca geride kalir, birakma yetismesi dab ekler. */
+  printf("# tick release settle\n");
+  setting(S_SLOW_TRACKING, 3.0f);
+  g_now += 0.5;
+  down(100.0f, 500.0f, 1, 0, 0.6f);
+  for (i = 1; i <= 8; i++) move_dabs(100.0f + 40.0f * (float)i, 500.0f + 10.0f * sinf((float)i), 1, 0.004);
+  extra = gl_record_translates;
+  g_now += 0.004;
+  up(420.0f, 500.0f, 1, 0);
+  extra = gl_record_translates - extra;
+  printf("# tick release settle: up=%ld\n", extra);
+  TCHECK(extra > 0, extra);
+
+  /* Vurus yokken ve pan'da tik islemsizdir (GL cagrisi yok). */
+  printf("# tick idle\n");
+  extra = 0;
+  for (i = 0; i < 3; i++) extra += tick_dabs(0.010);
+  down(300.0f, 300.0f, 1, 1, 0.0f);
+  for (i = 0; i < 3; i++) extra += tick_dabs(0.010);
+  up(300.0f, 300.0f, 1, 1);
+  TCHECK(extra == 0, extra);
+  render(800, 600);
 }
 
 int main(void) {
@@ -503,10 +578,10 @@ int main(void) {
   render(3000, 2000);
   fill_layer();
   history_scenarios();
-  preview_scenarios();
+  tick_scenarios();
 
   canvas_arena_free(g_ca);
   fflush(stdout);
   fprintf(stderr, "canvas_trace gl_calls=%ld\n", gl_record_calls);
-  return 0;
+  return g_tick_fail ? 1 : 0;
 }

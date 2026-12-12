@@ -60,6 +60,16 @@ fun cv_on_mouse_move{n,nb:int}(
     now: double,
     ca: !CanvasArena(n, nb)
 ):<!exn,!ref,!wrt> void = "ext#cv_on_mouse_move"
+// Bekleme tiki (zaman surucusu): vurus tutulurken (boya ya da silgi; pan degil) ve bu karede hareket yokken kabuk karede bir
+// kez cagirir. Penceredeki son girdi noktasi (ayni dunya konumu, son basinc) `now` zamaniyla yeniden normal vurus yoluna
+// itilir; yumusatilmis firca (SMOOTH) gercek zamanda imlece yaklasir ve spline penceresindeki tutulu noktalar bosalir.
+// `now` vurus zaman tabanindadir (cv_on_mouse_down'a verilen X olay zamani ile ayni taban). Vurus yoksa (pencere bos: pan,
+// birakilmis, hic basilmamis) islemsizdir.
+fun cv_stroke_tick{n,nb:int}(
+    gio: !GL_IO | c: CanvasIn(n),
+    now: double,
+    ca: !CanvasArena(n, nb)
+):<!exn,!ref,!wrt> void = "ext#cv_stroke_tick"
 fun cv_on_mouse_up{n,nb:int}(
     gio: !GL_IO | c: CanvasIn(n),
     mx: float,

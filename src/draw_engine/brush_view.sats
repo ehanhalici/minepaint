@@ -66,7 +66,7 @@ fun minepaint_brush_get_base_value{b,n:nat | b < n}(
     ba: !BrushArena(n)
 ):<!wrt> float = "ext#minepaint_brush_get_base_value"
 // Yumusatilmis firca konumu @(x, y) (motor durumu StX/StY, dunya koordinati). Salt okuma: motor durumunu degistirmez
-// (canvas onizlemesi ve birakma yetismesi okur).
+// (canvas bekleme tiki / birakma yetismesi okur).
 fun minepaint_brush_smoothed{b,n:nat | b < n}(
     b: BrushId(b),
     ba: !BrushArena(n)

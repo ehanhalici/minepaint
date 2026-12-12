@@ -305,6 +305,7 @@ fn perform_canvas{n,nb:int}(
     | CanvasUp() => cv_on_mouse_up(gio | canvas, c.x, c.y, c.btn, c.pan, c.now, ca)
     | CanvasUndo() => cv_undo(gio | canvas, ca)
     | CanvasRedo() => cv_redo(gio | canvas, ca)
+    | CanvasTick() => cv_stroke_tick(gio | canvas, c.now, ca)
 
 fn perform_peek_space(
     xio: !X_IO, logio: !LOG_IO | app: !MpApp,
@@ -436,6 +437,8 @@ fn step_frame{n,nb:int}(
     val () = report_drain(logio | d.verdict)
     val () = drain(gio, clk, xio, logio | 0, d.count, r)
     val fp = app_frame_plan(r.model, perform_clock(logio, clk |), r.ui)
+    // Zaman surucusu: tutulan vurus hareketsiz karede bir tik alir (yumusatilmis firca imlece gercek zamanda yaklasir).
+    val () = perform_canvas(gio | r.canvas, r.ca, app_tick_plan(r.model, fp.now))
     val () = present(gio | r, fp)
     val () = report_frame_rejects(logio | take_frame_rejects(r), 0)
     val () = report_sleep(logio | sleep_usec(clk | fp.sleep_usec))

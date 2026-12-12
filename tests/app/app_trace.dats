@@ -138,6 +138,7 @@ fn act_code(a: CanvasAct): int =
     | CanvasUp() => 3
     | CanvasUndo() => 4
     | CanvasRedo() => 5
+    | CanvasTick() => 6
 
 fn follow_code(f: Follow): int =
     case+ f of
@@ -346,6 +347,18 @@ implement apptest_frame(b, now) = let
         f.sleep_usec,
         bool_code(app_continues(t.model))
     )
+    prval () = fold@(b)
+in
+    ()
+end
+
+// Bekleme tiki: kare basinda saat ornegi `now` ile app_tick_plan (kabuk perform_canvas ile yerine getirir).
+extern fun apptest_tick(b: !AppBox, now: double): void = "ext#apptest_tick"
+
+implement apptest_tick(b, now) = let
+    val+ @APPBOX(t) = b
+    val c = app_tick_plan(t.model, now)
+    val () = apptrace_plan(act_code(c.act), c.x, c.y, c.btn, c.pan, c.pressure, c.now, 0)
     prval () = fold@(b)
 in
     ()

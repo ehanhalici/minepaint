@@ -175,3 +175,22 @@ fn spline_t{st:pos | st <= 100}{i:nat}(i: int(i), steps: int(st)):<> float =
 
 implement segment_point(seg, steps, i) =
     interpolate_cubic(spline_t(i, steps), seg.p0, seg.p1, seg.p2, seg.p3)
+
+implement stroke_hold_point(w, elapsed) = let
+    val last = last_point(w)
+in
+    @(w.n > 0, @{x = last.x, y = last.y, pressure = last.pressure, time = elapsed})
+end
+
+implement stroke_settle_target(w, inp) = let
+    val last = last_point(w)
+in
+    @(w.n > 0, @{x = inp.wx, y = inp.wy, pressure = last.pressure, time = 0.0})
+end
+
+implement settle_reached(sx, sy, t) = let
+    val dx = f_sub(t.x, sx)
+    val dy = f_sub(t.y, sy)
+in
+    f_add(f_mul(dx, dx), f_mul(dy, dy)) <= 0.25f
+end
