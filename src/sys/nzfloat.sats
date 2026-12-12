@@ -119,8 +119,8 @@ fun float_trunc_try{m:nat | m <= 16777216}(
     m: int(m)
 ):<> @(bool, [k:int | ~m <= k; k <= m] int(k))
 // Taban (floor) donusumu: floorf(x) sonlu ve -m <= floorf(x) <= m ise @(true, floor(x)) (tipte [-m, m]; negatif kesirde
-// sifirdan UZAGA, yani -0.5 -> -1); NaN / sonsuz / aralik disi @(false, 0). Donusum floorf sonucu uzerindedir (libc.sats
-// floorf, mevcut baglama; yeni C mantigi yok). m <= 2^30 + 1024 (1073742848; float'ta kesin): her tamsayi sinir float'ta en cok bu degere yuvarlanir, yani
+// sifirdan UZAGA, yani -0.5 -> -1); NaN / sonsuz / aralik disi @(false, 0). Donusum fm_floorf sonucu uzerindedir
+// (sys/fmath.sats; libm floorf ile tum girdilerde bit bit ayni). m <= 2^30 + 1024 (1073742848; float'ta kesin): her tamsayi sinir float'ta en cok bu degere yuvarlanir, yani
 // donusum int araligindadir ve kabul <-> floor(x) in [-m, m] kesindir (en yakina yuvarlama monotondur).
 fun float_floor_try{m:nat | m <= 1073742848}(
     x: float,

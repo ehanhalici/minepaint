@@ -1242,6 +1242,7 @@ BIND_BOUNDARY = (
     "src/sys/airlock.sats",     # strnlen (airlock_cstr_len'in siniri)
     "src/sys/bounded_int.hats", # kanitli int ilkelleri: prelude atspre_g0int_{add,sub,mul,neg,div,nmod}_int32 (kosul imzada)
     "src/sys/nzfloat.dats",     # kanitli kayan bolme ilkelleri: prelude atspre_g0float_div_* (kosul tipte, G03d/T004)
+    "src/sys/fmath.dats",       # derleyici yerlesigi __builtin_fma (-mfma zorunlu; libm portlarinin tek fma'si)
     "src/sys/libc.sats",        # libm, sscanf
     "src/sys/libc.dats",        # heap, zaman (gettimeofday, nanosleep), getenv, stderr
     "src/sys/text_io.dats",     # snprintf (arguman turu basina bir baglama)

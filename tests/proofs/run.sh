@@ -54,7 +54,7 @@ if [ "$KEEP" -eq 1 ]; then echo "proofs: calisma dizini $WORK (silinmez)"; else 
 T0=$(date +%s)
 
 # Ispatlarin dayandigi ATS birimleri: C'leri uygulamanin derlemesiyle ayni patsopt bayraklariyla uretilir.
-UNITS=(src/sys/nzfloat.dats src/draw_engine/color.dats src/draw_engine/mapping.dats src/draw_engine/brush.dats
+UNITS=(src/sys/nzfloat.dats src/sys/fmath.dats src/draw_engine/color.dats src/draw_engine/mapping.dats src/draw_engine/brush.dats
        src/canvas/dab_pure.dats src/canvas/view_pure.dats src/canvas/stroke_pure.dats src/x11/xi2_pure.dats
        src/ui/layout.dats src/canvas/canvas.dats src/ui/session.dats src/ui/state.dats src/ui/palette.dats
        src/ui/slider_id.dats src/ui/sidebar_state.dats src/brushes/catalog.dats src/effect/need.dats
@@ -88,6 +88,10 @@ MP_SYSFLAGS_CBMC=()
 for ((i = 0; i < ${#MP_SYSFLAGS[@]}; i++)); do
   if [ "${MP_SYSFLAGS[$i]}" = "-include" ]; then
     i=$((i + 1)); printf '#include <%s>\n' "${MP_SYSFLAGS[$i]}" >> "$WORK/mp_sys.h"
+  elif [[ "${MP_SYSFLAGS[$i]}" == -m* || "${MP_SYSFLAGS[$i]}" == -f* ]]; then
+    # kod uretimi bayraklari (-mfma, -ffp-contract=off) CBMC'de yoktur; CBMC fma'yi kendi bit-kesin modeliyle cozer,
+    # kaynastirma yapmaz (her islem ayri yuvarlanir: -ffp-contract=off ile ayni anlam)
+    continue
   else
     MP_SYSFLAGS_CBMC+=("${MP_SYSFLAGS[$i]}")
   fi

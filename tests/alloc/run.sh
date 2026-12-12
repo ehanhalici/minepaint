@@ -39,7 +39,7 @@ directive() { sed -n "s|^// $2: ||p" "$1" | head -n 1; }
 
 # Ortak birimler (bir kez): sys/libc.dats, sys/effect_root.dats, sys/nzfloat.dats.
 COMMON=()
-for d in src/sys/libc.dats src/sys/ret.dats src/sys/effect_root.dats src/sys/nzfloat.dats; do
+for d in src/sys/libc.dats src/sys/ret.dats src/sys/effect_root.dats src/sys/nzfloat.dats src/sys/fmath.dats; do
   b="$(basename "$d" .dats)"
   if ! patsopt "${INCLUDES[@]}" -o "$WORK/${b}_dats.c" -d "$d" > "$WORK/out" 2>&1; then
     echo "FAIL $d: patsopt"; head -n 15 "$WORK/out"; exit 1

@@ -43,7 +43,7 @@ UNITS=(src/draw_engine/brush.dats src/draw_engine/draw_engine.dats src/draw_engi
        src/brushes/catalog.dats src/brushes/classic.dats src/brushes/deevad.dats src/brushes/dieterle.dats
        src/brushes/experimental.dats src/brushes/favorites.dats src/brushes/ramon.dats src/brushes/tanda.dats
        src/brushes/kaerhon.dats src/effect/need.dats
-       src/sys/libc.dats src/sys/ret.dats src/sys/text_io.dats src/sys/nzfloat.dats)
+       src/sys/libc.dats src/sys/ret.dats src/sys/text_io.dats src/sys/nzfloat.dats src/sys/fmath.dats)
 while IFS= read -r f; do
   [ "$f" = src/ui/render_gl.dats ] || UNITS+=("$f")
 done < <(find src/ui -name '*.dats' | sort)

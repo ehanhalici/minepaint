@@ -111,7 +111,8 @@ SHELL_FACE_MODULES = ("gl", "x11", "window", "canvas", "ui", "app")
 # siniflanir (None yok). PURE_MODULES altindaki her dosya ve asagidaki saf src/sys dosyalari saftir. Buralardaki her fun/fn/fnx bildirimi ve tanimi (extern, sablon, yerel dahil; prfun/
 # prfn haric) EFFECT_ALLOWED'den acik bir etki annotasyonu tasir; tip denetleyicisi cagri uyumunu denetler.
 PURE_SYS_FILES = ("src/sys/airlock.sats", "src/sys/airlock.hats", "src/sys/arena.hats", "src/sys/bounded_int.sats",
-                  "src/sys/bounded_int.hats", "src/sys/buf.sats", "src/sys/libc.sats", "src/sys/nzfloat.sats",
+                  "src/sys/bounded_int.hats", "src/sys/buf.sats", "src/sys/fmath.sats", "src/sys/fmath.dats",
+                  "src/sys/libc.sats", "src/sys/nzfloat.sats",
                   "src/sys/nzfloat.dats", "src/sys/ret.sats", "src/sys/ret.dats", "src/sys/screen_px.sats", "src/sys/text_io.sats", "src/sys/text_io.dats")
 EFFECT_ALLOWED = ("<>", "<!wrt>")
 # Kabuk dosyalari (canvas'in `*_pure` / saf veri yuzu disindakiler, ui/render_gl.dats + ui/ui.sats, GL baglamalari

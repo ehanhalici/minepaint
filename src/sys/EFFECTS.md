@@ -26,7 +26,7 @@ maskelenemez.
   `src/` altindaki HER dosyada her `fun`/`fn`/`fnx` bildirimi ve tanimi (extern, sablon, yerel dahil) dosyanin
   sinifinin (`check_modules.effect_class`: saf / kabuk, asagidaki tablolar) izin verdigi acik bir kumeyi tasir;
   `ntm` yalniz `NTM_CHAIN` girdilerinde. Saf `src/sys` dosyalari `PURE_SYS_FILES` (`sys/airlock.{sats,hats}`,
-  `sys/arena.hats`, `sys/bounded_int.{sats,hats}`, `sys/buf.sats`, `sys/libc.sats`, `sys/nzfloat.{sats,dats}`,
+  `sys/arena.hats`, `sys/bounded_int.{sats,hats}`, `sys/buf.sats`, `sys/fmath.{sats,dats}`, `sys/libc.sats`, `sys/nzfloat.{sats,dats}`,
   `sys/ret.{sats,dats}`, `sys/screen_px.sats`, `sys/text_io.{sats,dats}`); kalan `src/sys` kabuktur.
 - Negatif testler: `tests/negative/effect_*.dats` (saf cekirdek, sahne, ui, `step_pure`, `ntm` sizmasi).
 
@@ -35,7 +35,9 @@ maskelenemez.
 Bir `mac#`/`ext#` C baglamasinin annotasyonu denetlenmez; C govdesi hakkinda bir iddiadir.
 
 `:<>` (yan etkisiz, yalniz argumanlarini okur):
-- `sys/libc.sats` `expf`, `logf`, `fabsf`, `fmodf`, `powf`, `hypotf`, `cosf`, `sinf`, `sqrtf`, `floorf`: libm saf
+- `sys/fmath.dats` `mp_fma` (`__builtin_fma`): `-mfma` zorunlu bayragiyla tek vfmadd komutu; libm'e dusmez, errno yok.
+  `expf`, `floorf`, `fabsf` baglama degildir: `sys/fmath.sats` `fm_expf`, `fm_floorf`, `fm_fabsf` ATS portlaridir.
+- `sys/libc.sats` `logf`, `fmodf`, `powf`, `hypotf`, `cosf`, `sinf`, `sqrtf`: libm saf
   matematik; `errno` yazabilir ama ATS onu okumaz (`math_errhandling` etkisi gozlenmez), FPU kipi sabit (G30).
 - `sys/nzfloat.dats` `mp_nzf_div_float`, `mp_nzf_div_double` (`atspre_g0float_div_*`): kayan bolme, durum yok.
 - `sys/bounded_int.hats` `mp_proved_{add,sub,mul,neg,div,nmod}_int` (`atspre_g0int_*_int32`): tamsayi islemi.

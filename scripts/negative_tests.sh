@@ -77,7 +77,7 @@ if command -v clang > /dev/null 2>&1; then
           "${SAN[@]}")
   COMMON=()
   common_ok=1
-  for d in src/sys/libc.dats src/sys/ret.dats src/sys/effect_root.dats src/sys/text_io.dats src/sys/nzfloat.dats; do
+  for d in src/sys/libc.dats src/sys/ret.dats src/sys/effect_root.dats src/sys/text_io.dats src/sys/nzfloat.dats src/sys/fmath.dats; do
     b="$(basename "$d" .dats)"
     if ! patsopt "${INCLUDES[@]}" -o "$WORK/common_${b}_dats.c" -d "$d" > "$WORK/out" 2>&1; then
       echo "FAIL $d: patsopt (ortak birim)"; head -n 15 "$WORK/out"; common_ok=0; break

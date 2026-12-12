@@ -45,7 +45,7 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-xi2.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 UNITS=(src/x11/xi2.dats src/x11/xi2_pure.dats src/x11/xi2_axis.dats src/x11/xlib_copy.dats src/window/input.dats
-       src/sys/libc.dats src/sys/ret.dats src/sys/effect_root.dats src/sys/text_io.dats src/sys/nzfloat.dats)
+       src/sys/libc.dats src/sys/ret.dats src/sys/effect_root.dats src/sys/text_io.dats src/sys/nzfloat.dats src/sys/fmath.dats)
 CS=()
 for d in "${UNITS[@]}"; do
   b="$(basename "$d" .dats)"

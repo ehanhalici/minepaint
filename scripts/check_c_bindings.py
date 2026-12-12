@@ -14,7 +14,8 @@ tamsayi 32, char/uchar/byte -> 8, lint/ulint/llint/size_t/ssize_t -> 64, float/d
 ptr/string/soyut kutulu tipler (abstype/absvtype/datatype/datavtype) -> isaretci, @(...)/@{...} -> yapi.
 
 Kurallar:
-  B001 cozulemeyen sembol (C'de bildirim yok)
+  B001 cozulemeyen sembol (C'de bildirim yok); derleyici yerlesigi (`__builtin_*`) yalniz C_BUILTINS tablosundan, imzasi
+       tablodaki libm ikizinin bildirimiyle denetlenir; bayat C_BUILTINS satiri da B001
   B002 fonksiyon-benzeri makroya baglama (C_MACRO_BINDINGS listesinde gerekceyle degilse); listede olup
        artik makro olmayan satir da hatadir
   B003 parametre sayisi farkli (degisken arguman listeli C'de sabit parametreler)
@@ -65,6 +66,13 @@ RULE_MODE = {"B001": "block", "B002": "block", "B003": "block", "B004": "block",
 C_MACRO_BINDINGS = {
 }
 
+# Derleyici yerlesiklerine (`__builtin_*`) baglamalar: clang AST'inde bildirimleri yoktur; imza ayni anlamli libm islevinin
+# (math.h, c_sysflags.txt `-include math.h`) bildirimiyle denetlenir. Yerlesik adi -> (imza ikizi, gerekce). Yalniz bu
+# tablodakiler (kullanici onayli) baglanabilir: tabloda olmayan `__builtin_` baglamasi ve eslesen baglamasi kalmayan satir B001.
+C_BUILTINS = {
+    "__builtin_fma": ("fma", "sys/fmath.dats mp_fma: -mfma (c_sysflags.txt, zorunlu) altinda tek vfmadd komutu; libm'e dusmez"),
+}
+
 # B009: etki eki "tum etkiler"den az olan (yani `:<>`, `:<!wrt>` ya da baska bir acik kume) ve ATS'te gerceklenmeyen
 # baglamalarin tek tablosu. Anahtar: ATS adi (C adi degil: sscanf_*, c_snprintf_* ve atspre_* makrolari birden cok farkli
 # ATS imzasinin ayni C adina baglanir; her imzanin etki iddiasi ayri olculur). Deger: (izinli etki eki, C tarafinin iddiayi
@@ -81,8 +89,10 @@ _SNPRINTF = (":<!wrt>", "yalniz verilen tampona (en cok n bayt) yazar; bicim <->
 _GETTER = (":<>", "Display alanini okuyan istemci tarafi islev (sunucuya gitmez); odunc alinan canli Display ister")
 EFFECT_CLAIMS = {
     # libm (sys/libc.sats)
-    "expf": _LIBM, "logf": _LIBM, "fabsf": _LIBM, "fmodf": _LIBM, "powf": _LIBM, "hypotf": _LIBM, "cosf": _LIBM,
-    "sinf": _LIBM, "sqrtf": _LIBM, "floorf": _LIBM,
+    "logf": _LIBM, "fmodf": _LIBM, "powf": _LIBM, "hypotf": _LIBM, "cosf": _LIBM, "sinf": _LIBM, "sqrtf": _LIBM,
+    # derleyici yerlesigi (sys/fmath.dats; expf/floorf/fabsf ATS'e tasindi)
+    "mp_fma": (":<>", "__builtin_fma: -mfma (cmake/c_sysflags.txt, zorunlu) altinda tek vfmadd komutu, tek yuvarlama; "
+                      "libm'e dusmez, errno yazmaz, bellege dokunmaz"),
     # sscanf / snprintf / dizge / bellek kopyalama
     "sscanf_i": _SSCANF, "sscanf_f": _SSCANF, "sscanf_fff": _SSCANF, "sscanf_ifff": _SSCANF,
     "c_snprintf_d": _SNPRINTF, "c_snprintf_i": _SNPRINTF, "c_snprintf_ddd": _SNPRINTF, "c_snprintf_iddd": _SNPRINTF,
@@ -753,6 +763,7 @@ def main(argv):
         out.append((rule, b[0], "%s %s:%d %s -> %s: %s" % (rule, b[0], b[1], b[3], b[4], msg)))
 
     seen_macro = set()
+    seen_builtin = set()
     for b in binds:
         r, line, kind, name, cname, ptypes, ret, tyvars, effect = b
         ty.tyvars = tyvars
@@ -775,6 +786,13 @@ def main(argv):
             target = mk[1]
             mk = macros.get(target)
             hops += 1
+        if target.startswith("__builtin_"):
+            brow = C_BUILTINS.get(target)
+            if brow is None:
+                add("B001", b, "derleyici yerlesigi C_BUILTINS tablosunda yok")
+                continue
+            seen_builtin.add(target)
+            target = brow[0]
         f = funcs.get(target)
         if f is None:
             add("B001", b, "C bildirimi bulunamadi")
@@ -805,6 +823,8 @@ def main(argv):
             elif a[0] == "int" and a[2] != c[2]:
                 notes.append("not %s:%d %s -> %s: %s isaret farki (ATS %s, C %s)" % (
                     r, line, name, cname, lab, "isaretsiz" if a[2] else "isaretli", "isaretsiz" if c[2] else "isaretli"))
+    for cname in sorted(set(C_BUILTINS) - seen_builtin):
+        out.append(("B001", "", "B001 C_BUILTINS bayat satir: %s eslesen baglama yok" % cname))
     for cname, why in C_MACRO_BINDINGS.items():
         if macros.get(cname, ("", ""))[0] != "func":
             out.append(("B002", "", "B002 C_MACRO_BINDINGS bayat satir: %s artik fonksiyon-benzeri makro degil" % cname))

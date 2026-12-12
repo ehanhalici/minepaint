@@ -705,6 +705,15 @@ yazılır, çıkış kodunu etkilemez) ve ihlal 0'a inince `"block"` yapılır; 
 engelleyici koşar. Biçimlendirme: `tests/ast_fixtures` ve `tests/rule_fixtures/r18_cap_auth.dats`
 bilerek biçimlendirilmez (kapıların girdisidir).
 
+### Hedef işlemci tabanı (kullanıcı kararı, 2026-12-12)
+
+- Taban **x86-64-v3** (yaklaşık 2013 ve sonrası: Intel Haswell, AMD Excavator/Zen): AVX2, FMA, BMI2 var sayılır.
+  Daha eski işlemciler (2010 öncesi kesinlikle, 2010–2012 FMA'sız kuşak da) desteklenmez; geriye uyum için yedek
+  yol, çalışma zamanı işlemci sorgusu ya da ikinci kod yolu yazılmaz.
+- `-mfma` zorunlu derleme bayrağıdır: `fma` yerleşiği (`__builtin_fma`) her zaman tek `vfmadd` komutudur, libm'e
+  ya da yazılım yedeğine düşmez. ATS'e taşınan libm fonksiyonlarının (Faz 6) bit bit aynılığı bu tabana dayanır.
+- Plan ve yeni kod bu tabanı varsayar; tabanı genişletmek (eski işlemci desteği) kullanıcı kararıdır.
+
 ### Onaylı istisnalar (kullanıcı kararı; genişletmek tasarım kararı ister)
 
 - **Aksiyom yok (G02):** `praxi`, genel kanıt üreticisi (`cap_mint`/`cap_burn`) ve yetki önermesi

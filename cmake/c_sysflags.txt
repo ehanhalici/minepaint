@@ -6,6 +6,13 @@
 # (scripts/cflags.sh ve scripts/cflags.py bu dosyayi okur). src/ altinda elle yazilmis C yoktur: `-include` yalniz sistem basliklaridir.
 # -DATS_MEMALLOC_LIBC: ATS_MALLOC/ATS_CALLOC/ATS_REALLOC/ATS_MFREE arac zincirinin libc ayiricisidir
 # ($PATSHOME/ccomp/runtime/pats_ccomp_memalloc_libc.h; hata: stderr'e mesaj + exit(1)). Sizinti denetimi LeakSanitizer'dir.
+# -mfma ZORUNLU (hedef islemci tabani x86-64-v3): sys/fmath.dats'in `mac#__builtin_fma` baglamasi her derlemede (Debug -O0
+# dahil) tek vfmadd komutuna iner; bayraksiz derlemede libm fma'ya duserdi. Eski islemciler icin geri donus yolu yoktur.
+-mfma
+# -ffp-contract=off: -mfma ile clang'in varsayilan `a * b + c` birlestirmesi (contract=on) gercek FMA'ya iner. Uygulama
+# ikilisi (Release) bu bayrakla ve bayraksiz BAYT BAYT aynidir (uretilen C'de birlestirilen ifade yok); ama test suruculeri
+# (tests/engine/engine_trace.c `x0 + 3.1f * i` ...) birlestirilip girdileri degistirirdi. Tek FMA kaynagi acik mp_fma'dir.
+-ffp-contract=off
 -D_GNU_SOURCE
 -DGL_GLEXT_PROTOTYPES
 -DATS_MEMALLOC_LIBC

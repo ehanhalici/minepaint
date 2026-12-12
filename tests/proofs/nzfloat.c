@@ -6,6 +6,7 @@
    uzerinden. */
 #include "proof.h"
 #include "sys_nzfloat_dats.c"
+#include "sys_fmath_dats.c" /* float_floor_try/_sat fm_floorf cagirir (sys/fmath.dats) */
 
 typedef __typeof__(S_posf_gt_test(0.0f, TAG(0))) bool_nzf;
 typedef __typeof__(S_float_trunc_try(0.0f, 0)) bool_int;
@@ -280,7 +281,7 @@ void p_float_trunc_try(void) { /* {m:nat | m <= 2^24} */
   MP_END();
 }
 
-/* Taban: floorf(x) sonlu ve [-m, m]'deyse floor(x); CBMC'nin floorf modeli (ARAC). m <= 2^30 + 1024. */
+/* Taban: floorf(x) sonlu ve [-m, m]'deyse floor(x); taban artik sys/fmath.dats fm_floorf (ATS kodu, CBMC uretilen C uzerinde denetler). m <= 2^30 + 1024. */
 void p_float_floor_try(void) { /* {m:nat | m <= 2^30 + 1024} */
   float x = nondet_float();
   int m = nondet_int();

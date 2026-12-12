@@ -13,6 +13,7 @@ staload "draw_engine/state_id.sats"
 staload "draw_engine/input_id.sats"
 staload "draw_engine/helpers.sats"
 staload "sys/libc.sats"
+staload "sys/fmath.sats"
 staload "sys/nzfloat.sats"
 staload "draw_engine/rng.sats"
 staload "draw_engine/brush_settings.sats"
@@ -395,7 +396,7 @@ in
 end
 
 fn speed_input(gamma_log: float, speed: float):<> float = let
-    val gamma = expf(gamma_log)
+    val gamma = fm_expf(gamma_log)
     val c1 = logf(f_add(45.0f, gamma))
     val m = f_mul(0.015f, f_add(45.0f, gamma))
     val q = f_sub(0.5f, f_mul(m, c1))
@@ -407,14 +408,14 @@ end
 
 fn viewzoom_input(base_log: float, zoom: float):<> float = let
     val z = posf_floor(zoom, FL_0_01())
-    val base_r = posf_floor(expf(base_log), FL_1e_6())
+    val base_r = posf_floor(fm_expf(base_log), FL_1e_6())
 in
     f_sub(base_log, logf(nzf_div(nzf_val(base_r), z)))
 end
 
 fn grid_coord(pos: float, scale: float, axis_scale: float):<> float = let
     val scaled = posf_floor(f_mul(scale, 256.0f), FL_1e_4())
-    val mag = fabsf(f_mul(pos, axis_scale))
+    val mag = fm_fabsf(f_mul(pos, axis_scale))
     val wrapped = fmodf(mag, nzf_val(scaled))
     val v = f_mul(nzf_div(wrapped, scaled), 256.0f)
 in
@@ -523,7 +524,7 @@ in
 end
 
 fn count_dabs_to(b: BIx, x: float, y: float, dt: float, bs: &BrushRec):<!wrt> float = let
-    val base_radius = clamp_radius(expf(base_of(b, SetRadiusLogarithmic(), bs)))
+    val base_radius = clamp_radius(fm_expf(base_of(b, SetRadiusLogarithmic(), bs)))
     val actual_rad = ensure_actual_radius(b, base_radius, bs)
     val dx = f_sub(x, st_get(b, StX(), bs))
     val dy = f_sub(y, st_get(b, StY(), bs))
@@ -545,8 +546,8 @@ fn populate_input_buffer(
     base_radius_log: float,
     bs: &BrushRec
 ):<!wrt> void = let
-    val gain = expf(base_of(b, SetPressureGainLog(), bs))
-    val gscale = expf(val_of(b, SetGridmapScale(), bs))
+    val gain = fm_expf(base_of(b, SetPressureGainLog(), bs))
+    val gscale = fm_expf(val_of(b, SetGridmapScale(), bs))
     val () = in_set(in_p, InPressure(), f_mul(cur_p, gain))
     val () =
         in_set(in_p, InRandom(), g0float2float_double_float(rng_double_next(rng_of(b), bs.g_rngs)))
@@ -624,7 +625,7 @@ end
 
 // Adimin gercek yaricapi (hesaplanmis ayardan, kirpilmis: NzF(1)).
 fn step_radius(b: BIx, bs: &BrushRec):<> PosF =
-    clamp_radius(expf(val_of(b, SetRadiusLogarithmic(), bs)))
+    clamp_radius(fm_expf(val_of(b, SetRadiusLogarithmic(), bs)))
 
 // Adimin geometrisini durumlara yazar; yaricap cagirandan gelir (motion_step ayni degeri dab'a tipli verir, durum
 // yuvasindan geri okumaz).
@@ -711,7 +712,7 @@ end
 fn dab_jitter(b: BIx, bs: &BrushRec):<!wrt> @(float, float) = let
     val jitter = val_of(b, SetOffsetByRandom(), bs)
     val amp = if g0float_gt(jitter, 0.0f) then jitter else 0.0f
-    val spread = f_mul(amp, expf(base_of(b, SetRadiusLogarithmic(), bs)))
+    val spread = f_mul(amp, fm_expf(base_of(b, SetRadiusLogarithmic(), bs)))
 in
     if g0float_gt(amp, 0.0f) then let
         val jx = f_mul(rand_gauss(rng_of(b), bs.g_rngs), spread)
@@ -773,7 +774,7 @@ fn restart_stroke(b: BIx, x: float, y: float, p_clean: float, bs: &BrushRec):<!w
     val () = st_set(b, StActualY(), y, bs)
     val () = st_set(b, StPressure(), p_clean, bs)
     val () = st_set(b, StStroke(), 1.0f, bs)
-    val () = radius_store(b, clamp_radius(expf(base_of(b, SetRadiusLogarithmic(), bs))), bs)
+    val () = radius_store(b, clamp_radius(fm_expf(base_of(b, SetRadiusLogarithmic(), bs))), bs)
 in
     seed_dab_rates(b, bs)
 end
