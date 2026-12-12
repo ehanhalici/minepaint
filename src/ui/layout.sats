@@ -59,7 +59,10 @@ fun hit_collapse(mx: LocalPx, my: ScreenPos):<> bool = "ext#ui_hit_collapse"
 fun hit_hue(mx: LocalPx, my: ScreenPos):<> bool = "ext#ui_hit_hue"
 fun hit_sv(mx: LocalPx, my: ScreenPos):<> bool = "ext#ui_hit_sv"
 fun hit_reset(mx: LocalPx, my: ScreenPos):<> bool = "ext#ui_hit_reset"
-fun hit_swatch(mx: LocalPx, my: ScreenPos):<> @(bool, [i:nat | i < 12] int(i)) = "ext#ui_hit_swatch"
+fun hit_swatch(
+    mx: LocalPx,
+    my: ScreenPos
+):<> [b:bool][i:nat | i < 12; b || i == 0] @(bool(b), int(i)) = "ext#ui_hit_swatch"
 fun hit_slider(mx: LocalPx, my: ScreenPos):<> @(bool, SliderId) = "ext#ui_hit_slider"
 fun hit_tab(mx: LocalPx, my: ScreenPos):<> @(bool, BrushGroup) = "ext#ui_hit_tab"
 // Firca listesi satiri: panel yuksekligi ph, kaydirma ve gruptaki firca sayisi n ile; bos satir isabet degil.
@@ -70,7 +73,7 @@ fun hit_brush_row{n:nat}(
     ph: ScreenExtent,
     scroll: ScrollPos,
     n: int(n)
-):<> @(bool, [k:nat | k < n || k == 0] int(k)) = "ext#ui_hit_brush_row"
+):<> [b:bool][k:nat | k < n || k == 0; b || k == 0] @(bool(b), int(k)) = "ext#ui_hit_brush_row"
 fun hit_brush_window(
     mx: LocalPx,
     my: ScreenPos,

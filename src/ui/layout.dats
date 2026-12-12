@@ -223,7 +223,9 @@ implement hit_sv(mx, my) = in_rect(mx, my, sv_irect(0, PANEL_W_PX))
 implement hit_reset(mx, my) = in_rect(mx, my, reset_irect(0))
 
 implement hit_swatch(mx, my) = let
-    fun loop{i:nat | i <= 12} .<12-i>. (i: int(i)):<> @(bool, [k:nat | k < 12] int(k)) =
+    fun loop{i:nat | i <= 12} .<12-i>. (
+        i: int(i)
+    ):<> [b:bool][k:nat | k < 12; b || k == 0] @(bool(b), int(k)) =
         if i < 12 then
             if in_rect(mx, my, swatch_irect(0, i)) then
                 @(true, i)
@@ -269,7 +271,9 @@ implement hit_brush_row(mx, my, ph, scroll, n) = let
     val panel = brush_panel_irect(0, PANEL_W_PX, ph)
     val [v:int] vis = list_visible(ph)
 
-    fun row_at{k:nat | k <= v} .<v-k>. (k: int(k)):<> @(bool, [r:nat | r < v] int(r)) =
+    fun row_at{k:nat | k <= v} .<v-k>. (
+        k: int(k)
+    ):<> [b:bool][r:nat | r < v; b || r == 0] @(bool(b), int(r)) =
         if k < vis then
             if my < (brush_row_irect(0, k + 1)).y then
                 @(true, k)

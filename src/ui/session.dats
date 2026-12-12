@@ -48,10 +48,11 @@ end
 // --- Ayristirma ve uygulama: satir -> dogrulanmis deger -> durum ---
 // Satir bir kez ayristirilir: anahtar eslesirse deger aralik tipine/denetimine alinir; gecerli deger HEMEN duruma
 // yazilir (tipli uygulayicilar yukarida), gecersiz deger sessizce kirpilmaz, satir reddedilir ve varsayilan korunur.
-// Sonuc DUZ bir kayittir (satir basina kutu yok): matched = anahtar eslesti, rejected = deger reddedildi (why).
-typedef LineResult = @{
-    matched = bool,
-    rejected = bool,
+// Sonuc DUZ bir kayittir (satir basina kutu yok): matched = anahtar eslesti, rejected = deger reddedildi (why);
+// rejected ancak matched ise dogru olabilir (tipte: m || ~r).
+typedef LineResult = [m:bool][r:bool | m || ~r] @{
+    matched = bool(m),
+    rejected = bool(r),
     why = SessionReject
 }
 
