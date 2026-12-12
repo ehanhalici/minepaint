@@ -22,14 +22,14 @@ fun layer_find_tile{l:nat | l < LAYER_CAP}(
     tx: TileCoord,
     ty: TileCoord,
     la: !LayerArena
-):<> @(bool, TileIx) = "ext#layer_find_tile"
+):<> [b:bool][t:nat | t < TILE_ARR; b || t == 0] @(bool(b), int(t)) = "ext#layer_find_tile"
 // Katman dolu (MAX_TILES) ise @(false, 0): tile olusturulmaz (karar saf: tile_pure.sats tile_create_plan).
 fun layer_get_or_create_tile{l:nat | l < LAYER_CAP}(
     gio: !GL_IO | l: CanvasId(l),
     tx: TileCoord,
     ty: TileCoord,
     la: !LayerArena
-):<!exn,!ref,!wrt> @(bool, TileIx) = "ext#layer_get_or_create_tile"
+):<!exn,!ref,!wrt> [b:bool][t:nat | t < TILE_ARR; b || t == 0] @(bool(b), int(t)) = "ext#layer_get_or_create_tile"
 fun layer_draw_tiles{l:nat | l < LAYER_CAP}(
     gio: !GL_IO | l: CanvasId(l),
     view: ViewRect,

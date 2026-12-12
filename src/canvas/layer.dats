@@ -66,7 +66,12 @@ end
 
 // Yuva c = canvas c'nin katmani: katman islemleri canvas tutamacini alir, yuva indeksini canvas_index okur (ters yon,
 // int'ten tutamac, yoktur).
-fn find_tile(l: LIx, tx: TileCoord, ty: TileCoord, ls: &LayerRec):<> @(bool, TileIx) =
+fn find_tile(
+    l: LIx,
+    tx: TileCoord,
+    ty: TileCoord,
+    ls: &LayerRec
+):<> [b:bool][t:nat | t < TILE_ARR; b || t == 0] @(bool(b), int(t)) =
     tile_lookup(ls.g_table, ls.g_tx, ls.g_ty, l, tx, ty)
 
 implement layer_find_tile(c, tx, ty, la) = let
@@ -137,14 +142,15 @@ fn create_tile(
     tx: TileCoord,
     ty: TileCoord,
     ls: &LayerRec
-):<!exn,!ref,!wrt> @(bool, TileIx) = let
+):<!exn,!ref,!wrt> [b:bool][t:nat | t < TILE_ARR; b || t == 0] @(bool(b), int(t)) = let
     val plan = tile_create_plan(ls.g_table, l, arrayptr_get_at(ls.g_lcount, l), tx, ty)
 in
     if plan.ok then let
         val @(tex, fbo) = init_tile_texture_and_fbo(gio | )
         val () = commit_tile(l, plan, tx, ty, tex, fbo, ls)
+        val tile = plan.tile
     in
-        @(true, plan.tile)
+        @(true, tile)
     end else
         @(false, 0)
 end

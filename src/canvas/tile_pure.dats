@@ -72,7 +72,7 @@ fun probe_free{i:nat | i <= TABLE_SIZE} .<TABLE_SIZE-i>. (
     l: LIx,
     h0: SlotIx,
     i: int(i)
-):<> @(bool, SlotIx) =
+):<> [b:bool][s:nat | s < TABLE_SIZE; b || s == 0] @(bool(b), int(s)) =
     if i < TABLE_SIZE then let
         val s = probe_slot(h0, i)
     in

@@ -32,16 +32,17 @@ fun tile_lookup(
     l: LIx,
     tx: TileCoord,
     ty: TileCoord
-):<> @(bool, TileIx)
+):<> [b:bool][t:nat | t < TILE_ARR; b || t == 0] @(bool(b), int(t))
 
 // Tile olusturma karari (GL'den ONCE): katman dolu degilse (n < MAX_TILES) ve tabloda bos yuva varsa
 // ok = true, yeni tile tutamaci, yazilacak yuva ve yeni sayac. Aksi halde ok = false (tipli ret: tile olusturulmaz,
 // dab o tile'a cizilmez; eskiden tablo dolulugu olumcul duruyordu). Kabuk ok iken GL dokusunu/FBO'sunu
 // kurar, sonra tile_commit_slot ile tabloya yazar ve sayaci next_count yapar.
-typedef TileCreatePlan = @{
-    ok = bool,
+// Tipte: ok = false ise slot = 0 (tile ve next_count ret kolunda bos degil: tile = tile_idx(l, n), next_count = n).
+typedef TileCreatePlan = [b:bool][s:nat | s < TABLE_SIZE; b || s == 0] @{
+    ok = bool(b),
     tile = TileIx,
-    slot = SlotIx,
+    slot = int(s),
     next_count = TileCount
 }
 

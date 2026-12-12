@@ -143,10 +143,14 @@ fun hist_commit(h: !Hist):<!wrt> CommitResult
 
 // Geri al / yinele: found = false ise kayit yoktur (pstart = pcount = 0); aksi halde kayit araligi (yama halkasinda
 // pstart'tan pcount yama) ve imlec bir kayit hareket etmistir. Kabuk araligin her yamasini tile ile takas eder.
-typedef EntryRange = @{
-    found = bool,
-    pstart = PatchIx,
-    pcount = PatchCount
+// Tipte: found = false ise pstart = pcount = 0 (b || ...).
+typedef EntryRange = [b:bool][s:nat | s < PATCH_CAP][c:nat |
+    c <= PATCH_CAP;
+    b || (s == 0 && c == 0)
+] @{
+    found = bool(b),
+    pstart = int(s),
+    pcount = int(c)
 }
 
 fun hist_undo(h: !Hist):<!wrt> EntryRange
