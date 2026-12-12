@@ -14,7 +14,10 @@ staload "sys/nzfloat.sats"
 #define BUTTON_CODE_MAX 255
 typedef ButtonCode = [b:nat | b <= BUTTON_CODE_MAX] int(b)
 
-fun button_code_try(btn: int):<> @(bool, ButtonCode)
+// Ret kolunda dolgu degeri bayrakla tipte bagli: bayrak `bool(b)`, deger `int(k)`, b || k == 0 (sys/arena.hats NatTry kalibi).
+typedef ButtonCodeTry = [b:bool][k:nat | k <= BUTTON_CODE_MAX; b || k == 0] @(bool(b), int(k))
+
+fun button_code_try(btn: int):<> ButtonCodeTry
 
 // Pencere (canvas_w x canvas_h) icin glOrtho genislik/yukseklik argumanlari.
 fun canvas_ortho_extent(w: ScreenExtent, h: ScreenExtent):<> @(double, double)

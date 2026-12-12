@@ -36,7 +36,8 @@ fun app_wm_delete(app: !MpApp):<!wrt> ulint = "ext#app_wm_delete"
 
 // Bekleyen olay sayisi (XPending) dis veridir: sinirda bir kez dogal sayiya ayristirilir. @(false, 0) = negatif
 // sayi reddedildi; cagiran (events.dats) loglar ve o karede olay bosaltmaz.
-typedef PendingRead = @(bool, [n:nat] int(n))
+// Dolgu degeri bayrakla tipte bagli (b || n == 0; sys/arena.hats NatTry ile ayni sekil).
+typedef PendingRead = [b:bool][n:nat | b || n == 0] @(bool(b), int(n))
 
 fun app_pending(xio: !X_IO | app: !MpApp):<!exn,!ref,!wrt> PendingRead = "ext#app_pending"
 // Siradaki olay cagiranin XEvent degiskenine okunur (XNextEvent; dunya kutusundaki alan: tahsis yok). XNextEvent'in

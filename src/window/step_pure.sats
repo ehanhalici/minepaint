@@ -78,7 +78,8 @@ typedef PeekInfo = @{
 }
 
 // Bekleyen olay sayisi (XPending) sinirda dogal sayiya ayristirilmis haliyle gelir: @(false, 0) = negatif sayi.
-typedef PendingCount = @(bool, [n:nat] int(n))
+// Dolgu degeri bayrakla tipte bagli: bayrak `bool(b)`, deger `int(n)`, b || n == 0 (sys/arena.hats NatTry ile ayni sekil).
+typedef PendingCount = [b:bool][n:nat | b || n == 0] @(bool(b), int(n))
 
 // --- Model (uygulama durumu; duz, yiginda/kutuda) ---
 datatype AppPhase =

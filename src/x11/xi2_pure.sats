@@ -102,4 +102,7 @@ fun xi2_card16_try(i: int):<> @(Card16Verdict, Xi2Card16) = "ext#xi2_card16_try"
 #define XI2_MASK_BITS_MAX 2097120
 typedef Xi2MaskLen = [n:nat | n <= XI2_MASK_LEN_MAX] int(n)
 
-fun xi2_mask_len_try(i: int):<> @(bool, Xi2MaskLen) = "ext#xi2_mask_len_try"
+// Dolgu degeri bayrakla tipte bagli: bayrak `bool(b)`, deger `int(n)`, b || n == 0 (sys/arena.hats NatTry kalibi).
+typedef Xi2MaskLenTry = [b:bool][n:nat | n <= XI2_MASK_LEN_MAX; b || n == 0] @(bool(b), int(n))
+
+fun xi2_mask_len_try(i: int):<> Xi2MaskLenTry = "ext#xi2_mask_len_try"
