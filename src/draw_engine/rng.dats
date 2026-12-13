@@ -4,6 +4,7 @@
 // Ham ptr, sinir hava kilidi ve olumcul dal yok: her indeks ve dongu siniri tipte kanitlidir.
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
+#include "sys/narrow.hats"
 #include "sys/bounded_int.hats"
 
 staload "draw_engine/rng.sats"
@@ -374,5 +375,5 @@ implement rand_gauss(h, rs) = let
     val sum = s1 + s2 + s3 + s4
     val res: double = sum * 1.73205080757 - 3.46410161514
 in
-    g0float2float_double_float(res)
+    double2float_round(res)
 end

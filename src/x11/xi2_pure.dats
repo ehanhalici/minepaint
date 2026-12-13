@@ -4,6 +4,7 @@
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
+#include "sys/narrow.hats"
 #include "sys/airlock.hats"
 staload "sys/nzfloat.sats"
 staload "x11/xi2_pure.sats"
@@ -72,7 +73,7 @@ implement pressure_normalize(raw_val, min_v, max_v) = let
     (* clamp: ust sinir, ayni olcek politikasi *)
     val cl2 = if g0float_gt(cl1, 1.0) then 1.0 else cl1
 in
-    g0float2float_double_float(cl2)
+    double2float_round(cl2)
 end
 
 implement xi2_ev_kind_of(evtype) =

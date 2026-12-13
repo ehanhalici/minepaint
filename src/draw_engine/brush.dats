@@ -2,6 +2,7 @@
 // Brush records live in a linear arena (BrushArena, owned by the canvas arena; freed at shutdown).
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
+#include "sys/narrow.hats"
 #include "sys/bounded_int.hats"
 #include "./minepaint_types.hats"
 #include "sys/airlock.hats"
@@ -554,7 +555,7 @@ fn populate_input_buffer(
     val gscale = fm_expf(val_of(b, SetGridmapScale(), bs))
     val () = in_set(in_p, InPressure(), f_mul(cur_p, gain))
     val () =
-        in_set(in_p, InRandom(), g0float2float_double_float(rng_double_next(rng_of(b), bs.g_rngs)))
+        in_set(in_p, InRandom(), double2float_round(rng_double_next(rng_of(b), bs.g_rngs)))
     val () = in_set(in_p, InStroke(), st_get(b, StStroke(), bs))
     val () = in_set(
         in_p,
@@ -830,7 +831,7 @@ fn motion_step(b: BIx, m: Motion, bs: &BrushRec):<!wrt> @(Dab, Motion) = let
     val @(step_ddab, frac) = step_fraction(m.dabs_moved, m.dabs_todo)
     val @(step_dx, step_dy, step_dpress) =
         step_deltas(b, frac, m.target_x, m.target_y, m.pressure, bs)
-    val step_dt_float = f_mul(frac, g0float2float_double_float(m.dtime_left))
+    val step_dt_float = f_mul(frac, double2float_round(m.dtime_left))
     val () =
         update_states(b, step_ddab, step_dx, step_dy, step_dpress, step_dt_float, m.viewzoom, bs)
     val radius = step_radius(b, bs)
@@ -838,7 +839,7 @@ fn motion_step(b: BIx, m: Motion, bs: &BrushRec):<!wrt> @(Dab, Motion) = let
     val () = st_set(b, StFlip(), f_mul(st_get(b, StFlip(), bs), ~1.0f), bs)
     val dab = dab_of(b, radius, bs)
     val rem_dt = m.dtime_left - g0float2float_float_double(step_dt_float)
-    val next_todo = count_dabs_to(b, m.target_x, m.target_y, g0float2float_double_float(rem_dt), bs)
+    val next_todo = count_dabs_to(b, m.target_x, m.target_y, double2float_round(rem_dt), bs)
 in
     @(
         dab,
@@ -878,7 +879,7 @@ fn motion_finish(b: BIx, m: Motion, bs: &BrushRec):<!wrt> void = let
         end_dx,
         end_dy,
         end_dpress,
-        g0float2float_double_float(m.dtime_left),
+        double2float_round(m.dtime_left),
         m.viewzoom,
         bs
     )
@@ -898,8 +899,8 @@ fn motion_begin(
     viewzoom: float,
     bs: &BrushRec
 ):<!wrt> Motion = let
-    val @(target_x, target_y) = smoothed_target(b, x, y, g0float2float_double_float(dt_clean), bs)
-    val init_todo = count_dabs_to(b, target_x, target_y, g0float2float_double_float(dt_clean), bs)
+    val @(target_x, target_y) = smoothed_target(b, x, y, double2float_round(dt_clean), bs)
+    val init_todo = count_dabs_to(b, target_x, target_y, double2float_round(dt_clean), bs)
     val init_moved = st_get(b, StPartialDabs(), bs)
 in
     @{

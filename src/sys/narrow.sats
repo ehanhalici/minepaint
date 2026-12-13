@@ -11,3 +11,7 @@ fun{} int2float_exact{i:int | ~F32_EXACT_INT <= i; i <= F32_EXACT_INT}(i: int(i)
 // int -> float, YUVARLAR: aralik tipte bilinmeyen yer icin; |i| > 2^24 iken en yakin binary32'ye (esitlikte cift)
 // yuvarlar (IEEE 754 varsayilan kip; C int -> float donusumu).
 fun{} int2float_round(i: int):<> float
+// double -> float, YUVARLAR: projede double degerin araligi tipte tasinmaz (indeksli double yok), bu yuzden tek bicim
+// budur. IEEE 754 varsayilan kip: en yakin binary32'ye (esitlikte cift); |x| binary32 araligini asarsa +-inf, NaN ->
+// NaN (C double -> float donusumu, tek cvtsd2ss).
+fun{} double2float_round(x: double):<> float

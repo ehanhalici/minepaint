@@ -11,4 +11,6 @@ implement{} int2float_exact(i) = g0int2float_int_float(i)
 
 implement{} int2float_round(i) = g0int2float_int_float(i)
 
+implement{} double2float_round(x) = g0float2float_double_float(x)
+
 #endif

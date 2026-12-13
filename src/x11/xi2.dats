@@ -1,5 +1,6 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
+#include "sys/narrow.hats"
 staload "sys/buf.sats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
@@ -713,8 +714,8 @@ fn xi2_axis_pressure{a:nat | a <= XI2_CARD16_MAX}(
 in
     case+ smp of
     | AxisPresent() => @(xi2_axis_present(st, did, raw_val), cr)
-    | AxisAbsent() => @(g0float2float_double_float((dev_get(st, did)).last_pressure), cr)
-    | AxisMaskRejected() => @(g0float2float_double_float((dev_get(st, did)).last_pressure), cr)
+    | AxisAbsent() => @(double2float_round((dev_get(st, did)).last_pressure), cr)
+    | AxisMaskRejected() => @(double2float_round((dev_get(st, did)).last_pressure), cr)
 end
 
 fn xi2_set_tool_pressure(tip: StylusTip, p: float, now: double, inp: !InputState):<!wrt> void =

@@ -158,7 +158,7 @@ NARROW_OWNERS = {
     "src/sys/nzfloat.dats": frozenset(["f2i", "i2f", "d2f"]),
     "src/sys/fmath.dats": frozenset(["d2f"]),
     "src/sys/airlock.hats": frozenset(["atspre_g0uint2int_size_int"]),
-    "src/sys/narrow.hats": frozenset(["int", "i2f"]),
+    "src/sys/narrow.hats": frozenset(["int", "i2f", "d2f"]),   # S4: double2float_round (indeksli double yok)
 }
 # T003u/T007 prelude ici muafiyeti: prelude sablon orneklerinin (emit yeri {$PATSPRE}/DATS/...) TAM (dosya, satir,
 # islem) listesi (ATS2 0.4.2 sabit). Kullanilmayan (bayat) satir ihlaldir.
@@ -180,24 +180,15 @@ PRELUDE_UNSIGNED = frozenset([
 # birimde orneklenince bir kez sayilir). Sayi gercekten FAZLA da EKSIK de olsa ihlaldir (eksik: borc odendi, satiri
 # guncelleyin); tabloda olmayan her yer dogrudan T003u/T007'dir.
 UNSIGNED_NARROW_DEBT = {
-    "src/canvas/stroke_pure.dats": {"T007:atspre_g0float2float_double_float": 1},
-    "src/draw_engine/brush.dats": {"T007:atspre_g0float2float_double_float": 6},
-    "src/draw_engine/rng.dats": {"T007:atspre_g0float2float_double_float": 1},
     "src/sys/libc.dats": {"T007:atspre_g0int2uint_int_size": 1},
     "src/sys/ret.dats": {"T007:atspre_g0int2float_lint_double": 2},
-    "src/ui/layout.dats": {"T007:atspre_g0float2float_double_float": 1},
     "src/window/events.dats": {
         "T007:atspre_g0int2float_lint_double": 1,
         "T007:atspre_g0int2uint_lint_ulint": 1,
         "T007:atspre_g0uint2int_uint_int": 3,
         "T007:atspre_g0uint2uint_ulint_uint": 3,
     },
-    "src/x11/xi2.dats": {
-        "T007:atspre_g0float2float_double_float": 2,
-        "T007:atspre_g0uint2int_uint_int": 1,
-        "T007:atspre_int2uchar0": 2,
-    },
-    "src/x11/xi2_pure.dats": {"T007:atspre_g0float2float_double_float": 1},
+    "src/x11/xi2.dats": {"T007:atspre_g0uint2int_uint_int": 1, "T007:atspre_int2uchar0": 2},
 }
 # T003u/T007 fiksturleri: fikstur -> prelude disi bayrak kumesi (tam).
 UOP_FIXTURES = {

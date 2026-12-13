@@ -472,7 +472,7 @@ implement sv_value_at(my) =
 implement toggle_window_open(dt) = d_gte(dt, 0.0) && d_lte(dt, 1.0)
 
 implement toggle_alpha(dt) =
-    g0float2float_double_float(
+    double2float_round(
         if d_gt(dt, 0.7) then
             dlit_div(d_sub(1.0, dt), FL_0_3())
         else

@@ -101,7 +101,7 @@ fn segment_of(p0: StrokePoint, p1: StrokePoint, p2: StrokePoint, p3: StrokePoint
             0.0001
         else
             total_dtime_raw
-    val @(steps, sub_dtime) = calc_step_count(g0float2float_double_float(total_dtime), p1, p2)
+    val @(steps, sub_dtime) = calc_step_count(double2float_round(total_dtime), p1, p2)
 in
     @{p0 = p0, p1 = p1, p2 = p2, p3 = p3, steps = steps, sub_dtime = sub_dtime}
 end
