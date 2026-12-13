@@ -49,7 +49,7 @@ done
 if ! clang "${CFLAGS[@]}" -Werror -c -o "$WORK/hist_main.o" tests/history/hist_main.c > "$WORK/out" 2>&1; then
   echo "FAIL tests/history/hist_main.c: clang"; head -n 30 "$WORK/out"; exit 1
 fi
-# -lX11/-lGL YOK: yalniz -lm.
+# -lX11/-lGL YOK: yalniz -lm (surucunun kendi referans modeli libm kullanir; defter birimleri libm istemez).
 if ! clang "${CFLAGS[@]}" -w -o "$WORK/hist_test" "$WORK/hist_main.o" "${CS[@]}" -lm > "$WORK/out" 2>&1; then
   echo "FAIL baglama (defter etki simgesi istiyor olabilir)"; grep -E "error|undefined" "$WORK/out" | head -n 20
   exit 1

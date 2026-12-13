@@ -3,4 +3,6 @@
 # saf adim arayuzu + kaydedici surucu ile bayt bayt aynidir (405765 dab). Degistirmek motorun float davranisini
 # degistirmek demektir: gerekce ister.
 lines 409513
-sha256 c4f113a98c4a237c876fa335bbad63f90e7c553cf77b817b30f85ac1a015cb0c
+sha256 fb31877dd5896638918fea91cf4918bbf3583704b66c4253fe5fa4af1343ef2c
+# 2026-12-13 (kullanici onayli): libm yerine dogru yuvarlanmis sys/fmath (CORE-MATH expf/logf/powf, MPFR ile denetli) ve
+# gercek sin/cos degerinin dogru yuvarlamasi olan aci tablolari; her degisen deger MPFR ile yeni degere esit (eskisi glibc).

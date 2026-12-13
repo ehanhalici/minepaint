@@ -37,11 +37,12 @@ Bir `mac#`/`ext#` C baglamasinin annotasyonu denetlenmez; C govdesi hakkinda bir
 `:<>` (yan etkisiz, yalniz argumanlarini okur):
 - `sys/fmath.dats` `mp_fma` (`__builtin_fma`): `-mfma` zorunlu bayragiyla tek vfmadd komutu; libm'e dusmez, errno yok.
   `mp_sqrtf` (`__builtin_sqrtf`), `mp_sqrt` (`__builtin_sqrt`): `-fno-math-errno` ile tek vsqrtss / vsqrtsd komutu; libm'e
-  dusmez, errno yok. `expf`, `floorf`, `fabsf`, `logf`, `fmodf`, `hypotf` baglama degildir: `sys/fmath.sats` `fm_*` ATS
-  portlaridir (`fm_logf`, `fm_fmodf` alani tipte kisitli); `sinf`/`cosf` yerine cagri yerinde tipli aci tablolari vardir
-  (`canvas/dab_pure.dats` `fan_cos`/`fan_sin`, `ui/layout.dats` `circle_cos`/`circle_sin`).
-- `sys/libc.sats` `powf`: libm saf
-  matematik; `errno` yazabilir ama ATS onu okumaz (`math_errhandling` etkisi gozlenmez), FPU kipi sabit (G30).
+  dusmez, errno yok.
+  libm baglamasi YOKTUR (uygulama -lm ile baglanmaz): `expf`, `floorf`, `fabsf`, `logf`, `fmodf`, `hypotf`, `powf`
+  `sys/fmath.sats` `fm_*` islevleridir, hedef matematiksel dogruluk (dogru yuvarlanmis ya da kesin; MPFR'a karsi
+  denetli; `fm_logf`, `fm_fmodf`, `fm_powf` alani tipte kisitli); `sinf`/`cosf` yerine cagri yerinde gercek degerin
+  dogru yuvarlanmis tipli tablolari vardir (`canvas/dab_pure.dats` `fan_cos`/`fan_sin`, `ui/layout.dats`
+  `circle_cos`/`circle_sin`).
 - `sys/nzfloat.dats` `mp_nzf_div_float`, `mp_nzf_div_double` (`atspre_g0float_div_*`): kayan bolme, durum yok.
 - `sys/bounded_int.hats` `mp_proved_{add,sub,mul,neg,div,nmod}_int` (`atspre_g0int_*_int32`): tamsayi islemi.
 - `sys/airlock.sats` `c_strnlen`: `strnlen(3)`, en cok `cap` bayt okur.

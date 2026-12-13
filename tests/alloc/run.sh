@@ -59,7 +59,7 @@ for f in tests/alloc/*.dats; do
   if ! patsopt "${INCLUDES[@]}" -o "$WORK/${base}_dats.c" -d "$f" > "$WORK/out" 2>&1; then
     fail=$((fail + 1)); echo "FAIL $f: patsopt"; head -n 15 "$WORK/out"; continue
   fi
-  if ! clang "${CFLAGS[@]}" -o "$WORK/$base" "$WORK/${base}_dats.c" "${COMMON[@]}" -lm > "$WORK/out" 2>&1; then
+  if ! clang "${CFLAGS[@]}" -o "$WORK/$base" "$WORK/${base}_dats.c" "${COMMON[@]}" > "$WORK/out" 2>&1; then
     fail=$((fail + 1)); echo "FAIL $f: clang"; head -n 15 "$WORK/out"; continue
   fi
   # shellcheck disable=SC2086

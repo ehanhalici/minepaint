@@ -90,49 +90,49 @@ in
     }
 end
 
-// Yelpaze acisinin cos/sin tablolari: i. deger, eski ifadenin (theta = ((float(i) * 2) * pi) / 16, binary32, pi =
-// 3.14159265358979323846f) glibc 2.42 cosf/sinf (bu makinede sincosf) sonucunun TAM binary32 degeridir; ondalik metin en
-// kisa gidis-donus yazimidir (uretim: aci ifadesini ayni sirayla hesaplayan C programi, %a ile denetlendi). Indeks tipte
-// [0, FAN_SEGMENTS]; libm cagrisi ve aci hesabi yoktur.
+// Yelpaze acisinin cos/sin tablolari: i. deger, GERCEK cos(2 pi i / 16) ve sin(2 pi i / 16) degerinin en yakina-cifte
+// yuvarlanmis binary32'sidir (MPFR ile uretildi: 2 i / 16 ikili kesirken mpfr_cospi/mpfr_sinpi, kesin degerler 0, +-1
+// dahil; kalanlar 600 bitte, 2^-560 araliginda kararli yuvarlama denetimiyle). Ondalik metin en kisa gidis-donus
+// yazimidir. Indeks tipte [0, FAN_SEGMENTS]; libm cagrisi ve aci hesabi yoktur.
 fn fan_cos{i:nat | i <= 16}(i: int(i)):<> float =
     case+ i of
     | 0 => 1.0f
     | 1 => 0.9238795f
     | 2 => 0.70710677f
     | 3 => 0.38268343f
-    | 4 => ~0.00000004371139f
-    | 5 => ~0.38268352f
+    | 4 => 0.0f
+    | 5 => ~0.38268343f
     | 6 => ~0.70710677f
-    | 7 => ~0.9238796f
+    | 7 => ~0.9238795f
     | 8 => ~1.0f
     | 9 => ~0.9238795f
-    | 10 => ~0.70710665f
-    | 11 => ~0.38268313f
-    | 12 => 0.000000011924881f
-    | 13 => 0.3826836f
-    | 14 => 0.707107f
-    | 15 => 0.92387956f
+    | 10 => ~0.70710677f
+    | 11 => ~0.38268343f
+    | 12 => 0.0f
+    | 13 => 0.38268343f
+    | 14 => 0.70710677f
+    | 15 => 0.9238795f
     | _i => 1.0f
 
 fn fan_sin{i:nat | i <= 16}(i: int(i)):<> float =
     case+ i of
     | 0 => 0.0f
-    | 1 => 0.38268346f
+    | 1 => 0.38268343f
     | 2 => 0.70710677f
     | 3 => 0.9238795f
     | 4 => 1.0f
     | 5 => 0.9238795f
     | 6 => 0.70710677f
-    | 7 => 0.38268328f
-    | 8 => ~0.00000008742278f
+    | 7 => 0.38268343f
+    | 8 => 0.0f
     | 9 => ~0.38268343f
-    | 10 => ~0.7071069f
-    | 11 => ~0.9238797f
+    | 10 => ~0.70710677f
+    | 11 => ~0.9238795f
     | 12 => ~1.0f
-    | 13 => ~0.92387944f
-    | 14 => ~0.70710653f
+    | 13 => ~0.9238795f
+    | 14 => ~0.70710677f
     | 15 => ~0.38268343f
-    | _i => 0.00000017484555f
+    | _i => 0.0f
 
 implement fan_vertex(radius, i) = @(f_mul(radius, fan_cos(i)), f_mul(radius, fan_sin(i)))
 

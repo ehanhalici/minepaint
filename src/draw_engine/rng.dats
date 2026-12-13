@@ -6,7 +6,6 @@
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
 
-staload "sys/libc.sats"
 staload "draw_engine/rng.sats"
 
 #define KK RNG_KK

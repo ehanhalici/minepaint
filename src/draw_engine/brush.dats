@@ -12,7 +12,6 @@ staload "draw_engine/setting_id.sats"
 staload "draw_engine/state_id.sats"
 staload "draw_engine/input_id.sats"
 staload "draw_engine/helpers.sats"
-staload "sys/libc.sats"
 staload "sys/fmath.sats"
 staload "sys/nzfloat.sats"
 staload "draw_engine/rng.sats"
@@ -428,29 +427,29 @@ in
 end
 
 // Opaklik: negatif 0'a, carpan (> 0 ise) uygulanir, sonuc [0, 1] araligina oturtulur.
-fn opaque_clamped(opaque_raw: float, opaque_fac: float):<> float = let
+fn opaque_clamped(opaque_raw: float, opaque_fac: float):<> UnitF = let
     val opaque_pos = nonneg_f(opaque_raw)
     val opaque_mult = f_mul(opaque_pos, if opaque_fac > 0.0f then opaque_fac else 1.0f)
 in
     // [0, 1]'e oturtma (eski sira `> 1` sonra `< 0`; bir deger ikisini birden saglamaz, NaN ikisinde de yanlis: ayni sonuc)
-    nzf_val(unitf_clamp(opaque_mult))
+    unitf_clamp(opaque_mult)
 end
 
 // Ust uste binen dablarin toplam opakligi `alpha` olacak sekilde dab basina opaklik (linearize > 0.001).
 // dpp = 1 + linearize * (dabs_per_pixel - 1) >= 1: tipte (geone_affine; linearize > 0.001 korumasi, dabs_per_pixel
 // >= 1 kirpmasi).
-fn opaque_linearized(alpha: float, linearize: float, sum_dabs: float):<> float = let
+// beta = 1 - alpha (UnitF) ve ustel 1 / dpp (UnitF; dpp >= 1): fm_powf alaninda.
+fn opaque_linearized(alpha: UnitF, linearize: float, sum_dabs: float):<> float = let
     val @(lin_on, lin) = posf_gt_test(linearize, FL_0_001())
 in
     if lin_on then let
         val dabs_per_pixel = geone_floor(f_mul(sum_dabs, 2.0f))
         val dpp = geone_affine(lin, dabs_per_pixel)
-        val beta = f_sub(1.0f, alpha)
-        val beta_dab = powf(beta, nzf_div(1.0f, dpp))
+        val beta_dab = fm_powf(unitf_compl(alpha), unitf_recip(dpp))
     in
         f_sub(1.0f, beta_dab)
     end else
-        alpha
+        nzf_val(alpha)
 end
 
 // Anti-alias: dab'in yumusak kenari en az min_fadeout piksel olacak sekilde yaricap/sertlik (libmypaint ifadesi,

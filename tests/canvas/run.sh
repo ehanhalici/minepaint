@@ -113,7 +113,10 @@ done
 for f in "${DRIVERS[@]}"; do
   extra=()
   [ "$f" = dab_limit_report ] && extra=("${CS_EXTRA[@]}")
-  if ! clang "${CFLAGS[@]}" -w -o "$WORK/$f" "$WORK/$f.o" "$WORK/gl_record.o" "${CS[@]}" "${extra[@]}" -lm \
+  # -lm yalniz kendi libm cagrisi olan suruculere (canvas_trace, dab_limit); dab_limit_report libm'siz baglanir: canvas
+  # birimleri libm simgesi istemez (sys/fmath).
+  case "$f" in canvas_trace|dab_limit) extra+=(-lm) ;; esac
+  if ! clang "${CFLAGS[@]}" -w -o "$WORK/$f" "$WORK/$f.o" "$WORK/gl_record.o" "${CS[@]}" "${extra[@]}" \
        > "$WORK/out" 2>&1; then
     echo "FAIL baglama ($f; canvas kaydedici disi GL/X11/kabuk simgesi istiyor olabilir)"
     grep -E "error|undefined" "$WORK/out" | head -n 20

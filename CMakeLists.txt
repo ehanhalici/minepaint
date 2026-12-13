@@ -204,7 +204,9 @@ foreach(dir IN LISTS MINEPAINT_RPATH_DIRS)
   target_link_options(minepaint PRIVATE "-Wl,-rpath,${dir}" "-Wl,--disable-new-dtags")
 endforeach()
 
-target_link_libraries(minepaint m ${X11_LIBRARIES} ${X11_Xi_LIB} ${OPENGL_LIBRARIES})
+# libm baglanmaz: uygulamanin kullandigi matematik islevleri sys/fmath.dats ATS gerceklemeleridir (fma/sqrt
+# derleyici yerlesigi).
+target_link_libraries(minepaint ${X11_LIBRARIES} ${X11_Xi_LIB} ${OPENGL_LIBRARIES})
 
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
   target_link_options(minepaint PRIVATE -flto=thin -fuse-ld=lld)

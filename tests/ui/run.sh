@@ -96,8 +96,8 @@ fi
 if ! clang "${CFLAGS[@]}" -Werror -I tests/canvas -c -o "$WORK/gl_record.o" tests/canvas/gl_record.c > "$WORK/out" 2>&1; then
   echo "FAIL tests/canvas/gl_record.c: clang"; head -n 30 "$WORK/out"; exit 1
 fi
-# -lGL/-lX11 YOK: ui bir GL/X simgesi isteseydi (kaydedicide olmayan) baglama burada basarisiz olurdu.
-if ! clang "${CFLAGS[@]}" -w -o "$WORK/ui_trace" "$WORK/ui_trace.o" "$WORK/gl_record.o" "${CS[@]}" -lm \
+# -lGL/-lX11/-lm YOK: ui bir GL/X simgesi (kaydedicide olmayan) ya da libm simgesi isteseydi baglama burada basarisiz olurdu.
+if ! clang "${CFLAGS[@]}" -w -o "$WORK/ui_trace" "$WORK/ui_trace.o" "$WORK/gl_record.o" "${CS[@]}" \
      > "$WORK/out" 2>&1; then
   echo "FAIL ui_trace baglama"; grep -E "error|undefined" "$WORK/out" | head -n 20; exit 1
 fi
@@ -144,7 +144,7 @@ if [ -f tests/ui/layout_test.dats ]; then
        > "$WORK/out" 2>&1; then
     echo "FAIL tests/ui/layout_main.c: clang"; head -n 30 "$WORK/out"; exit 1
   fi
-  # GL kaydedicisi de -lGL de YOK: saf ui birimlerinden biri gl* isteseydi baglama basarisiz olurdu.
+  # GL kaydedicisi de -lGL de YOK: saf ui birimlerinden biri gl* isteseydi baglama basarisiz olurdu. -lm surucunun floorf'u icin.
   if ! clang "${CFLAGS[@]}" -w -o "$WORK/layout_test" "$WORK/layout_main.o" "${CS[@]}" -lm \
        > "$WORK/out" 2>&1; then
     fail=1; echo "FAIL layout_test baglama (saf ui birimi GL/canvas simgesi istiyor olabilir)"

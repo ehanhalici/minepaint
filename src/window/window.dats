@@ -16,7 +16,6 @@ staload "gl/glx.sats"
 staload "sys/capability.sats"
 staload "sys/log_io.sats"
 staload "gl/gl_io.sats"
-staload "sys/libc.sats"
 staload "x11/xlib_copy.sats"
 
 // Sahipli (dogrusal) C kaynaklari: ekran (DisplayAt), GLX baglami (GlCtxAt), GLX gorsel bilgisi (VisAt). `assume` YOKTUR:

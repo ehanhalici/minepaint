@@ -80,6 +80,9 @@ datatype DRange =
     | RangeNaN of ()
 
 fun dbl_range_div(num: double, range: double):<> @(DRange, double)
+// `num / den`, den >= 1 sahipte karsilastirmayla kurulur: den >= 1 degilse (NaN dahil) bolen 1.0 (sonuc num / 1.0 = num).
+// sys/fmath powf dogru yuvarlama yolu (bolen x + 1 ya da x + 2, x in [1, 2): her zaman >= 2; ikinci kol ulasilmaz).
+fun dbl_div_ge1(num: double, den: double):<> double
 
 // --- Kurucular: her biri cagiran yerde bugun yazili olan ifadenin aynisidir ---
 // Pozitif literal (n > 0).
@@ -106,8 +109,13 @@ fun geone_affine{s1,s2:int | s1 >= 1; s2 >= 2}(a: NzF(s1), x: NzF(s2)):<> NzF(2)
 fun unitf_clamp(x: float):<> UnitF
 // `if x < 0.0f then 0.0f else x` (libmypaint negatif olmayan nicelik kirpmasi; motor tanimi).
 fun nnf_floor0(x: float):<> NnF
-// `fm_fabsf(x)` (sys/fmath.sats: `if x <= 0 then 0 - x else x`): x <= 0 kolunda 0 - x >= +0 (-0 -> +0, -inf -> +inf, olgu
-// (c)); diger kolda ~(x <= 0), yani x > 0 ya da NaN. Sonuc x >= 0 ya da NaN (NaN isareti korunur).
+// `1.0f - h` (0 <= h <= 1 ya da NaN): 0 <= 1 - h <= 1 (uc noktalar kesin, yuvarlama monoton; h = -0 -> 1) ya da NaN.
+fun unitf_compl(h: UnitF):<> UnitF
+// `1.0f / d` (d >= 1 ya da NaN; +inf dahil): 0 <= 1 / d <= 1 (1 / 1 = 1 kesin, pozitif bolum, yuvarlama monoton; d = +inf
+// -> +0) ya da NaN. Bolen tipte sifir degil (s >= 2).
+fun unitf_recip{s:int | s >= 2}(d: NzF(s)):<> UnitF
+// `fm_fabsf(x)` (sys/fmath.dats govdesi `if x <= 0 then 0 - x else x`): degismez govdenin karsilastirmasiyla kurulur:
+// x <= 0 kolunda 0 - x >= +0 (-0 -> +0, -inf -> +inf, olgu (c)); diger kolda ~(x <= 0), yani x > 0 ya da NaN.
 fun nnf_abs(x: float):<> NnF
 // `l + x` (l > 0 literal, x >= 0 ya da NaN): sonuc >= l > 0 ya da NaN (olgu (c); +inf + l = +inf).
 fun posf_lit_plus{n,d:pos}(l: FLit(n, d), x: NnF):<> NzF(1)

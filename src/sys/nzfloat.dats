@@ -169,6 +169,19 @@ in
     if x < lo then lo else x
 end
 
+// 0 <= h <= 1 -> 0 <= 1 - h <= 1 ya da NaN.
+implement unitf_compl(h) = g0float_sub(flit_val(FL_1()), h)
+
+// d >= 1 -> 0 <= 1 / d <= 1 ya da NaN; bolen sifir degil.
+implement unitf_recip(d) = mp_nzf_div_float(flit_val(FL_1()), d)
+
+// den >= 1: bolen sifir degil; aksi kolda bolen 1.0.
+implement dbl_div_ge1(num, den) =
+    if den >= 1.0 then
+        mp_nzf_div_double(num, den)
+    else
+        mp_nzf_div_double(num, 1.0)
+
 // x <= 0 -> 0 - x >= +0; degilse x > 0 ya da NaN (fm_fabsf govdesi, sys/fmath.dats).
 implement nnf_abs(x) = fm_fabsf(x)
 

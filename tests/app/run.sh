@@ -74,8 +74,8 @@ done
 if ! clang "${CFLAGS[@]}" -Werror -I "$WORK" -c -o "$WORK/app_main.o" tests/app/app_main.c > "$WORK/out" 2>&1; then
   echo "FAIL tests/app/app_main.c: clang"; head -n 30 "$WORK/out"; exit 1
 fi
-# -lX11/-lXi/-lGL YOK ve kaydedici GL de YOK: saf adim bir X/GL/canvas-GL simgesi isteseydi baglama basarisiz olurdu.
-if ! clang "${CFLAGS[@]}" -w -o "$WORK/app_trace" "$WORK/app_main.o" "${CS[@]}" -lm \
+# -lX11/-lXi/-lGL/-lm YOK ve kaydedici GL de YOK: saf adim bir X/GL/canvas-GL ya da libm simgesi isteseydi baglama basarisiz olurdu.
+if ! clang "${CFLAGS[@]}" -w -o "$WORK/app_trace" "$WORK/app_main.o" "${CS[@]}" \
      > "$WORK/out" 2>&1; then
   echo "FAIL baglama (saf adim etki simgesi istiyor olabilir)"; grep -E "error|undefined" "$WORK/out" | head -n 20
   exit 1

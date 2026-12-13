@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# sys/fmath libm portlarinin testi (ayrinti: tests/fmath/fmath_main.c basligi): fm_fabsf, fm_floorf, fm_expf, fm_sqrtf TUM
-# 2^32 girdide; fm_logf alandaki tum girdilerde; fm_hypotf ve fm_fmodf (alaninda) yogun kenar kumesi capraz carpimi + 10^9
-# rastgele ciftte host libm (glibc 2.42, x86-64-v3 FMA ifunc kolu) ile bit bit karsilastirilir (NaN yukleri dahil).
+# sys/fmath islevlerinin matematiksel dogruluk testi (ayrinti: tests/fmath/fmath_main.c basligi). Referans MPFR'dir (libm
+# degil): tek degiskenliler (fm_fabsf, fm_floorf, fm_sqrtf, fm_expf; fm_logf alaninda) TUM girdilerde, fm_hypotf /
+# fm_fmodf / fm_powf yogun kumeler + 10^9 rastgele ciftte gercek degerin dogru yuvarlanmisiyla (ya da kesin degerle)
+# bit bit karsilastirilir. FMATH_POW_K=n: fm_powf'u tum x in [0, 1] icin y = 1/k, k = 1..n ile (varsayilan 4; uzun kosu).
 #
 # sys/fmath.dats + bagimliliklari (sys/nzfloat.dats) + tests/fmath/fmath_glue.dats (C adli sarmalayicilar) uygulama ile
 # ayni sistem bayraklariyla (cmake/c_sysflags.txt; -mfma zorunlu) derlenir ve tests/fmath/fmath_main.c surucusune
-# baglanir. Surucu libm'i yalniz referans olarak kullanir (tests/ src/ degildir). Host glibc 2.42 / FMA degilse test
-# gorunur bicimde BASARISIZ olur. Hiz icin -O2 ve sanitizer'siz derlenir (16 is parcacigi).
+# baglanir (-lmpfr -lgmp; nix-shell shell.nix saglar; -lm YOK). Hiz icin -O2 ve sanitizer'siz derlenir (16 is parcacigi).
 # Son satir: `fmath_tests: total=N fail=0`.
-# Kullanim (nix-shell icinde; PATSHOME gerekir): bash tests/fmath/run.sh
+# Varsayilan HIZLI kip (verify.sh; ornek alt kumeler, birkac dakika); `--full` tam kapsam (tek degiskenliler tum girdi,
+# 10^9 rastgele; ~17 dk). verify.sh tam kipi yalniz sys/fmath ya da tests/fmath degistiyse calistirir.
+# Kullanim (nix-shell icinde; PATSHOME gerekir): bash tests/fmath/run.sh [--full]
 set -u
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -45,12 +47,12 @@ done
 if ! clang "${CFLAGS[@]}" -Werror -c -o "$WORK/fmath_main.o" tests/fmath/fmath_main.c > "$WORK/out" 2>&1; then
   echo "FAIL tests/fmath/fmath_main.c: clang"; head -n 30 "$WORK/out"; exit 1
 fi
-if ! clang "${CFLAGS[@]}" -w -o "$WORK/fmath_test" "$WORK/fmath_main.o" "${CS[@]}" -lm -lpthread > "$WORK/out" 2>&1; then
+if ! clang "${CFLAGS[@]}" -w -o "$WORK/fmath_test" "$WORK/fmath_main.o" "${CS[@]}" -lmpfr -lgmp -lpthread > "$WORK/out" 2>&1; then
   echo "FAIL baglama"; grep -E "error|undefined" "$WORK/out" | head -n 20
   exit 1
 fi
 
-"$WORK/fmath_test" > "$WORK/stdout" 2> "$WORK/stderr"
+"$WORK/fmath_test" ${1:+"$1"} > "$WORK/stdout" 2> "$WORK/stderr"
 rc=$?
 cat "$WORK/stdout"
 summary="$(tail -n 1 "$WORK/stderr")"

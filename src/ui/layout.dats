@@ -178,30 +178,31 @@ in
     rect(fx(win_w, r.x), fy(r.y), fy(r.w), fy(r.h))
 end
 
-// Daire acisinin cos/sin tablolari: i. deger, eski ifadenin (theta = ((2 * PI) * float(i)) / 20, binary32, PI =
-// 3.14159265f) glibc 2.42 cosf/sinf (bu makinede sincosf) sonucunun TAM binary32 degeridir; ondalik metin en kisa
-// gidis-donus yazimidir. Indeks tipte [0, 20]; libm cagrisi ve aci hesabi yoktur.
+// Daire acisinin cos/sin tablolari: i. deger, GERCEK cos(2 pi i / 20) ve sin(2 pi i / 20) degerinin en yakina-cifte
+// yuvarlanmis binary32'sidir (MPFR ile uretildi: 2 i / 20 ikili kesirken mpfr_cospi/mpfr_sinpi, kesin degerler 0, +-1;
+// kalanlar irrasyonel, 600 bitte 2^-560 araliginda kararli yuvarlama denetimiyle). Ondalik metin en kisa gidis-donus
+// yazimidir. Indeks tipte [0, 20]; libm cagrisi ve aci hesabi yoktur.
 fn circle_cos{i:nat | i <= 20}(i: int(i)):<> float =
     case+ i of
     | 0 => 1.0f
     | 1 => 0.95105654f
     | 2 => 0.809017f
     | 3 => 0.58778524f
-    | 4 => 0.30901697f
-    | 5 => ~0.00000004371139f
-    | 6 => ~0.30901703f
-    | 7 => ~0.5877854f
-    | 8 => ~0.80901706f
-    | 9 => ~0.9510565f
+    | 4 => 0.309017f
+    | 5 => 0.0f
+    | 6 => ~0.309017f
+    | 7 => ~0.58778524f
+    | 8 => ~0.809017f
+    | 9 => ~0.95105654f
     | 10 => ~1.0f
-    | 11 => ~0.9510564f
-    | 12 => ~0.80901694f
-    | 13 => ~0.58778507f
-    | 14 => ~0.30901664f
-    | 15 => 0.000000011924881f
-    | 16 => 0.30901712f
-    | 17 => 0.5877855f
-    | 18 => 0.80901694f
+    | 11 => ~0.95105654f
+    | 12 => ~0.809017f
+    | 13 => ~0.58778524f
+    | 14 => ~0.309017f
+    | 15 => 0.0f
+    | 16 => 0.309017f
+    | 17 => 0.58778524f
+    | 18 => 0.809017f
     | 19 => 0.95105654f
     | _i => 1.0f
 
@@ -213,21 +214,21 @@ fn circle_sin{i:nat | i <= 20}(i: int(i)):<> float =
     | 3 => 0.809017f
     | 4 => 0.95105654f
     | 5 => 1.0f
-    | 6 => 0.9510565f
-    | 7 => 0.8090169f
-    | 8 => 0.5877852f
-    | 9 => 0.30901703f
-    | 10 => ~0.00000008742278f
-    | 11 => ~0.3090172f
-    | 12 => ~0.58778536f
-    | 13 => ~0.8090171f
-    | 14 => ~0.9510566f
+    | 6 => 0.95105654f
+    | 7 => 0.809017f
+    | 8 => 0.58778524f
+    | 9 => 0.309017f
+    | 10 => 0.0f
+    | 11 => ~0.309017f
+    | 12 => ~0.58778524f
+    | 13 => ~0.809017f
+    | 14 => ~0.95105654f
     | 15 => ~1.0f
-    | 16 => ~0.9510565f
-    | 17 => ~0.8090168f
-    | 18 => ~0.5877853f
-    | 19 => ~0.30901694f
-    | _i => 0.00000017484555f
+    | 16 => ~0.95105654f
+    | 17 => ~0.809017f
+    | 18 => ~0.58778524f
+    | 19 => ~0.309017f
+    | _i => 0.0f
 
 implement circle_vertex{i}(cx, cy, radius, i) =
     @(f_add(cx, f_mul(radius, circle_cos(i))), f_add(cy, f_mul(radius, circle_sin(i))))

@@ -68,7 +68,7 @@ if ! clang "${CFLAGS[@]}" -Werror -c -o "$WORK/harness.o" tests/x11/xi2_harness.
      "-DXI2_DL_XI2=$DL_XI2" "-DXI2_DL_INPUT=$DL_INPUT" > "$WORK/out" 2>&1; then
   echo "FAIL tests/x11/xi2_harness.c: clang"; head -n 30 "$WORK/out"; exit 1
 fi
-# -lX11/-lXi YOK: tanimsiz X simgesi baglamada hata verir (sahte tam olmali).
+# -lX11/-lXi YOK: tanimsiz X simgesi baglamada hata verir (sahte tam olmali). -lm surucunun kendi libm cagrisi icindir.
 if ! clang "${CFLAGS[@]}" -w -o "$WORK/xi2_harness" "$WORK/harness.o" "${CS[@]}" -lm \
      > "$WORK/out" 2>&1; then
   echo "FAIL baglama"; grep -E "error|undefined" "$WORK/out" | head -n 20; exit 1

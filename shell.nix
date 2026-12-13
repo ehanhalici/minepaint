@@ -19,6 +19,9 @@ pkgs.mkShell {
     libxext
     libxfixes
     libxi
+    # tests/fmath: dogru yuvarlanmis referans (fm_fmodf, fm_hypotf, fm_powf MPFR'a karsi)
+    mpfr
+    gmp
   ];
 
   shellHook = ''

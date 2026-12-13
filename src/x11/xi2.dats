@@ -5,7 +5,6 @@ staload "sys/buf.sats"
 #include "sys/arena.hats"
 #include "sys/bounded_int.hats"
 
-staload "sys/libc.sats"
 staload "sys/log_io.sats"
 staload "sys/ret.sats"
 staload "window/input.sats"

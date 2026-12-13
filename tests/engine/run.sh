@@ -71,8 +71,11 @@ for f in engine_trace aa_unbounded; do
   if ! clang "${CFLAGS[@]}" -Werror -I "$WORK" -c -o "$WORK/$f.o" "tests/engine/$f.c" > "$WORK/out" 2>&1; then
     echo "FAIL tests/engine/$f.c: clang"; head -n 30 "$WORK/out"; exit 1
   fi
-  # -lX11/-lXi/-lGL YOK: motor bir GL/X simgesi isteseydi baglama burada basarisiz olurdu.
-  if ! clang "${CFLAGS[@]}" -w -o "$WORK/$f" "$WORK/$f.o" "${CS[@]}" -lm > "$WORK/out" 2>&1; then
+  # -lX11/-lXi/-lGL YOK: motor bir GL/X simgesi isteseydi baglama burada basarisiz olurdu. -lm yalniz engine_trace'in kendi
+  # senaryo uretimi (sinf) icindir; aa_unbounded libm'siz baglanir: motor birimleri libm simgesi istemez (sys/fmath).
+  lm=()
+  [ "$f" = engine_trace ] && lm=(-lm)
+  if ! clang "${CFLAGS[@]}" -w -o "$WORK/$f" "$WORK/$f.o" "${CS[@]}" "${lm[@]}" > "$WORK/out" 2>&1; then
     echo "FAIL baglama (motor GL/X11/kabuk simgesi istiyor olabilir)"; grep -E "error|undefined" "$WORK/out" | head -n 20
     exit 1
   fi

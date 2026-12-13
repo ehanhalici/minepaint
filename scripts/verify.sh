@@ -105,10 +105,16 @@ run_gate "uygulama adimi testi (tests/app/run.sh)" bash tests/app/run.sh
 # Geri al / yinele defteri (canvas/history_pure): bagimsiz C referans modeline karsi 200 bin islemlik deterministik
 # dizi + halka sarma, yineleme kesme, havuz tahliyesi, tasma, seri tasmasi ve dab blok araligi; ASan + UBSan + LSan.
 run_gate "gecmis defteri testi (tests/history/run.sh)" bash tests/history/run.sh
-# libm portlari (sys/fmath): fm_fabsf, fm_floorf, fm_expf, fm_sqrtf TUM 2^32 girdide, fm_logf alandaki tum girdilerde,
-# fm_hypotf / fm_fmodf yogun kenar kumesi + 10^9 rastgele ciftte host libm (glibc 2.42 x86-64-v3 FMA ifunc kolu) ile bit bit
-# ayni (NaN yukleri dahil); kabul edilen farklar: fm_fabsf isaretli NaN'i korur, fm_hypotf(+-inf, sNaN) = +inf. Host farkliysa FAIL.
-run_gate "libm portlari kapsamli testi (tests/fmath/run.sh)" bash tests/fmath/run.sh
+# sys/fmath matematiksel dogruluk (MPFR referansi; ayrinti tests/fmath/fmath_main.c): varsayilan HIZLI kip (ornek alt
+# kumeler). TAM kip (--full: tek degiskenliler tum 2^32, 10^9 rastgele ciftler) yalniz sys/fmath.{dats,sats} ya da
+# tests/fmath HEAD'e gore degistiyse ya da tests/fmath izlenmeyen dosya iceriyorsa calisir.
+fmath_mode=()
+if ! git diff --quiet HEAD -- src/sys/fmath.dats src/sys/fmath.sats tests/fmath 2> /dev/null \
+   || [ -n "$(git ls-files --others --exclude-standard -- tests/fmath 2> /dev/null)" ]; then
+  fmath_mode=(--full)
+fi
+echo "fmath kipi: ${fmath_mode[0]:-hizli}"
+run_gate "sys/fmath MPFR dogruluk testi (tests/fmath/run.sh ${fmath_mode[*]})" bash tests/fmath/run.sh "${fmath_mode[@]}"
 # XI2 kalem yolu: gercek xi2/xi2_axis/input + sahte libX11/libXi (X sunucusu gerekmez).
 run_gate "XI2 kosum takimi (scripts/xi2_tests.sh)" bash scripts/xi2_tests.sh
 # Makinece ispatlar (CBMC, bit-kesin IEEE-754 + C anlami): NzF kurucularinin son kosullari ve FLit tablosu, kanitli int

@@ -81,7 +81,6 @@ C_BUILTINS = {
 # dogru kilmak icin saglamasi gereken sozlesme). Ek, tablodaki metinle birebir ayni olmali; baska bir ek (ornegin `:<>` yerine
 # `:<!wrt>` ya da tersi) yazilmis baglama engelleyici ihlaldir.
 FULL_EFFECT = "!exn,!ref,!wrt"   # projenin G/C baglamalari icin tum-etki yazimi; kapsam disi
-_LIBM = (":<>", "errno yazabilir (math-errno acik), ATS okumaz; libm ATS'e tasinacak (Faz 6, kullanici karari)")
 _NULLCMP = (":<>", "prelude atspre_ptr_is_null/isnot_null: yalniz isaretci degerini karsilastirir; bellege dokunmaz")
 _PTRADD = (":<>", "prelude atspre_add_ptr_bsz: yalniz adres aritmetigi (ofs tipte 0); bellege dokunmaz")
 _PROVED = (":<>", "prelude atspre_g0int_*_int32: saf int32 aritmetigi; tasma/sifira bolme ATS tipinde onlenmis (sys/bounded_int.hats)")
@@ -90,9 +89,7 @@ _SSCANF = (":<!wrt>", "yalniz &-argumanlara ve errno'ya yazar; bicim <-> arguman
 _SNPRINTF = (":<!wrt>", "yalniz verilen tampona (en cok n bayt) yazar; bicim <-> arguman uyumunu G18f denetler")
 _GETTER = (":<>", "Display alanini okuyan istemci tarafi islev (sunucuya gitmez); odunc alinan canli Display ister")
 EFFECT_CLAIMS = {
-    # libm (sys/libc.sats)
-    "powf": _LIBM,
-    # derleyici yerlesigi (sys/fmath.dats; expf/floorf/fabsf ATS'e tasindi)
+    # derleyici yerlesikleri (sys/fmath.dats; uygulamanin kullandigi tum libm islevleri ATS'e tasindi, -lm yok)
     "mp_fma": (":<>", "__builtin_fma: -mfma (cmake/c_sysflags.txt, zorunlu) altinda tek vfmadd komutu, tek yuvarlama; "
                       "libm'e dusmez, errno yazmaz, bellege dokunmaz"),
     "mp_sqrt": (":<>", "__builtin_sqrt: -fno-math-errno (cmake/c_sysflags.txt) altinda tek vsqrtsd komutu, IEEE dogru yuvarlama; "

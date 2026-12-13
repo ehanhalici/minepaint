@@ -31,7 +31,6 @@ staload "ui/ui.sats"
 staload "effect/need.sats"
 staload "window/effects.sats"
 staload "window/step_pure.sats"
-staload "sys/libc.sats"
 
 macdef ConfigureNotify = $extval(int, "ConfigureNotify")
 macdef ClientMessage = $extval(int, "ClientMessage")
