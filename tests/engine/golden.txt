@@ -2,7 +2,8 @@
 # Uretim: refactor oncesi agac (HEAD 1aa5340; motor dab'i kendisi cizerken, draw_dab_on saplamasiyla) ayni senaryo;
 # saf adim arayuzu + kaydedici surucu ile bayt bayt aynidir (405765 dab). Degistirmek motorun float davranisini
 # degistirmek demektir: gerekce ister.
-lines 409513
-sha256 fb31877dd5896638918fea91cf4918bbf3583704b66c4253fe5fa4af1343ef2c
+lines 390843
+sha256 7d8f80dc47a6ec18ef78b9aac94b0b973e1ad2aee475c9c57c38c056705cfff9
 # 2026-12-13 (kullanici onayli): libm yerine dogru yuvarlanmis sys/fmath (CORE-MATH expf/logf/powf, MPFR ile denetli) ve
 # gercek sin/cos degerinin dogru yuvarlamasi olan aci tablolari; her degisen deger MPFR ile yeni degere esit (eskisi glibc).
+# 2026-12-13: stroke durumu artik ilerler (libmypaint update_states: stroke += norm_dist*exp(-stroke_duration_log), 1+holdtime'da sarar). Onceden 1.0'da donuyordu; opaklik/yaricap stroke girdili fircalar (spray, hard_sting, sewing, leaves, spaced-blot, Dirty_Noise, 4H_pencil) hic cizmiyordu. Vurus stroke=0'dan baslar (hold'lu fircalar 0->1 incelir). Degisen her iz bu fircalarin duzelmesi.

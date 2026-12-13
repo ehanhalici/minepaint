@@ -133,7 +133,7 @@ end
 
 // Isabet: hedef * 1000 + indeks (gecersiz panel yuksekligi / kaydirma / sayi: ~1). Kod aritmetigi tasmasiz
 // (bounded_int): hedef [0, 8], indeks [0, 1000000] disindaysa ~1.
-fn target_code(t: HitTarget): [c:nat | c <= 8] int(c) =
+fn target_code(t: HitTarget): [c:nat | c <= 9] int(c) =
     case+ t of
     | HitNone() => 0
     | HitCollapse() => 1
@@ -144,6 +144,7 @@ fn target_code(t: HitTarget): [c:nat | c <= 8] int(c) =
     | HitReset() => 6
     | HitTab() => 7
     | HitBrush() => 8
+    | HitHex() => 9
 
 extern fun lt_probe(mx: int, my: int, ph: int, scroll: int, n: int): int = "ext#lt_probe"
 
@@ -241,7 +242,7 @@ end
 
 extern fun lt_rect_reset(ox: float): Rect = "ext#lt_rect_reset"
 
-implement lt_rect_reset(ox) = reset_rect(ox)
+implement lt_rect_reset(ox) = reset_rect(ox, 250.0f)
 
 extern fun lt_rect_tab(ox: float, t: int): Rect = "ext#lt_rect_tab"
 
@@ -249,18 +250,23 @@ implement lt_rect_tab(ox, t) = let
     val @(ok, k) = ix_try(t, 8)
 in
     if ok then
-        tab_rect(ox, k)
+        tab_rect(ox, 250, k)
     else
         @{x = 0.0f, y = 0.0f, w = ~1.0f, h = ~1.0f}
 end
 
+extern fun lt_rect_hex(ox: float): Rect = "ext#lt_rect_hex"
+
+implement lt_rect_hex(ox) = hex_rect(ox)
+
 extern fun lt_rect_row(ox: float, row: int): Rect = "ext#lt_rect_row"
 
 implement lt_rect_row(ox, row) = let
-    val @(ok, k) = ix_try(row, 3611)
+    val @(ok_c, c) = ix_try(row mod 4, 16)
+    val @(ok_r, r) = ix_try(row / 4, 3610)
 in
-    if ok then
-        brush_row_rect(ox, k)
+    if ok_c * ok_r then
+        brush_tile_rect(ox, c, r)
     else
         @{x = 0.0f, y = 0.0f, w = ~1.0f, h = ~1.0f}
 end
@@ -307,4 +313,96 @@ in
         gl.c3
     else
         gl.c4
+end
+
+// --- Ayar dugmesi ve ayarlar penceresi ---
+extern fun lt_settings_scene(win_w: int, win_h: int, left: int, page: int): void = "ext#lt_settings_scene"
+
+implement lt_settings_scene(win_w, win_h, left, page) = let
+    var u: UiState = ui_state_new()
+    val () = if page > 0 then u.set_page := 1 else ()
+    val () = if left > 0 then u.dock := DockLeft() else ()
+    var d: SceneData = scene_data_none()
+    val c = scene_settings_begin(win_w, win_h, d, u)
+    val () = lt_pump(c, d, u)
+in
+    ui_state_free(u)
+end
+
+extern fun lt_gear_scene(gx: float): void = "ext#lt_gear_scene"
+
+implement lt_gear_scene(gx) = let
+    var u: UiState = ui_state_new()
+    var d: SceneData = scene_data_none()
+    val c = scene_gear_begin(gx, d, u)
+    val () = lt_pump(c, d, u)
+in
+    ui_state_free(u)
+end
+
+fn set_part_of(k: int):<> SetPart =
+    case+ k of
+    | 0 => SpPanel()
+    | 1 => SpClose()
+    | 2 => SpNav0()
+    | 3 => SpNav1()
+    | 4 => SpRule()
+    | 5 => SpDockL()
+    | 6 => SpDockR()
+    | 7 => SpHue()
+    | 8 => SpSv()
+    | 9 => SpPreview()
+    | _ => SpHex()
+
+extern fun lt_set_rect(part: int, ox: float, oy: float): Rect = "ext#lt_set_rect"
+
+implement lt_set_rect(part, ox, oy) = set_rect(set_part_of(part), ox, oy)
+
+extern fun lt_set_origin(ext: int, size: int): int = "ext#lt_set_origin"
+
+implement lt_set_origin(ext, size) = let
+    val @(ok, e) = screen_extent_try(ext)
+in
+    if ok then (if size = 560 then settings_origin(e, 560) else settings_origin(e, 300)) else ~1
+end
+
+// Isabet kodu: 0 yok, 1 panel, 2 kapat, 3 nav0, 4 nav1, 5 sol, 6 sag, 7 ton, 8 sv, 9 hex (gecersiz boyut ~1).
+extern fun lt_set_hit(mx: int, my: int, win_w: int, win_h: int, page: int): int = "ext#lt_set_hit"
+
+implement lt_set_hit(mx, my, win_w, win_h, page) = let
+    val @(ok_x, x) = screen_pos_try(mx)
+    val @(ok_y, y) = screen_pos_try(my)
+    val @(ok_w, w) = screen_extent_try(win_w)
+    val @(ok_h, h) = screen_extent_try(win_h)
+in
+    if ok_x * ok_y * ok_w * ok_h then
+        (
+            case+ settings_hit(x, y, w, h, (if page > 0 then 1 else 0)) of
+            | SetHitNone() => 0
+            | SetHitPanel() => 1
+            | SetHitClose() => 2
+            | SetHitNav0() => 3
+            | SetHitNav1() => 4
+            | SetHitDockL() => 5
+            | SetHitDockR() => 6
+            | SetHitHue() => 7
+            | SetHitSv() => 8
+            | SetHitHex() => 9
+        )
+    else
+        ~1
+end
+
+extern fun lt_gear_rect(gx: float): Rect = "ext#lt_gear_rect"
+
+implement lt_gear_rect(gx) = gear_rect(gx)
+
+extern fun lt_hit_gear(mx: int, my: int, gx: int): bool = "ext#lt_hit_gear"
+
+implement lt_hit_gear(mx, my, gx) = let
+    val @(ok_x, x) = screen_pos_try(mx)
+    val @(ok_y, y) = screen_pos_try(my)
+    val @(ok_g, g) = screen_pos_try(gx)
+in
+    if ok_x * ok_y * ok_g then hit_gear(x, y, g) else false
 end

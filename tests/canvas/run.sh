@@ -53,7 +53,9 @@ UNITS=(src/canvas/*.dats src/gl/gl.dats
        src/draw_engine/brush_settings.dats
        src/brushes/catalog.dats src/brushes/classic.dats src/brushes/deevad.dats src/brushes/dieterle.dats
        src/brushes/experimental.dats src/brushes/favorites.dats src/brushes/ramon.dats src/brushes/tanda.dats
-       src/brushes/kaerhon.dats
+       src/brushes/kaerhon.dats src/brushes/brush_art.dats src/brushes/art_dieterle.dats
+       src/brushes/art_classic.dats src/brushes/art_deevad.dats src/brushes/art_ramon.dats
+       src/brushes/art_experimental.dats src/brushes/art_tanda.dats src/brushes/art_kaerhon.dats
        src/sys/libc.dats src/sys/ret.dats src/sys/text_io.dats src/sys/nzfloat.dats src/sys/fmath.dats)
 for u in "${UNITS[@]}"; do
   case "$u" in src/canvas/*|src/gl/gl.dats|src/draw_engine/*|src/brushes/*|src/sys/*) ;;

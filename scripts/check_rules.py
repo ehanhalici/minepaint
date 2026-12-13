@@ -561,6 +561,8 @@ def fmt_kinds(lit):
         conv = m.group(5)
         if conv in "di":
             out += "d"
+        elif conv in "xX":
+            out += "d"   # int arguman, isaretsiz onaltilik gosterim: negatif olmayan int icin tanimli (hex alani 0..0xFFFFFF)
         elif conv in "fFeEgG":
             out += "f"
         else:

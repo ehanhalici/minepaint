@@ -46,7 +46,14 @@ fn gl_cmd(gio: !GL_IO | c: DrawCmd):<!exn,!ref,!wrt> void =
     | CmdPointSize() => glPointSize(gio | c.x0)
     | CmdFill() => gl_quad(gio | GL_QUADS, c)
     | CmdFrame() => gl_quad(gio | GL_LINE_LOOP, c)
-    | CmdBegin() => glBegin(gio | prim_code(c.prim))
+    | CmdBegin() => (
+        // Nokta ilkelinde x0 nokta boyudur (metin: glif olcegi); diger ilkellerde 0 ve kullanilmaz.
+        case+ c.prim of
+        | PrimPoints() => (glPointSize(gio | c.x0); glBegin(gio | prim_code(c.prim)))
+        | PrimQuads() => glBegin(gio | prim_code(c.prim))
+        | PrimQuadStrip() => glBegin(gio | prim_code(c.prim))
+        | PrimTriangleFan() => glBegin(gio | prim_code(c.prim))
+    )
     | CmdColor3() => glColor3f(gio | c.r, c.g, c.b)
     | CmdColor4() => glColor4f(gio | c.r, c.g, c.b, c.a)
     | CmdVertex() => glVertex2f(gio | c.x0, c.y0)
@@ -80,6 +87,20 @@ implement widgets_render(gio | sx, sy, sw, sh, u) =
 implement widgets_render_floating_toggle(gio | win_w, cur_time, u) = let
     var d: SceneData = scene_data_none()
     val c = scene_toggle_begin(win_w, cur_time, d, u)
+in
+    scene_pump(gio | c, d, u)
+end
+
+implement widgets_render_gear(gio | gx, u) = let
+    var d: SceneData = scene_data_none()
+    val c = scene_gear_begin(gx, d, u)
+in
+    scene_pump(gio | c, d, u)
+end
+
+implement widgets_render_settings(gio | win_w, win_h, u) = let
+    var d: SceneData = scene_data_none()
+    val c = scene_settings_begin(win_w, win_h, d, u)
 in
     scene_pump(gio | c, d, u)
 end

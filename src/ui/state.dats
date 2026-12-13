@@ -10,6 +10,7 @@ staload "ui/widget_drag.sats"
 staload "sys/buf.sats"
 staload "ui/ui.sats"
 staload "ui/state.sats"
+staload "sys/nzfloat.sats"
 
 // UI durumu (Selection, SidebarMode, UiState) ui/ui.sats'tadir: kayit dogrusaldir (palet arrayptr) ve kabuk yiginda
 // (`var`) yasar; dosya duzeyinde ref/arrayref yoktur (G25). ui_state_new kurar (palet ve iki sahne metin tamponu bir
@@ -62,6 +63,12 @@ implement drag_hue() = @{kind = DragHue(), slider = SliderSize()}
 
 implement drag_sv() = @{kind = DragSv(), slider = SliderSize()}
 
+implement drag_bg_hue() = @{kind = DragBgHue(), slider = SliderSize()}
+
+implement drag_bg_sv() = @{kind = DragBgSv(), slider = SliderSize()}
+
+implement drag_dock() = @{kind = DragDock(), slider = SliderSize()}
+
 implement drag_slider(s) = @{kind = DragSlider(), slider = s}
 
 // Retsiz baslangic (ui.sats UiRejects).
@@ -82,6 +89,14 @@ implement ui_session_defaults(u) = let
     val () = u.val5 := 3.0f
     val () = u.val6 := 0.0f
     val () = u.val7 := 1.0f
+    val () = u.dock := DockRight()
+    val () = u.dock_w := DOCK_W_MIN
+    val () = u.bg_r := 0.07f
+    val () = u.bg_g := 0.07f
+    val () = u.bg_b := 0.07f
+    val () = u.bg_h := 0.0f
+    val () = u.bg_s := 0.0f
+    val () = u.bg_v := 0.07f
     val () = u.active_group := GroupClassic()
     val () = u.active_brush := sel_none()
     val () = u.brush_scroll := 0
@@ -111,6 +126,20 @@ implement ui_state_new() = let
         active_drag = drag_none(),
         active_group = GroupClassic(),
         sidebar = SidebarShown(),
+        dock = DockRight(),
+        settings = SettingsClosed(),
+        bg_r = 0.07f,
+        bg_g = 0.07f,
+        bg_b = 0.07f,
+        bg_h = 0.0f,
+        bg_s = 0.0f,
+        bg_v = 0.07f,
+        dock_w = DOCK_W_MIN,
+        set_page = 0,
+        hex_edit = false,
+        hex_dock = false,
+        hex_len = 0,
+        hex_val = 0,
         active_brush = sel_none(),
         brush_scroll = 0,
         panel_h = 0,
@@ -165,3 +194,12 @@ end
 implement selection_code(s) = if s.found then s.at else ~1
 
 implement selection_is_at(s, i) = s.found && (s.at = i)
+
+// Bayt basina en yakin tamsayi: x * 255 + 0.5 (negatif/NaN 0, 255 ustu 255).
+fn byte_of(x: float):<> natLte(255) = float_trunc_sat(x * 255.0f + 0.5f, 255)
+
+implement hex_of_rgb(r, g, b) = byte_of(r) * 65536 + byte_of(g) * 256 + byte_of(b)
+
+fn unit_of_byte(b: natLte(255)):<> float = nzf_div(g0int2float(b), posf_of_pos(255))
+
+implement rgb_of_hex(v) = @(unit_of_byte(v / 65536), unit_of_byte((v / 256) mod 256), unit_of_byte(v mod 256))

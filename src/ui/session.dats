@@ -25,6 +25,7 @@ staload "ui/slider_id.sats"
 staload "ui/sidebar_state.sats"
 staload "brushes/brush_group.sats"
 staload "ui/palette.sats"
+staload "draw_engine/color.sats"
 staload "ui/ui.sats"
 staload "ui/session.sats"
 
@@ -122,6 +123,41 @@ fn color_of(r: float, g: float, b: float, u: &UiState):<!wrt> LineResult =
     else
         rejected_by(RejectColor())
 
+// Dock yani: 0 sag, 1 sol (baska deger reddedilir).
+fn dock_of(code: int, u: &UiState):<!wrt> LineResult =
+    if code = 0 then
+        (u.dock := DockRight(); applied())
+    else if code = 1 then
+        (u.dock := DockLeft(); applied())
+    else
+        rejected_by(RejectDock())
+
+// Dock genisligi: [DOCK_W_MIN, 4096] (pencereye gore ust sinir acilista widgets_dock_fit ile oturur); disi reddedilir.
+fn dockw_of(w: int, u: &UiState):<!wrt> LineResult =
+    let
+        val @(ok, e) = screen_extent_try(w)
+    in
+        if ok * (w >= DOCK_W_MIN) * (w <= 4096) then
+            (u.dock_w := e; applied())
+        else
+            rejected_by(RejectDock())
+    end
+
+// Arkaplan: ton / doygunluk / deger [0, 1]; RGB HSV'den turetilir (iki gosterim tutarli kalir).
+fn bg_of(h: float, s: float, v: float, u: &UiState):<!wrt> LineResult =
+    if unit_rgb(h, s, v) then let
+        val @(nr, ng, nb) = hsv_to_rgb(h, s, v)
+        val () = u.bg_h := h
+        val () = u.bg_s := s
+        val () = u.bg_v := v
+        val () = u.bg_r := nr
+        val () = u.bg_g := ng
+        val () = u.bg_b := nb
+    in
+        applied()
+    end else
+        rejected_by(RejectBackground())
+
 fn slider_of(id: SliderId, v: float, u: &UiState):<!wrt> LineResult =
     if slider_accepts(id, v, u) then
         (slider_set_val(id, v, u); applied())
@@ -182,6 +218,29 @@ in
     if n = 3 then color_of(a, b, c, u) else no_match()
 end
 
+fn scan_dockw(line: !SessionLine, u: &UiState):<!wrt> LineResult = let
+    var idx: int = 0
+    val n = sscanf_i(line, "dockw %d", idx)
+in
+    if n = 1 then dockw_of(idx, u) else no_match()
+end
+
+fn scan_dock(line: !SessionLine, u: &UiState):<!wrt> LineResult = let
+    var idx: int = 0
+    val n = sscanf_i(line, "dock %d", idx)
+in
+    if n = 1 then dock_of(idx, u) else no_match()
+end
+
+fn scan_bg(line: !SessionLine, u: &UiState):<!wrt> LineResult = let
+    var a: float = 0.0f
+    var b: float = 0.0f
+    var c: float = 0.0f
+    val n = sscanf_fff(line, "bg %f %f %f", a, b, c)
+in
+    if n = 3 then bg_of(a, b, c, u) else no_match()
+end
+
 // Kaydirici anahtarlari: okuma ve yazma bicimleri ayni adlari kullanir.
 fn slider_scan_fmt(i: SliderId):<> string =
     case+ i of
@@ -230,9 +289,12 @@ datatype LineKey =
     | KeyBrush
     | KeyScroll
     | KeyColor
+    | KeyDock
+    | KeyBg
+    | KeyDockW
     | KeySliders
 
-fn line_key_at{i:nat | i < 7}(i: int(i)):<> LineKey =
+fn line_key_at{i:nat | i < 10}(i: int(i)):<> LineKey =
     case+ i of
     | 0 => KeySwatch()
     | 1 => KeyActiveSwatch()
@@ -240,6 +302,9 @@ fn line_key_at{i:nat | i < 7}(i: int(i)):<> LineKey =
     | 3 => KeyBrush()
     | 4 => KeyScroll()
     | 5 => KeyColor()
+    | 6 => KeyDock()
+    | 7 => KeyBg()
+    | 8 => KeyDockW()
     | k => KeySliders()
 
 fn scan_key(line: !SessionLine, k: LineKey, u: &UiState):<!wrt> LineResult =
@@ -250,14 +315,17 @@ fn scan_key(line: !SessionLine, k: LineKey, u: &UiState):<!wrt> LineResult =
     | KeyBrush() => scan_brush(line, u)
     | KeyScroll() => scan_scroll(line, u)
     | KeyColor() => scan_color(line, u)
+    | KeyDock() => scan_dock(line, u)
+    | KeyBg() => scan_bg(line, u)
+    | KeyDockW() => scan_dockw(line, u)
     | KeySliders() => scan_slider_from(line, 0, u)
 
-fun parse_from{i:nat | i <= 7} .<7-i>. (
+fun parse_from{i:nat | i <= 10} .<10-i>. (
     line: !SessionLine,
     i: int(i),
     u: &UiState
 ):<!wrt> LineResult =
-    if i >= 7 then
+    if i >= 10 then
         rejected_by(RejectUnknownLine())
     else let
         val r = scan_key(line, line_key_at(i), u)
@@ -281,7 +349,7 @@ in
 end
 
 // --- Bicimleme: arayuz durumu -> satir i ---
-// Satir sirasi dosya bicimidir: 12 swatch (0..11), secimler (12..15), renk (16), 8 kaydirici (17..24). Satir tampona
+// Satir sirasi dosya bicimidir: 12 swatch (0..11), secimler (12..15), renk (16), 8 kaydirici (17..24), dock (25), arkaplan (26), dock genisligi (27). Satir tampona
 // tam sigdiysa (kesilme yok, hata yok) true.
 fn fits(r: FmtLen):<> bool = (r >= 0) && (r < 256)
 
@@ -315,6 +383,21 @@ fn fmt_color(line: !SessionLine, u: &UiState):<!wrt> bool =
         f2d(u.cur_b)
     ))
 
+fn fmt_bg(line: !SessionLine, u: &UiState):<!wrt> bool =
+    fits(mp_snprintf_fff(
+        line,
+        256,
+        "bg %.6f %.6f %.6f\n",
+        f2d(u.bg_h),
+        f2d(u.bg_s),
+        f2d(u.bg_v)
+    ))
+
+fn dock_code(d: DockSide):<> int =
+    case+ d of
+    | DockRight() => 0
+    | DockLeft() => 1
+
 implement session_format_line(i, line, u) =
     if i < 12 then
         fmt_swatch(line, i, u)
@@ -328,5 +411,11 @@ implement session_format_line(i, line, u) =
         fmt_i(line, "scroll %d\n", u.brush_scroll)
     else if i = 16 then
         fmt_color(line, u)
-    else
+    else if i < 25 then
         fmt_slider(line, i - 17, u)
+    else if i = 25 then
+        fmt_i(line, "dock %d\n", dock_code(u.dock))
+    else if i = 26 then
+        fmt_bg(line, u)
+    else
+        fmt_i(line, "dockw %d\n", u.dock_w)

@@ -150,15 +150,22 @@ fn cput{n,nb:int}(c: CIx, v: canvas_state_record(nb), cs: &CanvasRec(n, nb)):<!w
     arrayptr_set_at(cs.g_canvas, c, v)
 
 // --- Render Yardımcıları (SLAP, SRP) ---
-fn setup_canvas_viewport(gio: !GL_IO | w: ScreenExtent, h: ScreenExtent):<!exn,!ref,!wrt> void = {
+fn setup_canvas_viewport(
+    gio: !GL_IO | vx: ScreenExtent,
+    w: ScreenExtent,
+    h: ScreenExtent,
+    bg_r: float,
+    bg_g: float,
+    bg_b: float
+):<!exn,!ref,!wrt> void = {
     val @(ortho_w, ortho_h) = canvas_ortho_extent(w, h)
-    val () = glViewport(gio | 0, 0, w, h)
+    val () = glViewport(gio | vx, 0, w, h)
     val () = glMatrixMode(gio | GL_PROJECTION)
     val () = glLoadIdentity(gio | )
     val () = glOrtho(gio | 0.0, ortho_w, ortho_h, 0.0, ~1.0, 1.0)
     val () = glMatrixMode(gio | GL_MODELVIEW)
     val () = glLoadIdentity(gio | )
-    val () = glClearColor(gio | 0.07f, 0.07f, 0.07f, 1.0f)
+    val () = glClearColor(gio | bg_r, bg_g, bg_b, 1.0f)
     val () = glClear(gio | GL_COLOR_BUFFER_BIT)
 }
 
@@ -209,12 +216,16 @@ fn note_input_reject{n,nb:int}(cs: &CanvasRec(n, nb)):<!wrt> void = cs.g_input_r
 // --- Çizim Render Fonksiyonu ---
 fn render_canvas{n,nb:int}(
     gio: !GL_IO | h: CIx,
+    vx: ScreenExtent,
+    bg_r: float,
+    bg_g: float,
+    bg_b: float,
     canvas_w: ScreenExtent,
     canvas_h: ScreenExtent,
     cs: &CanvasRec(n, nb)
 ):<!exn,!ref,!wrt> void = let
     val s = cget(h, cs)
-    val () = setup_canvas_viewport(gio | canvas_w, canvas_h)
+    val () = setup_canvas_viewport(gio | vx, canvas_w, canvas_h, bg_r, bg_g, bg_b)
     val () = glPushMatrix(gio | )
     val () = glTranslatef(gio | s.cam_x, s.cam_y, 0.0f)
     val () = glScalef(gio | nzf_val(s.zoom), nzf_val(s.zoom), 1.0f)
@@ -224,19 +235,23 @@ in
 end
 
 // Pencere boyutu cv_* sinirinda BIR kez ScreenExtent'e ayristirilir; aralik disi boyutta canvas cizilmez (tipli ret).
-implement cv_render(gio | h, canvas_w, canvas_h, ca) = let
+implement cv_render_at(gio | h, view_x, canvas_w, canvas_h, bg_r, bg_g, bg_b, ca) = let
     val+ @CANVAS_BOX(cs) = ca
+    val @(ok_x, vx) = screen_extent_try(view_x)
     val @(ok_w, w) = screen_extent_try(canvas_w)
     val @(ok_h, hh) = screen_extent_try(canvas_h)
     val r =
-        if ret_both(ok_w, ok_h) then
-            render_canvas(gio | h, w, hh, cs)
+        if ret_both(ret_both(ok_x, ok_w), ok_h) then
+            render_canvas(gio | h, vx, bg_r, bg_g, bg_b, w, hh, cs)
         else
             note_input_reject(cs)
     prval () = fold@(ca)
 in
     r
 end
+
+implement cv_render(gio | h, canvas_w, canvas_h, ca) =
+    cv_render_at(gio | h, 0, canvas_w, canvas_h, 0.07f, 0.07f, 0.07f, ca)
 
 // --- Fare Tekerlegi Zoom (hesap saf: view_pure.dats wheel_camera) ---
 fn wheel_zoom_at{n,nb:int}(

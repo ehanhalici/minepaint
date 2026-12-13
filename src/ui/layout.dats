@@ -21,9 +21,13 @@ staload "sys/nzfloat.sats"
 #define TRACK_MARGIN_PX 40
 // SV kutusunun yuksekligi; firca listesinin ust kenari ve satir adimi.
 #define SV_H_PX 75
-#define LIST_TOP_PX 568
-#define ROW_PITCH_PX 18
-// Liste alti boslugu (list_visible: (sh - (LIST_TOP_PX + LIST_BOTTOM_PX)) / ROW_PITCH_PX).
+#define LIST_TOP_PX 620
+#define ROW_PITCH_PX 54
+// Firca karolari: 50 x 50 piksel, 54 adim; sol kenar bosluk 16, ust bosluk (LIST_TOP_PX uzerinde) 4.
+#define TILE_PX 50
+#define TILE_X0_PX 16
+#define TILE_Y0_PX 624
+// Liste alti boslugu (list_visible: (sh - (LIST_TOP_PX + LIST_BOTTOM_PX)) / ROW_PITCH_PX; satir = karo satiri).
 #define LIST_BOTTOM_PX 10
 
 fn f_add(a: float, b: float):<> float = g0float_add_float(a, b)
@@ -82,36 +86,65 @@ fn fx(a: float, o: LPx):<> float = f_add(a, g0int2float(o))
 fn fy(o: LPx):<> float = g0int2float(o)
 
 fn swatch_irect{i:nat | i < 12}(ox: Anchor, i: int(i)):<> IRect =
-    irect(ox + (75 + (i % 6) * 27), 55 + (i / 6) * 25, 22, 20)
+    irect(ox + (75 + (i % 6) * 27), 55 + (i / 6) * 25, 22, 22)
 
 fn collapse_irect(right: Anchor):<> IRect = irect(right - 38, 10, 28, 24)
+
+// Sol dock'ta gizleme dugmesi en dista (dock'un sol kenarinda) durur.
+fn collapse_irect_l(ox: Anchor):<> IRect = irect(ox + 10, 10, 28, 24)
 
 fn hue_irect(ox: Anchor, sw: Anchor):<> IRect = irect(ox + 20, 115, sw - TRACK_MARGIN_PX, 16)
 
 fn sv_irect(ox: Anchor, sw: Anchor):<> IRect = irect(ox + 20, 145, sw - TRACK_MARGIN_PX, SV_H_PX)
 
-fn slider_row_iy{i:nat | i < 8}(i: int(i)):<> [k:int | k == 242 + 30 * i] int(k) = 242 + i * 30
+fn slider_row_iy{i:nat | i < 8}(i: int(i)):<> [k:int | k == 266 + 34 * i] int(k) = 266 + i * 34
 
 fn slider_track_irect{i:nat | i < 8}(ox: Anchor, sw: Anchor, i: int(i)):<> IRect =
-    irect(ox + 20, slider_row_iy(i) + 12, sw - TRACK_MARGIN_PX, 4)
+    irect(ox + 20, slider_row_iy(i) + 18, sw - TRACK_MARGIN_PX, 4)
 
 fn brush_panel_irect(ox: Anchor, sw: Anchor, sh: Anchor):<> IRect =
-    irect(ox + 12, 488, sw - 24, sh - (488 + 8))
+    irect(ox + 12, 540, sw - 24, sh - (540 + 8))
 
-fn reset_irect(ox: Anchor):<> IRect = irect(ox + 168, 492, 66, 22)
+fn reset_irect(ox: Anchor, sw: Anchor):<> IRect = irect(ox + (sw - 96), 542, 80, 24)
 
-fn tab_irect{t:nat | t < 8}(ox: Anchor, t: int(t)):<> IRect =
-    irect(ox + (16 + (t % 4) * 54), 516 + (t / 4) * 26, 50, 22)
+// Sekmeler dock genisligine gore esit genislikte dagilir (4 sutun: adim (sw - 28) / 4, sekme adim - 4 genislikte).
+fn tab_pitch(sw: Anchor):<> [p:int | 16 <= p; p <= 16000] int(p) =
+    if sw < 92 then
+        16
+    else let
+        val q = (sw - 28) / 4
+    in
+        (* clamp: sekme adimi tasarim siniri (en cok 16000 piksel) *)
+        if q > 16000 then 16000 else q
+    end
 
-fn brush_row_irect{r:nat | r <= 3610}(ox: Anchor, row: int(r)):<> IRect =
-    irect(ox + 16, LIST_TOP_PX + row * ROW_PITCH_PX, 218, 16)
+fn tab_irect{t:nat | t < 8}(ox: Anchor, sw: Anchor, t: int(t)):<> IRect = let
+    val p = tab_pitch(sw)
+    val c = t % 4
+    val off = (if c = 0 then 0 else if c = 1 then p else if c = 2 then p + p else p + p + p): [o:int | 0 <= o; o <= 51000] int(o)
+in
+    irect(ox + (16 + off), 568 + (t / 4) * 26, p - 4, 24)
+end
 
-fn toggle_irect(win_w: Anchor):<> IRect = irect(win_w - 42, 10, 34, 30)
+// Ana renk onaltilik alani (SV kutusunun altinda).
+fn hex_irect(ox: Anchor):<> IRect = irect(ox + 20, 226, 120, 24)
+
+// Karo (sutun c < 16, satir r <= LIST_VISIBLE_MAX): ayni kok ve genislikten tamsayi yerlesim.
+fn tile_irect{c:nat | c < 16}{r:nat | r <= 3609}(ox: Anchor, c: int(c), r: int(r)):<> IRect =
+    irect(ox + (TILE_X0_PX + c * ROW_PITCH_PX), TILE_Y0_PX + r * ROW_PITCH_PX, TILE_PX, TILE_PX)
+
+fn toggle_irect(win_w: Anchor):<> IRect = irect(win_w - 36, 10, 28, 24)
 
 implement current_color_rect(ox) = rect(f_add(ox, 20.0f), 55.0f, 45.0f, 45.0f)
 
 implement swatch_rect{i}(ox, i) = let
     val r = swatch_irect(0, i)
+in
+    rect(fx(ox, r.x), fy(r.y), fy(r.w), fy(r.h))
+end
+
+implement collapse_rect_l(ox) = let
+    val r = collapse_irect_l(0)
 in
     rect(fx(ox, r.x), fy(r.y), fy(r.w), fy(r.h))
 end
@@ -136,7 +169,7 @@ in
     rect(fx(ox, r.x), fy(r.y), fx(sw, r.w), fy(r.h))
 end
 
-implement sv_rule_rect(ox, sw) = rect(f_add(ox, 20.0f), 235.0f, track_inner(sw), 1.0f)
+implement sv_rule_rect(ox, sw) = rect(f_add(ox, 20.0f), 258.0f, track_inner(sw), 1.0f)
 
 implement slider_row_y{i}(i) = fy(slider_row_iy(i))
 
@@ -146,7 +179,7 @@ in
     rect(fx(ox, r.x), fy(r.y), fx(sw, r.w), fy(r.h))
 end
 
-implement slider_value_x(ox, sw) = f_sub(f_add(ox, sw), 60.0f)
+implement slider_value_x(ox, sw) = f_sub(f_add(ox, sw), 76.0f)
 
 implement brush_panel_rect(ox, sw, sh) = let
     val r = brush_panel_irect(0, 0, 0)
@@ -154,20 +187,26 @@ in
     rect(fx(ox, r.x), fy(r.y), fx(sw, r.w), fx(sh, r.h))
 end
 
-implement reset_rect(ox) = let
-    val r = reset_irect(0)
+implement reset_rect(ox, sw) = let
+    val r = reset_irect(0, 0)
+in
+    rect(fx(f_add(ox, sw), r.x), fy(r.y), fy(r.w), fy(r.h))
+end
+
+implement hex_rect(ox) = let
+    val r = hex_irect(0)
 in
     rect(fx(ox, r.x), fy(r.y), fy(r.w), fy(r.h))
 end
 
-implement tab_rect{t}(ox, t) = let
-    val r = tab_irect(0, t)
+implement tab_rect{t}(ox, sw, t) = let
+    val r = tab_irect(0, sw, t)
 in
     rect(fx(ox, r.x), fy(r.y), fy(r.w), fy(r.h))
 end
 
-implement brush_row_rect{r}(ox, row) = let
-    val q = brush_row_irect(0, row)
+implement brush_tile_rect{c}{r}(ox, c, r) = let
+    val q = tile_irect(0, c, r)
 in
     rect(fx(ox, q.x), fy(q.y), fy(q.w), fy(q.h))
 end
@@ -236,11 +275,40 @@ implement circle_vertex{i}(cx, cy, radius, i) =
 // Panel yuksekligi tamsayidir: satir sayisi tamsayi bolmeyle bulunur, float donusumu yok. Bir satirlik yer yoksa
 // (sh < ust + alt bosluk + satir adimi, eski `(sh - 578) / 18 < 1` dali) yerlesim politikasi geregi liste basligi
 // altinda yine bir satir ayrilir. Bolunen dalda dogal, bolen sabit: bolum tipte [1, LIST_VISIBLE_MAX].
+// Karo sutun sayisi: (sw - 28) / 54, [1, 16] (dock genisledikce 1 ya da daha cok karo yan yana).
+implement tile_cols(sw) =
+    if sw < 82 then
+        1
+    else let
+        val q = (sw - 28) / ROW_PITCH_PX
+    in
+        (* clamp: sutun sayisi tasarim siniri (en cok 16 karo yan yana) *)
+        if q > 16 then 16 else q
+    end
+
 implement list_visible(sh) =
     if sh >= LIST_TOP_PX + LIST_BOTTOM_PX + ROW_PITCH_PX then
         (sh - (LIST_TOP_PX + LIST_BOTTOM_PX)) / ROW_PITCH_PX
     else
         1
+
+// min(satir * sutun, 36): ardisik toplama (dogrusal olmayan carpim yok; en cok 36 adim). 36 = BRUSH_GROUP_MAX
+// (en buyuk grup): daha fazla yuva hic kullanilmaz, bu yuzden yuva sayisi tipte 36'ya doyar.
+fun mul_cap{r:nat | r <= 65535}{c:pos | c <= 16}{t:nat | t <= 36} .<r>. (r: int(r), c: int(c), t: int(t)):<> [n:nat | n <= 36] int(n) =
+    if r > 0 then let
+        val nt = t + c
+    in
+        (* clamp: yuva tavani BRUSH_GROUP_MAX (36) *)
+        if nt >= 36 then 36 else mul_cap(r - 1, c, nt)
+    end else
+        t
+
+// Gorunen karo yuvasi sayisi: min(satir * sutun, 36), en az 1 (satir >= 1, sutun >= 1).
+implement list_slots(sh, sw) = let
+    val n = mul_cap(list_visible(sh), tile_cols(sw), 0)
+in
+    if n = 0 then 1 else n
+end
 
 // ===================== Isabet testleri (tamsayi) =====================
 
@@ -258,14 +326,26 @@ fn in_rect_pad(
 fn in_rect(mx: LocalPx, my: ScreenPos, r: IRect):<> bool = in_rect_pad(mx, my, r, 0, 0, 0, 0)
 
 // Dugme (28x24) her yana 2 piksel genis tiklanir.
-implement hit_collapse(mx, my) = in_rect_pad(mx, my, collapse_irect(PANEL_W_PX), 2, 2, 2, 2)
+implement hit_collapse_w(mx, my, sw, left) =
+    if left then
+        in_rect_pad(mx, my, collapse_irect_l(0), 2, 2, 2, 2)
+    else
+        in_rect_pad(mx, my, collapse_irect(sw), 2, 2, 2, 2)
+
+implement hit_collapse(mx, my) = hit_collapse_w(mx, my, PANEL_W_PX, false)
 
 // Ton cubugu (16 piksel) imlecle birlikte 4 piksel alta dogru genis tiklanir.
-implement hit_hue(mx, my) = in_rect_pad(mx, my, hue_irect(0, PANEL_W_PX), 0, 0, 0, 4)
+implement hit_hue_w(mx, my, sw) = in_rect_pad(mx, my, hue_irect(0, sw), 0, 0, 0, 4)
 
-implement hit_sv(mx, my) = in_rect(mx, my, sv_irect(0, PANEL_W_PX))
+implement hit_hue(mx, my) = hit_hue_w(mx, my, PANEL_W_PX)
 
-implement hit_reset(mx, my) = in_rect(mx, my, reset_irect(0))
+implement hit_sv_w(mx, my, sw) = in_rect(mx, my, sv_irect(0, sw))
+
+implement hit_sv(mx, my) = hit_sv_w(mx, my, PANEL_W_PX)
+
+implement hit_reset_w(mx, my, sw) = in_rect(mx, my, reset_irect(0, sw))
+
+implement hit_reset(mx, my) = hit_reset_w(mx, my, PANEL_W_PX)
 
 implement hit_swatch(mx, my) = let
     fun loop{i:nat | i <= 12} .<12-i>. (
@@ -283,10 +363,10 @@ in
 end
 
 // Kaydirici satiri: iz (4 piksel) ve basparmak dahil, izin 5 piksel solu/sagi ve 4 piksel ustu/12 piksel alti.
-implement hit_slider(mx, my) = let
+implement hit_slider_w(mx, my, sw) = let
     fun loop{i:nat | i <= 8} .<8-i>. (i: int(i)):<> @(bool, SliderId) =
         if i < 8 then
-            if in_rect_pad(mx, my, slider_track_irect(0, PANEL_W_PX, i), 5, 4, 5, 12) then
+            if in_rect_pad(mx, my, slider_track_irect(0, sw, i), 5, 4, 5, 12) then
                 @(true, slider_id_at(i))
             else
                 loop(i + 1)
@@ -296,10 +376,14 @@ in
     loop(0)
 end
 
-implement hit_tab(mx, my) = let
+implement hit_slider(mx, my) = hit_slider_w(mx, my, PANEL_W_PX)
+
+implement hit_hex_w(mx, my, sw) = in_rect(mx, my, hex_irect(0))
+
+implement hit_tab_w(mx, my, sw) = let
     fun loop{t:nat | t <= 8} .<8-t>. (t: int(t)):<> @(bool, BrushGroup) =
         if t < 8 then
-            if in_rect(mx, my, tab_irect(0, t)) then
+            if in_rect(mx, my, tab_irect(0, sw, t)) then
                 @(true, brush_group_at(t))
             else
                 loop(t + 1)
@@ -309,45 +393,45 @@ in
     loop(0)
 end
 
-// Satir arama float->int donusumu yapmaz: k, [0, vis) icinde my < ust + (k + 1) * adim olan en kucuk satirdir
-// (tamsayi imleckle ayni dongu; satir adimi 18).
-implement hit_brush_row(mx, my, ph, scroll, n) = let
-    val first = brush_row_irect(0, 0)
-    val panel = brush_panel_irect(0, PANEL_W_PX, ph)
-    val [v:int] vis = list_visible(ph)
+implement hit_tab(mx, my) = hit_tab_w(mx, my, PANEL_W_PX)
 
-    fun row_at{k:nat | k <= v} .<v-k>. (
-        k: int(k)
-    ):<> [b:bool][r:nat | r < v; b || r == 0] @(bool(b), int(r)) =
-        if k < vis then
-            if my < (brush_row_irect(0, k + 1)).y then
-                @(true, k)
-            else
-                row_at(k + 1)
-        else
-            @(false, 0)
+// Karo aramasi float->int donusumu yapmaz: tamsayi bolme ve mod ile sutun/satir bulunur; karonun icindeki (50 x 50) nokta
+// isabet eder, 4 piksellik aralik bos. Yuva = satir * sutun + sutun (ix_try ile tipli, yuva sayisinin icinde),
+// firca indeksi = kaydirma + yuva (sayiyi asarsa isabet yok).
+implement hit_brush_row_w(mx, my, sw, ph, scroll, n) = let
+    val cols = tile_cols(sw)
+    val rows = list_visible(ph)
+    val [v:int] vis = list_slots(ph, sw)
+    val dx = mx - TILE_X0_PX
+    val dy = my - TILE_Y0_PX
 in
-    if not((mx >= first.x) * (mx <= first.x + first.w) * (my >= first.y) * (my < panel.y + panel.h))
-    then
+    if (dx < 0) + (dy < 0) then
         @(false, 0)
     else let
-        val @(found, k) = row_at(0)
-        // kaydirma <= BRUSH_LIST_MAX ve k < LIST_VISIBLE_MAX: toplam tasmasiz (tipte kanitli)
-        val idx = scroll + k
+        val col = dx / ROW_PITCH_PX
+        val row = dy / ROW_PITCH_PX
+        val inside = ((dx % ROW_PITCH_PX) <= TILE_PX) * ((dy % ROW_PITCH_PX) <= TILE_PX) * (col < cols) * (row < rows)
     in
-        if found * (idx < n) then
-            @(true, idx)
-        else
+        if inside then let
+            val @(ok, slot) = ix_try(mul_cap(row, cols, 0) + col, vis)
+            val idx = scroll + slot
+        in
+            if ok * (idx < n) then @(true, idx) else @(false, 0)
+        end else
             @(false, 0)
     end
 end
 
+implement hit_brush_row(mx, my, ph, scroll, n) = hit_brush_row_w(mx, my, PANEL_W_PX, ph, scroll, n)
+
 // Liste penceresi (tekerlek): cizilen pencerenin 4 piksel solu/sagi, ustten pencere kenari, alttan panel sonu.
-implement hit_brush_window(mx, my, sh) = let
-    val p = brush_panel_irect(0, PANEL_W_PX, sh)
+implement hit_brush_window_w(mx, my, sw, sh) = let
+    val p = brush_panel_irect(0, sw, sh)
 in
     (mx >= p.x - 4) * (mx <= p.x + p.w + 4) * (my >= p.y) * (my < sh)
 end
+
+implement hit_brush_window(mx, my, sh) = hit_brush_window_w(mx, my, PANEL_W_PX, sh)
 
 implement hit_floating_toggle(mx, my, win_w) = in_rect(mx, my, toggle_irect(win_w))
 
@@ -358,10 +442,21 @@ in
     (mx >= win_w - 25) || ((mx >= t.x - 3) * (my >= t.y - 2) * (my <= t.y + t.h + 2))
 end
 
-implement track_ratio(mx) =
-    nzf_div(f_sub(g0int2float(mx), (hue_rect(0.0f, panel_w())).x), posf_of_pos(hit_track_w()))
+// Iz genisligi sw - 40 pozitif degilse (sw < 41; dock en az 250) oran 0.
+implement track_ratio_w(mx, sw) = let
+    val tw = sw - TRACK_MARGIN_PX
+in
+    if tw > 0 then
+        nzf_div(f_sub(g0int2float(mx), (hue_rect(0.0f, g0int2float(sw))).x), posf_of_pos(tw))
+    else
+        0.0f
+end
 
-implement track_frac(mx) = f_clamp(track_ratio(mx), 0.0f, 1.0f)
+implement track_ratio(mx) = track_ratio_w(mx, PANEL_W_PX)
+
+implement track_frac_w(mx, sw) = f_clamp(track_ratio_w(mx, sw), 0.0f, 1.0f)
+
+implement track_frac(mx) = track_frac_w(mx, PANEL_W_PX)
 
 implement sv_value_at(my) =
     f_clamp(
@@ -382,3 +477,95 @@ implement toggle_alpha(dt) =
         else
             1.0
     )
+
+// ===================== Ayar dugmesi ve ayarlar penceresi =====================
+#define SET_W_PX 560
+#define SET_H_PX 300
+
+fn gear_irect(gx: Anchor):<> IRect = irect(gx, 10, 28, 24)
+
+implement gear_rect(gx) = let
+    val r = gear_irect(0)
+in
+    rect(f_add(gx, g0int2float(r.x)), fy(r.y), fy(r.w), fy(r.h))
+end
+
+implement hit_gear(mx, my, gx) = in_rect_pad(mx, my, gear_irect(gx), 2, 2, 2, 2)
+
+implement settings_origin(ext, size) =
+    if ext > size then
+        (ext - size) / 2
+    else
+        0
+
+// Ayarlar penceresi parcalari (pencere koklu). Tum duz dugmeler 80 x 24, liste satirlari 140 x 24, hex alani 110 x 24.
+fn set_irect(p: SetPart, ox: Anchor, oy: Anchor):<> IRect =
+    case+ p of
+    | SpPanel() => irect(ox, oy, SET_W_PX, SET_H_PX)
+    | SpClose() => irect(ox + 464, oy + 10, 80, 24)
+    | SpNav0() => irect(ox + 16, oy + 56, 140, 24)
+    | SpNav1() => irect(ox + 16, oy + 84, 140, 24)
+    | SpRule() => irect(ox + 170, oy + 56, 1, 228)
+    | SpDockL() => irect(ox + 366, oy + 64, 80, 24)
+    | SpDockR() => irect(ox + 456, oy + 64, 80, 24)
+    | SpHue() => irect(ox + 184, oy + 92, 350, 16)
+    | SpSv() => irect(ox + 184, oy + 118, 240, 90)
+    | SpPreview() => irect(ox + 440, oy + 118, 94, 50)
+    | SpHex() => irect(ox + 184, oy + 220, 110, 24)
+
+implement set_rect(p, ox, oy) = let
+    val r = set_irect(p, 0, 0)
+in
+    rect(fx(ox, r.x), fx(oy, r.y), fy(r.w), fy(r.h))
+end
+
+implement settings_hit(mx, my, win_w, win_h, page) = let
+    val ox = settings_origin(win_w, SET_W_PX)
+    val oy = settings_origin(win_h, SET_H_PX)
+in
+    if in_rect(mx, my, set_irect(SpClose(), ox, oy)) then
+        SetHitClose()
+    else if in_rect(mx, my, set_irect(SpNav0(), ox, oy)) then
+        SetHitNav0()
+    else if in_rect(mx, my, set_irect(SpNav1(), ox, oy)) then
+        SetHitNav1()
+    else if page = 0 then (
+        if in_rect(mx, my, set_irect(SpDockL(), ox, oy)) then
+            SetHitDockL()
+        else if in_rect(mx, my, set_irect(SpDockR(), ox, oy)) then
+            SetHitDockR()
+        else if in_rect(mx, my, set_irect(SpPanel(), ox, oy)) then
+            SetHitPanel()
+        else
+            SetHitNone()
+    ) else (
+        if in_rect_pad(mx, my, set_irect(SpHue(), ox, oy), 0, 0, 0, 4) then
+            SetHitHue()
+        else if in_rect(mx, my, set_irect(SpSv(), ox, oy)) then
+            SetHitSv()
+        else if in_rect(mx, my, set_irect(SpHex(), ox, oy)) then
+            SetHitHex()
+        else if in_rect(mx, my, set_irect(SpPanel(), ox, oy)) then
+            SetHitPanel()
+        else
+            SetHitNone()
+    )
+end
+
+implement set_hue_frac(mx, win_w) = let
+    val r = set_irect(SpHue(), settings_origin(win_w, SET_W_PX), 0)
+in
+    f_clamp(nzf_div(g0int2float(mx - r.x), posf_of_pos(350)), 0.0f, 1.0f)
+end
+
+implement set_sv_s(mx, win_w) = let
+    val r = set_irect(SpSv(), settings_origin(win_w, SET_W_PX), 0)
+in
+    f_clamp(nzf_div(g0int2float(mx - r.x), posf_of_pos(240)), 0.0f, 1.0f)
+end
+
+implement set_sv_v(my, win_h) = let
+    val r = set_irect(SpSv(), 0, settings_origin(win_h, SET_H_PX))
+in
+    f_clamp(f_sub(1.0f, nzf_div(g0int2float(my - r.y), posf_of_pos(90))), 0.0f, 1.0f)
+end

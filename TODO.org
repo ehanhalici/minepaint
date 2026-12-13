@@ -1,11 +1,16 @@
 - [ ] refactoring
 - [X] silme eklenecek
-- [ ] sag panelin saklanabilmesi duzenlenecek
+- [X] sag panelin saklanabilmesi duzenlenecek (dock sol/sag, ayar dugmesi + modal ayarlar penceresi: dock yani, kanvas arkaplan rengi)
+- [X] firca listesi: ad satirlari yerine MyPaint onizlemelerinin vektor karolari (scripts/gen_brush_art.py -> src/brushes/art_*.dats), dock genisligine gore 1..16 sutun
 - [ ] tablet icin basinc eklenecek
 - [X] x-y scroll eklenecek
 - [X] belli limitte z scroll eklenecek
 - [X] geri al (Ctrl+Z / Ctrl+Shift+Z, duz 1000 kayit halkasi, GPU yama havuzu)
 - [ ] kaydet ve yukle
+
+* todo
+- su anda cizim motoru benim elle cizdiklerimi yumusatmaya calisitor, ancak bir istisnasi var, cok hizli bir sekilde daire cizersem daire ortaya cikmiyor, koseleri olan cokgen sekli ortaya cikiyor, yani duz cizgi ve bukulme yeri iceriyor, ama ayni daireyi yavas cizersem normal bir sekilde ciziyor, orneklem sayisiyla baglantili diye dusunuyorum, bu sorunun sebebini bi arastirir misin
+- arka taraftaki uyum  motoru benim belli bir fare ilerlemesi yapmami bekliyor, ben bu ilerlemeyi yarim yaparsam o kisa aralikta hic cizim yapmiyor, ozellikle seklin sonlarinda cok cirkin bir takilma goruntusu gibi bi goruntu oluyor, bunun yerine benim orijinal cizimim yapilsin, uyum motoru hemen ardindan onu duzeltsin, yani benim anlik cizimim  gercek zamanli cikti versin ama sonra dogru olan motor hesabi onun yerini alsin
 
 * kural belgesi (.agents/skills/ats2-safety-guarantees/SKILL.md) uyum calismasi - kalan isler
 ** Not: dinamik yukleme (dlopen) ve musl denemesi geri alindi; X11/GL dogrudan baglanir, Wayland maddesi kapsam disi

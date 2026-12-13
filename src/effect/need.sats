@@ -18,10 +18,10 @@ stadef nk_session_line = 2
 // --- Oturum satirlari ---
 // Satir tamponu NUL kanitli 256 baytlik metindir (fgets/snprintf kapasitesi); cagiran (kabuk) baslangicta BIR kez
 // ayirir (window/effects.sats SessionBufs). Okuma tavani 4096 satir (bozuk/dev bir dosya acilisi kilitlemez); yazilan
-// dosya sabit session_write_lines satirdir (12 swatch, 4 secim, renk, 8 kaydirici).
+// dosya sabit session_write_lines satirdir (12 swatch, 4 secim, renk, 8 kaydirici, dock yani, arkaplan).
 stadef session_line_cap = 256
 stadef session_read_max = 4096
-stadef session_write_lines = 25
+stadef session_write_lines = 28
 
 vtypedef SessionLine = Text(session_line_cap)
 
@@ -103,6 +103,8 @@ datatype SessionReject =
     | RejectScroll
     | RejectColor
     | RejectSlider
+    | RejectDock
+    | RejectBackground
     | RejectUnknownLine
     | RejectTooManyLines
     | RejectBrushNotInGroup

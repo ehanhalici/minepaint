@@ -8,7 +8,7 @@ gercek CallExpr kenari yigin tuketir. Cagri cizgesinde dongu (oz kenar ya da bir
 varsa bu T001 ihlalidir.
 
 Yontem:
-  * her src/**/*.dats icin patsopt'u CMake (cmake/ATSCompile.cmake) ile ayni bayraklarla koşturur
+  * her src/**/*.dats icin patsopt'u CMake (cmake/ATSCompile.cmake) ile ayni bayraklarla kosturur
     (`--debug --debug2`, ayni -IATS yollari, kok dizinden goreli yol); C ciktisi $TMPDIR altindaki gecici
     dizine yazilir, derleme dizinlerine dokunulmaz;
   * uretilen C'yi CMake ile ayni -I/-D/-include bayraklariyla `clang -fsyntax-only -Xclang
@@ -47,6 +47,18 @@ Kural:
        ASSUME_OWNERS boyuyla aynidir; denetimi kapatan _ATS_CCOMP_ASSUME_CHECK_NONE_ derleme duzeninde (CMakeLists.txt,
        cmake/, scripts/, tests/*/run.sh, src/) tanimlanmaz. Negatif testler: tests/link_fixtures/assume_*.dats.
 
+  T003u T003'un isaretsiz ikizi (S5): src/ birimlerinin C'sinde prelude isaretsiz aritmetigi (UINT_OP: g0uint_{add,sub,
+       mul,div,mod,nmod,succ,pred,lsl,lsr} ve sinirsiz g1uint_{add,mul,succ,lsl,lsr}; uint, usint, ulint, ullint, size,
+       uint8..64, uintptr) yoktur. g1uint_{sub,pred,div,mod} prelude imzasinda kanitlidir (i >= j, i > 0, j > 0; sonuc
+       [0, j)), eslesmez; sarma (mod 2^n) islemi YOKTUR (kullanici karari). Muafiyet: kaynagi BOUNDED_UINT_HATS olan
+       PROVED_UINT adlari (`_uint32` = uint, `_uintptr` = size_t baglamalari) ve prelude ici yerler (asagida).
+  T007 daraltan sayisal donusum (CONV_OP: g0/g1 int/uint/float arasi prelude donusumleri, int2uchar0 ...) yalniz
+       NARROW_OWNERS sahibinde ve sahibe izinli sinifta (f2i, i2f, d2f, int ya da tam ad) bulunur. Kayipsiz ciftler
+       (LOSSLESS; g1int2uint icin LOSSLESS_G1: prelude imzasi kaynagin dogal oldugunu ister) eslesmez.
+       T003u/T007 ortak: prelude sablon orneklerindeki yerler (emit yeri `{$PATSPRE}/DATS/...`) PRELUDE_UNSIGNED'daki
+       TAM (dosya, satir, islem) listesiyle muaftir, kullanilmayan satir ihlaldir. Gecis donemi: UNSIGNED_NARROW_DEBT
+       dosya/islem basina yer sayisi tablosudur; gercek sayi tablodan FAZLA ya da EKSIK ise ihlaldir (borc dilimlerle
+       sifirlanir, tablo silinir). Fiksturler: tests/tailcall_fixtures/uintop_*.dats, narrow_*.dats.
   T006 "baslangictan sonra tahsis yok" kaniti (eski MINEPAINT_MEMCHECK=3 sayac testinin yerini tutar): NOALLOC_ROOTS
        tablosundaki her kokten (kare adimi `app_step`, oturum yukleme/kaydetme `session_load`/`session_save`) uretilen C
        cagri cizgesinde TAHSIS EDEN bir cagriya (ALLOC_SINKS: ATS_MALLOC/CALLOC/REALLOC'un acildigi
@@ -114,6 +126,111 @@ UNPROVED_FIXTURES = {
 # T004: kayan bolme yalniz sahipte (bkz. ust aciklama).
 FLOAT_DIV_OWNER = "src/sys/nzfloat.dats"
 FLOAT_DIV_OP = re.compile(r"atspre_g[01]float_div_(?:float|double|ldouble)\(")
+# T003u: tasmasi/sarmasi tipte kanitlanmayan isaretsiz aritmetik (bkz. ust aciklama). g0 adlarin hepsi ve g1'in
+# sinirsiz uclu (add, mul, succ, kaydirma); g1uint_{sub,pred,div,mod} prelude imzasinda kanitlidir (i >= j, i > 0,
+# j > 0) ve eslesmez. Karsilastirma ve bit islemleri (eq, lt, land, lor, lxor, lnot) tasmaz, eslesmez.
+UINT_TYPES = r"(?:uint|usint|ulint|ullint|size|uint8|uint16|uint32|uint64|uintptr)"
+UINT_OP = re.compile(r"atspre_(?:g0uint_(?:add|sub|mul|div|mod|nmod|succ|pred|lsl|lsr)|"
+                     r"g1uint_(?:add|mul|succ|lsl|lsr))_" + UINT_TYPES + r"\(")
+# T003u muafiyeti: yalniz kaynagi BOUNDED_UINT_HATS olan kanitli ilkeller (uint32_t = uint, uintptr_t = size_t).
+BOUNDED_UINT_HATS = "src/sys/bounded_uint.hats"
+PROVED_UINT = frozenset("atspre_g0uint_%s_%s" % (o, t) for o in ("add", "mul", "succ", "lsl")
+                        for t in ("uint32", "uintptr"))
+# T007: daraltan donusum yalniz sahibinde (bkz. ust aciklama). Uretilen C'de her sayisal donusum prelude adidir.
+CONV_OP = re.compile(r"atspre_(g[01](?:u?int|float)2(?:u?int|float)_[a-z0-9]+_[a-z0-9]+|"
+                     r"(?:u?int|u?char)2u?char0|uchar2u?int0)\(")
+# Deger koruyan (kayipsiz) donusumler, LP64: (kaynak, hedef) tur cifti. g1int2uint_* ayrica kayipsizdir: prelude
+# imzasi kaynagin dogal oldugunu ister ve hedef kaynak kadar genistir (LOSSLESS_G1).
+LOSSLESS = frozenset([
+    ("int", "int"), ("int", "lint"), ("int", "llint"), ("lint", "llint"), ("int", "double"),
+    ("uint", "uint"), ("uint", "ulint"), ("uint", "ullint"), ("uint", "size"), ("uint", "lint"), ("uint", "llint"),
+    ("uint", "double"), ("size", "size"), ("ulint", "size"), ("size", "ulint"), ("ulint", "ulint"),
+    ("float", "float"), ("float", "double"), ("double", "double"),
+    ("uchar", "int"), ("uchar", "uint"),
+])
+LOSSLESS_G1 = frozenset([("int", "uint"), ("int", "ulint"), ("int", "ullint"), ("int", "size"),
+                         ("lint", "ulint"), ("lint", "size"), ("llint", "ullint")])
+FLOAT_T = ("float", "double", "ldouble")
+# Sahipler: dosya -> izinli donusum siniflari (conv_class). Sinif: f2i (kayan -> tamsayi), i2f (tamsayi -> kayan,
+# 2^24 / 2^53 ustunde yuvarlar), d2f (double -> float, yuvarlar), int (tamsayi daraltma / isaret yorumu), ya da tek
+# tam prelude adi.
+NARROW_OWNERS = {
+    "src/sys/nzfloat.dats": frozenset(["f2i", "i2f", "d2f"]),
+    "src/sys/fmath.dats": frozenset(["d2f"]),
+    "src/sys/airlock.hats": frozenset(["atspre_g0uint2int_size_int"]),
+    "src/sys/narrow.hats": frozenset(["int", "i2f"]),
+}
+# T003u/T007 prelude ici muafiyeti: prelude sablon orneklerinin (emit yeri {$PATSPRE}/DATS/...) TAM (dosya, satir,
+# islem) listesi (ATS2 0.4.2 sabit). Kullanilmayan (bayat) satir ihlaldir.
+#   array.dats:234   array_ptr_alloc: malloc(asz * sizeof<a>)   (asz = i2sz(CAP) sabitleri)
+#   array.dats:874   array_initize dongusu: pred(nz) (nz > 0 tipte), succ(i0) (i0 < asz)
+#   array.dats:891   array_initize: g0int2uint(0)
+#   pointer.dats:81  ptr0_add_gint: g0int2uint(i) * sizeof<a> (i dizi tipiyle kanitli indeks; kullanici karari)
+#   pointer.dats:90  ptr0_add_guint: g0uint2uint(i) * sizeof<a>
+PRELUDE_UNSIGNED = frozenset([
+    ("{$PATSPRE}/DATS/array.dats", 234, "T003u:atspre_g1uint_mul_size"),
+    ("{$PATSPRE}/DATS/array.dats", 874, "T003u:atspre_g0uint_succ_size"),
+    ("{$PATSPRE}/DATS/array.dats", 891, "T007:atspre_g0int2uint_int_size"),
+    ("{$PATSPRE}/DATS/pointer.dats", 81, "T007:atspre_g0int2uint_int_size"),
+    ("{$PATSPRE}/DATS/pointer.dats", 81, "T003u:atspre_g0uint_mul_size"),
+    ("{$PATSPRE}/DATS/pointer.dats", 90, "T003u:atspre_g0uint_mul_size"),
+])
+# T003u/T007 borc tablosu (Faz 6 dilim S1; dilimler sifirlar, S6 tabloyu siler): kaynak dosya -> {etiket:islem: yer
+# sayisi}. Yer = uretilen C'de ayri (kaynak satiri, islem) cifti, birimler arasi tekil (ayni .hats satiri birden cok
+# birimde orneklenince bir kez sayilir). Sayi gercekten FAZLA da EKSIK de olsa ihlaldir (eksik: borc odendi, satiri
+# guncelleyin); tabloda olmayan her yer dogrudan T003u/T007'dir.
+UNSIGNED_NARROW_DEBT = {
+    "src/canvas/history_pure.dats": {"T007:atspre_g0int2float_int_float": 2},
+    "src/canvas/stroke_pure.dats": {
+        "T007:atspre_g0float2float_double_float": 1,
+        "T007:atspre_g0int2float_int_float": 1,
+    },
+    "src/canvas/tile_pure.dats": {"T007:atspre_g0int2float_int_float": 4},
+    "src/canvas/view_pure.dats": {"T007:atspre_g0int2float_int_float": 1},
+    "src/draw_engine/brush.dats": {"T007:atspre_g0float2float_double_float": 6},
+    "src/draw_engine/color.dats": {"T007:atspre_g0int2float_int_float": 1},
+    "src/draw_engine/rng.dats": {"T007:atspre_g0float2float_double_float": 1},
+    "src/sys/libc.dats": {"T003u:atspre_g1uint_succ_size": 1, "T007:atspre_g0int2uint_int_size": 1},
+    "src/sys/ret.dats": {
+        "T003u:atspre_g0uint_div_uint": 1,
+        "T003u:atspre_g0uint_mod_uint": 1,
+        "T003u:atspre_g0uint_mul_uint": 1,
+        "T007:atspre_g0int2float_lint_double": 2,
+    },
+    "src/ui/font.dats": {"T007:atspre_g0int2float_int_float": 1},
+    "src/ui/layout.dats": {"T007:atspre_g0float2float_double_float": 1, "T007:atspre_g0int2float_int_float": 10},
+    "src/ui/scene.dats": {"T007:atspre_g0int2float_int_float": 12},
+    "src/ui/state.dats": {"T007:atspre_g0int2float_int_float": 1},
+    "src/window/events.dats": {
+        "T007:atspre_g0int2float_lint_double": 1,
+        "T007:atspre_g0int2uint_lint_ulint": 1,
+        "T007:atspre_g0uint2int_uint_int": 3,
+        "T007:atspre_g0uint2uint_ulint_uint": 3,
+    },
+    "src/window/step_pure.dats": {"T007:atspre_g0int2float_int_float": 1},
+    "src/x11/xi2.dats": {
+        "T003u:atspre_g0uint_lsl_uint": 1,
+        "T007:atspre_g0float2float_double_float": 2,
+        "T007:atspre_g0uint2int_uint_int": 1,
+        "T007:atspre_int2uchar0": 2,
+    },
+    "src/x11/xi2_pure.dats": {"T007:atspre_g0float2float_double_float": 1},
+}
+# T003u/T007 fiksturleri: fikstur -> prelude disi bayrak kumesi (tam).
+UOP_FIXTURES = {
+    "uintop_bad.dats": {"T003u:atspre_g0uint_add_uint", "T003u:atspre_g0uint_mul_ulint", "T003u:atspre_g0uint_lsl_uint",
+                        "T003u:atspre_g1uint_succ_size"},
+    "uintop_good.dats": set(),
+    "uintop_wide_bad.dats": {"T003u:atspre_g0uint_add_uint32", "T003u:atspre_g0uint_sub_size",
+                             "T003u:atspre_g0uint_div_ulint"},
+    "uintop_prelude.dats": set(),
+    "narrow_bad.dats": {"T007:atspre_g0uint2int_size_int", "T007:atspre_g0float2float_double_float",
+                        "T007:atspre_g0int2float_int_float", "T007:atspre_int2uchar0",
+                        "T007:atspre_g0int2uint_lint_ulint", "T007:atspre_g0uint2uint_ulint_uint",
+                        "T007:atspre_g0float2int_float_int"},
+    "narrow_good.dats": set(),
+}
+PRELUDE_LOC = re.compile(r"\((\{\$PATSPRE\}/[^)]*)\)$")
 # T005: assume <-> ATSassume (bkz. ust aciklama).
 ATSASSUME_RE = re.compile(r"^ATSassume\((\w+)\)", re.M)
 ASSUME_GUARD = "_ATS_CCOMP_ASSUME_CHECK_NONE_"
@@ -138,7 +255,7 @@ EMIT_LOC = re.compile(r"emit_instr: loc0 = (\S+?): \d+\(line=(\d+), offs=(\d+)\)
 
 
 def is_core(rel):
-    return rel.startswith(INT_PREFIXES) or os.path.basename(rel).startswith("intop_")
+    return rel.startswith(INT_PREFIXES) or os.path.basename(rel).startswith(("intop_", "uintop_", "narrow_"))
 
 
 def scan_intops(cfile, pattern=INT_OP):
@@ -159,6 +276,104 @@ def scan_intops(cfile, pattern=INT_OP):
                 where = "%s:%s" % (os.path.relpath(src, ROOT) if os.path.isabs(src) else src, loc[1] if loc else "?")
                 out.append((where, op.rstrip("(")))
     return sorted(set(out))
+
+
+def conv_class(name):
+    """T007: prelude donusum adinin sinifi; kayipsizsa None. name: `atspre_...` (parantezsiz)."""
+    n = name[len("atspre_"):]
+    if n in ("uchar2int0", "uchar2uint0"):
+        return None
+    if n.endswith("2uchar0"):
+        return "int"
+    m = re.match(r"(g[01])(?:u?int|float)2(?:u?int|float)_([a-z0-9]+)_([a-z0-9]+)$", n)
+    if not m:
+        return "int"
+    g, a, b = m.groups()
+    if (a, b) in LOSSLESS or (g == "g1" and (a, b) in LOSSLESS_G1):
+        return None
+    if a in FLOAT_T and b in FLOAT_T:
+        return "d2f"
+    if a in FLOAT_T:
+        return "f2i"
+    if b in FLOAT_T:
+        return "i2f"
+    return "int"
+
+
+def loc_key(src):
+    """Emit yeri dosyasi: src/... (ROOT'a goreli) ya da prelude icin `{$PATSPRE}/DATS/x.dats`."""
+    m = PRELUDE_LOC.search(src)
+    if m:
+        return m.group(1)
+    return os.path.relpath(src, ROOT) if os.path.isabs(src) else src
+
+
+def scan_uops(cfile):
+    """T003u/T007: uretilen C'de isaretsiz aritmetik ve daraltan donusumler: [(dosya, satir, 'T003u:op'|'T007:op')].
+    Yerde muaf olanlar (BOUNDED_UINT_HATS'taki kanitli ilkeller, sahibinde izinli sinif) harictir; prelude ici yerler
+    DONER (PRELUDE_UNSIGNED kumesi check_uops'ta global olarak, bayatlik denetimiyle uygulanir)."""
+    out, loc = set(), None
+    with open(cfile, errors="replace") as fh:
+        for line in fh:
+            m = EMIT_LOC.search(line)
+            if m:
+                loc = (loc_key(m.group(1)), int(m.group(2)))
+            if line.lstrip().startswith("/*"):
+                continue
+            f, ln = loc if loc else ("?", 0)
+            for op in UINT_OP.findall(line):
+                op = op.rstrip("(")
+                if op in PROVED_UINT and f == BOUNDED_UINT_HATS:
+                    continue
+                out.add((f, ln, "T003u:" + op))
+            for full in CONV_OP.finditer(line):
+                op = "atspre_" + full.group(1)
+                c = conv_class(op)
+                if c is None:
+                    continue
+                own = NARROW_OWNERS.get(f, ())
+                if c in own or op in own:
+                    continue
+                out.add((f, ln, "T007:" + op))
+    return sorted(out)
+
+
+def check_uops(hits, debt, prelude_allow, stale_prelude=True):
+    """T003u/T007 karari. hits: [(dosya, satir, etiket:op)] (birimler arasi tekrarlar olabilir). Dondurur: ihlal
+    metinleri. Prelude satirlari prelude_allow'da tam eslesmeli (kullanilmayan satir, stale_prelude ise ihlal);
+    kalan yerler dosya/islem basina sayilir ve debt ile TAM esit olmali (fazla, eksik ve tabloda olmayan ihlal)."""
+    msgs, used, cnt, sites = [], set(), {}, {}
+    for f, ln, op in sorted(set(hits)):
+        if f.startswith("{$PATSPRE}"):
+            if (f, ln, op) in prelude_allow:
+                used.add((f, ln, op))
+            else:
+                msgs.append("%s %s:%d: %s prelude ici yer PRELUDE_UNSIGNED listesinde yok" % (op.split(":")[0], f, ln,
+                                                                                            op.split(":", 1)[1]))
+            continue
+        cnt[(f, op)] = cnt.get((f, op), 0) + 1
+        sites.setdefault((f, op), []).append(ln)
+    if stale_prelude:
+        for f, ln, op in sorted(prelude_allow - used):
+            msgs.append("%s PRELUDE_UNSIGNED bayat satir: %s:%d %s artik uretilmiyor" % (op.split(":")[0], f, ln,
+                                                                                       op.split(":", 1)[1]))
+    keys = set(cnt) | {(f, op) for f, d in debt.items() for op in d}
+    for f, op in sorted(keys):
+        have, want = cnt.get((f, op), 0), debt.get(f, {}).get(op, 0)
+        if have == want:
+            continue
+        tag, name = op.split(":", 1)
+        lines = ",".join(str(x) for x in sites.get((f, op), []))
+        why = ("tasmasi tipte kanitlanmamis isaretsiz islem; %s ya da prelude g1uint_{sub,pred,div,mod}" % BOUNDED_UINT_HATS
+               if tag == "T003u" else "daraltan donusum NARROW_OWNERS sahipleri disinda")
+        if want == 0:
+            msgs.append("%s %s:%s: %s %s" % (tag, f, lines, name, why))
+        elif have > want:
+            msgs.append("%s %s: %s %d yer, borc tablosunda %d (yeni yer: %s; %s)" % (tag, f, name, have, want, lines, why))
+        else:
+            msgs.append("%s %s: %s %d yer, borc tablosunda %d (borc odendi: UNSIGNED_NARROW_DEBT satirini guncelleyin)"
+                        % (tag, f, name, have, want))
+    return msgs
 
 
 # ---------------------------------------------------------------- ortam / bayraklar
@@ -291,6 +506,8 @@ def work1(job):
         intops = scan_intops(cfile) if is_core(rel) else []
         if is_core(rel) and rel != FLOAT_DIV_OWNER:
             intops += [(w, "T004:" + op) for w, op in scan_intops(cfile, FLOAT_DIV_OP)]
+        if is_core(rel):
+            intops += [("%s:%d" % (f, ln), op) for f, ln, op in scan_uops(cfile)]
         if rel.startswith("src/"):
             with open(cfile, errors="replace") as fh:
                 intops += [(rel, "T005:" + m) for m in ATSASSUME_RE.findall(fh.read())]
@@ -539,6 +756,7 @@ def selftest(jobs):
              ("c", os.path.join("tests", "tailcall_fixtures", "noalloc_indirect.c"))]
     # eski tests/runtime/*_unproved baglama-reddi testlerinin T003/T004 karsiliklari (UNPROVED_FIXTURES)
     units += [("ats", os.path.join("tests", "tailcall_fixtures", f)) for f in sorted(UNPROVED_FIXTURES)]
+    units += [("ats", os.path.join("tests", "tailcall_fixtures", f)) for f in sorted(UOP_FIXTURES)]
     # Sonlanmayan ama kuyruk konumunda ozyineleme (src/window/events.dats app_drive kalibi) uretilen C'de goto'dur:
     # cagri cizgesinde cevrim ve T001 yoktur.
     # (tests/ast_fixtures/g11_nonterm.dats: drive_ok / drive_bad, check_ast.py selftest ile ortak fikstur)
@@ -575,7 +793,8 @@ def selftest(jobs):
     # T003: kotu fikstur iki kanitsiz islem (g0 toplama, dogrudan g1int_sub) bayraklanmali; iyi fikstur hic.
     gi = {}
     for rel, w, op in intops:
-        gi.setdefault(os.path.basename(rel), set()).add(op)
+        if not op.startswith(("T003u:", "T007:")):     # T003u/T007 asagida ayri sinanir
+            gi.setdefault(os.path.basename(rel), set()).add(op)
     for f, w in (("intop_bad.dats", {"atspre_g0int_add_int", "atspre_g1int_sub_int"}), ("intop_good.dats", set()),
                  ("intop_fdiv_bad.dats", {"T004:atspre_g0float_div_float", "T004:atspre_g0float_div_double"}),
                  ("intop_fdiv_good.dats", set()),
@@ -587,6 +806,44 @@ def selftest(jobs):
         if g != w:
             ok = False
         print("selftest %-20s T003/T004=%s beklenen=%s %s" % (f, sorted(g), sorted(w), st))
+    # T003u/T007: fikstur basina prelude disi bayrak kumesi; prelude fiksturu alti PRELUDE_UNSIGNED satirini da
+    # kullanmali (bayat denetimi acik check_uops temiz donmeli).
+    gu, hits_by = {}, {}
+    for rel, w, op in intops:
+        if op.startswith(("T003u:", "T007:")):
+            b = os.path.basename(rel)
+            f, ln = w.rsplit(":", 1)
+            hits_by.setdefault(b, []).append((f, int(ln), op))
+            if not f.startswith("{$PATSPRE}"):
+                gu.setdefault(b, set()).add(op)
+    for f, w in UOP_FIXTURES.items():
+        g = gu.get(f, set())
+        st = "ok" if g == w else "HATA"
+        if g != w:
+            ok = False
+        print("selftest %-20s T003u/T007=%s beklenen=%s %s" % (f, sorted(g), sorted(w), st))
+    pm = check_uops(hits_by.get("uintop_prelude.dats", []), {}, PRELUDE_UNSIGNED)
+    st = "ok" if not pm else "HATA %s" % pm
+    if pm:
+        ok = False
+    print("selftest %-20s PRELUDE_UNSIGNED alti satir kullanildi, ihlal=[] %s" % ("uintop_prelude.dats", st))
+    # check_uops karari (sentetik): borc tam esit sessiz; fazla, eksik, tabloda olmayan, bayat borc satiri, listede
+    # olmayan prelude yeri ve bayat prelude satiri birer ihlal.
+    a2 = [("src/a.dats", 1, "T007:x"), ("src/a.dats", 2, "T007:x"), ("src/a.dats", 2, "T007:x")]
+    pre = ("{$PATSPRE}/DATS/p.dats", 9, "T003u:y")
+    cases = (("borc esit", a2, {"src/a.dats": {"T007:x": 2}}, frozenset(), 0),
+             ("borc fazla", a2, {"src/a.dats": {"T007:x": 1}}, frozenset(), 1),
+             ("borc eksik", a2, {"src/a.dats": {"T007:x": 3}}, frozenset(), 1),
+             ("tabloda yok", a2, {}, frozenset(), 1),
+             ("bayat borc", [], {"src/b.dats": {"T003u:y": 1}}, frozenset(), 1),
+             ("prelude listede", [pre], {}, frozenset([pre]), 0),
+             ("prelude listede yok", [pre], {}, frozenset(), 1),
+             ("prelude bayat", [], {}, frozenset([pre]), 1))
+    for lbl, hs, debt, pa, want in cases:
+        got_n = len(check_uops(hs, debt, pa))
+        if got_n != want:
+            ok = False
+        print("selftest T003u/T007 %-22s ihlal=%d beklenen=%d %s" % (lbl, got_n, want, "ok" if got_n == want else "HATA"))
     # T005: dogru sahip kumesi sessiz; ikinci birimdeki ATSassume ve sahip disi birim ates eder.
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import check_rules as cr
@@ -624,6 +881,16 @@ def selftest(jobs):
         print("selftest T006 ornek yol: %s" % " -> ".join(bp[0]))
     print("check_tailcall --selftest: %s" % ("OK" if ok else "BASARISIZ"))
     return 0 if ok else 1
+
+
+def uop_hits(intops):
+    """intops'taki T003u/T007 satirlari -> check_uops girdisi [(dosya, satir, etiket:op)]."""
+    out = []
+    for _, where, op in intops:
+        if op.startswith(("T003u:", "T007:")):
+            f, ln = where.rsplit(":", 1)
+            out.append((f, int(ln), op))
+    return out
 
 
 def check_assumes(found):
@@ -683,8 +950,12 @@ def main(argv):
         n += 1
         print("T001 BOUNDED_RECURSION bayat satir: %s artik ozyinelemeli degil" % s)
     n += check_assumes([(rel, op[5:]) for rel, _, op in intops if op.startswith("T005:")])
+    umsgs = check_uops(uop_hits(intops), UNSIGNED_NARROW_DEBT, PRELUDE_UNSIGNED)
+    for m in umsgs:
+        print(m)
+    n += len(umsgs)
     for rel, where, op in intops:
-        if op.startswith("T005:"):
+        if op.startswith(("T005:", "T003u:", "T007:")):
             continue
         n += 1
         if op.startswith("T004:"):

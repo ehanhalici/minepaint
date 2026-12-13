@@ -49,7 +49,15 @@ Rect lt_rect_track(float ox, float sw, int i);
 Rect lt_rect_reset(float ox);
 Rect lt_rect_tab(float ox, int t);
 Rect lt_rect_row(float ox, int row);
+Rect lt_rect_hex(float ox);
 Rect lt_rect_toggle(float win_w);
+void lt_settings_scene(int win_w, int win_h, int left, int page);
+void lt_gear_scene(float gx);
+Rect lt_set_rect(int part, float ox, float oy);
+int lt_set_origin(int ext, int size);
+int lt_set_hit(int mx, int my, int win_w, int win_h, int page);
+Rect lt_gear_rect(float gx);
+int lt_hit_gear(int mx, int my, int gx);
 Rect lt_rect_panel(float ox, float sw, float sh);
 int lt_list_visible(int sh);
 int lt_brush_count(int g);
@@ -150,7 +158,8 @@ static void hit_vs_render(void) {
   }
   check(g < 8, "en az bir grupta 20+ firca", g, n);
   vis = lt_list_visible(sh);
-  check(vis == 10, "list_visible(768) = 10", vis, 0);
+  check(vis == 2, "list_visible(768) = 2 karo satiri", vis, 0);
+  vis *= 4; /* 250 piksel: 4 sutun */
   ncmd = 0;
   lt_scene(0.0f, sw, sh, 3, g, 0, 2);
   check(!overflow, "komut tamponu yetti", ncmd, MAXCMD);
@@ -171,11 +180,12 @@ static void hit_vs_render(void) {
     }
   }
   widget(lt_rect_reset(0.0f), 6000, sh, 0, n, "sifirla", 0);
+  widget(lt_rect_hex(0.0f), 9000, sh, 0, n, "ana renk hex alani", 0);
   for (i = 0; i < 8; i++) widget(lt_rect_tab(0.0f, i), 7000 + i, sh, 0, n, "sekme", i);
   /* satir 2 secili (dolgu cizilir); tum gorunen satirlar: secili olmayanlarda dolgu yok, isabet yine dogru */
   for (i = 0; i < vis; i++) {
     Rect r = lt_rect_row(0.0f, i);
-    if (i == 2) check(drawn(r), "secili firca satiri dolgusu", i, -1);
+    check(drawn(r), "firca karosu zemini", i, -1);
     hits_inside(r, 8000 + i, sh, 0, n, "firca satiri", i);
     hits_inside(r, 8000 + i + 5, sh, 5, n, "firca satiri (kaydirma 5)", i);
   }
@@ -191,7 +201,7 @@ static void hit_vs_render(void) {
   /* bos alan: baslik ve panel arka plani hicbir widget'a isabet etmez */
   check(lt_probe(5, 5, sh, 0, n) == 0, "bos alan (5,5)", 0, 0);
   check(lt_probe(100, 30, sh, 0, n) == 0, "baslik", 0, 0);
-  check(lt_probe(100, 500, sh, 0, n) == 0, "FIRCALAR basligi", 0, 0);
+  check(lt_probe(100, 548, sh, 0, n) == 0, "FIRCALAR basligi", 0, 0);
 }
 
 static void toggle_vs_render(void) {
@@ -266,12 +276,73 @@ static void glyphs(void) {
   }
 }
 
+/* Ayarlar penceresi: her parca cizilir (sahne) ve parcanin icindeki noktalar kendi isabet koduna duser; pencere
+   orta noktada, kucuk pencerede 0'dadir; sol/sag dock ayni yerlesimi cizer. Ayar dugmesi cizilen kutusuna isabet eder. */
+static void settings_vs_render(void) {
+  /* parca -> isabet kodu; -1: isabet denenmez (cizgi / onizleme: paneli 1 verir). Sayfa: 0 dock, 1 arkaplan, 2 her ikisi. */
+  static const int want[11] = {1, 2, 3, 4, -1, 5, 6, 7, 8, -1, 9};
+  static const int on_page[11] = {2, 2, 2, 2, 2, 0, 0, 1, 1, 1, 1};
+  static const int dims[3][2] = {{1000, 600}, {560, 300}, {200, 100}};
+  int d, p, left, a, b, page;
+  for (page = 0; page <= 1; page++)
+    for (left = 0; left <= 1; left++)
+      for (d = 0; d < 3; d++) {
+        int ww = dims[d][0], wh = dims[d][1];
+        int ox = lt_set_origin(ww, 560), oy = lt_set_origin(wh, 300);
+        check(ox == (ww > 560 ? (ww - 560) / 2 : 0), "ayar kokeni x", ww, ox);
+        check(oy == (wh > 300 ? (wh - 300) / 2 : 0), "ayar kokeni y", wh, oy);
+        ncmd = 0;
+        lt_settings_scene(ww, wh, left, page);
+        check(!overflow && ncmd > 0, "ayar sahnesi cizildi", ncmd, left);
+        for (p = 0; p < 11; p++) {
+          Rect r = lt_set_rect(p, (float)ox, (float)oy);
+          if (on_page[p] != 2 && on_page[p] != page) continue;
+          check(drawn(r), "ayar parcasi cizildi", p, d);
+          if (want[p] < 0) continue;
+          for (a = 1; a < 6; a++)
+            for (b = 1; b < 6; b++) {
+              int mx = px(r.x + r.w * (float)a / 6.0f), my = px(r.y + r.h * (float)b / 6.0f);
+              int got = lt_set_hit(mx, my, ww, wh, page);
+              check(p == 0 ? got >= 1 : got == want[p], "ayar isabeti", p, got);
+            }
+        }
+        check(lt_set_hit(ox - 3, oy - 3, ww, wh, page) == 0 || ox < 3 || oy < 3, "pencere disi isabet yok", ww, wh);
+        check(lt_set_hit(ox + 5, oy + 5, ww, wh, page) == 1, "panelin bos kosesi 1", ww, wh);
+      }
+  check(lt_set_hit(10, 10, -70000, 600, 0) == -1, "gecersiz pencere genisligi reddedilir", 0, 0);
+  /* Esit boyut: tum duz dugmeler (kapat, sol, sag) 80 x 24, liste satirlari 140 x 24, hex alani 24 yuksek. */
+  {
+    Rect c = lt_set_rect(1, 0, 0), l = lt_set_rect(5, 0, 0), r2 = lt_set_rect(6, 0, 0);
+    Rect n0 = lt_set_rect(2, 0, 0), n1 = lt_set_rect(3, 0, 0), hx = lt_set_rect(10, 0, 0);
+    check(c.w == 80.0f && l.w == 80.0f && r2.w == 80.0f, "dugme genislikleri esit", (int)c.w, (int)l.w);
+    check(c.h == 24.0f && l.h == 24.0f && r2.h == 24.0f && n0.h == 24.0f && n1.h == 24.0f && hx.h == 24.0f,
+          "dugme yukseklikleri esit", (int)c.h, (int)l.h);
+    check(n0.w == n1.w, "liste satirlari esit", (int)n0.w, (int)n1.w);
+  }
+  {
+    int gxs[3] = {256, 716, 0};
+    for (a = 0; a < 3; a++) {
+      Rect g = lt_gear_rect((float)gxs[a]);
+      ncmd = 0;
+      lt_gear_scene((float)gxs[a]);
+      check(drawn(g), "ayar dugmesi cizildi", a, 0);
+      for (p = 0; p <= 6; p++)
+        for (b = 0; b <= 6; b++) {
+          int mx = px(g.x + g.w * (float)p / 6.0f), my = px(g.y + g.h * (float)b / 6.0f);
+          check(lt_hit_gear(mx, my, gxs[a]) != 0, "ayar dugmesi isabeti", a, p * 10 + b);
+        }
+      check(lt_hit_gear(gxs[a] - 10, 100, gxs[a]) == 0, "ayar dugmesi disi isabet yok", a, 0);
+    }
+  }
+}
+
 int main(void) {
 #define DL(n) n();
 #include "ui_dl.h"
 #undef DL
   hit_vs_render();
   toggle_vs_render();
+  settings_vs_render();
   glyphs();
   check(cv_calls == 0, "isabet sinamasi canvas'a dokunmaz", (int)cv_calls, 0);
   if (fails) {

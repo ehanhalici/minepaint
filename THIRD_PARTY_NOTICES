@@ -35,3 +35,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+----------------------------------------------------------------------------
+Firca onizleme vektorleri (src/brushes/art_*.dats)
+
+MyPaint brushes (https://github.com/mypaint/mypaint-brushes) *_prev.png onizleme resimlerinden scripts/gen_brush_art.py ile
+uretilmis renkli dikdortgen kumeleridir. Firca setleri ve onizlemeleri: Brien Dieterle, David Revoy (deevad), Ramon Miranda,
+Marcelo "Tanda" Cervino, Guillaume Loussarevian (kaerhon), MyPaint ekibi. Lisans: CC0 1.0 Universal (Licenses.dep5, brushes/*).

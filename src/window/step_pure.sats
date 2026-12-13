@@ -61,6 +61,8 @@ typedef XInput = @{
     held = HeldButton,
     key = KeyName,
     key_time = ulint,
+    // Yazilan karakter (KeyPress): 0-9, a-f ASCII kodu, 8 geri, 13 enter; baska tus 0 (ayarlar penceresi hex alani).
+    ch = int,
     client = ClientMsg,
     now = double,
     xtime = double
@@ -206,7 +208,9 @@ typedef FramePlan = @{
     sidebar_w = float,
     win_wf = float,
     now = double,
-    sleep_usec = uint
+    sleep_usec = uint,
+    canvas_x = int,
+    gear_x = float
 }
 
 fun app_frame_plan(

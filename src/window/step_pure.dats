@@ -28,6 +28,7 @@ implement xinput_blank(k, now) =
         held = HeldNone(),
         key = KeyOtherName(),
         key_time = 0UL,
+        ch = 0,
         client = ClientOtherMsg(),
         now = now,
         xtime = 0.0
@@ -85,13 +86,58 @@ fn pan_flag_of(btn: MouseBtn, space: KeyState):<> int =
 // Kenar cubugunun sol kenari: [-SCREEN_PX_MAX, SCREEN_PX_MAX] (iki ScreenExtent farki; tasmasiz).
 typedef SidebarX = [s:int | ~SCREEN_PX_MAX <= s; s <= SCREEN_PX_MAX] int(s)
 
-fn sidebar_x_of(m: &AppModel):<> SidebarX = m.win_w - m.sidebar_w
+// Sol dock'ta kenar cubugu pencerenin solundadir (x = 0), sagda win_w - sidebar_w.
+fn sidebar_x_of(m: &AppModel, u: &UiState):<> SidebarX =
+    if widgets_dock_left(u) then
+        0
+    else
+        m.win_w - widgets_dock_w(u)
 
 // Imlecin kenar cubuguna gore konumu (ScreenPos - SidebarX): |deger| <= 2 * SCREEN_PX_MAX, tasmasiz.
-fn sidebar_local_x(m: &AppModel, bx: ScreenPos):<> LocalPx = bx - sidebar_x_of(m)
+fn sidebar_local_x(m: &AppModel, u: &UiState, bx: ScreenPos):<> LocalPx = bx - sidebar_x_of(m, u)
 
 fn in_sidebar(m: &AppModel, x: int, u: &UiState):<> bool =
-    widgets_sidebar_shown(u) && (x >= sidebar_x_of(m))
+    if not(widgets_sidebar_shown(u)) then
+        false
+    else if widgets_dock_left(u) then
+        x < widgets_dock_w(u)
+    else
+        x >= sidebar_x_of(m, u)
+
+// Sol dock'ta yuzen dugme ve kenar bolgesi aynalanir (dugme sag dock'un dugmesinin ayna goruntusudur): x -> win_w - x.
+fn mirror_x(bx: ScreenPos, win_w: ScreenExtent):<> ScreenPos = let
+    val d = win_w - bx
+in
+    (* clamp: aynalanan konum ScreenPos araligina oturtulur (iki ScreenPos farki 2x araliga cikabilir) *)
+    if d > SCREEN_PX_MAX then SCREEN_PX_MAX else d
+end
+
+// Kanvasin pencere icindeki sol kenari: yalniz sol ve acik dock'ta dock genisligi kadar kayar.
+fn canvas_x_of(m: &AppModel, u: &UiState):<> ScreenExtent =
+    if widgets_sidebar_shown(u) && widgets_dock_left(u) then
+        widgets_dock_w(u)
+    else
+        0
+
+// Imlecin kanvas yerel konumu (ScreenPos - kanvas sol kenari), ScreenPos araligina oturtulur.
+fn canvas_local(m: &AppModel, u: &UiState, bx: ScreenPos):<> ScreenPos = let
+    val d = bx - canvas_x_of(m, u)
+in
+    (* clamp: kanvas yerel konumu ScreenPos araligina oturtulur (kanvas kenari cikarilinca alt sinira inebilir) *)
+    if d < ~SCREEN_PX_MAX then ~SCREEN_PX_MAX else d
+end
+
+// Ayar dugmesinin sol kenari: dock basliginda, gizleme dugmesinin hemen ICINDE (MINEPAINT ile ayni hizada): sag dock'ta
+// gizleme dugmesi sag uctadir ve ayar dugmesi 34 piksel solunda; sol dock'ta gizleme sol uctadir ve ayar dugmesi sagindadir.
+fn gear_x_of(m: &AppModel, u: &UiState):<> ScreenPos =
+    if widgets_dock_left(u) then
+        44
+    else let
+        val d = m.win_w - 72
+    in
+        (* clamp: dugme konumu ScreenPos araligina oturtulur (dock kenari + genislik - 72 alt sinira inebilir) *)
+        if d < ~SCREEN_PX_MAX then ~SCREEN_PX_MAX else d
+    end
 
 fn canvas_idle(now: double):<> CanvasCmd =
     @{act = CanvasIdle(), x = 0.0f, y = 0.0f, btn = 0, pan = 0, pressure = 0.0f, now = now}
@@ -117,13 +163,54 @@ fn undo_cmd(m: &AppModel, act: CanvasAct, now: double):<> CanvasCmd =
     else
         canvas_idle(now)
 
-fn on_key_press(m: &AppModel, key: KeyName, now: double):<!wrt> CanvasCmd =
+fn on_key_press(m: &AppModel, key: KeyName, now: double, u: &UiState):<!wrt> CanvasCmd =
     case+ key of
-    | KeyEscape() => (m.phase := PhaseQuit(); canvas_idle(now))
+    | KeyEscape() =>
+        (
+            if widgets_settings_open(u) then
+                widgets_settings_close(u)
+            else
+                m.phase := PhaseQuit();
+            canvas_idle(now)
+        )
     | KeySpace() => (m.space_key := KeyDown(); canvas_idle(now))
     | KeyUndo() => undo_cmd(m, CanvasUndo(), now)
     | KeyRedo() => undo_cmd(m, CanvasRedo(), now)
     | KeyOtherName() => canvas_idle(now)
+
+fn key_is_escape(k: KeyName):<> bool =
+    case+ k of
+    | KeyEscape() => true
+    | KeySpace() => false
+    | KeyUndo() => false
+    | KeyRedo() => false
+    | KeyOtherName() => false
+
+// Ayarlar penceresi aciksa yazilan karakter hex alanina gider (Esc once duzenlemeyi, sonra pencereyi kapatir).
+fn key_press{n,nb:int}(
+    m: &AppModel,
+    ev: XInput,
+    canvas: CanvasIn(n),
+    ca: !CanvasArena(n, nb),
+    u: &UiState
+):<!wrt> CanvasCmd =
+    if widgets_settings_open(u) then (
+        if key_is_escape(ev.key) then
+            (if widgets_settings_key(27, u) > 0 then canvas_idle(ev.now) else on_key_press(m, ev.key, ev.now, u))
+        else if ev.ch > 0 then
+            (if widgets_settings_key(ev.ch, u) > 0 then canvas_idle(ev.now) else canvas_idle(ev.now))
+        else
+            on_key_press(m, ev.key, ev.now, u)
+    ) else if widgets_dock_hex_editing(u) then (
+        // Docktaki ana renk alani duzenleniyor: Esc ve yazilan karakter ona gider (Enter rengi uygular).
+        if key_is_escape(ev.key) then
+            (if widgets_dock_hex_key(27, canvas, ca, u) > 0 then canvas_idle(ev.now) else canvas_idle(ev.now))
+        else if ev.ch > 0 then
+            (if widgets_dock_hex_key(ev.ch, canvas, ca, u) > 0 then canvas_idle(ev.now) else canvas_idle(ev.now))
+        else
+            on_key_press(m, ev.key, ev.now, u)
+    ) else
+        on_key_press(m, ev.key, ev.now, u)
 
 // Bosluk birakildi: X basili tutulan tus icin ayni zaman damgali KeyRelease + KeyPress cifti uretir; karar kuyruga
 // bakistan sonra (app_on_peek) verilir.
@@ -146,11 +233,11 @@ fn on_wheel{n,nb:int}(
     u: &UiState
 ):<!wrt> void =
     if not(in_sidebar(m, bx, u)) then
-        cv_on_wheel(canvas, bx, by, dy, ca)
-    else if widgets_on_wheel(sidebar_local_x(m, bx), by, dy, u) > 0 then
+        cv_on_wheel(canvas, canvas_local(m, u, bx), by, dy, ca)
+    else if widgets_on_wheel(sidebar_local_x(m, u, bx), by, dy, u) > 0 then
         ()
     else
-        cv_on_wheel(canvas, bx, by, dy, ca)
+        cv_on_wheel(canvas, canvas_local(m, u, bx), by, dy, ca)
 
 // X tekerlegi 4/5 numarali tus olarak bildirir: tekerlek adimi ile siradan tus ayri yollardan gider.
 datatype WheelOrButton =
@@ -187,7 +274,7 @@ fn press_in_sidebar{n,nb:int}(
     u: &UiState
 ):<!wrt> void =
     if btn_is_left(btn) then
-        widgets_on_mouse_down(sidebar_local_x(m, bx), by, mouse_btn_code(btn), canvas, ca, u)
+        widgets_on_mouse_down(sidebar_local_x(m, u, bx), by, mouse_btn_code(btn), canvas, ca, u)
     else
         ()
 
@@ -200,6 +287,8 @@ fn floating_toggle_clicked(
 ):<!wrt> bool =
     if widgets_sidebar_shown(u) then
         false
+    else if widgets_dock_left(u) then
+        widgets_try_click_floating_toggle(mirror_x(bx, m.win_w), by, m.win_w, now, u) > 0
     else
         widgets_try_click_floating_toggle(bx, by, m.win_w, now, u) > 0
 
@@ -218,7 +307,7 @@ fn press_on_canvas(
     else
         @{
             act = CanvasDown(),
-            x = i2f(bx),
+            x = i2f(canvas_local(m, u, bx)),
             y = i2f(by),
             btn = mouse_btn_code(btn),
             pan = pan_flag_of(btn, m.space_key),
@@ -240,12 +329,26 @@ fn press_routed{n,nb:int}(
 ):<!wrt> CanvasCmd = let
     val () = m.current_mouse_btn := btn
 in
-    if in_sidebar(m, bx, u) then (
+    if btn_is_left(btn) && (widgets_try_dock_edge(bx, m.win_w, u) > 0) then
+        canvas_idle(now)
+    else if btn_is_left(btn) && (widgets_try_click_gear(bx, by, gear_x_of(m, u), u) > 0) then
+        canvas_idle(now)
+    else if in_sidebar(m, bx, u) then (
         press_in_sidebar(m, canvas, btn, bx, by, ca, u);
         canvas_idle(now)
-    ) else
+    ) else (
+        widgets_hex_cancel(u);
         press_on_canvas(m, btn, bx, by, now, xtime, inp, u)
+    )
 end
+
+// Ayarlar penceresi aciksa pencere modaldir: sol tus pencereye gider, tekerlek ve diger tuslar yok sayilir
+// (kanvas ve dock bu kare olay almaz).
+fn settings_modal_press(m: &AppModel, btn: MouseBtn, ev: XInput, u: &UiState):<!wrt> void =
+    if btn_is_left(btn) then
+        (if widgets_settings_press(ev.x, ev.y, m.win_w, m.win_h, u) > 0 then () else ())
+    else
+        ()
 
 // Ham tus kalem ucuna gore eslenir (silgi ucu sol -> sag), sonra tekerlek ya da basma olarak yonlendirilir.
 fn on_button_press{n,nb:int}(
@@ -263,10 +366,14 @@ fn on_button_press{n,nb:int}(
         input_stylus_tip(now, inp)
     )
 in
-    case+ wheel_or_button(btn) of
-    | WheelStep() =>
-        (on_wheel(m, canvas, ev.x, ev.y, wheel_direction(btn), ca, u); canvas_idle(now))
-    | PlainButton() => press_routed(m, canvas, btn, ev.x, ev.y, now, ev.xtime, ca, inp, u)
+    if widgets_settings_open(u) then (
+        settings_modal_press(m, btn, ev, u);
+        canvas_idle(now)
+    ) else
+        case+ wheel_or_button(btn) of
+        | WheelStep() =>
+            (on_wheel(m, canvas, ev.x, ev.y, wheel_direction(btn), ca, u); canvas_idle(now))
+        | PlainButton() => press_routed(m, canvas, btn, ev.x, ev.y, now, ev.xtime, ca, inp, u)
 end
 
 // --- Tus birakma ---
@@ -286,7 +393,7 @@ in
     ) else if input_should_release_stroke(raw_btn, cur_btn) then
         @{
             act = CanvasUp(),
-            x = i2f(ev.x),
+            x = i2f(canvas_local(m, u, ev.x)),
             y = i2f(ev.y),
             btn = mouse_btn_code(cur_btn),
             pan = pan_flag_of(cur_btn, m.space_key),
@@ -324,9 +431,15 @@ fn motion_drag_widget{n,nb:int}(
     my: ScreenPos,
     ca: !CanvasArena(n, nb),
     u: &UiState
-):<!wrt> void = widgets_on_mouse_move(sidebar_local_x(m, mx), my, canvas, ca, u)
+):<!wrt> void =
+    if widgets_settings_open(u) then
+        widgets_settings_drag(mx, my, m.win_w, m.win_h, u)
+    else (
+        widgets_dock_drag(mx, m.win_w, u);
+        widgets_on_mouse_move(sidebar_local_x(m, u, mx), my, canvas, ca, u)
+    )
 
-fn motion_on_canvas(m: &AppModel, ev: XInput, inp: !InputState):<> CanvasCmd = let
+fn motion_on_canvas(m: &AppModel, u: &UiState, ev: XInput, inp: !InputState):<> CanvasCmd = let
     val now = ev.now
     val btn = input_motion_button(ev.held, m.current_mouse_btn)
     val eff_btn = input_remap_button(btn, btn, input_stylus_tip(now, inp))
@@ -336,7 +449,7 @@ in
     else
         @{
             act = CanvasMove(),
-            x = i2f(ev.x),
+            x = i2f(canvas_local(m, u, ev.x)),
             y = i2f(ev.y),
             btn = mouse_btn_code(eff_btn),
             pan = pan_flag_of(btn, m.space_key),
@@ -353,13 +466,16 @@ fn on_motion{n,nb:int}(
     inp: !InputState,
     u: &UiState
 ):<!wrt> CanvasCmd = let
-    val () = widgets_on_edge_hover(ev.x, ev.y, m.win_w, ev.now, u)
+    val ex = (if widgets_dock_left(u) then mirror_x(ev.x, m.win_w) else ev.x): ScreenPos
+    val () = widgets_on_edge_hover(ex, ev.y, m.win_w, ev.now, u)
 in
     if widgets_is_dragging(u) > 0 then (
         motion_drag_widget(m, canvas, ev.x, ev.y, ca, u);
         canvas_idle(ev.now)
-    ) else
-        motion_on_canvas(m, ev, inp)
+    ) else if widgets_settings_open(u) then
+        canvas_idle(ev.now)
+    else
+        motion_on_canvas(m, u, ev, inp)
 end
 
 // --- Bekleme tiki durumu ---
@@ -402,9 +518,9 @@ fn dispatch_event{n,nb:int}(
     u: &UiState
 ):<!wrt> EventPlan =
     case+ ev.kind of
-    | XevConfigure() => (on_configure(m, ev.w, ev.h); plan_idle(ev))
+    | XevConfigure() => (on_configure(m, ev.w, ev.h); widgets_dock_fit(ev.w, u); plan_idle(ev))
     | XevClient() => (on_client_message(m, ev.client); plan_idle(ev))
-    | XevKeyPress() => plan_of(on_key_press(m, ev.key, ev.now), FollowNone(), ev)
+    | XevKeyPress() => plan_of(key_press(m, ev, canvas, ca, u), FollowNone(), ev)
     | XevKeyRelease() => plan_of(canvas_idle(ev.now), on_key_release(ev.key), ev)
     | XevGeneric() => plan_of(canvas_idle(ev.now), FollowXi2(), ev)
     | XevButtonPress() => plan_of(on_button_press(m, ev, canvas, ca, inp, u), FollowNone(), ev)
@@ -474,9 +590,9 @@ implement app_on_peek(m, release_time, r) =
 
 // --- Kare sonu ---
 // Kenar cubugu acikken tuval kalan genislige cizilir; pencere cubuktan darsa en az 1 piksel (yerlesim politikasi).
-fn canvas_width_beside_sidebar(m: &AppModel):<> ScreenExtent = let
+fn canvas_width_beside_sidebar(m: &AppModel, u: &UiState):<> ScreenExtent = let
     val w = m.win_w
-    val s = m.sidebar_w
+    val s = widgets_dock_w(u)
 in
     if w > s then w - s else 1
 end
@@ -496,7 +612,7 @@ in
         ): RenderMode,
         canvas_w = (
             if shown then
-                canvas_width_beside_sidebar(m)
+                canvas_width_beside_sidebar(m, u)
             else
                 m.win_w
         ): int,
@@ -505,11 +621,13 @@ in
         win_h = m.win_h,
         ortho_w = i2d(m.win_w),
         ortho_h = i2d(m.win_h),
-        sidebar_x = i2f(sidebar_x_of(m)),
-        sidebar_w = i2f(m.sidebar_w),
+        sidebar_x = i2f(sidebar_x_of(m, u)),
+        sidebar_w = i2f(widgets_dock_w(u)),
         win_wf = i2f(m.win_w),
         now = r.body,
-        sleep_usec = FRAME_SLEEP_USEC
+        sleep_usec = FRAME_SLEEP_USEC,
+        canvas_x = canvas_x_of(m, u),
+        gear_x = i2f(gear_x_of(m, u))
     }
 end
 

@@ -33,6 +33,19 @@ fun cv_render{n,nb:int}(
     canvas_h: int,
     ca: !CanvasArena(n, nb)
 ):<!exn,!ref,!wrt> void = "ext#cv_render"
+// Ayarlanabilir konum ve arkaplan: tuval pencere icinde x = view_x'ten baslayan canvas_w x canvas_h bolgesine cizilir
+// (sol dock'ta dock genisligi kadar kayar) ve arkaplan (bg_r, bg_g, bg_b) ile temizlenir. cv_render ayni cizimdir
+// (view_x = 0, arkaplan 0.07 gri).
+fun cv_render_at{n,nb:int}(
+    gio: !GL_IO | c: CanvasIn(n),
+    view_x: int,
+    canvas_w: int,
+    canvas_h: int,
+    bg_r: float,
+    bg_g: float,
+    bg_b: float,
+    ca: !CanvasArena(n, nb)
+):<!exn,!ref,!wrt> void = "ext#cv_render_at"
 fun cv_on_wheel{n,nb:int}(
     c: CanvasIn(n),
     mx: int,

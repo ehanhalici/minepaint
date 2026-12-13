@@ -67,7 +67,7 @@ fun cmd_end():<> DrawCmd = "ext#ui_cmd_end"
 // (g < SCENE_ROW0: baslik, ornekler, ton, SV, kaydiricilar, panel, sekmeler; g >= SCENE_ROW0: firca listesi satiri
 // (g - SCENE_ROW0) / 2'nin iki blogu). Firca satirlari LIST_VISIBLE_MAX'a kadar blok numarasi tasir: gorunen her satirin
 // blogu vardir (SCENE_NB tipte LIST_VISIBLE_MAX'tan turetilir; kesme yok).
-#define SCENE_ROW0 71
+#define SCENE_ROW0 73
 #define SCENE_NB (SCENE_ROW0 + 2 * LIST_VISIBLE_MAX)
 // En uzun blok: UI_TEXT_CAP - 1 karakterlik metin (renk + ilkel + karakter basina 5 x 7 glif konumu + son).
 #define SCENE_GLYPH_SPAN 35
@@ -78,6 +78,8 @@ datatype SceneKind =
     | SkSidebar
     | SkToggle
     | SkLabel
+    | SkSettings
+    | SkGear
 
 // Sabit blok turu (metin bloklari ayrica `txt` ile isaretlidir).
 datatype BlockKind =
@@ -94,6 +96,13 @@ datatype BlockKind =
     | BkReset
     | BkTabHead
     | BkRowHead
+    | BkHueBg
+    | BkShade
+    | BkGear
+    | BkPreview
+    | BkRule
+    | BkTileHead
+    | BkTileArt
 
 // Sahnenin kare parametreleri. Kenar cubugu: sol/ust kenar (sx, sy), genislik sw, kayitli panel yuksekligi sh.
 // Yuzen dugme: sx = pencere genisligi, sw = solma carpani.
@@ -114,6 +123,8 @@ typedef SceneBlock = @{
     b = float,
     px = float,
     py = float,
+    // Karo bloklarinda firca indeksi (gruptaki); baska bloklarda 0.
+    ix = int,
     on = bool
 }
 
@@ -197,6 +208,20 @@ fun scene_toggle_begin(
     d: &SceneData,
     u: &UiState
 ):<!wrt> [m:nat] SceneCur(m) = "ext#ui_scene_toggle_begin"
+// Ayar dugmesi (disli; gx sol kenar): dock aciksa cizilir (cagiran kontrol eder). Tek blok.
+fun scene_gear_begin(
+    gx: float,
+    d: &SceneData,
+    u: &UiState
+):<!wrt> [m:nat] SceneCur(m) = "ext#ui_scene_gear_begin"
+// Ayarlar penceresi (modal): pencere boyutu int olarak gelir, burada BIR kez ScreenExtent'e ayristirilir (aralik
+// disinda sahne bos). Bloklar: golge, panel, baslik, kapat, dock konumu (sol/sag), arkaplan tonu/SV/onizleme.
+fun scene_settings_begin(
+    win_w: int,
+    win_h: int,
+    d: &SceneData,
+    u: &UiState
+):<!wrt> [m:nat] SceneCur(m) = "ext#ui_scene_settings_begin"
 // Tek satir metin (x, y sol ust; olcek; renk). Dize arayuz durumunun sahipli metin tamponuna (u.txt) kopyalanir
 // (sinirli okuma, G09; kare basina tahsis yok); sigmayan dize kesilir ve UiRejects.text_clip'e yazilir. Kenar
 // cubugundaki her metin ayni yoldan gecer (blok acilisinda).

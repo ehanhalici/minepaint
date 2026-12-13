@@ -55,6 +55,22 @@ datatype SidebarMode =
       SidebarShown
     | SidebarHidden
 
+// Dock yani ve ayarlar penceresi: nullary kuruculu duz durum (G08: yuklu kurucu yok).
+datatype DockSide =
+      DockRight
+    | DockLeft
+
+// Dock genisligi sinirlari: en az DOCK_W_MIN piksel, en cok pencere genisliginin yarisi (widgets_dock_fit).
+#define DOCK_W_MIN 250
+// Ayarlar penceresi: secili kategori (0 dock, 1 arkaplan), hex alani duzenleme durumu (yazilan basamak sayisi ve degeri).
+typedef SetPage = [p:nat | p <= 1] int(p)
+typedef HexLen = [n:nat | n <= 6] int(n)
+typedef HexVal = [v:nat | v <= 16777215] int(v)
+
+datatype SettingsMode =
+      SettingsClosed
+    | SettingsOpen
+
 // Kenar cubugu durumu: dogrusal duz kayit (palet arrayptr). Kabuk (app/ui.dats) yiginda `var` olarak tutar, ui
 // islemlerine `&` ile odunc verir ve kapanista ui_state_free ile birakir. Alanlar ui modulunun ic durumudur; kabuk
 // yalniz kurar, odunc verir ve birakir (cok dosyali modul oldugu icin tip soyut degildir).
@@ -77,6 +93,21 @@ vtypedef UiState = @{
     active_drag = WidgetDrag,
     active_group = BrushGroup,
     sidebar = SidebarMode,
+    dock = DockSide,
+    settings = SettingsMode,
+    bg_r = float,
+    bg_g = float,
+    bg_b = float,
+    bg_h = float,
+    bg_s = float,
+    bg_v = float,
+    dock_w = ScreenExtent,
+    set_page = SetPage,
+    hex_edit = bool,
+    // true: duzenlenen alan docktaki ana renk alani (false: ayarlar penceresinin arkaplan alani)
+    hex_dock = bool,
+    hex_len = HexLen,
+    hex_val = HexVal,
     active_brush = Selection,
     brush_scroll = ScrollPos,
     panel_h = ScreenExtent,
@@ -145,6 +176,65 @@ fun widgets_on_wheel(
     u: &UiState
 ):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_on_wheel"
 fun widgets_sidebar_shown(u: &UiState):<> bool = "ext#widgets_sidebar_shown"
+fun widgets_dock_left(u: &UiState):<> bool = "ext#widgets_dock_left"
+fun widgets_dock_w(u: &UiState):<> ScreenExtent = "ext#widgets_dock_w"
+// Dock kenarindan surukleme: kenar bolgesine basma baslatir (1 = basildi); surukleme konumu genisligi
+// [DOCK_W_MIN, win_w / 2] araligina oturtur. win_w degisince widgets_dock_fit genisligi yeniden oturtur.
+fun widgets_try_dock_edge(
+    mx: ScreenPos,
+    win_w: ScreenExtent,
+    u: &UiState
+):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_try_dock_edge"
+fun widgets_dock_drag(mx: ScreenPos, win_w: ScreenExtent, u: &UiState):<!wrt> void = "ext#widgets_dock_drag"
+fun widgets_dock_fit(win_w: ScreenExtent, u: &UiState):<!wrt> void = "ext#widgets_dock_fit"
+// Ayarlar penceresi klavye: ch = ASCII (0-9, a-f, 8 geri, 13 enter); donus 1 = tuketildi.
+fun widgets_settings_key(ch: int, u: &UiState):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_settings_key"
+// Docktaki ana renk alani duzenleniyor mu (klavye olaylari ona gider).
+fun widgets_dock_hex_editing(u: &UiState):<> bool = "ext#widgets_dock_hex_editing"
+// Duzenlenen ana renk alanina karakter (widgets_settings_key ile ayni kodlar); Enter rengi uygular (firca rengi, ton
+// cubugu ve SV imleci tam o renge gelir). Donus 1 = tuketildi.
+fun widgets_dock_hex_key{n,nb:int}(
+    ch: int,
+    canvas_ptr: CanvasIn(n),
+    ca: !CanvasArena(n, nb),
+    u: &UiState
+):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_dock_hex_key"
+// Duzenlemeyi birakir (baska yere tiklama).
+fun widgets_hex_cancel(u: &UiState):<!wrt> void = "ext#widgets_hex_cancel"
+fun widgets_settings_open(u: &UiState):<> bool = "ext#widgets_settings_open"
+// Kanvas arkaplan rengi (ayarlar penceresinden secilir; varsayilan 0.07 gri).
+typedef BgColor = @{r = float, g = float, b = float}
+fun widgets_bg_color(u: &UiState):<> BgColor = "ext#widgets_bg_color"
+// Ayarlar penceresi (modal, pencere ortasinda): pencere koordinatinda basma / surukleme / kapatma. Donus 1 = olay
+// pencerede tuketildi. win_w/win_h burada BIR kez ScreenExtent'e ayristirilir.
+fun widgets_settings_press(
+    mx: ScreenPos,
+    my: ScreenPos,
+    win_w: int,
+    win_h: int,
+    u: &UiState
+):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_settings_press"
+fun widgets_settings_drag(
+    mx: ScreenPos,
+    my: ScreenPos,
+    win_w: int,
+    win_h: int,
+    u: &UiState
+):<!wrt> void = "ext#widgets_settings_drag"
+fun widgets_settings_close(u: &UiState):<!wrt> void = "ext#widgets_settings_close"
+// Dis ayar dugmesi (disli): gx dugmenin sol kenari (dock'un kanvasa bakan kenarinin hemen yani).
+fun widgets_try_click_gear(
+    mx: ScreenPos,
+    my: ScreenPos,
+    gx: ScreenPos,
+    u: &UiState
+):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_try_click_gear"
+fun widgets_render_gear(gio: !GL_IO | gx: float, u: &UiState):<!exn,!ref,!wrt> void = "ext#widgets_render_gear"
+fun widgets_render_settings(
+    gio: !GL_IO | win_w: int,
+    win_h: int,
+    u: &UiState
+):<!exn,!ref,!wrt> void = "ext#widgets_render_settings"
 fun widgets_on_edge_hover(
     mx: ScreenPos,
     my: ScreenPos,

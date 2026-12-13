@@ -3,7 +3,12 @@
 # hesap ile GL cagrisini ayni islevde yaparken), ayni senaryo ve ortak kaydedici GL (tests/canvas/gl_record.c, %a).
 # Ayrimdan sonraki agacin izi bayt bayt aynidir. Degistirmek kenar cubugunun cizimini (piksel/renk/cagri sirasi)
 # degistirmek demektir: gerekce ister.
-lines 1465740
-sha256 40f477548809fdbb4e87b6de8f93dca30b5c1082136bbc5478c5cde6630ef56e
+lines 3334952
+sha256 9d08a607956ecdbd4d6db93cc5d67644e98eea948d2ef3ee5110a0ac9eec5683
 # 2026-12-13 (kullanici onayli): libm yerine dogru yuvarlanmis sys/fmath (CORE-MATH expf/logf/powf, MPFR ile denetli) ve
 # gercek sin/cos degerinin dogru yuvarlamasi olan aci tablolari; her degisen deger MPFR ile yeni degere esit (eskisi glibc).
+# Dock yenileme (kullanici istegi): tum dugmeler 24 piksel yukseklik / ayni boyut (sekme, RESET, ac/kapa, fircaicon), metin dikey ortali,
+# dock basliginda sol dock icin gizleme/baslik yerlesimi. Her fark bilerek; baska deger degismedi.
+# '#' glifi eklendi (hex alani); glif tablosu izde cizilir.
+# Firca listesi: ad satirlari yerine 50x50 onizleme karolari (MyPaint resimlerinin vektor karsiligi, dock genisligine gore sutun), RESET dugmesi dock genisligine sagdan hizali. Her fark bilerek.
+# Dock metinleri 2 kat olcek (glif olcegine esit nokta boyu CmdBegin'de), eksik glifler (Q W X Z ve noktalama), ana renk hex alani (+52 piksel kayma), sekmeler dock genisligine gore. Her fark bilerek.

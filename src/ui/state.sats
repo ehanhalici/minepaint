@@ -19,6 +19,9 @@ fun drag_none():<> WidgetDrag = "ext#drag_none"
 fun drag_hue():<> WidgetDrag = "ext#drag_hue"
 
 fun drag_sv():<> WidgetDrag = "ext#drag_sv"
+fun drag_bg_hue():<> WidgetDrag = "ext#drag_bg_hue"
+fun drag_bg_sv():<> WidgetDrag = "ext#drag_bg_sv"
+fun drag_dock():<> WidgetDrag = "ext#drag_dock"
 
 fun drag_slider(s: SliderId):<> WidgetDrag = "ext#drag_slider"
 
@@ -31,3 +34,7 @@ fun swatch_selection_of_code(code: int):<> @(bool, SwatchSel) = "ext#swatch_sele
 fun selection_code(s: Selection):<> [r:int | r >= ~1] int(r) = "ext#selection_code"
 
 fun selection_is_at(s: Selection, i: int):<> bool = "ext#selection_is_at"
+
+// Arkaplan rengi <-> 24 bitlik hex (0xRRGGBB): bayt = en yakin tamsayi (x * 255 + 0.5, [0, 255]'e doyurulur).
+fun hex_of_rgb(r: float, g: float, b: float):<> HexVal = "ext#ui_hex_of_rgb"
+fun rgb_of_hex(v: HexVal):<> @(float, float, float) = "ext#ui_rgb_of_hex"

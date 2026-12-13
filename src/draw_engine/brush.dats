@@ -682,6 +682,23 @@ in
     st_set(b, StDabsPerSecond(), base_of(b, SetDabsPerSecond(), bs), bs)
 end
 
+// libmypaint: stroke += norm_dist * exp(-stroke_duration_log); 1 + holdtime asilinca sarar (>= 10.9: 1.0'da tutulur).
+// Vurus 0'dan baslar (restart_stroke): holdtime'li fircalar (hard_sting, leaves) 0 -> 1 inceltmeyi buradan alir;
+// stroke hic ilerlemezse opaklik/yaricap egrileri bir noktada donup firca cizmez.
+fn update_stroke(b: BIx, norm_dist: float, bs: &BrushRec):<!wrt> void = let
+    val freq = fm_expf(f_sub(0.0f, val_of(b, SetStrokeDurationLog(), bs)))
+    val acc = nnf_floor0(f_add(st_get(b, StStroke(), bs), f_mul(norm_dist, freq)))
+    val wrap = posf_lit_plus(FL_1(), nnf_floor0(val_of(b, SetStrokeHoldtime(), bs)))
+    val s = nzf_val(acc)
+    val w = nzf_val(wrap)
+in
+    if g0float_gt(s, w) then (
+        if g0float_gt(w, 10.9f) then st_set(b, StStroke(), 1.0f, bs)
+        else st_set(b, StStroke(), nzf_val(nnf_floor0(fm_fmodf(acc, wrap))), bs)
+    ) else
+        st_set(b, StStroke(), s, bs)
+end
+
 fn update_states(
     b: BIx,
     step_ddab: float,
@@ -701,8 +718,18 @@ fn update_states(
     val () = mirror_dab_rates(b, bs)
     val () = track_actual_position(b, cur_x, cur_y, step_ddab, bs)
     val () = track_speed(b, StNormSpeed1Slow(), SetSpeed1Slowness(), norm_speed, nzf_val(dt), bs)
+    val () = track_speed(b, StNormSpeed2Slow(), SetSpeed2Slowness(), norm_speed, nzf_val(dt), bs)
+    val base_radius = clamp_radius(fm_expf(base_of(b, SetRadiusLogarithmic(), bs)))
+    val norm_dist =
+        f_mul(
+            fm_hypotf(
+                nzf_div(nzf_div(step_dx, dt), base_radius),
+                nzf_div(nzf_div(step_dy, dt), base_radius)
+            ),
+            nzf_val(dt)
+        )
 in
-    track_speed(b, StNormSpeed2Slow(), SetSpeed2Slowness(), norm_speed, nzf_val(dt), bs)
+    update_stroke(b, norm_dist, bs)
 end
 
 fn compute_opaque_final(b: BIx, bs: &BrushRec):<> float = let
@@ -777,7 +804,7 @@ fn restart_stroke(b: BIx, x: float, y: float, p_clean: float, bs: &BrushRec):<!w
     val () = st_set(b, StActualX(), x, bs)
     val () = st_set(b, StActualY(), y, bs)
     val () = st_set(b, StPressure(), p_clean, bs)
-    val () = st_set(b, StStroke(), 1.0f, bs)
+    val () = st_set(b, StStroke(), 0.0f, bs)
     val () = radius_store(b, clamp_radius(fm_expf(base_of(b, SetRadiusLogarithmic(), bs))), bs)
 in
     seed_dab_rates(b, bs)

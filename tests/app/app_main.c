@@ -243,8 +243,8 @@ int main(void) {
 
   section("kenar cubugu yonlendirmesi ve yuzen dugme");
   frame();
-  press(1100, 330, 1); /* kenar cubugu (x >= 950): kaydirici */
-  motion(1120, 330, H_LEFT);
+  press(1100, 355, 1); /* kenar cubugu (x >= 950): kaydirici */
+  motion(1120, 355, H_LEFT);
   release(1120, 330, 1);
   ev("wheel_in_sidebar", K_BPRESS, 1000, 560, 5, H_NONE, KEY_OTHER, 0, C_OTHER);
   press(1175, 25, 1); /* kenar cubugunu kapat */

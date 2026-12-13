@@ -239,6 +239,7 @@ implement apptest_event(b, kind, x, y, button, held, key, key_time, client, now,
         held = held_of(held),
         key = key_of(key),
         key_time = key_time,
+        ch = 0,
         client = client_of(client),
         now = now,
         xtime = dlit_div(

@@ -87,6 +87,19 @@ fn key_name_of(ks: ulint, state: uint):<> KeyName =
     ) else
         KeyOtherName()
 
+// Yazilan karakter: rakam ve a-f ASCII kodu olarak, BackSpace 8, Return/KP_Enter 13; baska tus 0.
+fn char_of_keysym(ks: ulint):<> int =
+    if (ks >= 0x30UL) && (ks <= 0x39UL) then
+        g0uint2int_uint_int(g0uint2uint_ulint_uint(ks))
+    else if (ks >= 0x61UL) && (ks <= 0x66UL) then
+        g0uint2int_uint_int(g0uint2uint_ulint_uint(ks))
+    else if ks = 0xff08UL then
+        8
+    else if (ks = 0xff0dUL) || (ks = 0xff8dUL) then
+        13
+    else
+        0
+
 // Hareketteki basili tus (oncelik: orta > sag > sol).
 fn held_button_of_mask(mask: uint):<> HeldButton =
     if g0uint_land_uint(mask, Button2Mask) != 0U then
@@ -149,6 +162,7 @@ fn decode_xevent(ev: &XEvent, wm: ulint, now: double):<!exn,!ref,!wrt> XInput = 
         | XevKeyPress() =>
             (
                 r.key := key_name_of(XLookupKeysym(ev.xkey, 0), ev.xkey.state);
+                r.ch := char_of_keysym(XLookupKeysym(ev.xkey, 0));
                 r.key_time := ev.xkey.time
             )
         | XevKeyRelease() =>
@@ -389,14 +403,23 @@ end
 
 fn render_overlay(gio: !GL_IO | p: FramePlan, u: &UiState):<!exn,!ref,!wrt> void =
     case+ p.mode of
-    | RenderWithSidebar() => widgets_render(gio | p.sidebar_x, 0.0f, p.sidebar_w, p.win_h, u)
+    | RenderWithSidebar() => (
+            widgets_render(gio | p.sidebar_x, 0.0f, p.sidebar_w, p.win_h, u);
+            widgets_render_gear(gio | p.gear_x, u)
+        )
     | RenderFloatingToggle() => widgets_render_floating_toggle(gio | p.win_wf, p.now, u)
 
 // Cizim: canvas, ekran izdusumu, kenar cubugu ya da yuzen dugme, takas.
 fn present{n,nb:int}(gio: !GL_IO | r: &WorldRec(n, nb), p: FramePlan):<!exn,!ref,!wrt> void = let
-    val () = cv_render(gio | r.canvas, p.canvas_w, p.canvas_h, r.ca)
+    val bg = widgets_bg_color(r.ui)
+    val () = cv_render_at(gio | r.canvas, p.canvas_x, p.canvas_w, p.canvas_h, bg.r, bg.g, bg.b, r.ca)
     val () = setup_screen_projection(gio | p)
     val () = render_overlay(gio | p, r.ui)
+    val () =
+        if widgets_settings_open(r.ui) then
+            widgets_render_settings(gio | p.win_w, p.win_h, r.ui)
+        else
+            ()
 in
     app_swap(gio | r.app)
 end
