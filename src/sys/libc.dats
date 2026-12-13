@@ -125,19 +125,20 @@ implement file_remove{n}(pf | path) = ret_zero(c_unlink(path))
 
 // --- Metin tamponlari (sys/buf.sats): saydam gorunumlu tipler, assume YOK ---
 // Blok prelude ayiricisindan (array_ptr_alloc -> ATS_MALLOC -> libc ayiricisi) alinir; mfree_gc_v(l) onu tasir.
-// text_fill: [0, n) baytlarini 0 yapar; sifirlanmis onek (pfa) buyur, kalan (pfb) kuculur. Kuyruk ozyinelemeli
-// (olcu n - i): uretilen C'de goto dongusudur (T001).
-fun text_fill{l:addr}{i,n:nat | i <= n} .<n-i>. (
-    pfa: array_v(char, l, i), pfb: array_v(char?, l + i * sizeof(char), n - i) | p: ptr(l),
-    i: size_t(i),
+// text_fill: [0, n) baytlarini 0 yapar; sifirlanmis onek (pfa, n - r bayt) buyur, kalan (pfb, r bayt) kuculur.
+// Geri sayar: siradaki indeks n - r (prelude g1uint_sub: r <= n tipte), kalan pred(r) (r > 0 tipte); ikisi de prelude
+// imzasinda kanitli, sinirsiz succ yok (T003u). Kuyruk ozyinelemeli (olcu r): uretilen C'de goto dongusudur (T001).
+fun text_fill{l:addr}{r,n:nat | r <= n} .<r>. (
+    pfa: array_v(char, l, n - r), pfb: array_v(char?, l + (n - r) * sizeof(char), r) | p: ptr(l),
+    r: size_t(r),
     n: size_t(n)
 ):<!wrt>(array_v(char, l, n) | void) =
-    if i < n then let
+    if r > i2sz(0) then let
         prval (pf1, pf2) = array_v_uncons(pfb)
-        val () = ptr_set<char>(pf1 | ptr_add<char>(p, i), '\000')
+        val () = ptr_set<char>(pf1 | ptr_add<char>(p, g1uint_sub_size(n, r)), '\000')
         prval pfa2 = array_v_extend(pfa, pf1)
     in
-        text_fill(pfa2, pf2 | p, succ(i), n)
+        text_fill(pfa2, pf2 | p, g1uint_pred_size(r), n)
     end else let
         prval () = array_v_unnil(pfb)
     in
@@ -147,7 +148,7 @@ fun text_fill{l:addr}{i,n:nat | i <= n} .<n-i>. (
 implement text_new{n}(n) = let
     val sz = g1int2uint_int_size(n)
     val (pfz, pfgc | p) = array_ptr_alloc<char>(sz)
-    val (pfa | ()) = text_fill(array_v_nil(), pfz | p, i2sz(0), sz)
+    val (pfa | ()) = text_fill(array_v_nil(), pfz | p, sz, sz)
     prval (pfh, pft) = array_v_unextend(pfa)
     val () = ptr_set<char(0)>(pft | ptr_add<char>(p, pred(sz)), '\000')
 in

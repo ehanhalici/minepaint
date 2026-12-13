@@ -14,8 +14,8 @@ typedef TimeRead = @(bool, double)
 
 fun get_time_seconds(pf: !CLOCK_IO | ):<!exn,!ref,!wrt> TimeRead = "ext#get_time_seconds"
 
-// Uyku: mikrosaniye, isaretsiz tamsayi (C unsigned int); float yoktur. Gerceklemesi (sys/libc.dats) toplamdir:
-// isaretsiz bolme/kalan, tv_nsec = (usec mod 1e6) * 1000 < 1e9 (unsigned int'e sigar), tasma ve tanimsiz davranis yok;
+// Uyku: mikrosaniye, indeksli isaretsiz tamsayi (C unsigned int); float yoktur. Gerceklemesi (sys/libc.dats) toplamdir:
+// prelude g1 bolme/kalan, tv_nsec = (usec mod 1e6) * 1000 < 1e9 tipte kanitli (sys/bounded_uint.hats bounded_umul);
 // nanosleep'e dogrudan baglidir.
 // Sonuc: SleepFull (tam uyudu) ya da SleepInterrupted (sinyalle erken uyandi, EINTR); cagiran (window/events.dats)
 // kesintiyi tek satir loglar.
@@ -23,4 +23,4 @@ datatype SleepFate =
     | SleepFull
     | SleepInterrupted
 
-fun sleep_usec(pf: !CLOCK_IO | usec: uint):<!exn,!ref,!wrt> SleepFate = "ext#sleep_usec"
+fun sleep_usec(pf: !CLOCK_IO | usec: [u:nat] uint(u)):<!exn,!ref,!wrt> SleepFate = "ext#sleep_usec"

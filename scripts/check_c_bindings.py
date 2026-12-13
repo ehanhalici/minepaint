@@ -33,6 +33,8 @@ Kurallar:
        ATS tamsayi tipi T'nin araligina sigmiyor (derleme zamani _Static_assert ile denetlenir); T tamsayi degilse B006.
        Ayrica ATS `int` / bounded_int.hats'in `atspre_g0int_*_int32` baglamalari icin sizeof(int) == 4 ve
        atstype_int32'nin `int` olmasi (LP64) derleme zamaninda denetlenir; saglanmazsa B007 (int_genislik).
+       bounded_uint.hats icin sizeof(unsigned int) == 4, atstype_uint32 ve atstype_uint `unsigned int`, atstype_uintptr ==
+       atstype_size (size_t) ayni sondada denetlenir (B007 uint_genislik).
   B009 etki eki iddiasi: ATS'te gerceklenmeyen her `ext#`/`mac#` baglamasi, etki eki "tum etkiler"den azini iddia ediyorsa
        (`:<>`, `:<!wrt>` ya da `!exn,!ref,!wrt` disinda herhangi bir acik kume) EFFECT_CLAIMS tablosunda ATS adiyla yer almali
        ve eki tablodaki satirla birebir ayni olmali (satir basina C tarafinin dogrulugu icin saglamasi gereken sozlesme notu
@@ -84,6 +86,7 @@ FULL_EFFECT = "!exn,!ref,!wrt"   # projenin G/C baglamalari icin tum-etki yazimi
 _NULLCMP = (":<>", "prelude atspre_ptr_is_null/isnot_null: yalniz isaretci degerini karsilastirir; bellege dokunmaz")
 _PTRADD = (":<>", "prelude atspre_add_ptr_bsz: yalniz adres aritmetigi (ofs tipte 0); bellege dokunmaz")
 _PROVED = (":<>", "prelude atspre_g0int_*_int32: saf int32 aritmetigi; tasma/sifira bolme ATS tipinde onlenmis (sys/bounded_int.hats)")
+_PROVED_U = (":<>", "prelude atspre_g0uint_*_uint32 / _uintptr: saf isaretsiz aritmetik; tasma (sarma) ve kaydirma genisligi ATS tipinde onlenmis (sys/bounded_uint.hats)")
 _NZF = (":<>", "prelude atspre_g0float_div_*: saf IEEE bolme; sifira bolmeyi NzF tipi onler, yazma yok")
 _SSCANF = (":<!wrt>", "yalniz &-argumanlara ve errno'ya yazar; bicim <-> arguman uyumu guvenilir (B003-B005 yalniz sayi/genislik denetler)")
 _SNPRINTF = (":<!wrt>", "yalniz verilen tampona (en cok n bayt) yazar; bicim <-> arguman uyumunu G18f denetler")
@@ -116,6 +119,9 @@ EFFECT_CLAIMS = {
     "vis_addr": _PTRADD, "devlist_addr": _PTRADD,
     "mp_proved_add_int": _PROVED, "mp_proved_sub_int": _PROVED, "mp_proved_mul_int": _PROVED, "mp_proved_neg_int": _PROVED,
     "mp_proved_div_int": _PROVED, "mp_proved_nmod_int": _PROVED,
+    "mp_proved_uadd_uint": _PROVED_U, "mp_proved_umul_uint": _PROVED_U, "mp_proved_usucc_uint": _PROVED_U,
+    "mp_proved_ulsl_uint": _PROVED_U, "mp_proved_zadd_size": _PROVED_U, "mp_proved_zmul_size": _PROVED_U,
+    "mp_proved_zsucc_size": _PROVED_U,
     "mp_nzf_div_float": _NZF, "mp_nzf_div_double": _NZF,
     # Xlib okuyucular
     "XDefaultScreen": _GETTER, "XRootWindow": _GETTER, "XDefaultRootWindow": _GETTER,
@@ -587,6 +593,10 @@ def check_int_width(tmpdir, extra=()):
                  '_Static_assert(sizeof(int) == MP_B007_INT_BYTES, "mp_b007_sizeof_int");\n'
                  '_Static_assert(__builtin_types_compatible_p(atstype_int32, int), "mp_b007_int32_is_int");\n'
                  '_Static_assert(__builtin_types_compatible_p(atstype_int, int), "mp_b007_atstype_int_is_int");\n'
+                 '_Static_assert(sizeof(unsigned int) == 4, "mp_b007_sizeof_uint");\n'
+                 '_Static_assert(__builtin_types_compatible_p(atstype_uint32, unsigned int), "mp_b007_uint32_is_uint");\n'
+                 '_Static_assert(__builtin_types_compatible_p(atstype_uint, unsigned int), "mp_b007_atstype_uint_is_uint");\n'
+                 '_Static_assert(__builtin_types_compatible_p(atstype_uintptr, atstype_size), "mp_b007_uintptr_is_size");\n'
                  'int mp_c_int_width_probe;\n')
     cc = os.environ.get("CC_PROBE", "clang")
     p = subprocess.run([cc] + clang_flags() + list(extra) + ["-fsyntax-only", "-Wno-c11-extensions", probe],
@@ -598,6 +608,13 @@ def check_int_width(tmpdir, extra=()):
         if tag in err:
             res.append(("B007", "src/sys/bounded_int.hats", "B007 src/sys/bounded_int.hats: int_genislik: %s "
                         "(atspre_g0int_*_int32 baglamalari ATS `int` ile uyumsuz)" % what))
+    for tag, what in (("mp_b007_sizeof_uint", "sizeof(unsigned int) != 4"),
+                      ("mp_b007_uint32_is_uint", "atstype_uint32 `unsigned int` degil"),
+                      ("mp_b007_atstype_uint_is_uint", "atstype_uint `unsigned int` degil"),
+                      ("mp_b007_uintptr_is_size", "atstype_uintptr atstype_size (size_t) ile ayni tur degil")):
+        if tag in err:
+            res.append(("B007", "src/sys/bounded_uint.hats", "B007 src/sys/bounded_uint.hats: uint_genislik: %s "
+                        "(atspre_g0uint_*_uint32 / _uintptr baglamalari ATS `uint` / `size_t` ile uyumsuz)" % what))
     if p.returncode != 0 and not res:
         sys.stderr.write(err[-2000:])
         raise SystemExit("check_c_bindings: int genislik sondasi derlenemedi")

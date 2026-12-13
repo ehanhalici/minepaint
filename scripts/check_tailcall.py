@@ -190,13 +190,8 @@ UNSIGNED_NARROW_DEBT = {
     "src/draw_engine/brush.dats": {"T007:atspre_g0float2float_double_float": 6},
     "src/draw_engine/color.dats": {"T007:atspre_g0int2float_int_float": 1},
     "src/draw_engine/rng.dats": {"T007:atspre_g0float2float_double_float": 1},
-    "src/sys/libc.dats": {"T003u:atspre_g1uint_succ_size": 1, "T007:atspre_g0int2uint_int_size": 1},
-    "src/sys/ret.dats": {
-        "T003u:atspre_g0uint_div_uint": 1,
-        "T003u:atspre_g0uint_mod_uint": 1,
-        "T003u:atspre_g0uint_mul_uint": 1,
-        "T007:atspre_g0int2float_lint_double": 2,
-    },
+    "src/sys/libc.dats": {"T007:atspre_g0int2uint_int_size": 1},
+    "src/sys/ret.dats": {"T007:atspre_g0int2float_lint_double": 2},
     "src/ui/font.dats": {"T007:atspre_g0int2float_int_float": 1},
     "src/ui/layout.dats": {"T007:atspre_g0float2float_double_float": 1, "T007:atspre_g0int2float_int_float": 10},
     "src/ui/scene.dats": {"T007:atspre_g0int2float_int_float": 12},
@@ -209,7 +204,6 @@ UNSIGNED_NARROW_DEBT = {
     },
     "src/window/step_pure.dats": {"T007:atspre_g0int2float_int_float": 1},
     "src/x11/xi2.dats": {
-        "T003u:atspre_g0uint_lsl_uint": 1,
         "T007:atspre_g0float2float_double_float": 2,
         "T007:atspre_g0uint2int_uint_int": 1,
         "T007:atspre_int2uchar0": 2,

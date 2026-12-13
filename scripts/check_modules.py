@@ -86,6 +86,7 @@ PUBLIC_HATS = (
     "src/sys/arena.hats",                # Ix(n), ix_try / nat_try
     "src/draw_engine/minepaint_types.hats",
     "src/sys/bounded_int.hats",          # tasmasi tipte kanitli + - * ~ / mod (draw_engine, brushes, canvas, ui; T003)
+    "src/sys/bounded_uint.hats",         # tasmasi tipte kanitli isaretsiz + * succ ve tek bit (sys, x11; T003u)
 )
 
 # M005: ham dis dunya yuzu -> sahip modul. Yuz yalniz sahip modulden ve kabuktan ice alinir.
@@ -111,7 +112,7 @@ SHELL_FACE_MODULES = ("gl", "x11", "window", "canvas", "ui", "app")
 # siniflanir (None yok). PURE_MODULES altindaki her dosya ve asagidaki saf src/sys dosyalari saftir. Buralardaki her fun/fn/fnx bildirimi ve tanimi (extern, sablon, yerel dahil; prfun/
 # prfn haric) EFFECT_ALLOWED'den acik bir etki annotasyonu tasir; tip denetleyicisi cagri uyumunu denetler.
 PURE_SYS_FILES = ("src/sys/airlock.sats", "src/sys/airlock.hats", "src/sys/arena.hats", "src/sys/bounded_int.sats",
-                  "src/sys/bounded_int.hats", "src/sys/buf.sats", "src/sys/fmath.sats", "src/sys/fmath.dats",
+                  "src/sys/bounded_int.hats", "src/sys/bounded_uint.sats", "src/sys/bounded_uint.hats", "src/sys/buf.sats", "src/sys/fmath.sats", "src/sys/fmath.dats",
                   "src/sys/libc.sats", "src/sys/nzfloat.sats",
                   "src/sys/nzfloat.dats", "src/sys/ret.sats", "src/sys/ret.dats", "src/sys/screen_px.sats", "src/sys/text_io.sats", "src/sys/text_io.dats")
 EFFECT_ALLOWED = ("<>", "<!wrt>")

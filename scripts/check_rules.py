@@ -1243,6 +1243,7 @@ def check_bare_int(s):
 BIND_BOUNDARY = (
     "src/sys/airlock.sats",     # strnlen (airlock_cstr_len'in siniri)
     "src/sys/bounded_int.hats", # kanitli int ilkelleri: prelude atspre_g0int_{add,sub,mul,neg,div,nmod}_int32 (kosul imzada)
+    "src/sys/bounded_uint.hats", # kanitli isaretsiz ilkeller: prelude atspre_g0uint_{add,mul,succ,lsl}_uint32 / _uintptr (kosul imzada)
     "src/sys/nzfloat.dats",     # kanitli kayan bolme ilkelleri: prelude atspre_g0float_div_* (kosul tipte, G03d/T004)
     "src/sys/fmath.dats",       # derleyici yerlesigi __builtin_fma (-mfma zorunlu; libm portlarinin tek fma'si)
     "src/sys/libc.sats",        # libm, sscanf

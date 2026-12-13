@@ -6,6 +6,7 @@
 #include "share/atspre_staload.hats"
 staload "sys/nzfloat.sats"
 staload "sys/ret.sats"
+#include "sys/bounded_uint.hats"
 
 implement ret_zero(r) = r = 0
 
@@ -36,7 +37,7 @@ in
     g0float_add_double(s, dlit_div(u, FL_1000000()))
 end
 
-implement usec_to_sec(usec) = g0uint2int_uint_lint(g0uint_div_uint(usec, 1000000u))
+implement usec_to_sec(usec) = g0uint2int_uint_lint(g1uint_div_uint(usec, 1000000u))
 
 implement usec_to_nsec(usec) =
-    g0uint2int_uint_lint(g0uint_mul_uint(g0uint_mod_uint(usec, 1000000u), 1000u))
+    g0uint2int_uint_lint(bounded_umul(g1uint_mod_uint(usec, 1000000u), 1000u))

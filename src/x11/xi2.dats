@@ -3,6 +3,7 @@
 staload "sys/buf.sats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
+#include "sys/bounded_uint.hats"
 #include "sys/bounded_int.hats"
 
 staload "sys/log_io.sats"
@@ -596,7 +597,7 @@ fn xi2_version_ok{ld:agz}(xio: !X_IO | dpy: !DisplayAt(ld)):<!exn,!ref,!wrt> boo
 fn{} mask_set{n:pos}{b:nat | b < 8 * n}(m: &(@[uchar][n]), b: int(b)):<!wrt> void = let
     val i = b / 8
     val old = uchar2uint0(m[i])
-    val bit = g0uint_lsl_uint(1U, b mod 8)
+    val bit = bounded_ubit(b mod 8)    // 1 << (b mod 8): kaydirma < 8 tipte (bounded_int nmod), T003u
 in
     // daraltma yok: eski bayt (0..255) ile tek bitin (1 << 0..7) OR'u [0, 255] icindedir; uchar <-> uint <-> int deger korur.
     m[i] := int2uchar0(g0uint2int_uint_int(g0uint_lor_uint(old, bit)))

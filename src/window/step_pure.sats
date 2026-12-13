@@ -208,7 +208,7 @@ typedef FramePlan = @{
     sidebar_w = float,
     win_wf = float,
     now = double,
-    sleep_usec = uint,
+    sleep_usec = [u:nat] uint(u),
     canvas_x = int,
     gear_x = float
 }
