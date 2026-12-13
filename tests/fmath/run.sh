@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# sys/fmath libm portlarinin kapsamli testi: her tek argumanli port (fm_fabsf, fm_floorf, fm_expf, fm_sqrtf) TUM 2^32 binary32
-# girdide host libm (glibc 2.42, x86-64-v3 FMA ifunc kolu) ile bit bit karsilastirilir (NaN yukleri dahil).
+# sys/fmath libm portlarinin testi (ayrinti: tests/fmath/fmath_main.c basligi): fm_fabsf, fm_floorf, fm_expf, fm_sqrtf TUM
+# 2^32 girdide; fm_logf alandaki tum girdilerde; fm_hypotf ve fm_fmodf (alaninda) yogun kenar kumesi capraz carpimi + 10^9
+# rastgele ciftte host libm (glibc 2.42, x86-64-v3 FMA ifunc kolu) ile bit bit karsilastirilir (NaN yukleri dahil).
 #
 # sys/fmath.dats + bagimliliklari (sys/nzfloat.dats) + tests/fmath/fmath_glue.dats (C adli sarmalayicilar) uygulama ile
 # ayni sistem bayraklariyla (cmake/c_sysflags.txt; -mfma zorunlu) derlenir ve tests/fmath/fmath_main.c surucusune
 # baglanir. Surucu libm'i yalniz referans olarak kullanir (tests/ src/ degildir). Host glibc 2.42 / FMA degilse test
-# gorunur bicimde BASARISIZ olur. Hiz icin -O2 ve sanitizer'siz derlenir (2^32 x 3 cagri; 16 is parcacigi).
+# gorunur bicimde BASARISIZ olur. Hiz icin -O2 ve sanitizer'siz derlenir (16 is parcacigi).
 # Son satir: `fmath_tests: total=N fail=0`.
 # Kullanim (nix-shell icinde; PATSHOME gerekir): bash tests/fmath/run.sh
 set -u

@@ -6,7 +6,6 @@
    uzerinden. */
 #include "proof.h"
 #include "sys_nzfloat_dats.c"
-#include "sys_fmath_dats.c" /* float_floor_try/_sat fm_floorf cagirir (sys/fmath.dats) */
 
 typedef __typeof__(S_posf_gt_test(0.0f, TAG(0))) bool_nzf;
 typedef __typeof__(S_float_trunc_try(0.0f, 0)) bool_int;

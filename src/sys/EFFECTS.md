@@ -36,9 +36,11 @@ Bir `mac#`/`ext#` C baglamasinin annotasyonu denetlenmez; C govdesi hakkinda bir
 
 `:<>` (yan etkisiz, yalniz argumanlarini okur):
 - `sys/fmath.dats` `mp_fma` (`__builtin_fma`): `-mfma` zorunlu bayragiyla tek vfmadd komutu; libm'e dusmez, errno yok.
-  `mp_sqrtf` (`__builtin_sqrtf`): `-fno-math-errno` ile tek vsqrtss komutu; libm'e dusmez, errno yok (`fm_sqrtf`).
-  `expf`, `floorf`, `fabsf` baglama degildir: `sys/fmath.sats` `fm_expf`, `fm_floorf`, `fm_fabsf` ATS portlaridir.
-- `sys/libc.sats` `logf`, `fmodf`, `powf`, `hypotf`, `cosf`, `sinf`: libm saf
+  `mp_sqrtf` (`__builtin_sqrtf`), `mp_sqrt` (`__builtin_sqrt`): `-fno-math-errno` ile tek vsqrtss / vsqrtsd komutu; libm'e
+  dusmez, errno yok. `expf`, `floorf`, `fabsf`, `logf`, `fmodf`, `hypotf` baglama degildir: `sys/fmath.sats` `fm_*` ATS
+  portlaridir (`fm_logf`, `fm_fmodf` alani tipte kisitli); `sinf`/`cosf` yerine cagri yerinde tipli aci tablolari vardir
+  (`canvas/dab_pure.dats` `fan_cos`/`fan_sin`, `ui/layout.dats` `circle_cos`/`circle_sin`).
+- `sys/libc.sats` `powf`: libm saf
   matematik; `errno` yazabilir ama ATS onu okumaz (`math_errhandling` etkisi gozlenmez), FPU kipi sabit (G30).
 - `sys/nzfloat.dats` `mp_nzf_div_float`, `mp_nzf_div_double` (`atspre_g0float_div_*`): kayan bolme, durum yok.
 - `sys/bounded_int.hats` `mp_proved_{add,sub,mul,neg,div,nmod}_int` (`atspre_g0int_*_int32`): tamsayi islemi.

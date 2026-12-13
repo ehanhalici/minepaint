@@ -396,27 +396,32 @@ in
 end
 
 fn speed_input(gamma_log: float, speed: float):<> float = let
-    val gamma = fm_expf(gamma_log)
-    val c1 = logf(f_add(45.0f, gamma))
-    val m = f_mul(0.015f, f_add(45.0f, gamma))
+    // gamma = e^gamma_log: nnf_floor0 korumasi NnF kurar (e^x hic negatif degildir, dal tetiklenmez; deger ayni);
+    // 45 + gamma > 0 ya da NaN (NzF(1)): fm_logf alaninda.
+    val gamma_nn = nnf_floor0(fm_expf(gamma_log))
+    val gamma = nzf_val(gamma_nn)
+    val g45 = posf_lit_plus(FL_45(), gamma_nn)
+    val c1 = fm_logf(g45)
+    val m = f_mul(0.015f, nzf_val(g45))
     val q = f_sub(0.5f, f_mul(m, c1))
     val x = nonneg_f(speed)
     val arg = posf_floor(f_add(gamma, x), FL_1e_6())
 in
-    f_add(f_mul(logf(nzf_val(arg)), m), q)
+    f_add(f_mul(fm_logf(arg), m), q)
 end
 
 fn viewzoom_input(base_log: float, zoom: float):<> float = let
     val z = posf_floor(zoom, FL_0_01())
     val base_r = posf_floor(fm_expf(base_log), FL_1e_6())
 in
-    f_sub(base_log, logf(nzf_div(nzf_val(base_r), z)))
+    // base_r / z: iki pozitif sinifin bolumu >= +0 ya da NaN (NnF; z = +inf ise +0, fm_logf -inf verir).
+    f_sub(base_log, fm_logf(posf_ratio(base_r, z)))
 end
 
 fn grid_coord(pos: float, scale: float, axis_scale: float):<> float = let
     val scaled = posf_floor(f_mul(scale, 256.0f), FL_1e_4())
-    val mag = fm_fabsf(f_mul(pos, axis_scale))
-    val wrapped = fmodf(mag, nzf_val(scaled))
+    val mag = nnf_abs(f_mul(pos, axis_scale))
+    val wrapped = fm_fmodf(mag, scaled)
     val v = f_mul(nzf_div(wrapped, scaled), 256.0f)
 in
     if pos < 0.0f then f_sub(256.0f, v) else v
@@ -529,7 +534,7 @@ fn count_dabs_to(b: BIx, x: float, y: float, dt: float, bs: &BrushRec):<!wrt> fl
     val dx = f_sub(x, st_get(b, StX(), bs))
     val dy = f_sub(y, st_get(b, StY(), bs))
 in
-    dabs_needed(hypotf(dx, dy), actual_rad, base_radius, dt, calc_dab_rates(b, bs))
+    dabs_needed(fm_hypotf(dx, dy), actual_rad, base_radius, dt, calc_dab_rates(b, bs))
 end
 
 fn in_set(arr: &(@[float][MAPPING_INPUTS]), id: InputId, v: float):<!wrt> void = let
@@ -692,7 +697,7 @@ fn update_states(
     val dt = if dt_unset then posf_lit(FL_0_001()) else dt_in
     val @(cur_x, cur_y, cur_p) = advance_pose(b, step_dx, step_dy, step_dpress, viewzoom, bs)
     val norm_speed =
-        hypotf(f_mul(nzf_div(step_dx, dt), viewzoom), f_mul(nzf_div(step_dy, dt), viewzoom))
+        fm_hypotf(f_mul(nzf_div(step_dx, dt), viewzoom), f_mul(nzf_div(step_dy, dt), viewzoom))
     val () = eval_step_inputs(b, cur_p, viewzoom, bs)
     val () = mirror_dab_rates(b, bs)
     val () = track_actual_position(b, cur_x, cur_y, step_ddab, bs)

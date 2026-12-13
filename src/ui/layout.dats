@@ -9,7 +9,6 @@
 #include "sys/bounded_int.hats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
-staload "sys/libc.sats"
 staload "brushes/brush_group.sats"
 staload "ui/slider_id.sats"
 staload "sys/screen_px.sats"
@@ -179,14 +178,59 @@ in
     rect(fx(win_w, r.x), fy(r.y), fy(r.w), fy(r.h))
 end
 
-implement circle_vertex{i}(cx, cy, radius, i) = let
-    // Dilim sayisi derleme zamani sabitidir (int(20)); olcu tipten cikar, calisma zamani denetimi yok.
-    val segs: int(20) = 20
-    val PI = 3.14159265f
-    val theta = nzf_div(f_mul(f_mul(2.0f, PI), g0int2float(i)), posf_of_pos(segs))
-in
-    @(f_add(cx, f_mul(radius, cosf(theta))), f_add(cy, f_mul(radius, sinf(theta))))
-end
+// Daire acisinin cos/sin tablolari: i. deger, eski ifadenin (theta = ((2 * PI) * float(i)) / 20, binary32, PI =
+// 3.14159265f) glibc 2.42 cosf/sinf (bu makinede sincosf) sonucunun TAM binary32 degeridir; ondalik metin en kisa
+// gidis-donus yazimidir. Indeks tipte [0, 20]; libm cagrisi ve aci hesabi yoktur.
+fn circle_cos{i:nat | i <= 20}(i: int(i)):<> float =
+    case+ i of
+    | 0 => 1.0f
+    | 1 => 0.95105654f
+    | 2 => 0.809017f
+    | 3 => 0.58778524f
+    | 4 => 0.30901697f
+    | 5 => ~0.00000004371139f
+    | 6 => ~0.30901703f
+    | 7 => ~0.5877854f
+    | 8 => ~0.80901706f
+    | 9 => ~0.9510565f
+    | 10 => ~1.0f
+    | 11 => ~0.9510564f
+    | 12 => ~0.80901694f
+    | 13 => ~0.58778507f
+    | 14 => ~0.30901664f
+    | 15 => 0.000000011924881f
+    | 16 => 0.30901712f
+    | 17 => 0.5877855f
+    | 18 => 0.80901694f
+    | 19 => 0.95105654f
+    | _i => 1.0f
+
+fn circle_sin{i:nat | i <= 20}(i: int(i)):<> float =
+    case+ i of
+    | 0 => 0.0f
+    | 1 => 0.309017f
+    | 2 => 0.58778524f
+    | 3 => 0.809017f
+    | 4 => 0.95105654f
+    | 5 => 1.0f
+    | 6 => 0.9510565f
+    | 7 => 0.8090169f
+    | 8 => 0.5877852f
+    | 9 => 0.30901703f
+    | 10 => ~0.00000008742278f
+    | 11 => ~0.3090172f
+    | 12 => ~0.58778536f
+    | 13 => ~0.8090171f
+    | 14 => ~0.9510566f
+    | 15 => ~1.0f
+    | 16 => ~0.9510565f
+    | 17 => ~0.8090168f
+    | 18 => ~0.5877853f
+    | 19 => ~0.30901694f
+    | _i => 0.00000017484555f
+
+implement circle_vertex{i}(cx, cy, radius, i) =
+    @(f_add(cx, f_mul(radius, circle_cos(i))), f_add(cy, f_mul(radius, circle_sin(i))))
 
 // Panel yuksekligi tamsayidir: satir sayisi tamsayi bolmeyle bulunur, float donusumu yok. Bir satirlik yer yoksa
 // (sh < ust + alt bosluk + satir adimi, eski `(sh - 578) / 18 < 1` dali) yerlesim politikasi geregi liste basligi

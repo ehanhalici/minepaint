@@ -1,32 +1,32 @@
 # tests/proofs/proofs.list: ad | kosum | giris | ek birimler | ek CBMC bayraklari | ozellik
 # --- sys/nzfloat.dats: FLit literal tablosu ve NzF kurucularinin son kosullari (uretilen C) ---
-nzf.flit_values|nzfloat.c|p_flit_values||| FLit: her flit_val/flit_dval kolu n/d'nin binary32/binary64 en yakina yuvarlamasi, isaret n'ninki
-nzf.flit_order|nzfloat.c|p_flit_order||| FLit: tablo tam deger, binary32 ve binary64'te kesin artan
-nzf.posf_lit|nzfloat.c|p_posf_lit||| posf_lit{n,d:pos}: NzF(1), NaN degil
-nzf.posf_of_pos|nzfloat.c|p_posf_of_pos||| posf_of_pos{1<=n<=2^24}: NzF(2), NaN degil, donusum kesin
-nzf.posf_floor|nzfloat.c|p_posf_floor||| posf_floor(x: her float, lo>0): NzF(1)
-nzf.geone_floor|nzfloat.c|p_geone_floor||| geone_floor(x: her float): NzF(2)
-nzf.posf_cap|nzfloat.c|p_posf_cap||| posf_cap(x: NzF(>=1), hi>0): NzF(1)
-nzf.posf_clamp|nzfloat.c|p_posf_clamp||| posf_clamp(x: her float, lo>0, hi>0): NzF(1)
-nzf.posf_span|nzfloat.c|p_posf_span||| posf_span(lo<hi tam degerde): NzF(1), NaN degil
-nzf.geone_affine|nzfloat.c|p_geone_affine||| geone_affine(a: NzF(>=1), x: NzF(>=2)): NzF(2)
-nzf.unitf_clamp|nzfloat.c|p_unitf_clamp||| unitf_clamp(x: her float): UnitF ([0,1] ya da NaN)
-nzf.nnf_floor0|nzfloat.c|p_nnf_floor0||| nnf_floor0(x: her float): NnF (>=0 ya da NaN)
-nzf.posf_aa_opt|nzfloat.c|p_posf_aa_opt||| posf_aa_opt(r: NzF(>=1), h: UnitF): NzF(1); ic bolme sifira degil
-nzf.posf_plus_half|nzfloat.c|p_posf_plus_half||| posf_plus_half(a, m: NzF(>=1)): ikinci bilesen NzF(1); ic bolme sifira degil
-nzf.posf_gt_test|nzfloat.c|p_posf_gt_test||| posf_gt_test(x, k>=0): iki kolda NzF(1), bool == (x > k), dogru kolda x
-nzf.posf_le_test|nzfloat.c|p_posf_le_test||| posf_le_test(x, k>=0): iki kolda NzF(1), bool == (x <= k), yanlis kolda x
-nzf.posf_lt_test|nzfloat.c|p_posf_lt_test||| posf_lt_test(x, k>0): iki kolda NzF(1), bool == (x < k), yanlis kolda x
-nzf.nzf_eq0_test|nzfloat.c|p_nzf_eq0_test||| nzf_eq0_test(x): NzF(0), bool == (x = 0)
-nzf.nzf_diff_test|nzfloat.c|p_nzf_diff_test||| nzf_diff_test(x1, x0): NzF(0) (olgu (a)), bool == (x0 = x1)
-nzf.nzf_val|nzfloat.c|p_nzf_val||| nzf_val: bit bit kimlik
-nzf.nzf_div|nzfloat.c|p_nzf_div||| nzf_div(a, b: NzF(>=0)): bolen hic +-0 degil
-nzf.dlit_div|nzfloat.c|p_dlit_div||| dlit_div(a: her double, l: n>0): bolen hic +-0 degil
-nzf.dbl_range_div|nzfloat.c|p_dbl_range_div||| dbl_range_div(her num, range): bolen hic +-0 degil, kol <-> sinif (<=0 / >0 / NaN), range<=0 kolunda sonuc num, NaN kolunda NaN
-nzf.float_trunc_try|nzfloat.c|p_float_trunc_try||| float_trunc_try(x: her float, 0<=m<=2^24): tanimsiz donusum yok, sonuc [-m,m], kabul <-> -m<=x<=m, sifira dogru kesme [EMEKLI ADAYI 2026-12-12: src'de kullanicisi kalmadi (dab_pure D3 df55a25, history_pure D2 9037833 float_floor_try/float_floor_sat'a gecti); ispat yerinde kalir]
-nzf.float_trunc_sat|nzfloat.c|p_float_trunc_sat||| float_trunc_sat(x: her float, 1<=hi<=2^24): tanimsiz donusum yok, sonuc [0,hi], doyma kollari
-nzf.float_floor_try|nzfloat.c|p_float_floor_try||| float_floor_try(x: her float, 0<=m<=2^30+1024): tanimsiz donusum yok, sonuc [-m,m], kabul <-> floor(x) in [-m,m] (NaN disinda her x), kabulde k <= x < k+1, NaN ret
-nzf.float_floor_sat|nzfloat.c|p_float_floor_sat||| float_floor_sat(x: her float, 0<=m<=2^30+1024): tanimsiz donusum yok, sonuc [-m,m], bool <-> NaN degil, NaN -> 0, taban -m altinda -m, m ustunde m, araliktta k <= x < k+1
+nzf.flit_values|nzfloat.c|p_flit_values|src/sys/fmath.dats|| FLit: her flit_val/flit_dval kolu n/d'nin binary32/binary64 en yakina yuvarlamasi, isaret n'ninki
+nzf.flit_order|nzfloat.c|p_flit_order|src/sys/fmath.dats|| FLit: tablo tam deger, binary32 ve binary64'te kesin artan
+nzf.posf_lit|nzfloat.c|p_posf_lit|src/sys/fmath.dats|| posf_lit{n,d:pos}: NzF(1), NaN degil
+nzf.posf_of_pos|nzfloat.c|p_posf_of_pos|src/sys/fmath.dats|| posf_of_pos{1<=n<=2^24}: NzF(2), NaN degil, donusum kesin
+nzf.posf_floor|nzfloat.c|p_posf_floor|src/sys/fmath.dats|| posf_floor(x: her float, lo>0): NzF(1)
+nzf.geone_floor|nzfloat.c|p_geone_floor|src/sys/fmath.dats|| geone_floor(x: her float): NzF(2)
+nzf.posf_cap|nzfloat.c|p_posf_cap|src/sys/fmath.dats|| posf_cap(x: NzF(>=1), hi>0): NzF(1)
+nzf.posf_clamp|nzfloat.c|p_posf_clamp|src/sys/fmath.dats|| posf_clamp(x: her float, lo>0, hi>0): NzF(1)
+nzf.posf_span|nzfloat.c|p_posf_span|src/sys/fmath.dats|| posf_span(lo<hi tam degerde): NzF(1), NaN degil
+nzf.geone_affine|nzfloat.c|p_geone_affine|src/sys/fmath.dats|| geone_affine(a: NzF(>=1), x: NzF(>=2)): NzF(2)
+nzf.unitf_clamp|nzfloat.c|p_unitf_clamp|src/sys/fmath.dats|| unitf_clamp(x: her float): UnitF ([0,1] ya da NaN)
+nzf.nnf_floor0|nzfloat.c|p_nnf_floor0|src/sys/fmath.dats|| nnf_floor0(x: her float): NnF (>=0 ya da NaN)
+nzf.posf_aa_opt|nzfloat.c|p_posf_aa_opt|src/sys/fmath.dats|| posf_aa_opt(r: NzF(>=1), h: UnitF): NzF(1); ic bolme sifira degil
+nzf.posf_plus_half|nzfloat.c|p_posf_plus_half|src/sys/fmath.dats|| posf_plus_half(a, m: NzF(>=1)): ikinci bilesen NzF(1); ic bolme sifira degil
+nzf.posf_gt_test|nzfloat.c|p_posf_gt_test|src/sys/fmath.dats|| posf_gt_test(x, k>=0): iki kolda NzF(1), bool == (x > k), dogru kolda x
+nzf.posf_le_test|nzfloat.c|p_posf_le_test|src/sys/fmath.dats|| posf_le_test(x, k>=0): iki kolda NzF(1), bool == (x <= k), yanlis kolda x
+nzf.posf_lt_test|nzfloat.c|p_posf_lt_test|src/sys/fmath.dats|| posf_lt_test(x, k>0): iki kolda NzF(1), bool == (x < k), yanlis kolda x
+nzf.nzf_eq0_test|nzfloat.c|p_nzf_eq0_test|src/sys/fmath.dats|| nzf_eq0_test(x): NzF(0), bool == (x = 0)
+nzf.nzf_diff_test|nzfloat.c|p_nzf_diff_test|src/sys/fmath.dats|| nzf_diff_test(x1, x0): NzF(0) (olgu (a)), bool == (x0 = x1)
+nzf.nzf_val|nzfloat.c|p_nzf_val|src/sys/fmath.dats|| nzf_val: bit bit kimlik
+nzf.nzf_div|nzfloat.c|p_nzf_div|src/sys/fmath.dats|| nzf_div(a, b: NzF(>=0)): bolen hic +-0 degil
+nzf.dlit_div|nzfloat.c|p_dlit_div|src/sys/fmath.dats|| dlit_div(a: her double, l: n>0): bolen hic +-0 degil
+nzf.dbl_range_div|nzfloat.c|p_dbl_range_div|src/sys/fmath.dats|| dbl_range_div(her num, range): bolen hic +-0 degil, kol <-> sinif (<=0 / >0 / NaN), range<=0 kolunda sonuc num, NaN kolunda NaN
+nzf.float_trunc_try|nzfloat.c|p_float_trunc_try|src/sys/fmath.dats|| float_trunc_try(x: her float, 0<=m<=2^24): tanimsiz donusum yok, sonuc [-m,m], kabul <-> -m<=x<=m, sifira dogru kesme [EMEKLI ADAYI 2026-12-12: src'de kullanicisi kalmadi (dab_pure D3 df55a25, history_pure D2 9037833 float_floor_try/float_floor_sat'a gecti); ispat yerinde kalir]
+nzf.float_trunc_sat|nzfloat.c|p_float_trunc_sat|src/sys/fmath.dats|| float_trunc_sat(x: her float, 1<=hi<=2^24): tanimsiz donusum yok, sonuc [0,hi], doyma kollari
+nzf.float_floor_try|nzfloat.c|p_float_floor_try|src/sys/fmath.dats|| float_floor_try(x: her float, 0<=m<=2^30+1024): tanimsiz donusum yok, sonuc [-m,m], kabul <-> floor(x) in [-m,m] (NaN disinda her x), kabulde k <= x < k+1, NaN ret
+nzf.float_floor_sat|nzfloat.c|p_float_floor_sat|src/sys/fmath.dats|| float_floor_sat(x: her float, 0<=m<=2^30+1024): tanimsiz donusum yok, sonuc [-m,m], bool <-> NaN degil, NaN -> 0, taban -m altinda -m, m ustunde m, araliktta k <= x < k+1
 # --- sys/bounded_int.hats: kanitli tamsayi ilkelleri = prelude atspre_g0int_*_int32 (bounded_int.sats on kosulu altinda) ---
 int.add|checked_int.c|p_add||| atspre_g0int_add_int32: INT_MIN<=x+y<=INT_MAX iken tasma yok, sonuc x+y
 int.sub|checked_int.c|p_sub||| atspre_g0int_sub_int32: INT_MIN<=x-y<=INT_MAX iken tasma yok, sonuc x-y

@@ -43,6 +43,7 @@ datatype FLit(int,int) =
     | FL_16(16, 1) of ()
     | FL_25(25, 1) of ()
     | FL_36(36, 1) of ()
+    | FL_45(45, 1) of ()
     | FL_50(50, 1) of ()
     | FL_360(360, 1) of ()
     | FL_1000(1000, 1) of ()
@@ -105,6 +106,14 @@ fun geone_affine{s1,s2:int | s1 >= 1; s2 >= 2}(a: NzF(s1), x: NzF(s2)):<> NzF(2)
 fun unitf_clamp(x: float):<> UnitF
 // `if x < 0.0f then 0.0f else x` (libmypaint negatif olmayan nicelik kirpmasi; motor tanimi).
 fun nnf_floor0(x: float):<> NnF
+// `fm_fabsf(x)` (sys/fmath.sats: `if x <= 0 then 0 - x else x`): x <= 0 kolunda 0 - x >= +0 (-0 -> +0, -inf -> +inf, olgu
+// (c)); diger kolda ~(x <= 0), yani x > 0 ya da NaN. Sonuc x >= 0 ya da NaN (NaN isareti korunur).
+fun nnf_abs(x: float):<> NnF
+// `l + x` (l > 0 literal, x >= 0 ya da NaN): sonuc >= l > 0 ya da NaN (olgu (c); +inf + l = +inf).
+fun posf_lit_plus{n,d:pos}(l: FLit(n, d), x: NnF):<> NzF(1)
+// `a / b` (a > 0, b > 0, ikisi de NaN olabilir): bolum isareti pozitiftir, yuvarlama monotondur (olgu (c)): sonuc >= +0
+// (alttan tasmada +0, a sonlu / b = +inf ise +0) ya da NaN (inf / inf, NaN). Bolen tipte sifir degil (s2 >= 1).
+fun posf_ratio{s1,s2:int | s1 >= 1; s2 >= 1}(a: NzF(s1), b: NzF(s2)):<> NnF
 // Anti-alias en iyi yaricapi `r - ((1.0f - h) * r) / 2.0f` (r > 0, 0 <= h <= 1): sonuc >= r/2 > 0 ya da NaN.
 fun posf_aa_opt{s:int | s >= 1}(r: NzF(s), h: UnitF):<> NzF(1)
 // `@(m / 2.0f, a + m / 2.0f)` (a > 0, m > 0): ikinci bilesen >= a > 0 ya da NaN (m/2 >= +0, olgu (c)).

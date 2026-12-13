@@ -9,7 +9,6 @@
 staload "canvas/layer_box.sats"
 staload "canvas/surface_target.sats"
 staload "draw_engine/brush_view.sats"
-staload "sys/libc.sats"
 staload "sys/nzfloat.sats"
 staload "canvas/dab_pure.sats"
 
@@ -91,12 +90,51 @@ in
     }
 end
 
-implement fan_vertex(radius, i) = let
-    val pi = 3.14159265358979323846f
-    val theta = nzf_div(f_mul(f_mul(g0int2float_int_float(i), 2.0f), pi), posf_lit(FL_16()))
-in
-    @(f_mul(radius, cosf(theta)), f_mul(radius, sinf(theta)))
-end
+// Yelpaze acisinin cos/sin tablolari: i. deger, eski ifadenin (theta = ((float(i) * 2) * pi) / 16, binary32, pi =
+// 3.14159265358979323846f) glibc 2.42 cosf/sinf (bu makinede sincosf) sonucunun TAM binary32 degeridir; ondalik metin en
+// kisa gidis-donus yazimidir (uretim: aci ifadesini ayni sirayla hesaplayan C programi, %a ile denetlendi). Indeks tipte
+// [0, FAN_SEGMENTS]; libm cagrisi ve aci hesabi yoktur.
+fn fan_cos{i:nat | i <= 16}(i: int(i)):<> float =
+    case+ i of
+    | 0 => 1.0f
+    | 1 => 0.9238795f
+    | 2 => 0.70710677f
+    | 3 => 0.38268343f
+    | 4 => ~0.00000004371139f
+    | 5 => ~0.38268352f
+    | 6 => ~0.70710677f
+    | 7 => ~0.9238796f
+    | 8 => ~1.0f
+    | 9 => ~0.9238795f
+    | 10 => ~0.70710665f
+    | 11 => ~0.38268313f
+    | 12 => 0.000000011924881f
+    | 13 => 0.3826836f
+    | 14 => 0.707107f
+    | 15 => 0.92387956f
+    | _i => 1.0f
+
+fn fan_sin{i:nat | i <= 16}(i: int(i)):<> float =
+    case+ i of
+    | 0 => 0.0f
+    | 1 => 0.38268346f
+    | 2 => 0.70710677f
+    | 3 => 0.9238795f
+    | 4 => 1.0f
+    | 5 => 0.9238795f
+    | 6 => 0.70710677f
+    | 7 => 0.38268328f
+    | 8 => ~0.00000008742278f
+    | 9 => ~0.38268343f
+    | 10 => ~0.7071069f
+    | 11 => ~0.9238797f
+    | 12 => ~1.0f
+    | 13 => ~0.92387944f
+    | 14 => ~0.70710653f
+    | 15 => ~0.38268343f
+    | _i => 0.00000017484555f
+
+implement fan_vertex(radius, i) = @(f_mul(radius, fan_cos(i)), f_mul(radius, fan_sin(i)))
 
 // --- Tile koordinatlari: float dunya koordinatindan tipli araliga BIR kez cevrilir ---
 // v + offset float'ta hesaplanir (eski ifadenin ic kismi); piksel tabani float_floor_try ile BIR kez tamsayiya cevrilir

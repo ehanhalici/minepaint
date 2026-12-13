@@ -40,6 +40,7 @@ implement flit_val(l) =
     | FL_16() => 16.0f
     | FL_25() => 25.0f
     | FL_36() => 36.0f
+    | FL_45() => 45.0f
     | FL_50() => 50.0f
     | FL_360() => 360.0f
     | FL_1000() => 1000.0f
@@ -69,6 +70,7 @@ fn flit_dval{n,d:int}(l: FLit(n, d)):<> double =
     | FL_16() => 16.0
     | FL_25() => 25.0
     | FL_36() => 36.0
+    | FL_45() => 45.0
     | FL_50() => 50.0
     | FL_360() => 360.0
     | FL_1000() => 1000.0
@@ -166,6 +168,15 @@ in
     (* clamp: tip kurucusu; libmypaint negatif olmayan nicelik kirpmasi *)
     if x < lo then lo else x
 end
+
+// x <= 0 -> 0 - x >= +0; degilse x > 0 ya da NaN (fm_fabsf govdesi, sys/fmath.dats).
+implement nnf_abs(x) = fm_fabsf(x)
+
+// l > 0, x >= 0 ya da NaN -> l + x >= l > 0 ya da NaN.
+implement posf_lit_plus(l, x) = g0float_add(flit_val(l), x)
+
+// a > 0, b > 0 (ya da NaN) -> a / b >= +0 ya da NaN; bolen sifir degil.
+implement posf_ratio(a, b) = mp_nzf_div_float(a, b)
 
 // 0 <= h <= 1 -> 0 <= 1 - h <= 1 (olgu (c), uc noktalar kesin); y = ((1 - h) * r) / 2 <= yuvarla(r / 2) < r
 // (olgu (c); r > 0); r - y > 0 (olgu (b)). r ya da h NaN (ya da r = +inf, h = 1: 0 * inf) -> NaN.
