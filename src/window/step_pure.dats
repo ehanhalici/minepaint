@@ -6,6 +6,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
+#include "sys/narrow.hats"
 staload "effect/need.sats"
 staload "window/input.sats"
 staload "canvas/canvas.sats"
@@ -13,7 +14,7 @@ staload "ui/ui.sats"
 staload "sys/screen_px.sats"
 staload "window/step_pure.sats"
 
-fn i2f(i: int):<> float = g0int2float_int_float(i)
+fn i2f{i:int | ~F32_EXACT_INT <= i; i <= F32_EXACT_INT}(i: int(i)):<> float = int2float_exact(i)
 
 fn i2d(i: int):<> double = g0int2float_int_double(i)
 

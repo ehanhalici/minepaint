@@ -180,29 +180,18 @@ PRELUDE_UNSIGNED = frozenset([
 # birimde orneklenince bir kez sayilir). Sayi gercekten FAZLA da EKSIK de olsa ihlaldir (eksik: borc odendi, satiri
 # guncelleyin); tabloda olmayan her yer dogrudan T003u/T007'dir.
 UNSIGNED_NARROW_DEBT = {
-    "src/canvas/history_pure.dats": {"T007:atspre_g0int2float_int_float": 2},
-    "src/canvas/stroke_pure.dats": {
-        "T007:atspre_g0float2float_double_float": 1,
-        "T007:atspre_g0int2float_int_float": 1,
-    },
-    "src/canvas/tile_pure.dats": {"T007:atspre_g0int2float_int_float": 4},
-    "src/canvas/view_pure.dats": {"T007:atspre_g0int2float_int_float": 1},
+    "src/canvas/stroke_pure.dats": {"T007:atspre_g0float2float_double_float": 1},
     "src/draw_engine/brush.dats": {"T007:atspre_g0float2float_double_float": 6},
-    "src/draw_engine/color.dats": {"T007:atspre_g0int2float_int_float": 1},
     "src/draw_engine/rng.dats": {"T007:atspre_g0float2float_double_float": 1},
     "src/sys/libc.dats": {"T007:atspre_g0int2uint_int_size": 1},
     "src/sys/ret.dats": {"T007:atspre_g0int2float_lint_double": 2},
-    "src/ui/font.dats": {"T007:atspre_g0int2float_int_float": 1},
-    "src/ui/layout.dats": {"T007:atspre_g0float2float_double_float": 1, "T007:atspre_g0int2float_int_float": 10},
-    "src/ui/scene.dats": {"T007:atspre_g0int2float_int_float": 12},
-    "src/ui/state.dats": {"T007:atspre_g0int2float_int_float": 1},
+    "src/ui/layout.dats": {"T007:atspre_g0float2float_double_float": 1},
     "src/window/events.dats": {
         "T007:atspre_g0int2float_lint_double": 1,
         "T007:atspre_g0int2uint_lint_ulint": 1,
         "T007:atspre_g0uint2int_uint_int": 3,
         "T007:atspre_g0uint2uint_ulint_uint": 3,
     },
-    "src/window/step_pure.dats": {"T007:atspre_g0int2float_int_float": 1},
     "src/x11/xi2.dats": {
         "T007:atspre_g0float2float_double_float": 2,
         "T007:atspre_g0uint2int_uint_int": 1,

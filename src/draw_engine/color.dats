@@ -1,6 +1,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
+#include "sys/narrow.hats"
 staload "draw_engine/color.sats"
 staload "sys/nzfloat.sats"
 
@@ -78,7 +79,7 @@ implement hsv_to_rgb(h, s, v) =
         val hh_raw = f_mul(h, 6.0f)
         val hh = if hh_raw >= 6.0f then 0.0f else hh_raw
         val i = hue_floor(hh)
-        val ff = f_sub(hh, g0int2float(i))
+        val ff = f_sub(hh, int2float_exact(i))
         val p = f_mul(v, f_sub(1.0f, s))
         val q = f_mul(v, f_sub(1.0f, f_mul(s, ff)))
         val t = f_mul(v, f_sub(1.0f, f_mul(s, f_sub(1.0f, ff))))

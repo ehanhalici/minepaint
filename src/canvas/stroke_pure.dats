@@ -5,13 +5,14 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
+#include "sys/narrow.hats"
 #include "sys/airlock.hats"
 staload "sys/fmath.sats"
 staload "canvas/view_pure.sats"
 staload "sys/nzfloat.sats"
 staload "canvas/stroke_pure.sats"
 
-fn i2f(i: int):<> float = g0int2float_int_float(i)
+fn i2f{i:int | ~F32_EXACT_INT <= i; i <= F32_EXACT_INT}(i: int(i)):<> float = int2float_exact(i)
 
 fn f_add(a: float, b: float):<> float = g0float_add_float(a, b)
 
@@ -171,7 +172,7 @@ in
 end
 
 // Parametre t = i / steps (steps tipte [1, 100]: bolen posf_of_pos, i2f ile ayni donusum).
-fn spline_t{st:pos | st <= 100}{i:nat}(i: int(i), steps: int(st)):<> float =
+fn spline_t{st:pos | st <= 100}{i:nat | i <= st}(i: int(i), steps: int(st)):<> float =
     nzf_div(i2f(i), posf_of_pos(steps))
 
 implement segment_point(seg, steps, i) =

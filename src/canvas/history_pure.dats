@@ -6,6 +6,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
+#include "sys/narrow.hats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 staload "canvas/layer_box.sats"
@@ -538,8 +539,8 @@ in
 end
 
 implement dab_blocks(cmd, tx, ty) = let
-    val tx_f = g0int2float_int_float(tx) * 1024.0f
-    val ty_f = g0int2float_int_float(ty) * 1024.0f
+    val tx_f = int2float_exact(tx) * 1024.0f
+    val ty_f = int2float_exact(ty) * 1024.0f
     val lx = cmd.xform.x - tx_f
     val ly = (ty_f + 1024.0f) - cmd.xform.y
 in

@@ -11,6 +11,7 @@
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 #include "sys/bounded_int.hats"
+#include "sys/narrow.hats"
 staload "sys/buf.sats"
 #include "sys/airlock.hats"
 staload "sys/text_io.sats"
@@ -380,7 +381,7 @@ fn glyph_cmd{q:nat | q < SCENE_LMAX}(tx: &SceneText, q: int(q)):<> DrawCmd = let
     val col = k / 7
     val row = k - 7 * col
 in
-    cmd_vertex(tx.cx + g0int2float(col) * tx.scale, tx.y + g0int2float(row) * tx.scale)
+    cmd_vertex(tx.cx + int2float_exact(col) * tx.scale, tx.y + int2float_exact(row) * tx.scale)
 end
 
 // Karakter i'ye girerken (i = ci + 1): x ilerlemesi eklenir, glif yuklenir (yukte yerinde).
@@ -503,7 +504,7 @@ fn hue_cmd{p:nat}(rc: Rect, p: int(p), hue: float):<> DrawCmd =
         val q = p - 1
         val i = q / 3
         val k = q - 3 * i
-        val h_val = nzf_div(g0int2float(i), posf_lit(FL_36()))
+        val h_val = nzf_div(int2float_exact(i), posf_lit(FL_36()))
     in
         if k = 0 then let
             val @(hr, hg, hb) = hsv_to_rgb(h_val, 1.0f, 1.0f)
@@ -658,7 +659,7 @@ fn tile_head_cmd{p:nat}(bk: &SceneBlock, p: int(p)):<> DrawCmd =
         cmd_frame(bk.rc, 0.30f, 0.30f, 0.34f, 1.0f)
 
 // 0xRRGGBB bayti -> [0, 1].
-fn unit_byte(b: natLte(255)):<> float = nzf_div(g0int2float(b), posf_of_pos(255))
+fn unit_byte(b: natLte(255)):<> float = nzf_div(int2float_exact(b), posf_of_pos(255))
 
 // Karo onizlemesi: p. dikdortgen (kod: renk * 2^20 + x * 2^15 + y * 2^10 + (w - 1) * 2^5 + (h - 1); 32 x 32 hucre,
 // hucre 1.5 piksel, karonun 1 piksel icinden).
@@ -677,10 +678,10 @@ fn tile_art_cmd{p:nat}(d: &SceneData, p: int(p), u: &UiState):<> DrawCmd = let
 in
     cmd_fill(
         @{
-            x = rc.x + 1.0f + g0int2float(x) * 1.5f,
-            y = rc.y + 1.0f + g0int2float(y) * 1.5f,
-            w = g0int2float(w) * 1.5f,
-            h = g0int2float(h) * 1.5f
+            x = rc.x + 1.0f + int2float_exact(x) * 1.5f,
+            y = rc.y + 1.0f + int2float_exact(y) * 1.5f,
+            w = int2float_exact(w) * 1.5f,
+            h = int2float_exact(h) * 1.5f
         },
         r,
         g,
@@ -1317,7 +1318,7 @@ implement scene_data_none() =
 // az 1 satir verir; kisa panelde dikdortgen yukseklikleri negatif olur).
 implement scene_sidebar_begin(sx, sy, sw, d, u) = let
     val () =
-        data_init(@{kind = SkSidebar(), sx = sx, sy = sy, sw = sw, sh = g0int2float(u.panel_h)}, d)
+        data_init(@{kind = SkSidebar(), sx = sx, sy = sy, sw = sw, sh = int2float_exact(u.panel_h)}, d)
 in
     pack(settle(open_at(0, d, u), d, u))
 end
@@ -1359,10 +1360,10 @@ in
             data_init(
                 @{
                     kind = SkSettings(),
-                    sx = g0int2float(settings_origin(w, 560)),
-                    sy = g0int2float(settings_origin(h, 300)),
-                    sw = g0int2float(w),
-                    sh = g0int2float(h)
+                    sx = int2float_exact(settings_origin(w, 560)),
+                    sy = int2float_exact(settings_origin(h, 300)),
+                    sw = int2float_exact(w),
+                    sh = int2float_exact(h)
                 },
                 d
             )

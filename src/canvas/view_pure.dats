@@ -5,6 +5,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
+#include "sys/narrow.hats"
 #include "sys/airlock.hats"
 staload "sys/screen_px.sats"
 staload "canvas/surface_target.sats"
@@ -12,7 +13,7 @@ staload "canvas/tile_pure.sats"
 staload "canvas/view_pure.sats"
 staload "sys/nzfloat.sats"
 
-fn i2f(i: int):<> float = g0int2float_int_float(i)
+fn i2f{i:int | ~F32_EXACT_INT <= i; i <= F32_EXACT_INT}(i: int(i)):<> float = int2float_exact(i)
 
 fn f_add(a: float, b: float):<> float = g0float_add_float(a, b)
 

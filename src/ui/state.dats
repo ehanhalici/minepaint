@@ -1,6 +1,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
+#include "sys/narrow.hats"
 
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
@@ -200,6 +201,6 @@ fn byte_of(x: float):<> natLte(255) = float_trunc_sat(x * 255.0f + 0.5f, 255)
 
 implement hex_of_rgb(r, g, b) = byte_of(r) * 65536 + byte_of(g) * 256 + byte_of(b)
 
-fn unit_of_byte(b: natLte(255)):<> float = nzf_div(g0int2float(b), posf_of_pos(255))
+fn unit_of_byte(b: natLte(255)):<> float = nzf_div(int2float_exact(b), posf_of_pos(255))
 
 implement rgb_of_hex(v) = @(unit_of_byte(v / 65536), unit_of_byte((v / 256) mod 256), unit_of_byte(v mod 256))

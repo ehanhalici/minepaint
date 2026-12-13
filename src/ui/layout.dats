@@ -7,6 +7,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
+#include "sys/narrow.hats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 staload "brushes/brush_group.sats"
@@ -57,11 +58,11 @@ fn d_gt(a: double, b: double):<> bool = g0float_gt_double(a, b)
 fn rect(x: float, y: float, w: float, h: float):<> Rect = @{x = x, y = y, w = w, h = h}
 
 // Isabet testinin panel genisligi (kayan) ve iz genisligi: 250 - 40 = 210 derleme zamaninda denetlenir.
-fn panel_w():<> float = g0int2float(PANEL_W_PX)
+fn panel_w():<> float = int2float_exact(PANEL_W_PX)
 
 fn hit_track_w():<> int(210) = PANEL_W_PX - TRACK_MARGIN_PX
 
-fn track_inner(sw: float):<> float = f_sub(sw, g0int2float(TRACK_MARGIN_PX))
+fn track_inner(sw: float):<> float = f_sub(sw, int2float_exact(TRACK_MARGIN_PX))
 
 // ===================== Dikdortgenler =====================
 // Tamsayi yerlesim (TEK kaynak): her dikdortgen panel kokeni ox, genislik sw ve (varsa) yukseklik sh ile tamsayi
@@ -81,9 +82,9 @@ typedef IRect = @{
 fn irect(x: LPx, y: LPx, w: LPx, h: LPx):<> IRect = @{x = x, y = y, w = w, h = h}
 
 // Kok / genislik / yukseklige bagli kayan alan: a + sapma (eski `a - c` ya da `a + c`, ayni deger).
-fn fx(a: float, o: LPx):<> float = f_add(a, g0int2float(o))
+fn fx(a: float, o: LPx):<> float = f_add(a, int2float_exact(o))
 
-fn fy(o: LPx):<> float = g0int2float(o)
+fn fy(o: LPx):<> float = int2float_exact(o)
 
 fn swatch_irect{i:nat | i < 12}(ox: Anchor, i: int(i)):<> IRect =
     irect(ox + (75 + (i % 6) * 27), 55 + (i / 6) * 25, 22, 22)
@@ -447,7 +448,7 @@ implement track_ratio_w(mx, sw) = let
     val tw = sw - TRACK_MARGIN_PX
 in
     if tw > 0 then
-        nzf_div(f_sub(g0int2float(mx), (hue_rect(0.0f, g0int2float(sw))).x), posf_of_pos(tw))
+        nzf_div(f_sub(int2float_exact(mx), (hue_rect(0.0f, int2float_exact(sw))).x), posf_of_pos(tw))
     else
         0.0f
 end
@@ -462,7 +463,7 @@ implement sv_value_at(my) =
     f_clamp(
         f_sub(
             1.0f,
-            nzf_div(f_sub(g0int2float(my), (sv_rect(0.0f, panel_w())).y), posf_of_pos(SV_H_PX))
+            nzf_div(f_sub(int2float_exact(my), (sv_rect(0.0f, panel_w())).y), posf_of_pos(SV_H_PX))
         ),
         0.0f,
         1.0f
@@ -487,7 +488,7 @@ fn gear_irect(gx: Anchor):<> IRect = irect(gx, 10, 28, 24)
 implement gear_rect(gx) = let
     val r = gear_irect(0)
 in
-    rect(f_add(gx, g0int2float(r.x)), fy(r.y), fy(r.w), fy(r.h))
+    rect(f_add(gx, int2float_exact(r.x)), fy(r.y), fy(r.w), fy(r.h))
 end
 
 implement hit_gear(mx, my, gx) = in_rect_pad(mx, my, gear_irect(gx), 2, 2, 2, 2)
@@ -555,17 +556,17 @@ end
 implement set_hue_frac(mx, win_w) = let
     val r = set_irect(SpHue(), settings_origin(win_w, SET_W_PX), 0)
 in
-    f_clamp(nzf_div(g0int2float(mx - r.x), posf_of_pos(350)), 0.0f, 1.0f)
+    f_clamp(nzf_div(int2float_exact(mx - r.x), posf_of_pos(350)), 0.0f, 1.0f)
 end
 
 implement set_sv_s(mx, win_w) = let
     val r = set_irect(SpSv(), settings_origin(win_w, SET_W_PX), 0)
 in
-    f_clamp(nzf_div(g0int2float(mx - r.x), posf_of_pos(240)), 0.0f, 1.0f)
+    f_clamp(nzf_div(int2float_exact(mx - r.x), posf_of_pos(240)), 0.0f, 1.0f)
 end
 
 implement set_sv_v(my, win_h) = let
     val r = set_irect(SpSv(), 0, settings_origin(win_h, SET_H_PX))
 in
-    f_clamp(f_sub(1.0f, nzf_div(g0int2float(my - r.y), posf_of_pos(90))), 0.0f, 1.0f)
+    f_clamp(f_sub(1.0f, nzf_div(int2float_exact(my - r.y), posf_of_pos(90))), 0.0f, 1.0f)
 end

@@ -4,6 +4,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
+#include "sys/narrow.hats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 staload "ui/font.sats"
@@ -173,4 +174,4 @@ end
 
 implement text_advance(scale) = g0float_mul_float(7.0f, scale)
 
-implement text_width(n, scale) = g0float_mul_float(g0int2float(n), text_advance(scale))
+implement text_width(n, scale) = g0float_mul_float(int2float_round(n), text_advance(scale))

@@ -6,6 +6,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
+#include "sys/narrow.hats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 staload "canvas/layer_box.sats"
@@ -95,8 +96,8 @@ implement tile_commit_slot(table, l, s, e) = arrayptr_set_at(table, table_idx(l,
 
 // --- Cizim geometrisi (ifadeler eski layer.dats tile_ortho / tile_bleed_rect / render_tile_quad ile ayni) ---
 implement tile_ortho_of(tx, ty) = let
-    val tx_f = g0int2float_int_float(tx) * 1024.0f
-    val ty_f = g0int2float_int_float(ty) * 1024.0f
+    val tx_f = int2float_exact(tx) * 1024.0f
+    val ty_f = int2float_exact(ty) * 1024.0f
 in
     @{
         left = g0float2float_float_double(tx_f),
@@ -116,8 +117,8 @@ typedef TileRect = @{
 }
 
 fn tile_bleed_rect(tx: TileCoord, ty: TileCoord, zoom: PosF):<> TileRect = let
-    val x0 = g0int2float_int_float(tx) * 1024.0f
-    val y0 = g0int2float_int_float(ty) * 1024.0f
+    val x0 = int2float_exact(tx) * 1024.0f
+    val y0 = int2float_exact(ty) * 1024.0f
     val bleed = nzf_div(0.5f, zoom)
 in
     @{
