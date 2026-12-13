@@ -5,10 +5,27 @@
    state.dats, palette.dats, sidebar_state.dats, slider_id.dats, brushes/catalog.dats, effect/need.dats) uretilen C'dir.
    Her cagri bir IZ girdisi birakir (donus, bicim dizgesi, yazilan degerler); beklenen sonuc (kehanet `spec`) bu izden ve
    ayristirici girdisi OLMAYAN ilk durumdan hesaplanir (satir bicimi -> tipli aralik; dosya sirasi: swatch, active_swatch,
-   group, brush, scroll, color, 8 kaydirici). Ilk durum: UiState degismezini saglayan keyfi deger (MP_ASSUME_TYPE). */
+   group, brush, scroll, color, dock, bg, dockw, 8 kaydirici). bg satirinin RGB'si draw_engine/color.dats hsv_to_rgb'nin
+   (ayri birim, k.hsv_to_rgb*) ciktisidir: ozellik "RGB HSV'den turetilir" (session.dats bg_of). Cagri yeri ayni gercek
+   islevi cagiran bir kayit sarmalayicisina yonlendirilir (#define; govde uretilen C'dir, model degil): kehanet donusun
+   kendisini kullanir, ayni float devresi iki kez cozulmez (bellek). Ilk durum: UiState degismezini saglayan keyfi deger (MP_ASSUME_TYPE). */
 #include "proof.h"
 #include <stdarg.h>
+#define hsv_to_rgb mp_session_hsv_to_rgb
 #include "ui_session_dats.c"
+#undef hsv_to_rgb
+typedef __typeof__(mp_session_hsv_to_rgb(0.0f, 0.0f, 0.0f)) RGB3;
+extern RGB3 hsv_to_rgb(float h, float s, float v); /* draw_engine/color.dats (ayri birim) */
+static int hc_n, hc_want;
+static float hc_in[3];
+static RGB3 hc_out;
+RGB3 mp_session_hsv_to_rgb(float h, float s, float v) {
+  RGB3 r = hsv_to_rgb(h, s, v);
+  hc_n++;
+  hc_in[0] = h; hc_in[1] = s; hc_in[2] = v;
+  hc_out = r;
+  return r;
+}
 
 typedef postiats_tyrec_4 UI; /* UiState (uretilen yerlesim) */
 typedef postiats_tyrec_5 LR; /* LineResult */
@@ -20,9 +37,9 @@ typedef struct {
   int iv;
   float fv[3];
 } call_t;
-static call_t tr[16];
+static call_t tr[24];
 static int ntr;
-/* Bolme (yalniz session_load_line kosumlarinda): ff_on iken ilk eslesen anahtarin sirasi ff'dir (ff = 14: hicbiri); c. cagri
+/* Bolme (yalniz session_load_line kosumlarinda): ff_on iken ilk eslesen anahtarin sirasi ff'dir (ff = 17: hicbiri); c. cagri
    (c < ff) eslesmez (n < k), c = ff eslesir (n = k). Girdi uzayini kesin ayirir (ff'nin araligi ispat girisinde). */
 static int ff_on, ff;
 static void *rb[4096]; /* ret tamponu: baslangicta 0 (static); yazimlar disinda kalan yerler 0 kalmali */
@@ -42,7 +59,7 @@ int sscanf(const char *restrict s, const char *restrict fmt, ...) {
     if (ntr < ff) MP_ASSUME_EXTERNAL(n < k);
     else MP_ASSUME_EXTERNAL(n == k);
   }
-  __CPROVER_assert(ntr < 16, "iz tavani");
+  __CPROVER_assert(ntr < 24, "iz tavani");
   call_t *c = &tr[ntr++];
   c->n = n;
   c->fmt = fmt;
@@ -78,6 +95,13 @@ static int same_ui(const UI *a, const UI *b) {
          feq(a->atslab__val7, b->atslab__val7) && a->atslab__active_drag.atslab__kind == b->atslab__active_drag.atslab__kind &&
          a->atslab__active_drag.atslab__slider == b->atslab__active_drag.atslab__slider &&
          a->atslab__active_group == b->atslab__active_group && a->atslab__sidebar == b->atslab__sidebar &&
+         a->atslab__dock == b->atslab__dock && a->atslab__settings == b->atslab__settings &&
+         feq(a->atslab__bg_r, b->atslab__bg_r) && feq(a->atslab__bg_g, b->atslab__bg_g) &&
+         feq(a->atslab__bg_b, b->atslab__bg_b) && feq(a->atslab__bg_h, b->atslab__bg_h) &&
+         feq(a->atslab__bg_s, b->atslab__bg_s) && feq(a->atslab__bg_v, b->atslab__bg_v) &&
+         a->atslab__dock_w == b->atslab__dock_w && a->atslab__set_page == b->atslab__set_page &&
+         a->atslab__hex_edit == b->atslab__hex_edit && a->atslab__hex_dock == b->atslab__hex_dock &&
+         a->atslab__hex_len == b->atslab__hex_len && a->atslab__hex_val == b->atslab__hex_val &&
          a->atslab__active_brush.atslab__found == b->atslab__active_brush.atslab__found &&
          a->atslab__active_brush.atslab__at == b->atslab__active_brush.atslab__at &&
          a->atslab__brush_scroll == b->atslab__brush_scroll && a->atslab__panel_h == b->atslab__panel_h &&
@@ -106,7 +130,8 @@ static float *valp(UI *u, int k) {
   }
 }
 
-/* UiState degismezi (ui.sats): Selection, SwatchSel, ScrollPos, ScreenExtent araliklari; kurucu etiketleri. */
+/* UiState degismezi (ui.sats): Selection, SwatchSel, ScrollPos, ScreenExtent, SetPage, HexLen, HexVal araliklari;
+   kurucu etiketleri (DragKind 7, BrushGroup 8, SidebarMode/DockSide/SettingsMode 2). */
 static void mk_state(UI *u, float *pal, char *txt, char *vtxt) {
   u->atslab__edge_hover_time = nondet_double();
   u->atslab__cur_r = nondet_float(); u->atslab__cur_g = nondet_float(); u->atslab__cur_b = nondet_float();
@@ -115,7 +140,23 @@ static void mk_state(UI *u, float *pal, char *txt, char *vtxt) {
   u->atslab__val3 = nondet_float(); u->atslab__val4 = nondet_float(); u->atslab__val5 = nondet_float();
   u->atslab__val6 = nondet_float(); u->atslab__val7 = nondet_float();
   int dk = nondet_int(), ds = nondet_int(), g = nondet_int(), sb = nondet_int();
-  MP_ASSUME_TYPE(dk >= 0 && dk < 4 && ds >= 0 && ds < 8 && g >= 0 && g < 8 && sb >= 0 && sb < 2);
+  int dock = nondet_int(), st = nondet_int();
+  MP_ASSUME_TYPE(dk >= 0 && dk < 7 && ds >= 0 && ds < 8 && g >= 0 && g < 8 && sb >= 0 && sb < 2 && dock >= 0 &&
+                 dock < 2 && st >= 0 && st < 2);
+  u->atslab__dock = TAG(dock);
+  u->atslab__settings = TAG(st);
+  u->atslab__bg_r = nondet_float(); u->atslab__bg_g = nondet_float(); u->atslab__bg_b = nondet_float();
+  u->atslab__bg_h = nondet_float(); u->atslab__bg_s = nondet_float(); u->atslab__bg_v = nondet_float();
+  u->atslab__dock_w = nondet_int();
+  MP_ASSUME_TYPE(u->atslab__dock_w >= 0 && u->atslab__dock_w <= 65535);
+  u->atslab__set_page = nondet_int();
+  MP_ASSUME_TYPE(u->atslab__set_page >= 0 && u->atslab__set_page <= 1);
+  u->atslab__hex_edit = nondet_bool();
+  u->atslab__hex_dock = nondet_bool();
+  u->atslab__hex_len = nondet_int();
+  MP_ASSUME_TYPE(u->atslab__hex_len >= 0 && u->atslab__hex_len <= 6);
+  u->atslab__hex_val = nondet_int();
+  MP_ASSUME_TYPE(u->atslab__hex_val >= 0 && u->atslab__hex_val <= 16777215);
   u->atslab__active_drag.atslab__kind = TAG(dk);
   u->atslab__active_drag.atslab__slider = TAG(ds);
   u->atslab__active_group = TAG(g);
@@ -141,11 +182,13 @@ static void mk_state(UI *u, float *pal, char *txt, char *vtxt) {
   u->atslab__rejects.atslab__text_clip = nondet_bool();
 }
 
-/* ---- kehanet: satir anahtarlari, dosya sirasiyla (0..5 tekil, 6..13 kaydirici 0..7) ---- */
-static const char *const FMT[14] = {"swatch %d %f %f %f", "active_swatch %d", "group %d", "brush %d", "scroll %d",
-                                    "color %f %f %f", "size %f", "opaque %f", "sharp %f", "grain %f", "pigment %f",
-                                    "smooth %f", "pressure %f", "twist %f"};
-static const int NEED[14] = {4, 1, 1, 1, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1};
+/* ---- kehanet: satir anahtarlari, dosya sirasiyla (0..8 tekil, 9..16 kaydirici 0..7) ---- */
+#define NKEY 17
+#define KSL 9 /* ilk kaydirici anahtari = LineKey KeySliders etiketi */
+static const char *const FMT[NKEY] = {"swatch %d %f %f %f", "active_swatch %d", "group %d", "brush %d", "scroll %d",
+                                      "color %f %f %f", "dock %d", "bg %f %f %f", "dockw %d", "size %f", "opaque %f",
+                                      "sharp %f", "grain %f", "pigment %f", "smooth %f", "pressure %f", "twist %f"};
+static const int NEED[NKEY] = {4, 1, 1, 1, 1, 3, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1};
 static float flit(int tag) { return (float)FLIT_NUM[tag] / (float)FLIT_DEN[tag]; }
 static float slo(int k) {
   static const int t[8] = {TAG_FL_m2, TAG_FL_0, TAG_FL_0, TAG_FL_0, TAG_FL_0, TAG_FL_0, TAG_FL_m1_8, TAG_FL_1};
@@ -165,7 +208,8 @@ static int streq(const char *a, const char *b) {
 static int unit(float v) { return v >= 0.0f && v <= 1.0f; }
 
 /* Ret kodlari = SessionReject etiketi (need.sats sirasi): 1 SwatchIndex, 2 SwatchColor, 3 ActiveSwatch, 4 Group,
-   5 BrushNegative, 6 Scroll, 7 Color, 8 Slider, 9 UnknownLine. 0 = kabul. */
+   5 BrushNegative, 6 Scroll, 7 Color, 8 Slider, 9 Dock, 10 Background, 11 UnknownLine. 0 = kabul. */
+#define R_UNKNOWN 11
 static int apply_key(int key, const call_t *c, UI *e, float *pe) {
   int code = c->iv;
   switch (key) {
@@ -194,8 +238,26 @@ static int apply_key(int key, const call_t *c, UI *e, float *pe) {
       return 0;
     }
     return 7;
+  case 6: /* dock: 0 sag (DockRight), 1 sol (DockLeft) */
+    if (code == 0 || code == 1) { e->atslab__dock = TAG(code); return 0; }
+    return 9;
+  case 7: /* bg: h,s,v in [0,1] -> bg_hsv = (h,s,v), bg_rgb = hsv_to_rgb(h,s,v) */
+    if (unit(c->fv[0]) && unit(c->fv[1]) && unit(c->fv[2])) {
+      hc_want = 1;
+      MP_CHECK(f_bits(hc_in[0]) == f_bits(c->fv[0]) && f_bits(hc_in[1]) == f_bits(c->fv[1]) &&
+                   f_bits(hc_in[2]) == f_bits(c->fv[2]),
+               "bg: hsv_to_rgb okunan (h, s, v) ile cagrilir");
+      RGB3 rgb = hc_out;
+      e->atslab__bg_h = c->fv[0]; e->atslab__bg_s = c->fv[1]; e->atslab__bg_v = c->fv[2];
+      e->atslab__bg_r = rgb.atslab__0; e->atslab__bg_g = rgb.atslab__1; e->atslab__bg_b = rgb.atslab__2;
+      return 0;
+    }
+    return 10;
+  case 8: /* dockw: [DOCK_W_MIN = 250, 4096] */
+    if (code >= 250 && code <= 4096) { e->atslab__dock_w = code; return 0; }
+    return 9;
   default: {
-    int k = key - 6;
+    int k = key - KSL;
     float v = c->fv[0];
     if (v >= slo(k) && v <= shi(k)) { *valp(e, k) = v; return 0; }
     return 8;
@@ -222,13 +284,14 @@ static void check_lr(spec_t s, LR r, UI *u, float *pal, UI *e, float *pe) {
   MP_CHECK((r.atslab__matched ? 1 : 0) == s.matched, "matched <-> anahtar bicimi eslesti");
   MP_CHECK((r.atslab__rejected ? 1 : 0) == (s.code != 0), "rejected <-> deger tipli araligin disinda");
   MP_CHECK(s.code == 0 || r.atslab__why == TAG(s.code), "ret nedeni = ilgili SessionReject");
+  MP_CHECK(hc_n == hc_want, "hsv_to_rgb yalniz kabul edilen bg satirinda ve bir kez cagrilir");
   MP_CHECK(same_ui(u, e), "UiState: yalniz beklenen alan degisir (ret/eslesmemede hicbiri)");
   MP_CHECK(same_pal(pal, pe), "palet: yalniz beklenen girdiler degisir");
 }
 
 #define SETUP \
   UI u, e; float pal[36], pe[36]; char txt[64], vtxt[16], line[256]; \
-  ntr = 0; mk_state(&u, pal, txt, vtxt); e = u; memcpy(pe, pal, sizeof pal)
+  ntr = 0; hc_n = 0; hc_want = 0; mk_state(&u, pal, txt, vtxt); e = u; memcpy(pe, pal, sizeof pal)
 #define CHECK_RANGE(k0, k1, call) \
   do { LR r = (call); spec_t s = spec(k0, k1, &e, pe); check_lr(s, r, &u, pal, &e, pe); } while (0)
 
@@ -240,14 +303,14 @@ void p_scan_scroll(void) { SETUP; CHECK_RANGE(4, 4, L_ui_session__scan_scroll(li
 void p_scan_color(void) { SETUP; CHECK_RANGE(5, 5, L_ui_session__scan_color(line, &u)); MP_END(); }
 void p_scan_slider_from(void) {
   SETUP;
-  CHECK_RANGE(6, 13, L_ui_session__scan_slider_from(line, 0, &u)); /* tek cagri yeri i = 0; i+1 ozyinelemesi 8 kez acilir */
+  CHECK_RANGE(KSL, NKEY - 1, L_ui_session__scan_slider_from(line, 0, &u)); /* tek cagri yeri i = 0; i+1 ozyinelemesi 8 kez acilir */
   MP_END();
 }
 void p_scan_key(void) {
   SETUP;
   int k = nondet_int();
-  MP_ASSUME_TYPE(k >= 0 && k < 7); /* LineKey: 7 kurucu, etiket = bildirim sirasi */
-  CHECK_RANGE(k, k == 6 ? 13 : k, L_ui_session__scan_key(line, TAG(k), &u));
+  MP_ASSUME_TYPE(k >= 0 && k <= KSL); /* LineKey: 10 kurucu, etiket = bildirim sirasi */
+  CHECK_RANGE(k, k == KSL ? NKEY - 1 : k, L_ui_session__scan_key(line, TAG(k), &u));
   MP_END();
 }
 static void load_line_body(int lo, int hi) {
@@ -259,12 +322,13 @@ static void load_line_body(int lo, int hi) {
   MP_ASSUME_TYPE(i >= 0 && i < 4096 && n >= 0 && n <= i); /* {i,n:nat | n <= i; i < session_read_max} */
   postiats_tyrec_6 rp = {.atslab__kind = 2, .atslab__body = i};
   int m = session_load_line(rp, line, n, rb, &u);
-  spec_t s = spec(0, 13, &e, pe);
+  spec_t s = spec(0, NKEY - 1, &e, pe);
   int rej = !s.matched || s.code != 0;
   MP_CHECK(m == (rej ? n + 1 : n), "donus: ret var <-> n + 1, yoksa n");
-  MP_CHECK(!rej || rb[n] == TAG(s.matched ? s.code : 9), "ret tamponu n. yer = neden (eslesmeyen satir: UnknownLine)");
+  MP_CHECK(!rej || rb[n] == TAG(s.matched ? s.code : R_UNKNOWN), "ret tamponu n. yer = neden (eslesmeyen satir: UnknownLine)");
   MP_CHECK(rej || rb[n] == 0, "kabulde ret tamponu yazilmaz");
   MP_CHECK((n == 0 || rb[n - 1] == 0) && (n == 4095 || rb[n + 1] == 0), "ret tamponunun komsu yerleri (n-1, n+1) degismez");
+  MP_CHECK(hc_n == hc_want, "hsv_to_rgb yalniz kabul edilen bg satirinda ve bir kez cagrilir");
   MP_CHECK(same_ui(&u, &e) && same_pal(pal, pe), "UiState: yalniz kabul edilen deger yazilir");
   MP_END();
 }
@@ -272,4 +336,5 @@ void p_session_load_line_k0_2(void) { load_line_body(0, 2); }
 void p_session_load_line_k3_5(void) { load_line_body(3, 5); }
 void p_session_load_line_k6_9(void) { load_line_body(6, 9); }
 void p_session_load_line_k10_13(void) { load_line_body(10, 13); }
-void p_session_load_line_none(void) { load_line_body(14, 14); }
+void p_session_load_line_k14_16(void) { load_line_body(14, 16); }
+void p_session_load_line_none(void) { load_line_body(NKEY, NKEY); }

@@ -2,7 +2,8 @@
    patsopt'un URETTIGI C uzerinde (window_events_dats.c; window/step_pure.dats xinput_blank icin ayri birim). Eski
    event.cats okuyuculari (mp_xevent_*) artik ATS alan erisimidir (`ev.xbutton.x`, x11/event.sats $extype_struct).
    GUVENILEN TABAN: Xlib. XLookupKeysym C sembol duzeyinde belgelenmis sozlesmesiyle modellenir (olay okunabilir, index 0;
-   sonuc belirlenimsiz). XEvent'in icerigi KEYFI bayt desenidir (CBMC belirlenimsiz yerel birlik); yalniz X protokolunun
+   sonuc belirlenimsiz ama ayni olay + index icin AYNI: keysym olayin keycode'u ve sabit eslem tablosunun islevidir; kosum
+   g_ks'yi her cozumden once bir kez secer). XEvent'in icerigi KEYFI bayt desenidir (CBMC belirlenimsiz yerel birlik); yalniz X protokolunun
    iki alan genisligi sozlesmesi varsayilir (her biri tek MP_ASSUME_EXTERNAL satiri): buton numarasi CARD8
    (xbutton.button = u.u.detail) ve ClientMessage atomu CARD32 (data.l[0] long'a sifir genisletilir). Beklenen sonuc
    (kehanet) ham alanlardan bagimsiz bir C zinciriyle hesaplanir; kurucu etiketleri bildirim sirasidir (TAG). */
@@ -14,7 +15,6 @@ static KeySym g_ks;
 static int g_ks_calls;
 KeySym XLookupKeysym(XKeyEvent *ev, int idx) {
   MP_CHECK(__CPROVER_r_ok(ev, sizeof *ev) && idx == 0, "XLookupKeysym: olay okunabilir, index 0");
-  g_ks = nondet_ulong();
   g_ks_calls++;
   return g_ks;
 }
@@ -27,6 +27,13 @@ enum { KN_ESC, KN_SPACE, KN_UNDO, KN_REDO, KN_OTHER }; /* step_pure.sats KeyName
 enum { CM_DELETE, CM_OTHER };
 enum { HB_NONE, HB_LEFT, HB_MIDDLE, HB_RIGHT };
 
+/* Yazilan karakter (events.dats char_of_keysym): '0'-'9', 'a'-'f' ASCII; BackSpace 8; Return/KP_Enter 13; baska 0. */
+static int kchar(unsigned long ks) {
+  if ((ks >= XK_0 && ks <= XK_9) || (ks >= XK_a && ks <= XK_f)) return (int)ks;
+  if (ks == XK_BackSpace) return 8;
+  if (ks == XK_Return || ks == XK_KP_Enter) return 13;
+  return 0;
+}
 /* Bagimsiz kehanet: Escape, bosluk; z + Control -> geri al, z + Control + Shift -> ileri al (yalniz bu iki bit). */
 static int kname(unsigned long ks, unsigned st) {
   if (ks == XK_Escape) return KN_ESC;
@@ -45,12 +52,13 @@ void p_event_readers(void) {
   if (ev.type == ButtonPress || ev.type == ButtonRelease) MP_ASSUME_EXTERNAL(ev.xbutton.button <= 255u);
   int t = ev.type;
   g_ks_calls = 0;
+  g_ks = nondet_ulong();
   __typeof__(L_window_events__decode_xevent(&ev, wm, now)) r = L_window_events__decode_xevent(&ev, wm, now);
 
-  int kind, w = 0, h = 0, x = 0, y = 0, button = 0, held = HB_NONE, key = KN_OTHER, client = CM_OTHER;
+  int kind, w = 0, h = 0, x = 0, y = 0, button = 0, held = HB_NONE, key = KN_OTHER, client = CM_OTHER, ch = 0;
   unsigned long ktime = 0;
   double xt = 0.0; /* X olay zamani (s): yalniz ButtonPress/ButtonRelease/MotionNotify; Time CARD32 ms */
-  int keyed = 0;
+  int keyed = 0; /* XLookupKeysym cagri sayisi: KeyPress 2 (key ve ch), KeyRelease 1 */
   if (t == ConfigureNotify) {
     kind = XK_CONF;
     if (in_ext(ev.xconfigure.width) && in_ext(ev.xconfigure.height)) w = ev.xconfigure.width, h = ev.xconfigure.height;
@@ -60,8 +68,9 @@ void p_event_readers(void) {
     client = ((unsigned long)ev.xclient.data.l[0] == wm) ? CM_DELETE : CM_OTHER;
   } else if (t == KeyPress || t == KeyRelease) {
     kind = t == KeyPress ? XK_KPRESS : XK_KREL;
-    keyed = 1;
+    keyed = t == KeyPress ? 2 : 1;
     key = kname(g_ks, ev.xkey.state);
+    if (t == KeyPress) ch = kchar(g_ks);
     ktime = ev.xkey.time;
   } else if (t == GenericEvent) {
     kind = XK_GEN;
@@ -87,13 +96,15 @@ void p_event_readers(void) {
   MP_CHECK(r.atslab__button == button && r.atslab__button >= 0 && r.atslab__button <= 255, "buton: deger koruyan [0, 255]");
   MP_CHECK(r.atslab__held == TAG(held) && r.atslab__key == TAG(key) && r.atslab__client == TAG(client),
            "held/key/client kehanetle ayni");
+  MP_CHECK(r.atslab__ch == ch, "ch: yalniz KeyPress'te yazilan karakter (rakam, a-f, 8, 13), yoksa 0");
   MP_CHECK(r.atslab__key_time == ktime, "key_time = xkey.time (yalniz tus olayi)");
-  MP_CHECK(g_ks_calls == keyed, "XLookupKeysym yalniz tus olayinda ve bir kez");
+  MP_CHECK(g_ks_calls == keyed, "XLookupKeysym yalniz tus olayinda (KeyPress 2, KeyRelease 1 kez)");
   MP_CHECK(d_bits(r.atslab__now) == d_bits(now), "now degismeden tasinir");
   MP_CHECK(d_bits(r.atslab__xtime) == d_bits(xt), "xtime = (CARD32 ms) / 1000 saniye (yalniz buton/hareket olayi; digerleri 0.0)");
 
   /* decode_peek: yalniz KeyPress tus alanlarini okur; digerleri present=true, is_press=false */
   g_ks_calls = 0;
+  g_ks = nondet_ulong();
   __typeof__(L_window_events__decode_peek(&ev)) p = L_window_events__decode_peek(&ev);
   int press = (t == KeyPress);
   MP_CHECK(p.atslab__present, "peek: olay var");
