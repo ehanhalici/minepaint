@@ -21,6 +21,9 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
 
 ## Kanitlanmayanlar (BEKLIYOR)
 - `eval_segment` aralik siniri ve `catmull(1)` K ulp siniri: kanitli olan yalniz "NaN degil" ve "sonlu, fark <= 64 M".
+  `eval_segment`'i ispatlanabilir t-bicimine (t = (x - x0) / (x1 - x0) kirpilmis, y0 + t (y1 - y0)) cevirmek denendi
+  (2026-12-14): libmypaint'e esit deger 414314 -> 378870, ncr exact-disi bolum 99 -> 131; mevcut formul libmypaint'in
+  formuluyle ayni oldugu icin birakildi (catmull madde 2 kullanici karariyla yapilmiyor).
 - `x11.xi2_devices`, `x11.xi2_label`: XI2 aygit taramasi, etiket tamponu NUL'u, listenin tek kez birakilmasi (CBMC bellek asimi).
 - `x11.xi2_raw` yalniz `mask_len` 0 ve 1 (maske NULL dahil); [2, 262140] kanitsiz.
 - `app_drive`'in canliligi ve kullanici cikinca durmasi: ilkesel olarak tipte ifade edilemez (SKILL.md "Hala guvenilen",
