@@ -1,7 +1,7 @@
 // src/canvas/dab_pure.dats
 // SAF (M008): dab cizim karari ve komutu (canvas/dab_pure.sats). Etki kaniti ve GL yoktur; float islem sirasi eski
-// gl_surface.dats ifadeleriyle aynidir, tek istisna glRotatef acisi (dab_angle_deg: 360 derece moduna indirgeme,
-// 2026-12-15 kullanici karari).
+// gl_surface.dats ifadeleriyle aynidir, tek istisna glRotatef acisi (dab_angle_deg: Dab.angle derece, 360 moduna
+// kesin indirgeme; 2026-12-15 kullanici kararlari).
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
@@ -43,21 +43,47 @@ fn dab_fan(mode: DrawMode, d: Dab, radius: float, a_inner: float, a_outer: float
         outer = dab_rgba(mode, d.r, d.g, d.b, a_outer)
     }
 
-// glRotatef acisi: angle (radyan) 360 derece moduna KESIN indirgenmis derece; her angle icin sonlu ve (-360, 360) icinde.
-// q = angle / pi: sonlu angle icin sonlu (bolen > 1). h = |q| yarim tur sayisi, r = h - 2 floor(h / 2) = fmod(h, 2) KESIN:
-// h < 2 ise h * 0.5 <= 1 - 2^-24 (alt normalde yuvarlansa da) taban 0, r = h; h >= 2 ise h * 0.5 ve 2 k kesin
-// (k = floor(h / 2)), 2 k in [h / 2, h] (h in [2, 4): 2 k = 2; h >= 4: 2 k > h - 2 >= h / 2), h - 2 k Sterbenz ile kesin.
-// r <= 2 - 2^-23 -> r * 180 <= 360 - 2.2e-5, en yakin float 359.99997 < 360. Isaret q'nunkidir. angle NaN ya da +-inf:
-// r NaN (inf - inf), aci 0 (donme yok). CBMC: tests/proofs/kern_canvas.c p_dab_plan_gl.
-fn dab_angle_deg(angle: float):<> float = let
-    val q = nzf_div(angle, posf_lit(FL_3_14159265()))
-    val h = nzf_val(nnf_abs(q))
-    val r = f_sub(h, f_mul(2.0f, fm_floorf(f_mul(h, 0.5f))))
-    val deg = f_mul(r, 180.0f)
+// Buyuk aciyi 360 modunu koruyarak kucultur: s >= lim ise s * 2^-12k (kesin olcekleme). lim = 2^(26 + 12 k): s >= lim
+// float'i 2^(3 + 12 k)'nin tam katidir, s * 2^-12k = 8 u (u tamsayi) ve 2^12 = 1 (mod 45) oldugundan
+// s = 8 u 2^12k = 8 u = s * 2^-12k (mod 360).
+fn deg_fold(s: float, lim: float, scale: float):<> float =
+    if f_lt(s, lim) then s else f_mul(s, scale)
+
+// s'yi c = 45 2^j (j = 3: 360; j = 18: 360 2^15) moduna KESIN indirger; kosul s < 2^15 c, s'nin ulp'u <= 2^j.
+// k = floor(s * fl(1 / c)) gercek tabandan en cok 1 sapar (s / c < 2^15, goreli hata < 2^-23 -> mutlak < 2^-8);
+// c k kesin (45 k < 2^21). s - c k kesin: s < 2 c'de k <= 2 ve Sterbenz (k = 1: c / 2 <= s <= 2 c; k = 2: s >= c);
+// s >= 2 c'de iki islenen de ulp(s)'nin kati, |s - c k| < 2 c ve 24 biti asmaz. Duzeltme (+c / -c) sonucu gercek
+// kalandir (fmod sonucu temsil edilebilir), yani kesin. NaN / inf -> NaN.
+fn deg_mod(s: float, c: float, inv_c: float):<> float = let
+    val t = f_sub(s, f_mul(c, fm_floorf(f_mul(s, inv_c))))
 in
-    if not(f_lt(deg, 360.0f)) then 0.0f
-    else if f_lt(q, 0.0f) then f_sub(0.0f, deg)
-    else deg
+    if f_lt(t, 0.0f) then f_add(t, c)
+    else if f_lt(t, c) then t
+    else f_sub(t, c)
+end
+
+// glRotatef acisi: angle (DERECE, libmypaint elliptical_dab_angle birimi) 360 moduna KESIN indirgenir; her angle icin
+// sonlu ve (-360, 360) icinde, isaret angle'inki. h = |angle| < 360 ise h. Degilse dort deg_fold (2^-96, 2^-48, 2^-24,
+// 2^-12) h'yi 360 modunu koruyarak 2^38'in altina indirir, deg_mod once c = 360 2^15'e (s < 2^38 < 2^15 c), sonra
+// c = 360'a (s < 360 2^15) indirger. Sonuc fmod(|angle|, 360) ile tum 2^32 float girdide bit bit aynidir (2026-12-15
+// tam sayim). angle NaN ya da +-inf: NaN, aci 0 (donme yok). Tam sayim: tests/dab_angle; CBMC araligi:
+// tests/proofs/kern_canvas.c p_dab_angle_deg.
+fn dab_angle_deg(angle: float):<> float = let
+    val h = nzf_val(nnf_abs(angle))
+    val r =
+        if f_lt(h, 360.0f) then h
+        else let
+            val s1 = deg_fold(h, 5.316912e36f, 1.26217745e-29f)
+            val s2 = deg_fold(s1, 1.8889466e22f, 3.5527137e-15f)
+            val s3 = deg_fold(s2, 1.1258999e15f, 5.9604645e-8f)
+            val s4 = deg_fold(s3, 2.748779e11f, 2.4414062e-4f)
+        in
+            deg_mod(deg_mod(s4, 11796480.0f, 8.477105e-8f), 360.0f, 2.7777778e-3f)
+        end
+in
+    if not(f_lt(r, 360.0f)) then 0.0f
+    else if f_lt(angle, 0.0f) then f_sub(0.0f, r)
+    else r
 end
 
 // Elips: aspect > 1 dikey eksen 1/aspect; (0.001, 1) araligi yatay eksen aspect; digerlerinde olcek yok.

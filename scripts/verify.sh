@@ -130,6 +130,9 @@ if ! git diff --quiet HEAD -- src/sys/fmath.dats src/sys/fmath.sats src/sys/nzfl
 fi
 echo "fmath kipi: ${fmath_mode[0]:-hizli}"
 run_gate "sys/fmath MPFR dogruluk testi (tests/fmath/run.sh ${fmath_mode[*]})" bash tests/fmath/run.sh "${fmath_mode[@]}"
+# glRotatef acisi (canvas/dab_pure.dats dab_angle_deg) tam sayim: tum 2^32 float girdide uretilen islev isaretli
+# fmodf(|a|, 360) ile bit bit ayni, NaN / +-inf -> +0, |sonuc| < 360 (16 is parcacigi, birkac saniye; her kosuda).
+run_gate "dab acisi tam sayim testi (tests/dab_angle/run.sh)" bash tests/dab_angle/run.sh
 # XI2 kalem yolu: gercek xi2/xi2_axis/input + sahte libX11/libXi (X sunucusu gerekmez).
 run_gate "XI2 kosum takimi (scripts/xi2_tests.sh)" bash scripts/xi2_tests.sh
 # Makinece ispatlar (CBMC, bit-kesin IEEE-754 + C anlami): NzF kurucularinin son kosullari ve FLit tablosu, kanitli int

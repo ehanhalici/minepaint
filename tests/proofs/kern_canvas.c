@@ -43,9 +43,10 @@ void p_calc_tile_bounds(void) {
    kern_dab.c), hedef her MpTarget. Kurucu etiketleri (bildirim sirasi): DabExtent DabFinite 0 / DabUnbounded 1;
    DrawMode DrawPaint 0 / DrawErase 1; DabVerdict DabRejected 0 / DabNoop 1 / DabDraw 2.
    (1) DabDraw -> glTranslatef(x, y) sonlu, |x|, |y| <= 2^32 (her Dab: tile siniri NaN/sonsuz konumu reddeder);
-   (2) her Dab (sinirsiz: her float aci, +-inf ve NaN dahil) -> glRotatef aci (derece) sonlu ve -360 < angle_deg < 360
-       (dab_angle_deg: 360 derece moduna kesin indirgeme); aci NaN ya da +-inf ise angle_deg = 0 ve rotate yanlis
-       (glRotatef cagrilmaz); sonlu acida angle_deg = 0 <-> rotate yanlis;
+   (2) her Dab: rotate <-> angle_deg != 0 (glRotatef yalniz sifir olmayan acida). angle_deg = dab_angle_deg(d.angle)
+       (dab_xform); acinin araligi (sonlu, (-360, 360), NaN / +-inf -> 0) AYRI ispattadir: p_dab_angle_deg
+       (k.dab_angle_deg) ve tam sayim tests/dab_angle (2^32 girdi, fmodf ile bit bit). Birlesik kosumda indirgeme
+       zinciri 600 sn'de bitmedi (2026-12-15);
    (3) r, g, b, opaque in [0, 1] (NaN degil) -> iki yelpazenin ic/dis glColor4f bilesenleri [0, 1], NaN degil (iki kip). */
 typedef R_canvas_dab_pure__x__extent dab_t;          /* Dab */
 typedef R_canvas_dab_pure__layer__mode target_t;     /* MpTarget */
@@ -74,15 +75,24 @@ void p_dab_plan_gl(void) {
              "DabDraw: |x|, |y| <= 2^32");
   }
   float deg = p.atslab__cmd.atslab__xform.atslab__angle_deg;
-  MP_CHECK(deg > -360.0f && deg < 360.0f, "angle_deg sonlu, (-360, 360)");
   MP_CHECK(p.atslab__cmd.atslab__xform.atslab__rotate == (deg != 0.0f), "rotate <-> angle_deg != 0");
-  if (!f_finite(d.atslab__angle)) MP_CHECK(deg == 0.0f, "NaN / +-inf aci -> angle_deg 0 (donme yok)");
   if (UNIT01(d.atslab__r) && UNIT01(d.atslab__g) && UNIT01(d.atslab__b) && UNIT01(d.atslab__opaque)) {
     MP_CHECK(rgba01(p.atslab__cmd.atslab__hard_fan.atslab__inner) && rgba01(p.atslab__cmd.atslab__hard_fan.atslab__outer),
              "sert yelpaze glColor4f [0, 1]");
     MP_CHECK(rgba01(p.atslab__cmd.atslab__soft_fan.atslab__inner) && rgba01(p.atslab__cmd.atslab__soft_fan.atslab__outer),
              "yumusak yelpaze glColor4f [0, 1]");
   }
+  MP_END();
+}
+
+/* dab_angle_deg (glRotatef acisi; Dab.angle derece): her float aci (+-inf ve NaN dahil) -> sonuc sonlu ve
+   -360 < deg < 360; aci NaN ya da +-inf ise deg = 0 (dab_xform'da rotate yanlis, glRotatef cagrilmaz). Kesinlik
+   (sonlu acida isaretli fmodf(|a|, 360) ile bit bit ayni) tam sayimdadir: tests/dab_angle. Tek kosu 386 sn (2026-12-15). */
+void p_dab_angle_deg(void) {
+  float a = nondet_float();
+  float deg = L_canvas_dab_pure__dab_angle_deg(a);
+  MP_CHECK(deg > -360.0f && deg < 360.0f, "angle_deg sonlu, (-360, 360)");
+  if (!f_finite(a)) MP_CHECK(deg == 0.0f, "NaN / +-inf aci -> angle_deg 0 (donme yok)");
   MP_END();
 }
 

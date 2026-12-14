@@ -88,7 +88,8 @@ datatype DabExtent =
     | DabUnbounded
 
 // Motorun cizim istegi: tek dab (duz kayit; kutu/tahsis yok). Konum dunya koordinatidir; renk [0, 1] RGB,
-// opaklik/sertlik dab basinadir; aspect >= 1 elips eksen orani, angle radyan; extent yaricap sinifi (yukarida).
+// opaklik/sertlik dab basinadir; aspect >= 1 elips eksen orani, angle DERECE (elliptical_dab_angle ayari, libmypaint
+// birimi; indirgenmez, canvas 360 moduna indirger); extent yaricap sinifi (yukarida).
 typedef Dab = @{
     x = float,
     y = float,
