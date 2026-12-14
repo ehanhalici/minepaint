@@ -701,7 +701,7 @@ HEAD'e göre büyümesi engeller; `VERIFY_ALLOW_GROWTH=1` görünür bir satırl
 | `tests/history/run.sh` | geri al / yinele defteri (`canvas/history_pure`): bağımsız C referans modeline karşı 200 bin işlemlik deterministik dizi + halka sarması, yineleme dalı kesme, yama havuzu tahliyesi, taşma; ASan + UBSan + LSan | davranış testi |
 | `tests/fmath/run.sh` | `sys/fmath` (libm'in ATS'e taşınmış, doğru yuvarlanmış işlevleri) MPFR'a karşı bit bit: hızlı kip örnek alt kümeler; `sys/fmath` ya da `tests/fmath` HEAD'e göre değiştiyse tam kip (tek değişkenliler tüm 2^32 girdi, 10^9 rastgele çift) | davranış testi |
 | `scripts/xi2_tests.sh` | gerçek `xi2.dats`/`xi2_pure.dats`/`xi2_axis.dats`/`input.dats` + sahte libX11/libXi (`tests/x11/xi2_harness.c`): cihaz taraması, basınç normalizasyonu, maske sayımı, retler, beklenmeyen Xlib dönüşleri, `RAW_LIVE` tam bir kez serbest (70 iddia); `--san` ASan+UBSan | davranış testi |
-| `tests/proofs/run.sh` | **yalnız `VERIFY_PROOFS=1`** (bellek ağır; `PROOF_JOBS`, `PROOF_MEM_KB`): CBMC ile üretilen C üzerinde 94 ispat (aşağıda "Makinece kanıtlanan"); önce öz-sınama (yanlış özellik, boş varsayım, tanımsız float→int BAŞARISIZ raporlanmalı), her ispat `--unwinding-assertions` ve bir kez `-DMP_VACUITY` ile; `cbmc` yoksa ATLANDI (`VERIFY_STRICT=1` ile hata) | K2 |
+| `tests/proofs/run.sh` | **yalnız `VERIFY_PROOFS=1`** (bellek ağır; `PROOF_JOBS`, `PROOF_MEM_KB`): CBMC ile üretilen C üzerinde 95 ispat (aşağıda "Makinece kanıtlanan"); önce öz-sınama (yanlış özellik, boş varsayım, tanımsız float→int BAŞARISIZ raporlanmalı), her ispat `--unwinding-assertions` ve bir kez `-DMP_VACUITY` ile; `cbmc` yoksa ATLANDI (`VERIFY_STRICT=1` ile hata) | K2 |
 | kapı öz-sınamaları | `check_rules.py`, `check_modules.py`, `check_ast.py`, `check_tailcall.py`, `check_c_bindings.py`, `check_counters.py`, `check_paranoid.py` `--selftest`; `check_paranoid.py --kabul-ozet` (bayat kabul satırı hatadır) | G27, G28 |
 | `scripts/check_paranoid.py --tek-satir` | engelleyici **değildir** (`MINEPAINT_PARANOID_STRICT=1` ile engelleyici): kanıtın kapsamadığı her satırı listeler, tek özet satırı | G29 |
 | CMake derlemesi (Debug) | `cmake/ATSCompile.cmake`: her birim önce `patsopt -tc`, sonra C üretimi; clang `-Wall -Wextra -Wshadow -pedantic` + `cmake/c_sysflags.txt` (`-mfma`, `-ffp-contract=off`, `-fno-math-errno`, `-DATS_MEMALLOC_LIBC`) | G25, G30 |
@@ -977,7 +977,7 @@ dayandığı dış varsayımlar `tests/proofs/ASSUMPTIONS.md`'dedir.
 | `fm_floorf`, `fm_fabsf` her girdide kesin; `powf_unit` kolları ve `UnitF` sonucu; `fm_hypotf` özel kolları; `fm_fmodf` adım lemmaları (Sterbenz çıkarması ve yarılama tam, değişmez korunur; zincir el tümevarımı) | CBMC `fmath.*` (8) |
 | `fm_expf`, `fm_logf` (alanında), `fm_sqrtf`, `fm_floorf`, `fm_fabsf` doğru yuvarlanmış / kesin; sin/cos tablolarının 76 girişi gerçek değerin RN'si | tam sayım (TÜM 2^32 girdi, MPFR'a karşı bit bit): `tests/fmath/run.sh --full`; sonuç `tests/fmath/exhaustive.txt` kaynak sha256'larına bağlı (bayat kayıt verify'da FAIL); tablolar her kipte |
 | Sınır ayrıştırıcıları toplam ve UB'siz; kabul ↔ aralık, değer = girdi (`ix_try`, `nat_try`, `screen_*_try`, `wheel_step_try`, `xi2_*_try`, oturum satırı çözümü) | CBMC `p3.*` (23) |
-| X olay çözümü (`decode_xevent`/`decode_peek`), pencere kurulumu, XI2 eksen örneği ve kurulumu UB'siz, aralık dışı → tipli ret | CBMC `x11.*` (5) |
+| X olay çözümü (`decode_xevent`/`decode_peek`), pencere kurulumu, XI2 eksen örneği (`mask_len` 0, 1 ve aralık dışı) ve kurulumu UB'siz, aralık dışı → tipli ret | CBMC `x11.*` (6) |
 | Saf çekirdeğin float çekirdekleri (renk, eğri, fırça yarıçapı/adım, tile/dab sınırı, zoom değişmezi, spline, basınç, yerleşim isabeti) | CBMC `k.*` (20) |
 | Her `assume` tek sahipte, sayı 9 | G03, R2, T005, `tests/link_fixtures` |
 | Çağrı grafiği çevrimsiz; yığın üst sınırı | T001, T008 |
@@ -1028,7 +1028,7 @@ büyümesi yalnız PX42 ile görünür, engellemez); `src/` altında C olmaması
   `fm_hypotf` doğru yuvarlaması ve `powf_unit`'in genel kolu (sadık, < 1 ulp; CORE-MATH hızlı yol sınırlarına dayanan el
   argümanı) yalnız MPFR testiyle sınanır: CBMC'de double çarpımı + tam denetim 1200–3000 sn'de bitmedi. `fm_fmodf`
   kesinliği adım lemmalarıyla kanıtlı, lemmaları zincirleyen tümevarım el argümanıdır (`tests/proofs/fmath_fmod.c`). `tests/proofs/ASSUMPTIONS.md` "Kanıtlanmayanlar" bölümündekiler de açıktır (`eval_segment` aralık sınırı,
-  `catmull(1)` ulp sınırı, XI2 aygıt taraması ve etiket tamponu, `xi2_raw` yalnız `mask_len = 1`).
+  `catmull(1)` ulp sınırı, XI2 aygıt taraması ve etiket tamponu, `xi2_raw` yalnız `mask_len` 0 ve 1).
 - **Çalışma zamanı özellikleri (ilkesel: canlılık ATS2 tipinde ifade edilemez):** `app_drive`'ın canlılığı ve
   kullanıcı çıkınca sonlanması yalnız duman testleriyle sınanır. Yığın sınırı (T008) araç çıktısıdır: dış kütüphane
   yığını, ThinLTO birimler arası satır içi açma ve süreç başlangıcı sayılmaz. T006/T009/T010/T011 ada dayalı çağrı

@@ -22,7 +22,7 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
 ## Kanitlanmayanlar (BEKLIYOR)
 - `eval_segment` aralik siniri ve `catmull(1)` K ulp siniri: kanitli olan yalniz "NaN degil" ve "sonlu, fark <= 64 M".
 - `x11.xi2_devices`, `x11.xi2_label`: XI2 aygit taramasi, etiket tamponu NUL'u, listenin tek kez birakilmasi (CBMC bellek asimi).
-- `x11.xi2_raw` yalniz `mask_len = 1`; 0 ve [2, 262140] kanitsiz.
+- `x11.xi2_raw` yalniz `mask_len` 0 ve 1 (maske NULL dahil); [2, 262140] kanitsiz.
 - `app_drive`'in canliligi ve kullanici cikinca durmasi: ilkesel olarak tipte ifade edilemez (SKILL.md "Hala guvenilen",
   Calisma zamani maddesi; duman testleri). `app_step`'in kendisi BEKLIYOR degildir: toplam (etkisi `!ntm` icermez,
   `patsopt -tc` sonlanmayi ister), cagri cizgesinde ozyinelemesiz (T001) ve tahsissiz (T006 koku); davranisi tests/app
