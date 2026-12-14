@@ -38,6 +38,52 @@ void p_calc_tile_bounds(void) {
   MP_END();
 }
 
+/* dab_plan -> GL kabugu (canvas/gl_surface.dats draw_dab_on): glTranslatef/glRotatef/glColor4f yalniz verdict DabDraw
+   iken cagrilir (DabRejected/DabNoop kollari bos). Dab TAM SIMGESEL (her alan her float; motorun dab_of'u ureticidir,
+   kern_dab.c), hedef her MpTarget. Kurucu etiketleri (bildirim sirasi): DabExtent DabFinite 0 / DabUnbounded 1;
+   DrawMode DrawPaint 0 / DrawErase 1; DabVerdict DabRejected 0 / DabNoop 1 / DabDraw 2.
+   (1) DabDraw -> glTranslatef(x, y) sonlu, |x|, |y| <= 2^32 (her Dab: tile siniri NaN/sonsuz konumu reddeder);
+   (2) DabDraw ve |angle| <= 1e36 -> glRotatef aci (derece) sonlu [SINIR: aci 1e36; tipte degil. Sinirsiz sonlu aci
+       YANLIS: angle = 3e38 -> angle * 180 = +inf (angle_deg +inf); motor acisi hesaplanmis ayar ciktisidir
+       (elliptical_dab_angle egrisi), aralik siniri mapping'te BEKLIYOR];
+   (3) r, g, b, opaque in [0, 1] (NaN degil) -> iki yelpazenin ic/dis glColor4f bilesenleri [0, 1], NaN degil (iki kip). */
+typedef R_canvas_dab_pure__x__extent dab_t;          /* Dab */
+typedef R_canvas_dab_pure__layer__mode target_t;     /* MpTarget */
+typedef __typeof__(S_dab_plan(*(target_t *)0, *(dab_t *)0)) plan_t;
+#define UNIT01(c) ((c) >= 0.0f && (c) <= 1.0f)
+static int rgba01(__typeof__(((plan_t *)0)->atslab__cmd.atslab__soft_fan.atslab__inner) c) {
+  return UNIT01(c.atslab__r) && UNIT01(c.atslab__g) && UNIT01(c.atslab__b) && UNIT01(c.atslab__a);
+}
+
+void p_dab_plan_gl(void) {
+  dab_t d;
+  d.atslab__x = nondet_float(), d.atslab__y = nondet_float(), d.atslab__radius = nondet_float();
+  d.atslab__r = nondet_float(), d.atslab__g = nondet_float(), d.atslab__b = nondet_float();
+  d.atslab__opaque = nondet_float(), d.atslab__hardness = nondet_float(), d.atslab__aspect = nondet_float();
+  d.atslab__angle = nondet_float();
+  int ext = nondet_int(), mode = nondet_int(), layer = nondet_int();
+  MP_ASSUME_TYPE(ext >= 0 && ext <= 1 && mode >= 0 && mode <= 1 && layer >= 0); /* DabExtent, DrawMode, LayerSlot */
+  d.atslab__extent = TAG(ext);
+  target_t t;
+  t.atslab__layer = layer, t.atslab__ready = nondet_bool(), t.atslab__mode = TAG(mode);
+  plan_t p = S_dab_plan(t, d);
+  if (p.atslab__verdict == TAG(2)) {
+    float x = p.atslab__cmd.atslab__xform.atslab__x, y = p.atslab__cmd.atslab__xform.atslab__y;
+    MP_CHECK(f_finite(x) && f_finite(y), "DabDraw: glTranslatef konumu sonlu");
+    MP_CHECK(x >= -4294967296.0f && x <= 4294967296.0f && y >= -4294967296.0f && y <= 4294967296.0f,
+             "DabDraw: |x|, |y| <= 2^32");
+    if (d.atslab__angle >= -1e36f && d.atslab__angle <= 1e36f)
+      MP_CHECK(f_finite(p.atslab__cmd.atslab__xform.atslab__angle_deg), "DabDraw, |angle| <= 1e36: angle_deg sonlu");
+  }
+  if (UNIT01(d.atslab__r) && UNIT01(d.atslab__g) && UNIT01(d.atslab__b) && UNIT01(d.atslab__opaque)) {
+    MP_CHECK(rgba01(p.atslab__cmd.atslab__hard_fan.atslab__inner) && rgba01(p.atslab__cmd.atslab__hard_fan.atslab__outer),
+             "sert yelpaze glColor4f [0, 1]");
+    MP_CHECK(rgba01(p.atslab__cmd.atslab__soft_fan.atslab__inner) && rgba01(p.atslab__cmd.atslab__soft_fan.atslab__outer),
+             "yumusak yelpaze glColor4f [0, 1]");
+  }
+  MP_END();
+}
+
 #elif defined(MP_UNIT_VIEW)
 #include "canvas_view_pure_dats.c"
 

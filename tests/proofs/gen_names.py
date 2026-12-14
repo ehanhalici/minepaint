@@ -5,7 +5,9 @@ patsopt'un urettigi C'deki islev adlarini ispat kosum takimlarina (tests/proofs/
 adlar kaynak agacinin MUTLAK yolunu ve yerel islevlerde patsopt'un sayacini tasir, bu yuzden elle yazilmaz:
 
   S_<ad>   .sats yuzundeki global islev (adi tum birimlerde tekse);
-  L_<birim>__<ad>  birimin yerel (`fn`) islevi `<ad>_<n>` (adi birimde tekse).
+  L_<birim>__<ad>  birimin yerel (`fn`) islevi `<ad>_<n>` (adi birimde tekse);
+  R_<birim>__<ilk>__<son>  birimin kayit tipi `postiats_tyrec_<n>` (ilk ve son alan etiketi; cift birimde tekse).
+                   Kayit tipi yalniz parametre olarak gecen kayitlar (or. `&BrushRec`, `Dab`) kosumda bu adla kurulur.
 
 Ayrica sys/nzfloat.sats'taki `datatype FLit` kollarindan literal tablosunu (etiket = bildirim sirasi, statik indeks
 (n, d)) $WORK/flit_table.h olarak yazar: ispatlar FLit tipinin degismezini (n/d, d > 0) bu tablodan alir.
@@ -33,7 +35,7 @@ def main():
         if pfx in text:
             found_pfx = True
         seen = {}
-        for m in re.finditer(r"^(\w+)\((?:atstkind|atstype|atsrefarg|void|\))", text, re.M):
+        for m in re.finditer(r"^(\w+)\((?:atstkind|atstype|atsrefarg|postiats_tyrec|void|\))", text, re.M):
             name = m.group(1)
             g = re.match(re.escape(pfx) + r"(\w+?)_056_sats__(\w+)$", name)
             if g:
@@ -50,6 +52,14 @@ def main():
         for k, v in sorted(seen.items()):
             if len(v) == 1:
                 loc.append("#define L_%s__%s %s" % (base, k, next(iter(v))))
+        recs = {}
+        for m in re.finditer(r"^typedef\s*\nATSstruct \{\n(.*?)\n\} (postiats_tyrec_\d+) ;", text, re.M | re.S):
+            labs = re.findall(r"\batslab__(\w+) ;", m.group(1))
+            if labs:
+                recs.setdefault((labs[0], labs[-1]), set()).add(m.group(2))
+        for (a, z), v in sorted(recs.items()):
+            if len(v) == 1:
+                loc.append("#define R_%s__%s__%s %s" % (base, a, z, next(iter(v))))
     if not found_pfx:
         sys.exit("gen_names: uretilen C'de beklenen ad oneki yok (%s); yol ad donusumu degismis" % pfx)
     out = ["/* uretildi: tests/proofs/gen_names.py */"]
