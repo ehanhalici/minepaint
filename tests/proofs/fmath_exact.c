@@ -57,13 +57,11 @@ void p_fabsf_exact(void) {
   MP_END();
 }
 
-static int unit_or_nan(float x) { return (x >= 0.0f && x <= 1.0f) || x != x; }
-
 void p_powf_unit(void) {
   float b = nondet_float(), e = nondet_float();
-  MP_ASSUME_TYPE(unit_or_nan(b) && unit_or_nan(e));
+  MP_ASSUME_TYPE(inv_unit(b) && inv_unit(e));
   float r = S_powf_unit(b, e);
-  MP_CHECK(unit_or_nan(r), "sonuc UnitF");
+  MP_CHECK(inv_unit(r), "sonuc UnitF");
   if (b == 1.0f || e == 0.0f)
     MP_CHECK(f_bits(r) == 0x3f800000u, "pow(1, e) = pow(b, +-0) = 1 (NaN arguman olsa da)");
   else if (e == 1.0f)

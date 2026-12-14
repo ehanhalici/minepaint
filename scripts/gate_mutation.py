@@ -40,7 +40,7 @@ from collections import Counter
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 COPY_ITEMS = ("src", "scripts", "tests", "cmake", "CMakeLists.txt")
-ID_RE = re.compile(r"^(?:PX\d+|[RGMBTEC]\d+[a-z]?)$")
+ID_RE = re.compile(r"^(?:PX\d+|[RGMBTECK]\d+[a-z]?)$")
 
 # kapi -> (komut, PATSHOME/clang gerekir mi, engelleyici mi)
 GATES = {
@@ -51,6 +51,7 @@ GATES = {
     "check_tailcall": (["python3", "scripts/check_tailcall.py"], True, True),
     "check_paranoid": (["python3", "scripts/check_paranoid.py", "--all"], True, False),
     "check_counters": (["python3", "scripts/check_counters.py", "--strict"], True, True),
+    "check_proof_coverage": (["python3", "scripts/check_proof_coverage.py"], False, True),
 }
 
 # Vaka: (kapi, kural, duzenlemeler, capa). Duzenleme: ("a", yol, metin) dosya sonuna satir(lar) ekler; ("r", yol, eski,
@@ -231,6 +232,18 @@ CASES = [
     ("check_counters", "C003", [("r", "scripts/counters.toml", "[sayac.main]\netki_cagrisi = 0\nkanitsiz_aritmetik = 0\ncast_airlock = 0\nolamaz_dali = 0\nbool_bayrak = 0\nyakit = 0", "[sayac.main]\netki_cagrisi = 0\nkanitsiz_aritmetik = 0\ncast_airlock = 0\nolamaz_dali = 0\nbool_bayrak = 0\nyakit = 2")],
      "main.yakit: taban HEAD'e gore buyudu 0 -> 2"),
     ("check_counters", "C004", [("a", U + "font.dats", 'val zz_c004: int = "x"')], "C004 src/ui/font.dats: patsopt"),
+    # ---------------------------------------------------------------- check_proof_coverage (tip/ispat koprusu)
+    ("check_proof_coverage", "K001", [("r", "tests/proofs/proofs.list", "|p_posf_lit|", "|p_posf_lit_yok|")],
+     "K001 tests/proofs/proofs.list: posf_lit"),
+    ("check_proof_coverage", "K002", [("r", "tests/proofs/nzfloat.c", "MP_CHECK(inv_unit(S_unitf_clamp(x))",
+                                       "MP_CHECK(inv_pos(S_unitf_clamp(x))")],
+     r"re:K002 tests/proofs/nzfloat.c:\d+ p_unitf_clamp: .*yanlis sinif iddiasi"),
+    ("check_proof_coverage", "K002", [("r", "tests/proofs/nzfloat.c", "MP_CHECK(inv_nn(S_nnf_abs(x))",
+                                       "MP_CHECK(!f_isnan(S_nnf_abs(x)) || 1")],
+     r"re:K002 tests/proofs/nzfloat.c:\d+ p_nnf_abs: .*hic sinif iddiasi yok"),
+    ("check_proof_coverage", "K003", [("r", "scripts/check_proof_coverage.py", "EXCEPTIONS = {}",
+                                       'EXCEPTIONS = {"zz_k003": "gerekce"}')],
+     "K003 scripts/check_proof_coverage.py: EXCEPTIONS bayat satir zz_k003"),
     ("check_paranoid", "PX49", [("a", "src/window/effects.dats", 'val () = log_info(zz | "serbest metin")')], None),
 ]
 
