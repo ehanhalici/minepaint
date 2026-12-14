@@ -87,9 +87,7 @@ fn get_slider_info(i: SliderId, u: &UiState):<> @(TextLabelAny, SettingId, Slide
     | SliderPressure() => @(TaBaski(), SetPressureGainLog(), @(FL_m1_8(), FL_1_8()), u.val6)
     | SliderTwist() => @(TaElips(), SetEllipticalDabRatio(), @(FL_1(), FL_10()), u.val7)
 
-implement slider_set_val(i, v, u) = let
-
-in
+implement slider_set_val(i, v, u) =
     case+ i of
     | SliderSize() => u.val0 := v
     | SliderOpaque() => u.val1 := v
@@ -99,7 +97,6 @@ in
     | SliderSmooth() => u.val5 := v
     | SliderPressure() => u.val6 := v
     | SliderTwist() => u.val7 := v
-end
 
 implement slider_get_label(i, u) = let
     val @(lbl, _, _, _) = get_slider_info(i, u)

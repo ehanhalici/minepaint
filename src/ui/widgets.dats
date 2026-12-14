@@ -275,11 +275,7 @@ in
     | DragBgSv() => 1
 end
 
-implement widgets_on_mouse_up(canvas_ptr, ca, u) = let
-
-in
-    u.active_drag := drag_none()
-end
+implement widgets_on_mouse_up(canvas_ptr, ca, u) = u.active_drag := drag_none()
 
 // Gecerli dock durumunda (genislik, taraf, panel yuksekligi, kaydirma, gruptaki firca sayisi) basmanin hedefi.
 fn click_at(mx: LocalPx, my: ScreenPos, u: &UiState):<> SidebarClick =
@@ -398,22 +394,15 @@ fn sidebar_is_shown(m: SidebarMode):<> bool =
     | SidebarShown() => true
     | SidebarHidden() => false
 
-implement widgets_sidebar_shown(u) = let
+implement widgets_sidebar_shown(u) = sidebar_is_shown(u.sidebar)
 
-in
-    sidebar_is_shown(u.sidebar)
-end
-
-implement widgets_on_edge_hover(mx, my, win_w, cur_time, u) = let
-
-in
+implement widgets_on_edge_hover(mx, my, win_w, cur_time, u) =
     if sidebar_is_shown(u.sidebar) then
         ()
     else if hit_edge_zone(mx.lpos, my.lpos, win_w.lext) then
         u.edge_hover_time := cur_time
     else
         ()
-end
 
 implement widgets_try_click_floating_toggle(mx, my, win_w, cur_time, u) = let
     val dt = d_sub(cur_time, u.edge_hover_time)
