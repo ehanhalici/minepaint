@@ -1,0 +1,78 @@
+# tests/log_inventory.txt: yapilandirilmis log satiri envanteri (scripts/check_log_inventory.py denetler).
+# Her satir: `olay/neden  yol#etiket [; yol#etiket ...]` ya da `olay/neden  ulasilamaz: <gerekce>`.
+# Kaynaktaki her sablon (src/**/*.dats "event" sabitleri) burada tam bir kez; her test o satiri uretip denetler.
+# Etiket dosyada gecmeli ve neden (reason) etiketin cevresinde (5 satir once .. 60 satir sonra) gecmeli.
+#
+# --- XI2 kalem yolu (scripts/xi2_tests.sh: gercek xi2.dats + sahte libX11/libXi) ---
+xi2_query_devices/query_failed               tests/x11/xi2_harness.c#(b5) XIQueryDevice NULL
+xi2_query_devices/negative_device_count      tests/x11/xi2_harness.c#(b3) negatif aygit sayisi
+xi2_query_devices/device_count_out_of_range  tests/x11/xi2_harness.c#(r1) aygit sayisi 70000
+xi2_query_devices/too_many_rejections        tests/x11/xi2_harness.c#(u6) 40 aralik disi kimlik
+xi2_device/device_id_out_of_range            tests/x11/xi2_harness.c#(s2) tarama retleri ; tests/x11/xi2_harness.c#(b1) kimlik 127 kabul
+xi2_device/unknown_device_id                 tests/x11/xi2_harness.c#(t3) bilinmeyen kimlik 50
+xi2_device_classes/negative_class_count      tests/x11/xi2_harness.c#(s2) tarama retleri
+xi2_device_classes/class_count_out_of_range  tests/x11/xi2_harness.c#(r2) sinif sayisi 70000
+xi2_pressure_axis/negative_axis_number       tests/x11/xi2_harness.c#(s2) tarama retleri
+xi2_pressure_axis/axis_number_out_of_range   tests/x11/xi2_harness.c#(r2) sinif sayisi 70000
+xi2_scan/unexpected_return                   tests/x11/xi2_harness.c#(u1) XFree 0 dondurdu ; tests/x11/xi2_harness.c#(u3) aygit kaydi kopyasi ; scripts/fault_tests.sh#x_case x5 "
+xi2_raw_event/unexpected_return              tests/x11/xi2_harness.c#(u4) ham olay kopyasi
+#
+# --- Pencere yasam dongusu (window/window.dats; scripts/app_smoke.sh ve scripts/fault_tests.sh x_shim) ---
+x11_display/open_failed                      scripts/app_smoke.sh#"event":"x11_display"
+glx_visual/no_matching_visual                scripts/fault_tests.sh#x_case x14 "
+glx_context/create_failed                    scripts/fault_tests.sh#x_case x15 "
+glx_make_current/make_current_failed         scripts/fault_tests.sh#x_case x16 "
+glx_release/make_current_none_failed         scripts/fault_tests.sh#x_case x13 "
+x_map_window/unexpected_return               scripts/fault_tests.sh#x_case x1 "
+x_store_name/unexpected_return               scripts/fault_tests.sh#x_case x2 "
+wm_protocols/set_protocols_failed            scripts/fault_tests.sh#x_case x3 "
+x_free/unexpected_return                     scripts/fault_tests.sh#x_case x4 "
+x_define_cursor/unexpected_return            scripts/fault_tests.sh#x_case x6 "
+x_free_cursor/unexpected_return              scripts/fault_tests.sh#x_case x7 "
+x_destroy_window/unexpected_return           scripts/fault_tests.sh#x_case x8 "
+x_close_display/unexpected_return            scripts/fault_tests.sh#x_case x9 "
+xi2_init/no_extension                        scripts/fault_tests.sh#x_case x17 "
+xi2_init/version_below_2_0                   scripts/fault_tests.sh#x_case x18 "
+xi2_init/select_events                       scripts/fault_tests.sh#x_case x19 "
+xlib_copy/unexpected_return                  ulasilamaz: clang memcpy'yi yerlesik isler ve donus degerini hedef sayar (uretilen ikilide memcpy@plt donusu atilir, karsilastirma hep esit); CopyOdd yolu yalniz xi2 kosumunda -Dmemcpy ile sinanir (xi2_scan/xi2_raw_event), window.dats kopyasi orada baglanmaz
+#
+# --- Olay dongusu (window/events.dats) ---
+x_next_event/unexpected_return               scripts/fault_tests.sh#x_case x10 "
+x_peek_event/unexpected_return               scripts/fault_tests.sh#x_case x11 "
+x_pending/negative_count                     scripts/fault_tests.sh#x_case x12 "
+clock_read/gettimeofday_failed               scripts/fault_tests.sh#x_case x20 "
+frame_sleep/interrupted                      scripts/fault_tests.sh#x_case x21 "
+x_event/coord_out_of_range                   scripts/fault_tests.sh#x_case e1 " ; scripts/fault_tests.sh#x_case e2 " ; scripts/fault_tests.sh#x_case e3 " ; scripts/fault_tests.sh#x_case e4 " ; scripts/fault_tests.sh#x_case e5 " ; scripts/fault_tests.sh#x_case e6 " ; scripts/fault_tests.sh#x_case e7 " ; tests/app/golden.txt#"event":"x_event"
+#
+# --- Kare retleri (window/step_pure.dats frame_reject_line; kabukta events.dats report_frame_rejects) ---
+dab_limit/max_dabs_per_motion                scripts/fault_tests.sh#run_app d1 ; tests/canvas/dab_limit_report.c#static const char *const DAB_LIMIT_LINE ; tests/app/golden.txt#"event":"dab_limit"
+canvas_input/out_of_range                    tests/app/golden.txt#"event":"canvas_input"
+sidebar_panel/out_of_range                   tests/app/golden.txt#"event":"sidebar_panel"
+sidebar_wheel/out_of_range                   tests/app/golden.txt#"event":"sidebar_wheel"
+sidebar_text/text_too_long                   tests/app/golden.txt#"event":"sidebar_text"
+history_overflow/stroke_exceeds_patch_pool   tests/canvas/dab_limit_report.c#static const char *const HIST_OVERFLOW_LINE
+#
+# --- Oturum (window/effects.dats; scripts/app_smoke.sh, scripts/fault_tests.sh fault_shim) ---
+session_load/read_failed                     scripts/fault_tests.sh#for spec in "fgets:15" "fgets:1"
+session_load/no_session_path                 scripts/app_smoke.sh#run_app c4
+session_load/swatch_index_out_of_range       scripts/app_smoke.sh#(c1) tavan altinda
+session_load/swatch_color_out_of_range       scripts/app_smoke.sh#run_app c3
+session_load/active_swatch_out_of_range      scripts/app_smoke.sh#run_app c3
+session_load/group_out_of_range              scripts/app_smoke.sh#run_app c3
+session_load/brush_index_negative            scripts/app_smoke.sh#run_app c3
+session_load/scroll_out_of_range             scripts/app_smoke.sh#(c1) tavan altinda
+session_load/color_out_of_range              scripts/app_smoke.sh#(c1) tavan altinda
+session_load/slider_out_of_range             scripts/app_smoke.sh#(c1) tavan altinda
+session_load/dock_side_out_of_range          scripts/app_smoke.sh#run_app c3
+session_load/background_out_of_range         scripts/app_smoke.sh#run_app c3
+session_load/unknown_line                    scripts/app_smoke.sh#(c1) tavan altinda
+session_load/too_many_lines                  scripts/app_smoke.sh#(c2) okuma tavani ; scripts/fault_tests.sh#run_app o4
+session_restore/brush_not_in_group           scripts/app_smoke.sh#run_app c3
+session_save/no_session_path                 scripts/app_smoke.sh#run_app c4
+session_save/format_overflow                 ulasilamaz: en uzun bicim `swatch %d %.6f %.6f %.6f` her float degerde (en kotu -FLT_MAX: %.6f 48 bayt) en cok 157 bayt, tamsayi satirlari daha kisa: 256 baytlik tampon hic tasmaz (ui/session.dats session_format_line)
+session_save/open_tmp_failed                 scripts/fault_tests.sh#run_app k7 ; scripts/app_smoke.sh#(d) yazilamaz dizin
+session_save/write_failed                    scripts/fault_tests.sh#save_case k1
+session_save/sync_failed                     scripts/fault_tests.sh#save_case k3
+session_save/rename_failed                   scripts/fault_tests.sh#save_case k6
+session_save/load_failed_earlier             scripts/fault_tests.sh#for spec in "fgets:15" "fgets:1"
+session_save/load_truncated_earlier          scripts/fault_tests.sh#run_app o4 ; scripts/app_smoke.sh#(c2) okuma tavani

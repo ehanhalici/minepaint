@@ -4,6 +4,7 @@
  * saf yol, window/step_pure.sats frame_reject_kind_at + frame_reject_due + frame_reject_line) TAM bir satir yazar:
  *   {"level":"warn","event":"dab_limit","status":"rejected","reason":"max_dabs_per_motion","fallback":"truncate_motion"}
  * sonraki kare hic satir yazmaz (bayrak okununca temizlenir) ve tavana ulasmayan normal boyama kare raporu da bostur.
+ * Ayni yoldan gecmis tasmasi: tek vurus PATCH_CAP'ten fazla 64x64 blok degistirir -> history_overflow satiri TAM bir kez.
  * tests/canvas/run.sh derler: canvas + motor + sys birimlerine ek olarak ui (render_gl haric), window/step_pure,
  * window/input, x11/xi2_pure ve effect/need baglanir; X/GL kabugu (window/events.dats, window.dats, xi2.dats) YOKTUR.
  * Kapsam disi kalan tek katman: kabugun log_error cagrisi (stderr'e yazma) ve kare retlerinin World kutusundan okunmasi.
@@ -35,7 +36,9 @@ void limit_report_frame(void *ca);
 #undef DL
 
 #define MAX_DABS_PER_MOTION 65536L
-enum { S_RADIUS_LOG = 3, S_DABS_BASIC = 7, S_DABS_ACTUAL = 8, S_DABS_SECOND = 9 };
+enum {
+  S_RADIUS_LOG = 3, S_DABS_BASIC = 7, S_DABS_ACTUAL = 8, S_DABS_SECOND = 9, S_SLOW_TRACKING = 31, S_SLOW_PER_DAB = 32
+};
 static const char *const DAB_LIMIT_LINE =
     "{\"level\":\"warn\",\"event\":\"dab_limit\",\"status\":\"rejected\",\"reason\":\"max_dabs_per_motion\","
     "\"fallback\":\"truncate_motion\"}";
@@ -48,15 +51,20 @@ static void check(int cond, const char *what, long got) {
 }
 
 /* Kare raporunun yazdigi satirlar (kabukta LOG_IO log_error). */
-static int g_lines, g_limit_lines;
+static const char *const HIST_OVERFLOW_LINE =
+    "{\"level\":\"warn\",\"event\":\"history_overflow\",\"status\":\"rejected\",\"reason\":\"stroke_exceeds_patch_pool\","
+    "\"fallback\":\"clear_history\"}";
+static int g_lines, g_limit_lines, g_hist_lines;
 void limit_report_log(const char *line) {
   g_lines++;
   if (strcmp(line, DAB_LIMIT_LINE) == 0) g_limit_lines++;
+  if (strcmp(line, HIST_OVERFLOW_LINE) == 0) g_hist_lines++;
   printf("     log %s\n", line);
 }
 static void frame(void *ca) {
   g_lines = 0;
   g_limit_lines = 0;
+  g_hist_lines = 0;
   limit_report_frame(ca);
 }
 
@@ -106,6 +114,27 @@ int main(void) {
   cv_on_mouse_up(raw, 170.0f, 120.0f, 1, 0, now, ca);
   frame(ca);
   check(g_lines == 0, "normal boyamada kare raporu bos", g_lines);
+
+  /* history_overflow: tek vurus gecmis havuzunun (PATCH_CAP = 16384 yama, yama = 64x64 blok) tamamindan fazla blok
+     degistirir: x -60000 .. 60000 arasi 24 gecis (her gecis ~1875 blok, gecisler 40 piksel arayla). Kare raporu
+     history_overflow satirini TAM bir kez yazar (dab tavanina ulasilmaz), sonraki kare bos. Yumusatma (slow tracking)
+     kapali: aksi halde firca dev hareketleri izlemez ve vurus az blok degistirir. */
+  cv_set_brush_setting(raw, S_RADIUS_LOG, 2.0f, ca);
+  cv_set_brush_setting(raw, S_DABS_ACTUAL, 1.0f, ca);
+  cv_set_brush_setting(raw, S_SLOW_TRACKING, 0.0f, ca);
+  cv_set_brush_setting(raw, S_SLOW_PER_DAB, 0.0f, ca);
+  now += 1.0;
+  cv_on_mouse_down(raw, -60000.0f, 0.0f, 1, 0, 0.5f, now, ca);
+  for (b = 0; b < 24; b++) {
+    now += 0.005;
+    cv_on_mouse_move(raw, (b % 2) ? -60000.0f : 60000.0f, 40.0f * (float)b, 1, 0, 0.5f, now, ca);
+  }
+  cv_on_mouse_up(raw, -60000.0f, 40.0f * 23.0f, 1, 0, now, ca);
+  frame(ca);
+  check(g_lines == 1 && g_hist_lines == 1,
+        "gecmis havuzunu asan vurus: kare raporu history_overflow satirini TAM bir kez yazdi", g_hist_lines);
+  frame(ca);
+  check(g_lines == 0, "sonraki kare raporu bos (gecmis tasma bayragi okununca temizlendi)", g_lines);
 
   canvas_arena_free(ca);
   printf("dab_limit_report: %d iddia, %d FAIL\n", g_total, g_fail);

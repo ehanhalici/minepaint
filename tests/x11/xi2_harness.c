@@ -137,11 +137,14 @@ static struct {
   int ext_ok, opcode, ver22_ok, ver20_ok, select_ok;
   int query_null, ndevs_override, use_override;
   int get_data_ok, data_null;
+  int xfree_ret0;          /* XFree beklenmeyen 0 dondurur (yine serbest birakir) */
+  size_t memcpy_odd_size;  /* bu boyuttaki xlib_copy kopyasi hedef yerine NULL dondurur (0: kapali) */
 } fx;
 
 static struct {
   int query_ext, query_version, select, query_devices, free_devices;
   int atom_get, xfree, get_data, get_data_ok, free_data, live_raw;
+  int memcpy_odd;
 } cnt;
 
 /* Atomlar (valuator etiketleri). */
@@ -264,7 +267,20 @@ char *XGetAtomName(Display *dpy, Atom a) {
 int XFree(void *p) {
   cnt.xfree++;
   free(p);
-  return 1;
+  return fx.xfree_ret0 ? 0 : 1;
+}
+
+/* src/x11/xlib_copy.dats'in TEK memcpy baglamasi: xi2_tests.sh o birimi -Dmemcpy=xi2_test_memcpy ile derler (yalniz o
+   birimde; derleyicinin yerlesik memcpy'si donusu hedef sayar, yani CopyOdd yolu yalniz bu adla sinanabilir). Kopya her
+   zaman yapilir; fx.memcpy_odd_size boyutundaki kopya ISO C disi bir donus (NULL) verir. */
+void *xi2_test_memcpy(void *restrict dst, const void *restrict src, size_t n);
+void *xi2_test_memcpy(void *restrict dst, const void *restrict src, size_t n) {
+  memcpy(dst, src, n);
+  if (fx.memcpy_odd_size != 0 && n == fx.memcpy_odd_size) {
+    cnt.memcpy_odd++;
+    return NULL;
+  }
+  return dst;
 }
 
 /* Siradaki ham olay (XGetEventData cerezin data alanina heap kopyasini koyar). */
@@ -794,6 +810,92 @@ int main(void) {
   check(i, "(r3) mask_len=300000 (> 4 * CARD16): maske reddedildi, son deger p=0.75 korundu");
   check(feq(P(), 0.5f) && count_lines(log) == 0,
         "(r4) mask_len=262140 (ust sinir) kabul: p=%.6f, olay yolu sessiz (%d satir)", P(), count_lines(log));
+
+  /* ---------------------------------------------------------------- (u) beklenmeyen Xlib/libc donusleri */
+  /* Bilgi tasimayan donusler (XFree 1 degil, memcpy hedefi dondurmedi): taramada ret raporuna RejXlibReturn
+     (xi2_scan/unexpected_return), ham olay kopyasinda tek satir (xi2_raw_event/unexpected_return). Veri yine
+     kopyalanir/serbest birakilir: davranis degismez, yalniz gorunur ret. */
+  {
+    static const DevSpec ONE_PEN[] = {
+      { 8, XISlavePointer, "Wacom Intuos Pro M Pen stylus", 4, 4,
+        { BTN, VAL(0, A_ABS_X, 0, 44800), VAL(1, A_ABS_Y, 0, 29600), VAL(2, A_PRESSURE, 0, 65535) } },
+    };
+    static DevSpec far_devs[40];
+    int x0, n_lines, m0;
+    use_devs(ONE_PEN, 1);
+    cap_begin();
+    send_event(OPCODE, XI_HierarchyChanged); /* temiz rapor (bos) */
+    log = cap_end();
+    fx.xfree_ret0 = 1;
+    x0 = cnt.xfree;
+    cap_begin();
+    send_event(OPCODE, XI_HierarchyChanged);
+    log = cap_end();
+    fx.xfree_ret0 = 0;
+    check(cnt.xfree - x0 == 3 && count_lines(log) == 3 && tok(log, "reason", "unexpected_return") == 3
+          && count_sub(log, "\"event\":\"xi2_scan\"") == 3 && tok(log, "fallback", "ignored") == 3,
+          "(u1) XFree 0 dondurdu (3 etiket atomu): xi2_scan/unexpected_return/ignored %d kez (%d satir; XFree %d)",
+          count_sub(log, "\"event\":\"xi2_scan\""), count_lines(log), cnt.xfree - x0);
+    print_log(log);
+    motion_p(8, 65535.0 * 0.5);
+    check(feq(P(), 0.5f), "(u2) XFree retine ragmen kalem tarandi ve islendi: p=%.6f", P());
+
+    fx.memcpy_odd_size = sizeof(XIDeviceInfo);
+    m0 = cnt.memcpy_odd;
+    cap_begin();
+    send_event(OPCODE, XI_HierarchyChanged);
+    log = cap_end();
+    fx.memcpy_odd_size = 0;
+    check(cnt.memcpy_odd - m0 == 1 && count_lines(log) == 1 && count_sub(log, "\"event\":\"xi2_scan\"") == 1
+          && tok(log, "reason", "unexpected_return") == 1,
+          "(u3) aygit kaydi kopyasi (memcpy) hedefi dondurmedi: xi2_scan/unexpected_return bir kez (%d satir, kopya %d)",
+          count_lines(log), cnt.memcpy_odd - m0);
+    print_log(log);
+
+    cap_begin();
+    send_event(OPCODE, XI_HierarchyChanged); /* rapor yeniden bos */
+    log = cap_end();
+    fx.memcpy_odd_size = sizeof(XIRawEvent);
+    m0 = cnt.memcpy_odd;
+    cap_begin();
+    motion_p(8, 65535.0 * 0.25);
+    motion_p(8, 65535.0 * 0.75);
+    log = cap_end();
+    fx.memcpy_odd_size = 0;
+    n_lines = count_lines(log);
+    check(cnt.memcpy_odd - m0 == 2 && n_lines == 2 && count_sub(log, "\"event\":\"xi2_raw_event\"") == 2
+          && tok(log, "reason", "unexpected_return") == 2 && tok(log, "fallback", "ignored") == 2,
+          "(u4) ham olay kopyasi (memcpy) hedefi dondurmedi, 2 olay: xi2_raw_event/unexpected_return olay basina bir "
+          "satir (%d satir, kopya %d)", n_lines, cnt.memcpy_odd - m0);
+    print_log(log);
+    check(g_free_mismatch == 0 && cnt.live_raw == 0,
+          "(u5) beklenmeyen kopya donusunde RAW_LIVE yine tam bir kez serbest (uyumsuz olay=%d, canli=%d)",
+          g_free_mismatch, cnt.live_raw);
+
+    /* Ret raporu tavani XI2_REJ_CAP (32): 40 aralik disi kimlik -> ilk 32 ret + tek too_many_rejections satiri. */
+    for (i = 0; i < 40; i++)
+      far_devs[i] = (DevSpec){ 200 + i, XISlavePointer, "Far Away Pen", 1, 1, { VAL(2, A_PRESSURE, 0, 1000) } };
+    use_devs(far_devs, 40);
+    cap_begin();
+    send_event(OPCODE, XI_HierarchyChanged);
+    log = cap_end();
+    check(count_lines(log) == 33 && tok(log, "reason", "device_id_out_of_range") == 32
+          && tok(log, "reason", "too_many_rejections") == 1 && tok(log, "fallback", "rest_not_logged") == 1
+          && count_sub(log, "\"event\":\"xi2_query_devices\"") == 1,
+          "(u6) 40 aralik disi kimlik (tavan 32): 32 device_id_out_of_range + too_many_rejections/rest_not_logged bir "
+          "kez (%d satir)", count_lines(log));
+    {
+      const char *last = log + strlen(log);
+      while (last > log && last[-1] == '\n') last--;
+      while (last > log && last[-1] != '\n') last--;
+      printf("       stderr (son satir): %.*s", (int)strcspn(last, "\n") , last);
+      printf("\n");
+    }
+    cap_begin();
+    send_event(OPCODE, XI_DeviceChanged);
+    log = cap_end();
+    check(count_lines(log) == 0, "(u7) ayni tasan rapor tekrar yazilmadi (%d satir)", count_lines(log));
+  }
 
   /* ---------------------------------------------------------------- (m) bellek ve RAW_LIVE dengesi */
   use_devs(MAIN_DEVS, NMAIN);

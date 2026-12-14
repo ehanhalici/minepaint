@@ -31,6 +31,17 @@
 #  (o3) tam 4096 satir (tavan): kesilme yok, kayit yapilir. (o4) 4097 satir: too_many_lines/ignore_rest ve
 #       load_truncated_earlier/keep_previous_file tam birer kez, dosya bayt bayt ayni (okunmayan kisim korunur).
 #  (o5) okuma akisinin fclose'u EIO: yukleme gecerli (sonuc kapanistan once kesin), log yok, kayit yapilir (RFC).
+# X/GLX/saat senaryolari (tests/fault/x_shim.c: yalniz uygulama ikilisinin kendi cagrilari; malloc araya alinmaz):
+#  (x1..x21) bilgi tasimayan Xlib donusleri (XMapWindow, XStoreName, XSetWMProtocols, XFree: gorsel ve XI2 etiket
+#       atomu, XDefineCursor, XFreeCursor, XDestroyWindow, XCloseDisplay, XNextEvent, XPeekEvent), XPending -1, GLX
+#       baglam birakma False, GLX gorsel/baglam/etkinlestirme basarisizligi (rc=1), XInput2 kurulumu (uzanti yok, surum
+#       < 2.0, XISelectEvents), gettimeofday -1, nanosleep EINTR: her biri beklenen satiri TAM bir kez yazar, stderr'de
+#       baska satir yok, rc beklenen (0 ya da kurulum hatasinda 1), enjeksiyon gercekten uygulama cagrisinda oldu.
+#  (e1..e7) XNextEvent'in dondurdugu olayin dis veri alanlari (window/events.dats decode_*): konum, pencere boyutu, X
+#       zamani (ButtonPress ve MotionNotify), buton numarasi, ClientMessage atomu (2^32 ve -1) aralik disinda ->
+#       x_event/coord_out_of_range TAM bir kez; (e0) her alan aralik ust/alt sinirinda -> bos stderr.
+#  (d1) dab_limit kabuk katmani (window/events.dats report_frame_rejects): yakinlastirilmis tuvalde kucuk fircayla
+#       vurus ortasinda iki olay x = -65535 / 65535 -> dab_limit/max_dabs_per_motion en az bir kez, baska satir yok.
 set -u
 
 BIN="${1:-}"
@@ -71,6 +82,12 @@ SHIM="$WORK/fault_shim.so"
 if ! clang -shared -fPIC -O1 -Wall -Wextra -Werror -o "$SHIM" "$ROOT/tests/fault/fault_shim.c" -ldl -lpthread \
      > "$WORK/shim.log" 2>&1; then
   echo "fault_tests: HATA: shim derlenemedi"; head -n 20 "$WORK/shim.log"; exit 1
+fi
+
+XSHIM="$WORK/x_shim.so"
+if ! clang -shared -fPIC -O1 -Wall -Wextra -Werror -o "$XSHIM" "$ROOT/tests/fault/x_shim.c" -ldl -lpthread \
+     > "$WORK/xshim.log" 2>&1; then
+  echo "fault_tests: HATA: x_shim derlenemedi"; head -n 20 "$WORK/xshim.log"; exit 1
 fi
 
 total=0
@@ -256,6 +273,8 @@ save_case() {
   fi
 }
 
+# FAULT_TESTS_ONLY=x: yalniz X/GLX/saat senaryolari (hizli yineleme; verify.sh tum senaryolari kosar).
+if [ "${FAULT_TESTS_ONLY:-}" != "x" ]; then
 # ---------------------------------------------------------------------------------------------- (k0)
 H0="$(prep_home k0)"
 run_app k0 "$H0" input_click LD_PRELOAD="$SHIM" MP_FAULT_LOG="$WORK/k0.flog"
@@ -450,6 +469,126 @@ else
   else
     bad "(o5) okuma akisi fclose"; show_err o5
   fi
+fi
+fi # FAULT_TESTS_ONLY
+
+# ---------------------------------------------------------------------------------------------- X/GLX/saat
+# x_line ETIKET OLAY NEDEN: ETIKET.err'de "event":"OLAY" ve "reason":"NEDEN" iceren satir sayisi.
+x_line() { grep -c -- "\"event\":\"$2\".*\"reason\":\"$3\"" "$WORK/$1.err"; }
+input_x_stroke() {
+  local w="$1"
+  stroke "$w" 100 120 10 4 5
+  XDO windowsize "$w" 900 560
+  sleep 0.3
+}
+input_x_space() {
+  local w="$1"
+  XDO mousemove --window "$w" 300 300
+  XDO keydown --window "$w" space
+  sleep 0.1
+  XDO keyup --window "$w" space
+  sleep 0.3
+}
+# Yakinlastirma (tekerlek yukari 20 kez) + vurus: 3. ve 4. hareket olayi kabukta x = -65535 / 65535 yapilir.
+input_x_dab() {
+  local w="$1" i
+  XDO mousemove --window "$w" 300 300
+  for i in $(seq 20); do XDO click 4; done
+  stroke "$w" 100 300 10 0 6
+  sleep 0.5
+}
+
+# x_case ETIKET ACIKLAMA RC OLAY NEDEN GIRDI MP_XFAULT [MP_XEV]: beklenen satir TAM bir kez, stderr'de baska satir yok,
+# rc beklenen, MP_XFAULT'taki her op uygulama cagrisinda enjekte edildi, MP_XEV'deki her degisiklik tam bir kez.
+x_case() {
+  local tag="$1" desc="$2" want_rc="$3" ev="$4" reason="$5" input="$6" spec="$7" xev="${8:-}" h c_ok=1 op n
+  h="$(new_home "home_$tag")"
+  local -a extra=(LD_PRELOAD="$XSHIM" MP_XFAULT_LOG="$WORK/$tag.xlog")
+  [ -n "$spec" ] && extra+=(MP_XFAULT="$spec")
+  [ -n "$xev" ] && extra+=(MP_XEV="$xev")
+  run_app "$tag" "$h" "$input" "${extra[@]}"
+  [ "$RUN_RC" -eq "$want_rc" ] || { c_ok=0; note "rc=$RUN_RC (beklenen $want_rc)"; }
+  n="$(x_line "$tag" "$ev" "$reason")"
+  [ "$n" -eq 1 ] || { c_ok=0; note "$ev/$reason $n kez (beklenen 1)"; }
+  n="$(grep -c . "$WORK/$tag.err")"
+  [ "$n" -eq 1 ] || { c_ok=0; note "stderr $n satir (beklenen 1)"; }
+  for op in $(echo "$spec" | tr ',' ' '); do
+    op="${op%%:*}"
+    n="$(grep -c "^inject $op " "$WORK/$tag.xlog" 2> /dev/null || true)"
+    [ "$n" -ge 1 ] || { c_ok=0; note "shim: $op enjeksiyonu yok (gunluk $WORK/$tag.xlog)"; }
+  done
+  for op in $(echo "$xev" | tr ',' ' '); do
+    op="${op%%@*}"
+    n="$(grep -c "^mutate $op " "$WORK/$tag.xlog" 2> /dev/null || true)"
+    [ "$n" -eq 1 ] || { c_ok=0; note "shim: $op degisikligi $n kez (beklenen 1)"; }
+  done
+  sanitizer_clean "$tag" || { c_ok=0; note "sanitizer tanisi"; }
+  if [ "$c_ok" -eq 1 ]; then
+    ok "($tag) $desc: $ev/$reason tam bir kez, rc=$want_rc"
+    note "$(cat "$WORK/$tag.err")"
+  else
+    bad "($tag) $desc"
+    show_err "$tag"
+  fi
+}
+
+x_case x1 "XMapWindow 0 dondurdu" 0 x_map_window unexpected_return input_none XMapWindow
+x_case x2 "XStoreName 0 dondurdu" 0 x_store_name unexpected_return input_none XStoreName
+x_case x3 "XSetWMProtocols basarisiz" 0 wm_protocols set_protocols_failed input_none XSetWMProtocols
+x_case x4 "XFree(XVisualInfo) 0 dondurdu" 0 x_free unexpected_return input_none XFree:1
+x_case x5 "XI2 taramasinda etiket atomunun XFree'si 0 dondurdu" 0 xi2_scan unexpected_return input_none XFree:2
+x_case x6 "XDefineCursor 0 dondurdu" 0 x_define_cursor unexpected_return input_none XDefineCursor
+x_case x7 "XFreeCursor 0 dondurdu" 0 x_free_cursor unexpected_return input_none XFreeCursor
+x_case x8 "XDestroyWindow 0 dondurdu" 0 x_destroy_window unexpected_return input_none XDestroyWindow
+x_case x9 "XCloseDisplay 1 dondurdu" 0 x_close_display unexpected_return input_none XCloseDisplay
+x_case x10 "XNextEvent 1 dondurdu (2. olay)" 0 x_next_event unexpected_return input_none XNextEvent:2
+x_case x11 "XPeekEvent 0 dondurdu (bosluk birakma bakisi)" 0 x_peek_event unexpected_return input_x_space XPeekEvent
+x_case x12 "XPending -1 dondurdu (4. kare)" 0 x_pending negative_count input_none XPending:4
+x_case x13 "glXMakeCurrent(None) False dondurdu (kapanis)" 0 glx_release make_current_none_failed input_none glXMakeCurrentNone
+x_case x14 "glXChooseVisual NULL" 1 glx_visual no_matching_visual input_none glXChooseVisual
+x_case x15 "glXCreateContext NULL" 1 glx_context create_failed input_none glXCreateContext
+x_case x16 "glXMakeCurrent False (kurulum)" 1 glx_make_current make_current_failed input_none glXMakeCurrent
+x_case x17 "XQueryExtension(XInputExtension) False" 0 xi2_init no_extension input_none XQueryExtension
+x_case x18 "XIQueryVersion 2.2 ve 2.0 BadRequest" 0 xi2_init version_below_2_0 input_none XIQueryVersion:0
+x_case x19 "XISelectEvents BadValue" 0 xi2_init select_events input_none XISelectEvents
+x_case x20 "gettimeofday -1 (5. saat okumasi)" 0 clock_read gettimeofday_failed input_none gettimeofday:5
+x_case x21 "nanosleep EINTR (3. kare uykusu)" 0 frame_sleep interrupted input_none nanosleep:3
+
+x_case e1 "MotionNotify x = 70000 (konum araligi disi)" 0 x_event coord_out_of_range input_x_stroke "" motion_x@2=70000
+x_case e2 "ConfigureNotify width = 70000 (boyut araligi disi)" 0 x_event coord_out_of_range input_x_stroke "" configure_w@1=70000
+x_case e3 "ButtonPress time = 2^32 (CARD32 disi X zamani)" 0 x_event coord_out_of_range input_x_stroke "" button_time@1=4294967296
+x_case e4 "MotionNotify time = 2^32 (CARD32 disi X zamani)" 0 x_event coord_out_of_range input_x_stroke "" motion_time@2=4294967296
+x_case e5 "ButtonPress button = 2^31 (INT_MAX ustu buton)" 0 x_event coord_out_of_range input_x_stroke "" button_button@1=2147483648
+x_case e6 "ClientMessage data.l[0] = 2^32 (CARD32 disi atom)" 0 x_event coord_out_of_range input_x_stroke "" motion_client@2=4294967296
+x_case e7 "ClientMessage data.l[0] = -1 (CARD32 disi atom)" 0 x_event coord_out_of_range input_x_stroke "" motion_client@3=-1
+
+# (e0) sinir degerleri aralik icinde: hicbir olay reddedilmez (bos stderr).
+H="$(new_home home_e0)"
+E0="motion_x@2=65535,motion_y@3=-65535,motion_time@4=4294967295,button_time@1=4294967295,button_button@1=2147483647"
+E0="$E0,configure_w@1=65535,motion_client@5=4294967295"
+run_app e0 "$H" input_x_stroke LD_PRELOAD="$XSHIM" MP_XEV="$E0" MP_XFAULT_LOG="$WORK/e0.xlog"
+n="$(grep -c '^mutate ' "$WORK/e0.xlog" 2> /dev/null || true)"
+if [ "$RUN_RC" -eq 0 ] && [ ! -s "$WORK/e0.err" ] && [ "$n" -eq 7 ] && sanitizer_clean e0; then
+  ok "(e0) sinir degerleri (x 65535, y -65535, zaman 2^32-1, buton 2^31-1, genislik 65535, atom 2^32-1): 7 degisiklik, bos stderr, rc=0"
+else
+  bad "(e0) sinir degerleri: rc=$RUN_RC, degisiklik $n (beklenen 7), stderr $(grep -c . "$WORK/e0.err") satir"
+  show_err e0
+fi
+
+# (d1) dab_limit kabuk katmani: kucuk firca (size -2), yumusatma 0, yakinlastirilmis tuval, dev hareketler.
+HDL="$(new_home home_d1)"
+mkdir -p "$HDL/.config/minepaint"
+sed -e 's/^size .*/size -2.000000/' -e 's/^smooth .*/smooth 0.000000/' "$D" > "$(conf_of "$HDL")"
+run_app d1 "$HDL" input_x_dab LD_PRELOAD="$XSHIM" MP_XEV="motion_x@3=-65535,motion_x@4=65535" MP_XFAULT_LOG="$WORK/d1.xlog"
+n="$(x_line d1 dab_limit max_dabs_per_motion)"
+nl="$(grep -c . "$WORK/d1.err")"
+nm="$(grep -c '^mutate motion_x ' "$WORK/d1.xlog" 2> /dev/null || true)"
+if [ "$RUN_RC" -eq 0 ] && [ "$n" -ge 1 ] && [ "$nl" -eq "$n" ] && [ "$nm" -eq 2 ] && sanitizer_clean d1; then
+  ok "(d1) dev hareket (x -65535 -> 65535, yakinlastirilmis tuval): dab_limit/max_dabs_per_motion $n kez (kare basina en cok bir), baska satir yok, rc=0"
+  note "$(head -n 1 "$WORK/d1.err")"
+else
+  bad "(d1) dab_limit kabuk katmani: rc=$RUN_RC, dab_limit $n kez, stderr $nl satir, degisiklik $nm"
+  show_err d1
 fi
 
 echo "fault_tests: total=$total fail=$fail"

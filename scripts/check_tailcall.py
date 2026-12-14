@@ -277,6 +277,16 @@ SIGNAL_CALLS = re.compile(
     r"(?:signal|sigaction|__sigaction|__sysv_signal|sysv_signal|bsd_signal|ssignal|sigset|sigvec|sigprocmask|"
     r"pthread_sigmask|sigsuspend|sigwait|sigwaitinfo|sigtimedwait|signalfd|sigaltstack|sigqueue|raise|gsignal|kill|"
     r"killpg|tgkill|pthread_kill|alarm|ualarm|setitimer|timer_create)")
+# T012: kayan nokta ortami sabit (IEEE en yakina yuvarlama, varsayilan MXCSR, istisna bayraklari okunmaz). Cagri
+# cizgesinde ortami degistiren cagri yok; derleme duzeninde deger degistiren bayrak yok, deger koruyan iki bayrak var.
+FENV_CALLS = re.compile(
+    r"(?:fesetround|fesetenv|feupdateenv|feholdexcept|fesetexceptflag|feclearexcept|feraiseexcept|feenableexcept|"
+    r"fedisableexcept|_mm_setcsr|__builtin_ia32_ldmxcsr|_FPU_SETCW|__fpu_control)")
+FLOAT_FLAG_BAD = re.compile(
+    r"-ffast-math|-Ofast|-ffinite-math-only|-funsafe-math-optimizations|-fassociative-math|-freciprocal-math|"
+    r"-fno-signed-zeros|-fno-trapping-math|-ffp-contract=(?:fast|on)\b|-ffp-model=(?:fast|aggressive)|-fapprox-func|"
+    r"-fcx-limited-range|-mdaz-ftz|-ffp-eval-method|-mfpmath")
+FLOAT_FLAG_REQUIRED = ("-ffp-contract=off", "-fno-math-errno")
 # T010 baglama: derleme duzeninde is parcacigi kutuphanesi/bayragi yok.
 LINK_THREAD = re.compile(r"pthread|Threads::|find_package\s*\(\s*Threads|-fopenmp|openmp|\bgomp\b|-lrt\b", re.I)
 
@@ -1010,7 +1020,8 @@ def check_forbidden(results, extras, units=None):
     while qi < len(queue):
         u = queue[qi]
         qi += 1
-        tag = "T010" if THREAD_CALLS.fullmatch(u[1]) else "T011" if SIGNAL_CALLS.fullmatch(u[1]) else None
+        tag = "T010" if THREAD_CALLS.fullmatch(u[1]) else "T011" if SIGNAL_CALLS.fullmatch(u[1]) else \
+            "T012" if FENV_CALLS.fullmatch(u[1]) else None
         if tag:
             path, w = [], u
             while w is not None:
@@ -1018,7 +1029,8 @@ def check_forbidden(results, extras, units=None):
                 w = parent[w]
             path.reverse()
             r = path[0][0] or owner.get(path[0][1], "?")
-            what = "is parcacigi/surec olusturma" if tag == "T010" else "sinyal isleyicisi/sinyal"
+            what = {"T010": "is parcacigi/surec olusturma", "T011": "sinyal isleyicisi/sinyal",
+                    "T012": "kayan nokta ortamini degistirir"}[tag]
             msgs.append("%s %s: %s cagrisi (%s): %s" % (tag, r, u[1], what, " -> ".join(short_name(k[1]) for k in path)))
             continue
         for v in sorted(succ.get(u, ()), key=lambda x: (str(x[0]), x[1])):
@@ -1037,6 +1049,27 @@ def check_link_threads(texts):
             if LINK_THREAD.search(code):
                 msgs.append("T010 %s:%d: is parcacigi kutuphanesi/bayragi baglaniyor: %s" % (path, i, code.strip()[:100]))
     return msgs
+
+
+def check_float_flags(texts, sysflags):
+    """T012 derleme duzeni: texts icinde deger degistiren kayan nokta bayragi yok (yorum `#` atlanir); sysflags
+    (cmake/c_sysflags.txt metni, her derlemenin ortak listesi) FLOAT_FLAG_REQUIRED bayraklarini satir olarak icerir."""
+    msgs = []
+    for path, txt in texts:
+        for i, line in enumerate(txt.splitlines(), 1):
+            m = FLOAT_FLAG_BAD.search(line.split("#", 1)[0])
+            if m:
+                msgs.append("T012 %s:%d: deger degistiren kayan nokta bayragi %s" % (path, i, m.group(0)))
+    have = {ln.strip() for ln in sysflags.splitlines()}
+    for f in FLOAT_FLAG_REQUIRED:
+        if f not in have:
+            msgs.append("T012 cmake/c_sysflags.txt: zorunlu kayan nokta bayragi %s yok" % f)
+    return msgs
+
+
+def sysflags_text():
+    with open(os.path.join(ROOT, "cmake", "c_sysflags.txt"), errors="replace") as fh:
+        return fh.read()
 
 
 def build_texts():
@@ -1239,14 +1272,21 @@ def selftest_runtime(results, extras):
     # T010/T011: kotu fikstur dort cagri; temiz fikstur (good_loop.c, stack_ok.c) sessiz.
     mf = check_forbidden(results, extras, {fx + "runtime_bad.c"})
     got = sorted((m.split()[0], m.split()[2]) for m in mf)
-    want = [("T010", "fork"), ("T010", "pthread_create"), ("T011", "sigaction"), ("T011", "signal")]
-    rep("T010/T011 runtime_bad (pthread_create, fork, signal, sigaction)", got == want, "%s" % got)
+    want = [("T010", "fork"), ("T010", "pthread_create"), ("T011", "sigaction"), ("T011", "signal"),
+            ("T012", "_mm_setcsr"), ("T012", "fesetround")]
+    rep("T010/T011/T012 runtime_bad (pthread_create, fork, signal, sigaction, fesetround, _mm_setcsr)", got == want,
+        "%s" % got)
     mg = check_forbidden(results, extras, {fx + "good_loop.c", fx + "stack_ok.c"})
     rep("T010/T011 temiz fiksturler sessiz", not mg, "%s" % mg)
     ml = check_link_threads([("x.cmake", "target_link_libraries(x Threads::Threads)\n# -pthread yorum\n"),
                              ("y.cmake", "target_link_libraries(y m)\n")])
     rep("T010 baglama (Threads::Threads ihlal, yorum ve -lm sessiz)", len(ml) == 1 and "x.cmake:1" in ml[0], "%s" % ml)
     rep("T010 baglama: depo derleme duzeni temiz", not check_link_threads(build_texts()))
+    mt = check_float_flags([("x.cmake", "set(F \"-O2 -ffast-math\")\n# -Ofast yorum\n"), ("y.cmake", "-ffp-contract=fast\n")],
+                           "-ffp-contract=off\n")
+    rep("T012 bayrak (-ffast-math, contract=fast, eksik -fno-math-errno ihlal; yorum sessiz)",
+        len(mt) == 3 and "x.cmake:1" in mt[0] and "y.cmake:1" in mt[1] and "-fno-math-errno" in mt[2], "%s" % mt)
+    rep("T012 bayrak: depo derleme duzeni temiz", not check_float_flags(build_texts(), sysflags_text()))
     return ok[0]
 
 
@@ -1340,7 +1380,7 @@ def main(argv):
     msgs8, info8 = check_stack(results, extras, STACK_ROOT, STACK_BOUND)
     sites9 = alloc_sites(results, extras)
     rest = msgs8 + check_alloc_sites(sites9, ALLOC_SITES) + check_forbidden(results, extras) + \
-        check_link_threads(build_texts())
+        check_link_threads(build_texts()) + check_float_flags(build_texts(), sysflags_text())
     for m in rest:
         print(m)
     n += len(rest)

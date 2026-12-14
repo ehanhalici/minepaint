@@ -120,5 +120,26 @@ cat "$WORK/aa"
 if [ "$arc" -ne 0 ]; then fail=1; echo "FAIL aa_unbounded rc=$arc"; head -n 5 "$WORK/aa_err"; fi
 if grep -q '^FAIL' "$WORK/aa"; then fail=1; fi
 if [ -s "$WORK/aa_err" ]; then fail=1; echo "FAIL aa_unbounded stderr:"; head -n 5 "$WORK/aa_err"; fi
+# Capraz derleyici/optimizasyon (Faz 8.3): ayni uretilen C ve surucu gcc -O0, gcc -O2, clang -O3 -march=native ile
+# (sanitizer yok) derlenir; her ikilinin dab izi altinla bayt bayt aynidir. IEEE ikili32/64 + en yakina yuvarlama +
+# -ffp-contract=off (cmake/c_sysflags.txt; check_tailcall T012) altinda sonuc derleyiciden ve optimizasyondan bagimsizdir;
+# bu kosu o iddianin sinamasidir. ENGINE_CROSS=0 atlar (hizli yerel yineleme).
+if [ "${ENGINE_CROSS:-1}" != "0" ]; then
+  XFLAGS=(-std=gnu99 -w -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime" -I "$WORK" "${MP_SYSFLAGS[@]}")
+  for combo in "gcc -O0" "gcc -O2" "clang -O3 -march=native"; do
+    read -r xcc xopt <<< "$combo"
+    tag="$(echo "$combo" | tr -c 'A-Za-z0-9' '_')"
+    if ! $xcc "${XFLAGS[@]}" $xopt -o "$WORK/et_$tag" tests/engine/engine_trace.c "${CS[@]}" -lm > "$WORK/out_$tag" 2>&1; then
+      fail=1; echo "FAIL capraz derleme ($combo)"; head -n 10 "$WORK/out_$tag"; continue
+    fi
+    "$WORK/et_$tag" > "$WORK/trace_$tag" 2> /dev/null
+    xsha="$(sha256sum "$WORK/trace_$tag" | cut -d' ' -f1)"
+    if [ "$xsha" = "$want_sha" ]; then
+      echo "ok   engine_trace capraz ($combo): sha256 altinla ayni"
+    else
+      fail=1; echo "FAIL engine_trace capraz ($combo): sha256=$xsha (beklenen $want_sha)"
+    fi
+  done
+fi
 echo "engine_tests: fail=$fail"
 [ "$fail" -eq 0 ]

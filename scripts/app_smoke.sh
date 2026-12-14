@@ -28,6 +28,9 @@
 #      `"reason":"X"` bicimi kabul edilir), stderr'de baska satir yok, rc=0 ve cikista yazilan dosya varsayilanlarla
 #      bayt bayt ayni (gecersiz degerler uygulanmadi). Ayni satirlar + 4096 satir tavanini asan dolgu: ek olarak
 #      too_many_lines/ignore_rest ve load_truncated_earlier/keep_previous_file birer kez, dosya bayt bayt korunur
+#  (c3) kalan satir retleri (swatch rengi, active_swatch, group, negatif brush, dock, bg) ve geri yuklemede katalogda
+#       olmayan firca (session_restore brush_not_in_group): her ret tam bir kez, cikis dosyasi varsayilanlar
+#  (c4) bos HOME: session_load ve session_save no_session_path tam birer kez, rc=0
 #  (d) yazilamaz yapilandirma dizini: kayit hatasi (`open_tmp_failed`) tam bir kez loglanir, rc=0, onceki dosya
 #      degismedi, `.tmp` kalmadi (root ise atlanir: izinler etkisiz)
 #  (e) ASan + LeakSanitizer ikilisiyle hem girdisiz hem yogun girdili kosu: rc=0 (LeakSanitizer sizintida sifirdan farkli
@@ -349,6 +352,68 @@ else
   show_err defaults
 fi
 
+# ---------------------------------------------------------------------------------------------- (c3)
+# (c) disinda kalan satir retleri (ui/session.dats) + geri yukleme reti: her reason/fallback cifti TAM bir kez
+# (startup_brush iki retin ortak fallback'idir: 2), stderr'de baska satir yok, rc=0, cikista yazilan dosya varsayilanlar.
+if [ -s "$DEFAULTS" ]; then
+  HC3="$(new_home home_c3)"
+  mkdir -p "$HC3/.config/minepaint"
+  {
+    echo "swatch 3 2.0 0.1 0.1"
+    echo "active_swatch 99"
+    echo "group 99"
+    echo "brush -5"
+    echo "dock 7"
+    echo "bg 2.0 0.5 0.5"
+    echo "brush 60000"
+  } > "$(conf_of "$HC3")"
+  run_app c3 "$HC3" input_none
+  c_ok=1
+  [ "$RUN_RC" -eq 0 ] || { c_ok=0; note "rc=$RUN_RC (beklenen 0)"; }
+  for pair in swatch_color_out_of_range:default_swatch:1 active_swatch_out_of_range:no_active_swatch:1 \
+              group_out_of_range:group_classic:1 brush_index_negative:startup_brush:2 \
+              dock_side_out_of_range:dock_right:1 background_out_of_range:default_background:1 \
+              brush_not_in_group:startup_brush:2; do
+    r="${pair%%:*}"; rest="${pair#*:}"; f="${rest%%:*}"; nf_want="${rest##*:}"
+    nr="$(token_count c3 reason "$r")"; nf="$(token_count c3 fallback "$f")"
+    if [ "$nr" -ne 1 ] || [ "$nf" -ne "$nf_want" ]; then
+      c_ok=0; note "reason=$r: $nr kez, fallback=$f: $nf kez (beklenen 1/$nf_want)"
+    fi
+  done
+  [ "$(grep -c '"event":"session_restore"' "$WORK/c3.err")" -eq 1 ] || { c_ok=0; note "session_restore satiri tam bir kez degil"; }
+  nlines="$(grep -c . "$WORK/c3.err")"
+  [ "$nlines" -eq 7 ] || { c_ok=0; note "stderr $nlines satir (beklenen 7)"; }
+  cmp -s "$DEFAULTS" "$(conf_of "$HC3")" || { c_ok=0; note "cikista yazilan dosya varsayilanlardan farkli"; diff "$DEFAULTS" "$(conf_of "$HC3")" | head -n 6 | sed 's/^/       diff: /'; }
+  sanitizer_clean c3 || c_ok=0
+  if [ "$c_ok" -eq 1 ]; then
+    ok "(c3) kalan satir retleri (swatch rengi, active_swatch, group, negatif brush, dock, bg) ve brush_not_in_group: her ret tam bir kez, varsayilanlar korundu, rc=0"
+  else
+    bad "(c3) kalan satir retleri"
+    show_err c3
+  fi
+else
+  bad "(c3) kalan satir retleri: varsayilan oturum dosyasi yok"
+fi
+
+# ---------------------------------------------------------------------------------------------- (c4)
+# Bos HOME: oturum yolu kurulamaz -> session_load no_session_path/defaults ve session_save no_session_path/
+# session_not_saved TAM birer kez, stderr'de baska satir yok, rc=0.
+run_app c4 "" input_none
+c_ok=1
+[ "$RUN_RC" -eq 0 ] || { c_ok=0; note "rc=$RUN_RC (beklenen 0)"; }
+[ "$(grep -c '"event":"session_load".*"reason":"no_session_path","fallback":"defaults"' "$WORK/c4.err")" -eq 1 ] \
+  || { c_ok=0; note "session_load no_session_path/defaults tam bir kez degil"; }
+[ "$(grep -c '"event":"session_save".*"reason":"no_session_path","fallback":"session_not_saved"' "$WORK/c4.err")" -eq 1 ] \
+  || { c_ok=0; note "session_save no_session_path/session_not_saved tam bir kez degil"; }
+[ "$(grep -c . "$WORK/c4.err")" -eq 2 ] || { c_ok=0; note "stderr $(grep -c . "$WORK/c4.err") satir (beklenen 2)"; }
+sanitizer_clean c4 || c_ok=0
+if [ "$c_ok" -eq 1 ]; then
+  ok "(c4) bos HOME: session_load ve session_save no_session_path birer kez, rc=0"
+else
+  bad "(c4) bos HOME"
+  show_err c4
+fi
+
 # ---------------------------------------------------------------------------------------------- (d)
 if [ "$(id -u)" = "0" ]; then
   echo "atla (d) yazilamaz dizin: root olarak kosuluyor (dizin izinleri etkisiz)"
@@ -426,6 +491,8 @@ if grep -v -E '^\{.*"event":"[a-z0-9_]+".*\}$|(^|[ :])event=[a-z0-9_]+' "$WORK/f
 fi
 grep -Eqi '"event":"[a-z0-9_]*display[a-z0-9_]*"|event=[a-z0-9_]*display|"reason":"[a-z0-9_]*display|reason=[a-z0-9_]*display' "$WORK/f.err" \
   || { f_ok=0; note "ekran (display) olayi/nedeni yok"; }
+[ "$(grep -c '"event":"x11_display","status":"failed","reason":"open_failed"' "$WORK/f.err")" -eq 1 ] \
+  || { f_ok=0; note "x11_display/open_failed tam bir kez degil"; }
 sanitizer_clean f || f_ok=0
 if [ "$f_ok" -eq 1 ]; then
   ok "(f) ekran yok: yapilandirilmis basarisizlik, rc=1"

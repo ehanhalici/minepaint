@@ -68,8 +68,19 @@ if ! clang "${CFLAGS[@]}" -Werror -c -o "$WORK/harness.o" tests/x11/xi2_harness.
      "-DXI2_DL_XI2=$DL_XI2" "-DXI2_DL_INPUT=$DL_INPUT" > "$WORK/out" 2>&1; then
   echo "FAIL tests/x11/xi2_harness.c: clang"; head -n 30 "$WORK/out"; exit 1
 fi
+# xlib_copy birimi (TEK memcpy baglamasi) ayri derlenir: memcpy -> xi2_test_memcpy (kosum dosyasinda; gercek kopya,
+# senaryo (u) icin secilen boyutta hedef disi donus). Derleyicinin yerlesik memcpy'si donusu hedef sayar: CopyOdd yolu
+# (xi2_scan / xi2_raw_event unexpected_return) yalniz bu adla sinanabilir. Diger birimler degismez.
+XC_C=""
+for c in "${CS[@]}"; do case "$c" in */xlib_copy_dats.c) XC_C="$c" ;; esac; done
+if [ -z "$XC_C" ] || ! clang "${CFLAGS[@]}" -w -Dmemcpy=xi2_test_memcpy -c -o "$WORK/xlib_copy.o" "$XC_C" \
+     > "$WORK/out" 2>&1; then
+  echo "FAIL xlib_copy_dats.c: clang (-Dmemcpy=xi2_test_memcpy)"; head -n 20 "$WORK/out"; exit 1
+fi
+CS_LINK=()
+for c in "${CS[@]}"; do [ "$c" = "$XC_C" ] || CS_LINK+=("$c"); done
 # -lX11/-lXi YOK: tanimsiz X simgesi baglamada hata verir (sahte tam olmali). -lm surucunun kendi libm cagrisi icindir.
-if ! clang "${CFLAGS[@]}" -w -o "$WORK/xi2_harness" "$WORK/harness.o" "${CS[@]}" -lm \
+if ! clang "${CFLAGS[@]}" -w -o "$WORK/xi2_harness" "$WORK/harness.o" "$WORK/xlib_copy.o" "${CS_LINK[@]}" -lm \
      > "$WORK/out" 2>&1; then
   echo "FAIL baglama"; grep -E "error|undefined" "$WORK/out" | head -n 20; exit 1
 fi

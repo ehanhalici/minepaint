@@ -89,6 +89,7 @@ if command -v clang > /dev/null 2>&1; then
 fi
 
 # G27 negatif tip testleri + G13/G20 calisma zamani durma testleri.
+run_gate "log satiri envanteri (scripts/check_log_inventory.py)" python3 scripts/check_log_inventory.py
 run_gate "sayac tablosu (scripts/check_counters.py; sayac yalniz iner)" python3 scripts/check_counters.py "${STRICT_FLAG[@]}"
 run_gate "negatif testler (scripts/negative_tests.sh)" bash scripts/negative_tests.sh
 # Bellek testleri: uygulama ile ayni bayraklar (ATS libc ayiricisi) + ASan/LeakSanitizer: dengeli program temiz, sizinti
