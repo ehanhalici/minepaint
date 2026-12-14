@@ -1,7 +1,9 @@
 /* tests/proofs/nzfloat.c
    src/sys/nzfloat.dats kurucularinin son kosullari, patsopt'un URETTIGI C uzerinde (bu dosya uretilen birimi
-   dogrudan #include eder; ayna yok). Her girdi tum bit desenlerinde belirlenimsizdir; yalniz ATS imzasindaki tip
-   degismezi varsayilir (her islevde yorumda yazili). FLit literal argumani: tablo etiketi i (0 <= i < FLIT_COUNT;
+   dogrudan #include eder; ayna yok). Sinifli float donduren kurucularin SINIF iddiasi (sonuc NzF/PosF/UnitF/NnF
+   degismezi) burada degil, imzadan uretilen tests/proofs/gen_class_nzfloat.c'dedir (scripts/gen_class_harness.py;
+   proofs.list `cls.*`); burada yalniz ek ozellikler (NaN degil, kesinlik, bool <-> karsilastirma, kol degeri) kalir.
+   Her girdi tum bit desenlerinde belirlenimsizdir; yalniz ATS imzasindaki tip degismezi varsayilir (her islevde yorumda yazili). FLit literal argumani: tablo etiketi i (0 <= i < FLIT_COUNT;
    FLit(n, d) tipinin tum degerleri) ve imzanin statik kisiti (n > 0, n >= 0, n1*d2 < n2*d1) FLIT_NUM/FLIT_DEN
    uzerinden. */
 #include "proof.h"
@@ -9,7 +11,6 @@
 
 typedef __typeof__(S_posf_gt_test(0.0f, TAG(0))) bool_nzf;
 typedef __typeof__(S_float_trunc_try(0.0f, 0)) bool_int;
-typedef __typeof__(S_posf_plus_half(1.0f, 1.0f)) flt_nzf;
 typedef __typeof__(S_dbl_range_div(0.0, 0.0)) range_dbl;
 
 static unsigned lit_any(void) {
@@ -26,11 +27,6 @@ static unsigned lit_nat(void) { /* {n:nat}{d:pos} */
   unsigned i = lit_any();
   MP_ASSUME_TYPE(FLIT_NUM[i] >= 0);
   return i;
-}
-static float nzf_pos(void) { /* NzF(s), s >= 1: zayif olan s = 1 degismezi (s >= 2 bunu da saglar) */
-  float x = nondet_float();
-  MP_ASSUME_TYPE(inv_pos(x));
-  return x;
 }
 
 /* ---- Literal tablosu (G03f'in ispat ikizi) ----
@@ -96,117 +92,34 @@ void p_flit_order(void) {
   MP_END();
 }
 
-void p_posf_lit(void) { /* {n,d:pos} -> NzF(1) */
+void p_posf_lit(void) { /* {n,d:pos}; sinif NzF(1): cls.posf_lit */
   unsigned i = lit_pos();
   float r = S_posf_lit(TAG(i));
-  MP_CHECK(inv_pos(r) && !f_isnan(r), "posf_lit: NzF(1), NaN degil");
+  MP_CHECK(!f_isnan(r), "posf_lit: NaN degil");
   MP_END();
 }
 
-void p_posf_of_pos(void) { /* {n:pos | n <= 2^24} -> NzF(2), kesin */
+void p_posf_of_pos(void) { /* {n:pos | n <= 2^24}; sinif NzF(2): cls.posf_of_pos */
   int n = nondet_int();
   MP_ASSUME_TYPE(n >= 1 && n <= 16777216);
   float r = S_posf_of_pos(n);
-  MP_CHECK(inv_geone(r) && !f_isnan(r), "posf_of_pos: NzF(2), NaN degil");
+  MP_CHECK(!f_isnan(r), "posf_of_pos: NaN degil");
   MP_CHECK((double)r == (double)n, "posf_of_pos: donusum kesin");
   MP_END();
 }
 
-void p_posf_floor(void) { /* x: float (her deger), lo: {n,d:pos} -> NzF(1) */
-  float x = nondet_float();
-  unsigned i = lit_pos();
-  MP_CHECK(inv_pos(S_posf_floor(x, TAG(i))), "posf_floor: NzF(1)");
-  MP_END();
-}
-
-void p_geone_floor(void) {
-  float x = nondet_float();
-  MP_CHECK(inv_geone(S_geone_floor(x)), "geone_floor: NzF(2)");
-  MP_END();
-}
-
-void p_posf_cap(void) { /* x: NzF(s>=1), hi: {n,d:pos} -> NzF(1) */
-  float x = nzf_pos();
-  unsigned i = lit_pos();
-  MP_CHECK(inv_pos(S_posf_cap(x, TAG(i))), "posf_cap: NzF(1)");
-  MP_END();
-}
-
-void p_posf_clamp(void) { /* x: float, lo, hi: {n,d:pos} -> NzF(1) */
-  float x = nondet_float();
-  unsigned i = lit_pos(), j = lit_pos();
-  MP_CHECK(inv_pos(S_posf_clamp(x, TAG(i), TAG(j))), "posf_clamp: NzF(1)");
-  MP_END();
-}
-
-void p_posf_span(void) { /* {d1,d2:pos | n1*d2 < n2*d1} -> NzF(1) */
+void p_posf_span(void) { /* {d1,d2:pos | n1*d2 < n2*d1}; sinif NzF(1): cls.posf_span */
   unsigned i = lit_any(), j = lit_any();
   MP_ASSUME_TYPE((__int128)FLIT_NUM[i] * FLIT_DEN[j] < (__int128)FLIT_NUM[j] * FLIT_DEN[i]);
   float r = S_posf_span(TAG(i), TAG(j));
-  MP_CHECK(inv_pos(r) && !f_isnan(r), "posf_span: NzF(1), NaN degil");
+  MP_CHECK(!f_isnan(r), "posf_span: NaN degil");
   MP_END();
 }
 
-void p_geone_affine(void) { /* a: NzF(s1>=1), x: NzF(s2>=2) -> NzF(2) */
-  float a = nzf_pos();
-  float x = nondet_float();
-  MP_ASSUME_TYPE(inv_geone(x));
-  MP_CHECK(inv_geone(S_geone_affine(a, x)), "geone_affine: NzF(2)");
-  MP_END();
-}
-
-void p_unitf_clamp(void) {
-  float x = nondet_float();
-  MP_CHECK(inv_unit(S_unitf_clamp(x)), "unitf_clamp: UnitF");
-  MP_END();
-}
-
-void p_nnf_floor0(void) {
-  float x = nondet_float();
-  MP_CHECK(inv_nn(S_nnf_floor0(x)), "nnf_floor0: NnF");
-  MP_END();
-}
-
-void p_nnf_abs(void) { /* x: her float -> NnF */
-  float x = nondet_float();
-  MP_CHECK(inv_nn(S_nnf_abs(x)), "nnf_abs: NnF");
-  MP_END();
-}
-
-void p_posf_lit_plus(void) { /* l: {n,d:pos}, x: NnF -> NzF(1) */
-  unsigned i = lit_pos();
-  float x = nondet_float();
-  MP_ASSUME_TYPE(inv_nn(x));
-  MP_CHECK(inv_pos(S_posf_lit_plus(TAG(i), x)), "posf_lit_plus: NzF(1)");
-  MP_END();
-}
-
-void p_posf_ratio(void) { /* a, b: NzF(s>=1) -> NnF; bolen sifir degil (--float-div-by-zero-check) */
-  float a = nzf_pos(), b = nzf_pos();
-  MP_CHECK(inv_nn(S_posf_ratio(a, b)), "posf_ratio: NnF");
-  MP_END();
-}
-
-void p_posf_aa_opt(void) { /* r: NzF(s>=1), h: UnitF -> NzF(1); ic bolen 2.0f */
-  float r = nzf_pos();
-  float h = nondet_float();
-  MP_ASSUME_TYPE(inv_unit(h));
-  MP_CHECK(inv_pos(S_posf_aa_opt(r, h)), "posf_aa_opt: NzF(1)");
-  MP_END();
-}
-
-void p_posf_plus_half(void) { /* a, m: NzF(s>=1) -> @(float, NzF(1)) */
-  float a = nzf_pos(), m = nzf_pos();
-  flt_nzf r = S_posf_plus_half(a, m);
-  MP_CHECK(inv_pos(r.atslab__1), "posf_plus_half: ikinci bilesen NzF(1)");
-  MP_END();
-}
-
-void p_posf_gt_test(void) { /* {n:nat}{d:pos}; iki kolda da NzF(1); dogru kolda deger x */
+void p_posf_gt_test(void) { /* {n:nat}{d:pos}; dogru kolda deger x (iki kolda NzF(1): cls.posf_gt_test) */
   float x = nondet_float();
   unsigned i = lit_nat();
   bool_nzf r = S_posf_gt_test(x, TAG(i));
-  MP_CHECK(inv_pos(r.atslab__1), "posf_gt_test: NzF(1)");
   MP_CHECK(r.atslab__0 == (x > S_flit_val(TAG(i))), "posf_gt_test: bool == (x > k)");
   MP_CHECK(!r.atslab__0 || f_bits(r.atslab__1) == f_bits(x), "posf_gt_test: dogru kolda x");
   MP_END();
@@ -216,7 +129,6 @@ void p_posf_le_test(void) { /* {n:nat}{d:pos} */
   float x = nondet_float();
   unsigned i = lit_nat();
   bool_nzf r = S_posf_le_test(x, TAG(i));
-  MP_CHECK(inv_pos(r.atslab__1), "posf_le_test: NzF(1)");
   MP_CHECK(r.atslab__0 == (x <= S_flit_val(TAG(i))), "posf_le_test: bool == (x <= k)");
   MP_CHECK(r.atslab__0 || f_bits(r.atslab__1) == f_bits(x), "posf_le_test: yanlis kolda x");
   MP_END();
@@ -226,7 +138,6 @@ void p_posf_lt_test(void) { /* {n,d:pos} */
   float x = nondet_float();
   unsigned i = lit_pos();
   bool_nzf r = S_posf_lt_test(x, TAG(i));
-  MP_CHECK(inv_pos(r.atslab__1), "posf_lt_test: NzF(1)");
   MP_CHECK(r.atslab__0 == (x < S_flit_val(TAG(i))), "posf_lt_test: bool == (x < k)");
   MP_CHECK(r.atslab__0 || f_bits(r.atslab__1) == f_bits(x), "posf_lt_test: yanlis kolda x");
   MP_END();
@@ -235,7 +146,6 @@ void p_posf_lt_test(void) { /* {n,d:pos} */
 void p_nzf_eq0_test(void) {
   float x = nondet_float();
   bool_nzf r = S_nzf_eq0_test(x);
-  MP_CHECK(inv_nz(r.atslab__1), "nzf_eq0_test: NzF(0)");
   MP_CHECK(r.atslab__0 == (x == 0.0f), "nzf_eq0_test: bool == (x = 0)");
   MP_END();
 }
@@ -243,7 +153,6 @@ void p_nzf_eq0_test(void) {
 void p_nzf_diff_test(void) { /* olgu (a): x0 != x1 -> x1 - x0 != 0 (alt normaller acik) */
   float x1 = nondet_float(), x0 = nondet_float();
   bool_nzf r = S_nzf_diff_test(x1, x0);
-  MP_CHECK(inv_nz(r.atslab__1), "nzf_diff_test: NzF(0)");
   MP_CHECK(r.atslab__0 == (x0 == x1), "nzf_diff_test: bool == (x0 = x1)");
   MP_END();
 }
@@ -267,20 +176,6 @@ void p_dlit_div(void) { /* {n,d:pos} */
   unsigned i = lit_pos();
   double r = S_dlit_div(a, TAG(i));
   (void)r;
-  MP_END();
-}
-
-void p_unitf_compl(void) { /* h: UnitF */
-  float h = nondet_float();
-  MP_ASSUME_TYPE(inv_unit(h));
-  MP_CHECK(inv_unit(S_unitf_compl(h)), "unitf_compl: 1 - h UnitF");
-  MP_END();
-}
-
-void p_unitf_recip(void) { /* d: NzF(s), s >= 2; bolme sifira bolme denetimi (--float-div-by-zero-check) altinda */
-  float d = nondet_float();
-  MP_ASSUME_TYPE(inv_geone(d));
-  MP_CHECK(inv_unit(S_unitf_recip(d)), "unitf_recip: 1 / d UnitF");
   MP_END();
 }
 

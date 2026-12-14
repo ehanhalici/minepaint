@@ -1,36 +1,48 @@
 # tests/proofs/proofs.list: ad | kosum | giris | ek birimler | ek CBMC bayraklari | ozellik
+# >>> uretildi: scripts/gen_class_harness.py (ELLE DUZENLEMEYIN; kaynak src/sys/nzfloat.sats sha256 5d71cd0ee228725b, src/sys/fmath.sats sha256 fd5623328eb09ce7)
+# sinifli float kurucularinin sinif ispatlari: tests/proofs/gen_class_*.c
+cls.posf_lit|gen_class_nzfloat.c|g_posf_lit|src/sys/fmath.dats|| posf_lit(l: FLit(n, d); n > 0, d > 0): NzF(1) [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.posf_of_pos|gen_class_nzfloat.c|g_posf_of_pos|src/sys/fmath.dats|| posf_of_pos(n: int(n); n > 0, n <= 16777216): NzF(2) [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.posf_floor|gen_class_nzfloat.c|g_posf_floor|src/sys/fmath.dats|| posf_floor(x: float, lo: FLit(n, d); n > 0, d > 0): NzF(1) [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.geone_floor|gen_class_nzfloat.c|g_geone_floor|src/sys/fmath.dats|| geone_floor(x: float): NzF(2) [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.posf_cap|gen_class_nzfloat.c|g_posf_cap|src/sys/fmath.dats|| posf_cap(x: NzF(1), hi: FLit(n, d); n > 0, d > 0): NzF(1) [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.posf_clamp|gen_class_nzfloat.c|g_posf_clamp|src/sys/fmath.dats|| posf_clamp(x: float, lo: FLit(n1, d1), hi: FLit(n2, d2); n1 > 0, d1 > 0, n2 > 0, d2 > 0): NzF(1) [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.posf_span|gen_class_nzfloat.c|g_posf_span|src/sys/fmath.dats|| posf_span(lo: FLit(n1, d1), hi: FLit(n2, d2); d1 > 0, d2 > 0, n1 * d2 < n2 * d1): NzF(1) [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.geone_affine|gen_class_nzfloat.c|g_geone_affine|src/sys/fmath.dats|| geone_affine(a: NzF(1), x: NzF(2)): NzF(2) [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.unitf_clamp|gen_class_nzfloat.c|g_unitf_clamp|src/sys/fmath.dats|| unitf_clamp(x: float): UnitF [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.nnf_floor0|gen_class_nzfloat.c|g_nnf_floor0|src/sys/fmath.dats|| nnf_floor0(x: float): NnF [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.unitf_compl|gen_class_nzfloat.c|g_unitf_compl|src/sys/fmath.dats|| unitf_compl(h: UnitF): UnitF [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.unitf_recip|gen_class_nzfloat.c|g_unitf_recip|src/sys/fmath.dats|| unitf_recip(d: NzF(2)): UnitF [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.nnf_abs|gen_class_nzfloat.c|g_nnf_abs|src/sys/fmath.dats|| nnf_abs(x: float): NnF [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.posf_lit_plus|gen_class_nzfloat.c|g_posf_lit_plus|src/sys/fmath.dats|| posf_lit_plus(l: FLit(n, d), x: NnF; n > 0, d > 0): NzF(1) [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.posf_ratio|gen_class_nzfloat.c|g_posf_ratio|src/sys/fmath.dats|| posf_ratio(a: NzF(1), b: NzF(1)): NnF [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.posf_aa_opt|gen_class_nzfloat.c|g_posf_aa_opt|src/sys/fmath.dats|| posf_aa_opt(r: NzF(1), h: UnitF): NzF(1) [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.posf_plus_half|gen_class_nzfloat.c|g_posf_plus_half|src/sys/fmath.dats|| posf_plus_half(a: NzF(1), m: NzF(1)): bilesen 1 NzF(1) [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.posf_gt_test|gen_class_nzfloat.c|g_posf_gt_test|src/sys/fmath.dats|| posf_gt_test(x: float, k: FLit(n, d); n >= 0, d > 0): bilesen 1 NzF(1) [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.posf_le_test|gen_class_nzfloat.c|g_posf_le_test|src/sys/fmath.dats|| posf_le_test(x: float, k: FLit(n, d); n >= 0, d > 0): bilesen 1 NzF(1) [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.posf_lt_test|gen_class_nzfloat.c|g_posf_lt_test|src/sys/fmath.dats|| posf_lt_test(x: float, k: FLit(n, d); n > 0, d > 0): bilesen 1 NzF(1) [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.nzf_eq0_test|gen_class_nzfloat.c|g_nzf_eq0_test|src/sys/fmath.dats|| nzf_eq0_test(x: float): bilesen 1 NzF(0) [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.nzf_diff_test|gen_class_nzfloat.c|g_nzf_diff_test|src/sys/fmath.dats|| nzf_diff_test(x1: float, x0: float): bilesen 1 NzF(0) [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+cls.powf_unit|gen_class_fmath.c|g_powf_unit|src/sys/nzfloat.dats|| powf_unit(b: UnitF, e: UnitF): UnitF [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
+# <<< uretildi: scripts/gen_class_harness.py
 # --- sys/nzfloat.dats: FLit literal tablosu ve NzF kurucularinin son kosullari (uretilen C) ---
 nzf.flit_values|nzfloat.c|p_flit_values|src/sys/fmath.dats|| FLit: her flit_val/flit_dval kolu n/d'nin binary32/binary64 en yakina yuvarlamasi, isaret n'ninki
 nzf.flit_order|nzfloat.c|p_flit_order|src/sys/fmath.dats|| FLit: tablo tam deger, binary32 ve binary64'te kesin artan
-nzf.posf_lit|nzfloat.c|p_posf_lit|src/sys/fmath.dats|| posf_lit{n,d:pos}: NzF(1), NaN degil
-nzf.posf_of_pos|nzfloat.c|p_posf_of_pos|src/sys/fmath.dats|| posf_of_pos{1<=n<=2^24}: NzF(2), NaN degil, donusum kesin
-nzf.posf_floor|nzfloat.c|p_posf_floor|src/sys/fmath.dats|| posf_floor(x: her float, lo>0): NzF(1)
-nzf.geone_floor|nzfloat.c|p_geone_floor|src/sys/fmath.dats|| geone_floor(x: her float): NzF(2)
-nzf.posf_cap|nzfloat.c|p_posf_cap|src/sys/fmath.dats|| posf_cap(x: NzF(>=1), hi>0): NzF(1)
-nzf.posf_clamp|nzfloat.c|p_posf_clamp|src/sys/fmath.dats|| posf_clamp(x: her float, lo>0, hi>0): NzF(1)
-nzf.posf_span|nzfloat.c|p_posf_span|src/sys/fmath.dats|| posf_span(lo<hi tam degerde): NzF(1), NaN degil
-nzf.geone_affine|nzfloat.c|p_geone_affine|src/sys/fmath.dats|| geone_affine(a: NzF(>=1), x: NzF(>=2)): NzF(2)
-nzf.unitf_clamp|nzfloat.c|p_unitf_clamp|src/sys/fmath.dats|| unitf_clamp(x: her float): UnitF ([0,1] ya da NaN)
-nzf.nnf_floor0|nzfloat.c|p_nnf_floor0|src/sys/fmath.dats|| nnf_floor0(x: her float): NnF (>=0 ya da NaN)
-nzf.nnf_abs|nzfloat.c|p_nnf_abs|src/sys/fmath.dats|| nnf_abs(x: her float): NnF (>=0 ya da NaN)
-nzf.posf_lit_plus|nzfloat.c|p_posf_lit_plus|src/sys/fmath.dats|| posf_lit_plus(l: n,d>0, x: NnF): NzF(1)
-nzf.posf_ratio|nzfloat.c|p_posf_ratio|src/sys/fmath.dats|| posf_ratio(a, b: NzF(>=1)): NnF; bolen sifir degil
-nzf.posf_aa_opt|nzfloat.c|p_posf_aa_opt|src/sys/fmath.dats|| posf_aa_opt(r: NzF(>=1), h: UnitF): NzF(1); ic bolme sifira degil
-nzf.posf_plus_half|nzfloat.c|p_posf_plus_half|src/sys/fmath.dats|| posf_plus_half(a, m: NzF(>=1)): ikinci bilesen NzF(1); ic bolme sifira degil
-nzf.posf_gt_test|nzfloat.c|p_posf_gt_test|src/sys/fmath.dats|| posf_gt_test(x, k>=0): iki kolda NzF(1), bool == (x > k), dogru kolda x
-nzf.posf_le_test|nzfloat.c|p_posf_le_test|src/sys/fmath.dats|| posf_le_test(x, k>=0): iki kolda NzF(1), bool == (x <= k), yanlis kolda x
-nzf.posf_lt_test|nzfloat.c|p_posf_lt_test|src/sys/fmath.dats|| posf_lt_test(x, k>0): iki kolda NzF(1), bool == (x < k), yanlis kolda x
-nzf.nzf_eq0_test|nzfloat.c|p_nzf_eq0_test|src/sys/fmath.dats|| nzf_eq0_test(x): NzF(0), bool == (x = 0)
-nzf.nzf_diff_test|nzfloat.c|p_nzf_diff_test|src/sys/fmath.dats|| nzf_diff_test(x1, x0): NzF(0) (olgu (a)), bool == (x0 = x1)
+nzf.posf_lit|nzfloat.c|p_posf_lit|src/sys/fmath.dats|| posf_lit{n,d:pos}: NaN degil (sinif: cls.posf_lit)
+nzf.posf_of_pos|nzfloat.c|p_posf_of_pos|src/sys/fmath.dats|| posf_of_pos{1<=n<=2^24}: NaN degil, donusum kesin (sinif: cls.posf_of_pos)
+nzf.posf_span|nzfloat.c|p_posf_span|src/sys/fmath.dats|| posf_span(lo<hi tam degerde): NaN degil (sinif: cls.posf_span)
+nzf.posf_gt_test|nzfloat.c|p_posf_gt_test|src/sys/fmath.dats|| posf_gt_test(x, k>=0): bool == (x > k), dogru kolda x (iki kolda sinif: cls.posf_gt_test)
+nzf.posf_le_test|nzfloat.c|p_posf_le_test|src/sys/fmath.dats|| posf_le_test(x, k>=0): bool == (x <= k), yanlis kolda x (iki kolda sinif: cls.posf_le_test)
+nzf.posf_lt_test|nzfloat.c|p_posf_lt_test|src/sys/fmath.dats|| posf_lt_test(x, k>0): bool == (x < k), yanlis kolda x (iki kolda sinif: cls.posf_lt_test)
+nzf.nzf_eq0_test|nzfloat.c|p_nzf_eq0_test|src/sys/fmath.dats|| nzf_eq0_test(x): bool == (x = 0) (sinif NzF(0): cls.nzf_eq0_test)
+nzf.nzf_diff_test|nzfloat.c|p_nzf_diff_test|src/sys/fmath.dats|| nzf_diff_test(x1, x0): bool == (x0 = x1) (sinif NzF(0), olgu (a): cls.nzf_diff_test)
 nzf.nzf_val|nzfloat.c|p_nzf_val|src/sys/fmath.dats|| nzf_val: bit bit kimlik
 nzf.nzf_div|nzfloat.c|p_nzf_div|src/sys/fmath.dats|| nzf_div(a, b: NzF(>=0)): bolen hic +-0 degil
 nzf.dlit_div|nzfloat.c|p_dlit_div|src/sys/fmath.dats|| dlit_div(a: her double, l: n>0): bolen hic +-0 degil
 nzf.dbl_range_div|nzfloat.c|p_dbl_range_div|src/sys/fmath.dats|| dbl_range_div(her num, range): bolen hic +-0 degil, kol <-> sinif (<=0 / >0 / NaN), range<=0 kolunda sonuc num, NaN kolunda NaN
-nzf.unitf_compl|nzfloat.c|p_unitf_compl|src/sys/fmath.dats|| unitf_compl(h: UnitF): 1 - h UnitF
-nzf.unitf_recip|nzfloat.c|p_unitf_recip|src/sys/fmath.dats|| unitf_recip(d: NzF(s>=2)): 1 / d UnitF, sifira bolme yok
 fmath.floorf_exact|fmath_exact.c|p_floorf_exact|src/sys/fmath.dats|| fm_floorf(her float): IEEE floor (tamsayi, r <= x < r + 1, isaret, +-inf, NaN)
 fmath.fabsf_exact|fmath_exact.c|p_fabsf_exact|src/sys/fmath.dats|| fm_fabsf(her float): NaN degilse tam |x| (+-0 -> +0, +-inf -> +inf), NaN -> NaN
-fmath.powf_unit|fmath_exact.c|p_powf_unit|src/sys/nzfloat.dats,src/sys/fmath.dats|| powf_unit(b, e: UnitF): sonuc UnitF; kollar bit bit (b = 1 ya da e = +-0 -> 1, e = 1 -> b, NaN -> NaN, b = +-0 -> +0) [SINIR: genel kolun (0 < b, e < 1) NaN'sizligi ve sadikligi (< 1 ulp) CBMC'de bitmedi (3000 sn); el argumani sys/fmath.dats powf_unit yorumu (CORE-MATH log/exp hizli yol sinirlari: toplam < 2^-31 goreli), MPFR RNDD/RNDU testi tests/fmath]
+fmath.powf_unit|fmath_exact.c|p_powf_unit|src/sys/nzfloat.dats,src/sys/fmath.dats|| powf_unit(b, e: UnitF): kollar bit bit (b = 1 ya da e = +-0 -> 1, e = 1 -> b, NaN -> NaN, b = +-0 -> +0) [SINIR: genel kolun (0 < b, e < 1) NaN'sizligi ve sadikligi (< 1 ulp) CBMC'de bitmedi (3000 sn); el argumani sys/fmath.dats powf_unit yorumu (CORE-MATH log/exp hizli yol sinirlari: toplam < 2^-31 goreli), MPFR RNDD/RNDU testi tests/fmath] (sinif UnitF: cls.powf_unit)
 fmath.hypotf_special|fmath_exact.c|p_hypotf_special|src/sys/nzfloat.dats,src/sys/fmath.dats|| fm_hypotf: bir arguman +-inf -> +inf (digeri NaN olsa da), degilse NaN -> NaN [SINIR: sonlu kolun dogru yuvarlamasi CBMC'de bitmedi (uctan uca tam tamsayi denetleyicisi 3000 sn, us bantlari ve tek kare lemmasi 1200 sn); MPFR testiyle sinanan]
 fmath.fmod_up_step|fmath_fmod.c|p_fmod_up_step|src/sys/nzfloat.dats|--unwind 3| fm_fmodf yukari evre adimi (fmod_up, j = 299): 2 t <= r ise tek kesin ikileme, degilse dur [SINIR: adim lemmasi; zincir fmath_fmod.c basligindaki el tumevarimi (en cok 277 adim)]
 fmath.fmod_dn_base|fmath_fmod.c|p_fmod_dn_base|src/sys/nzfloat.dats|--unwind 3| fm_fmodf asagi evre son adimi (fmod_dn, j = 0): 0 <= r < 2 t iken r >= t ise r - t TAM (Sterbenz), sonuc [0, t) [SINIR: adim lemmasi; tumevarim el argumani]

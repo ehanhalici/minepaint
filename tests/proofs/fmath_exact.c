@@ -7,7 +7,7 @@
    fm_fabsf: NaN olmayan x icin r = |x| tam (bitler x & 0x7fffffff: +-0 -> +0, +-inf -> +inf); NaN -> NaN (isaret
      belirsiz).
    powf_unit (alan: b, e UnitF = [0, 1] ya da NaN): kollar bit bit (b = 1 ya da e = +-0 -> 1; e = 1 -> b; NaN -> NaN;
-     b = +-0 -> +0) ve sinif (sonuc [0, 1] ya da NaN). Genel kolun (0 < b < 1, 0 < e < 1: log/exp cekirdekleri) NaN'sizligi
+     b = +-0 -> +0); sinif (sonuc [0, 1] ya da NaN) imzadan uretilen gen_class_fmath.c g_powf_unit'tedir (cls.powf_unit). Genel kolun (0 < b < 1, 0 < e < 1: log/exp cekirdekleri) NaN'sizligi
      ve b <= r <= 1 iddiasi CBMC'de 3000 sn'de bitmedi; sadiklik (< 1 ulp) CBMC'de ifade edilemez (gercek log/exp yok):
      el argumani sys/fmath.dats powf_unit yorumunda, olcum tests/fmath (MPFR RNDD/RNDU).
    fm_hypotf ozel kollari: bir arguman +-inf -> +inf (digeri NaN olsa da), degilse NaN -> NaN. Sonlu kolun dogru
@@ -61,7 +61,6 @@ void p_powf_unit(void) {
   float b = nondet_float(), e = nondet_float();
   MP_ASSUME_TYPE(inv_unit(b) && inv_unit(e));
   float r = S_powf_unit(b, e);
-  MP_CHECK(inv_unit(r), "sonuc UnitF");
   if (b == 1.0f || e == 0.0f)
     MP_CHECK(f_bits(r) == 0x3f800000u, "pow(1, e) = pow(b, +-0) = 1 (NaN arguman olsa da)");
   else if (e == 1.0f)

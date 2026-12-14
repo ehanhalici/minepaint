@@ -1,20 +1,30 @@
 #!/usr/bin/env python3
-"""Tip/ispat koprusu kapsam kapisi (sinifli float: NzF/PosF/UnitF/NnF donduren her kurucu, src/sys/{nzfloat,fmath}.sats):
-  K001 kurucunun tests/proofs/proofs.list'te kosumu yok (giris sutunu `p_<ad>`).
-  K002 kosumun govdesi (harness dosyasinda `void p_<ad>(void) {` .. `}`) donus sinifinin degismezini o islevin sonucu
+"""Tip/ispat koprusu kapsam kapisi (sinifli float: NzF/PosF/UnitF/NnF donduren her kurucu, src/sys/{nzfloat,fmath}.sats).
+Sinif kosumlari imzadan URETILIR (scripts/gen_class_harness.py: tests/proofs/gen_class_<kok>.c ve proofs.list'in
+`# >>> uretildi` blogundaki `cls.<ad>` satirlari); elle yazilmis kosumlar yalniz ek ozellik tasir.
+  K001 kurucunun tests/proofs/proofs.list'te sinif kosumu yok (giris sutunu `g_<ad>`).
+  K002 kosumun govdesi (harness dosyasinda `void g_<ad>(void) {` .. `}`) donus sinifinin degismezini o islevin sonucu
        uzerinde iddia etmiyor: bir MP_CHECK satirinda `inv_<sinif>(S_<ad>(...))` ya da `v = S_<ad>(...)` atanan v icin
        `inv_<sinif>(v)` (demette sinifli bilesen `v.atslab__k`). Sinif -> degismez (tests/proofs/proof.h): NzF(0) inv_nz,
        NzF(1)/PosF inv_pos, NzF(2) inv_geone, UnitF/NzF(~1) inv_unit, NnF/NzF(~2) inv_nn. Daha guclu sinif da kabul
        (STRONGER: geone -> pos -> nz, pos -> nn, unit -> nn). Yanlis sinif iddiasi ve hic iddia olmamasi ayni kimlik.
   K003 istisna tablosu (EXCEPTIONS: kurucu -> gerekce; yalniz kuculur) bayat: kurucu yok ya da kosum artik eslesiyor.
+  K004 uretilmis dosya bayat: gen_class_<kok>.c ya da proofs.list uretilmis blogu yeniden uretimle (.sats'in bugunku
+       imzalari) bayt bayt ayni degil (.sats degisti ama yeniden uretilmedi, ya da uretilmis metin elle duzenlendi) ya da
+       uretici imzayi cevirmeyi reddetti (desteklenmeyen bicim).
+K001/K002 kendi (ureticiden bagimsiz) donus sinifi ayristiricisiyla uretilmis kosumu capraz denetler: uretici hatasi
+(yanlis sinif yazan) K004'te gorunmez, K002'de gorunur.
 Bayat proofs.list satiri burada denetlenmez: kosumu olmayan satiri tests/proofs/run.sh zaten reddeder.
 Tarama: `fun` bildirimleri; donus tipi son `:<...>` etiketinden sonraki kisimdir. Metin duzeyindedir: iddianin dogrulugu
 CBMC'nindir, bu kapi iddianin VAR ve dogru sinifta oldugunu zorlar.
-Kullanim: python3 scripts/check_proof_coverage.py [--selftest]
+Kullanim: python3 scripts/check_proof_coverage.py [--selftest]  (--selftest gen_class_harness fiksturlerini de kosar)
 """
 import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gen_class_harness  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SATS = ("src/sys/nzfloat.sats", "src/sys/fmath.sats")
@@ -43,7 +53,7 @@ def classed_ctors(text, with_class=False):
         tags = list(re.finditer(r":<[^>]*>", decl))
         if not tags:
             continue
-        ret = decl[tags[-1].end():].split("=", 1)[0]
+        ret = re.split(r"(?<![<>=!])=(?!=)", decl[tags[-1].end():], maxsplit=1)[0]
         if CLASS.search(ret):
             out.append((m.group(1),) + ret_class(ret) if with_class else m.group(1))
     return out
@@ -102,7 +112,7 @@ def check(ctors, entries, read=None, exceptions=None):
     exceptions = EXCEPTIONS if exceptions is None else exceptions
     errs, matched = [], set()
     for fn, inv, comp in ctors:
-        ent = "p_" + fn
+        ent = "g_" + fn
         if ent not in entries:
             errs.append("K001 %s: %s sinifli float donduruyor, %s'te %s kosumu yok" % (LIST, fn, LIST, ent))
             continue
@@ -128,6 +138,16 @@ def check(ctors, entries, read=None, exceptions=None):
     return errs
 
 
+def stale(read):
+    """K004: uretilmis dosyalar yeniden uretimle ayni mi (read: kok-goreli yol -> metin)"""
+    try:
+        bad = gen_class_harness.stale(read)
+    except gen_class_harness.GenError as e:
+        return ["K004 scripts/gen_class_harness.py: imza cevrilemedi: %s" % e]
+    return ["K004 %s:%d: uretilmis dosya %s; python3 scripts/gen_class_harness.py ile yeniden uretin" % (
+        p, ln, "yok" if ln == 0 else "bayat (yeniden uretimden farkli; ilk fark bu satirda)") for p, ln in bad]
+
+
 def selftest():
     sats = ("fun a_pos(x: float):<> NzF(1)\n// fun yorum(): NzF(1)\nfun b_plain(x: float):<> float\n"
             "fun c_pair(x: float):<> @(bool, UnitF)\nfun d_arg(x: NzF(1)):<> float\n"
@@ -135,22 +155,44 @@ def selftest():
     got = classed_ctors(sats, True)
     ok = [g[0] for g in got] == ["a_pos", "c_pair", "e_wrong", "f_none", "g_geone"]
     ok = ok and got[1] == ("c_pair", "inv_unit", 1) and got[4] == ("g_geone", "inv_geone", None)
-    h = ("void p_a_pos(void) {\n  float r = S_a_pos(x);\n  MP_CHECK(inv_geone(r) && 1, \"daha guclu\");\n}\n"
-         "void p_e_wrong(void) {\n  MP_CHECK(inv_pos(S_e_wrong(x)), \"yanlis sinif\");\n}\n"
-         "void p_f_none(void) {\n  float r = S_f_none(x);\n  MP_ASSUME_TYPE(inv_nn(r));\n  MP_CHECK(r == r, \"sinifsiz\");\n}\n"
-         "void p_g_geone(void) {\n  MP_CHECK(inv_geone(S_g_geone(x)), \"dogru\");\n}\n")
-    ents = {"p_a_pos": "h.c", "p_e_wrong": "h.c", "p_f_none": "h.c", "p_g_geone": "h.c"}
+    h = ("void g_a_pos(void) {\n  float r = S_a_pos(x);\n  MP_CHECK(inv_geone(r) && 1, \"daha guclu\");\n}\n"
+         "void g_e_wrong(void) {\n  MP_CHECK(inv_pos(S_e_wrong(x)), \"yanlis sinif\");\n}\n"
+         "void g_f_none(void) {\n  float r = S_f_none(x);\n  MP_ASSUME_TYPE(inv_nn(r));\n  MP_CHECK(r == r, \"sinifsiz\");\n}\n"
+         "void g_g_geone(void) {\n  MP_CHECK(inv_geone(S_g_geone(x)), \"dogru\");\n}\n")
+    ents = {"g_a_pos": "h.c", "g_e_wrong": "h.c", "g_f_none": "h.c", "g_g_geone": "h.c"}
     e = check(got, ents, lambda p: h, {"g_geone": "gerekce", "yok_boyle": "gerekce"})
     want = [("K001", "c_pair"), ("K002", "e_wrong", "yanlis sinif"), ("K002", "f_none", "hic sinif"),
             ("K003", "g_geone"), ("K003", "yok_boyle")]
     ok = ok and len(e) == len(want) and all(e[i].startswith(w[0]) and all(x in e[i] for x in w[1:])
                                             for i, w in enumerate(want))
     # demet: yanlis bilesen kabul edilmez
-    e2 = check([("c_pair", "inv_unit", 1)], {"p_c_pair": "h.c"}, lambda p: (
-        "void p_c_pair(void) {\n  t r = S_c_pair(x);\n  MP_CHECK(inv_unit(r.atslab__0), \"\");\n}\n"), {})
+    e2 = check([("c_pair", "inv_unit", 1)], {"g_c_pair": "h.c"}, lambda p: (
+        "void g_c_pair(void) {\n  t r = S_c_pair(x);\n  MP_CHECK(inv_unit(r.atslab__0), \"\");\n}\n"), {})
     ok = ok and len(e2) == 1 and e2[0].startswith("K002")
-    print("check_proof_coverage selftest: %s" % ("GECTI" if ok else "BASARISIZ %s %s" % (e, e2)))
-    return 0 if ok else 1
+    # K004: fikstur .sats'tan uretilen dosyalar; biri bayat (elle zayiflatilmis), biri yok, liste blogu guncel
+    sats = {gen_class_harness.SATS[0]: "fun a_pos{n,d:pos}(l: FLit(n, d)):<> NzF(1)\n",
+            gen_class_harness.SATS[1]: "fun q(b: UnitF):<> UnitF\n"}
+    want = gen_class_harness.expected(lambda p: sats[p] if p in sats else "# liste\n")
+    gc = "tests/proofs/gen_class_nzfloat.c"
+    disk = dict(sats, **{LIST: want[LIST], gc: want[gc].replace("inv_pos(r)", "inv_nz(r)")})
+
+    def rd(p):
+        if p not in disk:
+            raise OSError(p)
+        return disk[p]
+    e3 = stale(rd)
+    ok = ok and len(e3) == 2 and e3[0].startswith("K004 tests/proofs/gen_class_fmath.c") \
+        and e3[1].startswith("K004 " + gc)
+    disk[gc], disk["tests/proofs/gen_class_fmath.c"] = want[gc], want["tests/proofs/gen_class_fmath.c"]
+    ok = ok and stale(rd) == []
+    disk[gen_class_harness.SATS[1]] = "fun q(b: NnF):<> UnitF\n"  # .sats degisti, yeniden uretilmedi
+    e4 = stale(rd)
+    ok = ok and len(e4) == 2 and {x.split()[1].split(":")[0] for x in e4} == {"tests/proofs/gen_class_fmath.c", LIST}
+    disk[gen_class_harness.SATS[1]] = "fun q(b: ptr):<> UnitF\n"  # cevrilemeyen imza: sessiz gecis yok
+    e5 = stale(rd)
+    ok = ok and len(e5) == 1 and e5[0].startswith("K004 scripts/gen_class_harness.py: imza cevrilemedi")
+    print("check_proof_coverage selftest: %s" % ("GECTI" if ok else "BASARISIZ %s %s %s %s %s" % (e, e2, e3, e4, e5)))
+    return 0 if ok and gen_class_harness.selftest() == 0 else 1
 
 
 def main(argv):
@@ -166,10 +208,10 @@ def main(argv):
     def read(path):
         with open(os.path.join(ROOT, path)) as fh:
             return fh.read()
-    errs = check(ctors, entries, read)
+    errs = check(ctors, entries, read) + stale(read)
     for e in errs:
         print(e)
-    print("ispat kapsami: %d sinifli kurucu, %d ihlal (kosum + sinif iddiasi)" % (len(ctors), len(errs)))
+    print("ispat kapsami: %d sinifli kurucu, %d ihlal (uretilmis kosum + sinif iddiasi + tazelik)" % (len(ctors), len(errs)))
     return 1 if errs else 0
 
 
