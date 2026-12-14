@@ -157,19 +157,28 @@ in
     y_set(h, j, k, y, ms)
 end
 
-// den = x1 - x0 != 0: tipte (nzf_diff_test ayni `x0 = x1` korumasini yapar; x0 != x1 ise fark sifir degildir).
-// Tek sira farki: x0 != x1 iken fark artik y0 = y1 sinamasindan ve paydan ONCE hesaplanir (ayni islenenler, ayni
-// islem; y0 = y1 kolunda kullanilmaz): deger yolu bit bit aynidir.
+// t-bicimi (2026-12-14, kullanici karari: libmypaint denkligi artik kisit degil). den = x1 - x0 != 0 tipte
+// (nzf_diff_test ayni `x0 = x1` korumasini yapar). t = (x - x0) / (x1 - x0) birim araliga kirpilir (unitf_clamp): egri
+// uclarinin disinda uc deger tutulur (eski bicim dogrusal uzatirdi). Ara deger yakin uctan alinir:
+//   t < 1 - t (yani t < 1/2) : y0 + t (y1 - y0)
+//   degilse (1 - t tam: Sterbenz) : y1 - (1 - t) (y1 - y0)
+// Carpan en cok 1/2 oldugu icin d = fl(y1 - y0) yuvarlamasi (<= 1/2 ulp) sonucu karsi ucun otesine tasiyamaz: sonuc
+// tam [min(y0, y1), max(y0, y1)] icindedir ve t = 0 / t = 1'de tam y0 / y1 (tek kollu y0 + t d t = 1'de y1'i asar;
+// (1 - t) y0 + t y1 de asar: karsi ornekler tests/proofs/kern_mapping.c). Ispat: k.eval_segment_between.
 fn eval_segment(x: float, x0: float, y0: float, x1: float, y1: float):<> float = let
     val @(same_x, den) = nzf_diff_test(x1, x0)
 in
     if same_x || (y0 = y1) then
         y0
     else let
-        val num =
-            g0float_add(g0float_mul(y1, g0float_sub(x, x0)), g0float_mul(y0, g0float_sub(x1, x)))
+        val t = nzf_val(unitf_clamp(nzf_div(g0float_sub(x, x0), den)))
+        val s = g0float_sub(1.0f, t)
+        val d = g0float_sub(y1, y0)
     in
-        nzf_div(num, den)
+        if t < s then
+            g0float_add(y0, g0float_mul(t, d))
+        else
+            g0float_sub(y1, g0float_mul(s, d))
     end
 end
 

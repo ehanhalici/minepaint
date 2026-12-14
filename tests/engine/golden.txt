@@ -2,8 +2,8 @@
 # Uretim: refactor oncesi agac (HEAD 1aa5340; motor dab'i kendisi cizerken, draw_dab_on saplamasiyla) ayni senaryo;
 # saf adim arayuzu + kaydedici surucu ile bayt bayt aynidir (405765 dab). Degistirmek motorun float davranisini
 # degistirmek demektir: gerekce ister.
-lines 390843
-sha256 f56f2c478931248989d786e9a0a40e86a173a286bbb00bf9925d27cfd66a3066
+lines 390245
+sha256 4538d9d253535e018c495a0ad07b652e4edbfce256768ee7d4cfe4b058e0667d
 # 2026-12-13 (kullanici onayli): libm yerine dogru yuvarlanmis sys/fmath (CORE-MATH expf/logf/powf, MPFR ile denetli) ve
 # gercek sin/cos degerinin dogru yuvarlamasi olan aci tablolari; her degisen deger MPFR ile yeni degere esit (eskisi glibc).
 # 2026-12-13: stroke durumu artik ilerler (libmypaint update_states: stroke += norm_dist*exp(-stroke_duration_log), 1+holdtime'da sarar). Onceden 1.0'da donuyordu; opaklik/yaricap stroke girdili fircalar (spray, hard_sting, sewing, leaves, spaced-blot, Dirty_Noise, 4H_pencil) hic cizmiyordu. Vurus stroke=0'dan baslar (hold'lu fircalar 0->1 incelir). Degisen her iz bu fircalarin duzelmesi.
@@ -13,3 +13,9 @@ sha256 f56f2c478931248989d786e9a0a40e86a173a286bbb00bf9925d27cfd66a3066
 # exp(e log b) double'da). Denetim: satir sayisi ayni, 17 dab satiri farkli ve hepsinde YALNIZ opaklik alani (10.); her
 # satirda beta = 1 - opaklik kesin geri elde edilir (beta >= 0.52, Sterbenz) ve en cok 1 ulp degisti (opaklik ulp'si
 # 1 - beta iptaliyle 128'e kadar buyur). Baska fark yok.
+# 2026-12-14 (kullanici onayli): eval_segment t-bicimi (draw_engine/mapping.dats; t [0, 1]'e kirpilir, ara deger yakin
+# uctan). Denetim: eval_segment'e eski formulu dondurten kosu eski altini (f56f2c47..) bit bit verir: degisen tek deger egri
+# sonucudur. Isaret satirlari (s/apply, 3748) ayni; 7340027 cagrinin 2159299'u notr olmayan, bunlarin 538873'unde yuvarlama
+# farki (aralik ici, en cok 1.53e-5 mutlak) ve 48450'sinde egri ucu disi (uzatma yerine uc deger, en cok 30.5 mutlak; cogu
+# hiz egrileri [0, 4] disinda). Dab 387095 -> 386497 (161 blokta sayi farkli, hepsi uc kirpmasindan; yalniz yuvarlama farki
+# dab sayisini degistirmez). Alan farki x, y, radius, opaque, hardness, aspect, angle; renk (r, g, b) hic degismedi.

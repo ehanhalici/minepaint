@@ -1030,7 +1030,7 @@ büyümesi yalnız PX42 ile görünür, engellemez); `src/` altında C olmaması
 - **Kapanmayan matematik ispatları (Faz 14, 2026-12-14):** MPFR'ın kendisi (tam sayım ispatlarının referansı).
   `fm_hypotf` doğru yuvarlaması ve `powf_unit`'in genel kolu (sadık, < 1 ulp; CORE-MATH hızlı yol sınırlarına dayanan el
   argümanı) yalnız MPFR testiyle sınanır: CBMC'de double çarpımı + tam denetim 1200–3000 sn'de bitmedi. `fm_fmodf`
-  kesinliği adım lemmalarıyla kanıtlı, lemmaları zincirleyen tümevarım el argümanıdır (`tests/proofs/fmath_fmod.c`). `tests/proofs/ASSUMPTIONS.md` "Kanıtlanmayanlar" bölümündekiler de açıktır (`eval_segment` aralık sınırı,
+  kesinliği adım lemmalarıyla kanıtlı, lemmaları zincirleyen tümevarım el argümanıdır (`tests/proofs/fmath_fmod.c`). `tests/proofs/ASSUMPTIONS.md` "Kanıtlanmayanlar" bölümündekiler de açıktır (
   `catmull(1)` ulp sınırı, XI2 aygıt taraması (testle sınanan: `xi2_harness` 70 iddia; CBMC adım lemmaları da bellek aşımı / zaman aşımı), `xi2_raw` genel `mask_len`'de lemmaları zincirleyen tümevarım el argümanı). Float → tamsayı / GL zincirlerinin envanteri ve koruyan ispat/tip tablosu `ASSUMPTIONS.md` sonundadır.
 - **Çalışma zamanı özellikleri (ilkesel: canlılık ATS2 tipinde ifade edilemez):** `app_drive`'ın canlılığı ve
   kullanıcı çıkınca sonlanması yalnız duman testleriyle sınanır. Yığın sınırı (T008) araç çıktısıdır: dış kütüphane

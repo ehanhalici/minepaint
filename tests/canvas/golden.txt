@@ -29,7 +29,7 @@
 # erken dolar; glGenTextures toplami 4101 ayni); aciklanamayan blok yok. Bosaltmada kalan kayit 3 -> 2: izden vurus basina
 # talep sayilariyla defter yeniden oynatildi, kalanlar iki izde de tam tutar ([2752, 3700, 7353] ve [5064, 7800]).
 lines 6651523
-sha256 172b6462ee0b5710cca71a4cb18f4a685b68e4acb64566fac2f07a0ae721e0cc
+sha256 a6696c60272f788d34364fe9543d8ef6315363a32777b0eac425a08b0cad7e1c
 # 2026-12-13 (kullanici onayli): libm yerine dogru yuvarlanmis sys/fmath (CORE-MATH expf/logf/powf, MPFR ile denetli) ve
 # gercek sin/cos degerinin dogru yuvarlamasi olan aci tablolari; her degisen deger MPFR ile yeni degere esit (eskisi glibc).
 # 2026-12-13: stroke durumu artik ilerler (libmypaint update_states: stroke += norm_dist*exp(-stroke_duration_log), 1+holdtime'da sarar). Onceden 1.0'da donuyordu; opaklik/yaricap stroke girdili fircalar (spray, hard_sting, sewing, leaves, spaced-blot, Dirty_Noise, 4H_pencil) hic cizmiyordu. Vurus stroke=0'dan baslar (hold'lu fircalar 0->1 incelir). Degisen her iz bu fircalarin duzelmesi.
@@ -38,3 +38,7 @@ sha256 172b6462ee0b5710cca71a4cb18f4a685b68e4acb64566fac2f07a0ae721e0cc
 # 2026-12-14 (kullanici onayli, Faz 14): opaque_linearized fm_powf yerine sadik powf_unit. Denetim: satir sayisi ayni,
 # 25 satir farkli ve hepsi dab rengi glColor4f; 1 - alfa en cok 1 ulp degisti, renk / alfa orani ayni (goreli 4e-8,
 # onceden carpma yuvarlamasi). Baska fark yok.
+# 2026-12-14 (kullanici onayli): eval_segment t-bicimi (draw_engine/mapping.dats). Denetim: satir sayisi ayni; 9197 `#` blok,
+# isaret dizisi ayni, her blokta GL cagri ADI dizisi ayni (cagri sayisi degismedi); 2337 blokta yalniz arguman farki:
+# glVertex2f 362378 (en cok 0.251), glColor4f 51589 (en cok 2.2e-5), glTranslatef 1812 (1.44), glScalef 350 (0.027),
+# glRotatef 345 (0.0029). Doku/FBO/blend cagrilari ayni.

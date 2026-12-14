@@ -21,10 +21,13 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
 `x11.event_readers` `--conversion-check` olmadan kosar.
 
 ## Kanitlanmayanlar (BEKLIYOR)
-- `eval_segment` aralik siniri ve `catmull(1)` K ulp siniri: kanitli olan yalniz "NaN degil" ve "sonlu, fark <= 64 M".
-  `eval_segment`'i ispatlanabilir t-bicimine (t = (x - x0) / (x1 - x0) kirpilmis, y0 + t (y1 - y0)) cevirmek denendi
-  (2026-12-14): libmypaint'e esit deger 414314 -> 378870, ncr exact-disi bolum 99 -> 131; mevcut formul libmypaint'in
-  formuluyle ayni oldugu icin birakildi (catmull madde 2 kullanici karariyla yapilmiyor).
+- `catmull(1)` K ulp siniri: kanitli olan yalniz "sonlu, fark <= 64 M" (catmull madde 2 kullanici karariyla yapilmiyor).
+  `eval_segment` aralik siniri artik BEKLIYOR degildir (2026-12-14, kullanici karari: libmypaint denkligi kisit degil):
+  t-bicimine cevrildi (t = (x - x0) / (x1 - x0) [0, 1]'e kirpilir; t < 1/2 iken y0 + t (y1 - y0), degilse
+  y1 - (1 - t) (y1 - y0)) ve `k.eval_segment_between` (sonuc NaN degil, TAM [min y, max y]; alan x NaN degil,
+  |x0|,|x1|,|y| <= 2^126) tek kosuda 41 s'de gecti; `k.eval_segment_ends` (uclar tam) yazildi, kosulmadi (ispatlar sonda
+  bir kez). Davranis farki: egri uclarinin disinda dogrusal uzatma yerine uc deger. refdiff libmypaint'e esit deger
+  414314 -> 359846, ncr exact bolum 134 -> 89 (bilgi; sebep kodu C, tests/refdiff/expected.txt).
 - `x11.xi2_devices`: XI2 aygit taramasi ve listenin tek kez birakilmasi (CBMC bellek asimi; adim lemmalari da bitmedi); testle
   sinanan (scripts/xi2_tests.sh, 70 iddia). Etiket tamponu (strncpy + NUL) kanitli: `x11.xi2_label`, `x11.xi2_label_long`.
 - `x11.xi2_raw` uctan uca yalniz `mask_len` 0 ve 1 (maske NULL dahil); genel `mask_len` (2 .. 262140) adim lemmalariyla
