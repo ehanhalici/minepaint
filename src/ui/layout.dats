@@ -17,8 +17,7 @@ staload "ui/ui.sats"
 staload "ui/layout.sats"
 staload "sys/nzfloat.sats"
 
-// Isabet testlerinin sabit panel genisligi (window/events.dats sidebar_w) ve iz kenar boslugu (iki yanda 20).
-#define PANEL_W_PX 250
+// Iz kenar boslugu (iki yanda 20). Panel genisligi sabittir: DOCK_W (ui/ui.sats), cizim ve isabet ayni genislikle.
 #define TRACK_MARGIN_PX 40
 // SV kutusunun yuksekligi; firca listesinin ust kenari ve satir adimi.
 #define SV_H_PX 75
@@ -57,14 +56,14 @@ fn d_gt(a: double, b: double):<> bool = g0float_gt_double(a, b)
 
 fn rect(x: float, y: float, w: float, h: float):<> Rect = @{x = x, y = y, w = w, h = h}
 
-// Isabet testinin panel genisligi (kayan).
-fn panel_w():<> float = int2float_exact(PANEL_W_PX)
+// Panel genisligi (kayan).
+fn panel_w():<> float = int2float_exact(DOCK_W)
 
 fn track_inner(sw: float):<> float = f_sub(sw, int2float_exact(TRACK_MARGIN_PX))
 
 // ===================== Dikdortgenler =====================
 // Tamsayi yerlesim (TEK kaynak): her dikdortgen panel kokeni ox, genislik sw ve (varsa) yukseklik sh ile tamsayi
-// hesaplanir; isabet testi bunlari (ox = 0, sw = 250) kullanir. Cizim icin kayan dikdortgen ayni tamsayilardan turetilir:
+// hesaplanir; isabet testi bunlari (ox = 0, sw = DOCK_W) kullanir. Cizim icin kayan dikdortgen ayni tamsayilardan turetilir:
 // kok/genislik/yukseklige bagli alan `kok_kayan + i2f(tamsayi sapma)` (sapma tamsayi dikdortgenin ox = sw = sh = 0'daki
 // alani), digeri `i2f(alan)`. Tamsayi sapmalar |v| < 2^24 oldugundan toplama eski ifadelerle bit bit aynidir.
 typedef Anchor = [k:int | ~65536 <= k; k <= 65536] int(k)
@@ -106,23 +105,14 @@ fn brush_panel_irect(ox: Anchor, sw: Anchor, sh: Anchor):<> IRect =
 
 fn reset_irect(ox: Anchor, sw: Anchor):<> IRect = irect(ox + (sw - 96), 542, 80, 24)
 
-// Sekmeler dock genisligine gore esit genislikte dagilir (4 sutun: adim (sw - 28) / 4, sekme adim - 4 genislikte).
-fn tab_pitch(sw: Anchor):<> [p:int | 16 <= p; p <= 16000] int(p) =
-    if sw < 92 then
-        16
-    else let
-        val q = (sw - 28) / 4
-    in
-        (* clamp: sekme adimi tasarim siniri (en cok 16000 piksel) *)
-        if q > 16000 then 16000 else q
-    end
+// Sekmeler dock genisligi DOCK_W'de esit dagilir: 4 sutun, adim (DOCK_W - 28) / 4 = 55, sekme adim - 4 genislikte.
+#define TAB_PITCH_PX 55
 
-fn tab_irect{t:nat | t < 8}(ox: Anchor, sw: Anchor, t: int(t)):<> IRect = let
-    val p = tab_pitch(sw)
+fn tab_irect{t:nat | t < 8}(ox: Anchor, t: int(t)):<> IRect = let
     val c = t % 4
-    val off = (if c = 0 then 0 else if c = 1 then p else if c = 2 then p + p else p + p + p): [o:int | 0 <= o; o <= 51000] int(o)
+    val off = (if c = 0 then 0 else if c = 1 then TAB_PITCH_PX else if c = 2 then 2 * TAB_PITCH_PX else 3 * TAB_PITCH_PX): [o:int | 0 <= o; o <= 165] int(o)
 in
-    irect(ox + (16 + off), 568 + (t / 4) * 26, p - 4, 24)
+    irect(ox + (16 + off), 568 + (t / 4) * 26, TAB_PITCH_PX - 4, 24)
 end
 
 // Ana renk onaltilik alani (SV kutusunun altinda).
@@ -198,8 +188,8 @@ in
     rect(fx(ox, r.x), fy(r.y), fy(r.w), fy(r.h))
 end
 
-implement tab_rect{t}(ox, sw, t) = let
-    val r = tab_irect(0, sw, t)
+implement tab_rect{t}(ox, t) = let
+    val r = tab_irect(0, t)
 in
     rect(fx(ox, r.x), fy(r.y), fy(r.w), fy(r.h))
 end
@@ -274,16 +264,9 @@ implement circle_vertex{i}(cx, cy, radius, i) =
 // Panel yuksekligi tamsayidir: satir sayisi tamsayi bolmeyle bulunur, float donusumu yok. Bir satirlik yer yoksa
 // (sh < ust + alt bosluk + satir adimi, eski `(sh - 578) / 18 < 1` dali) yerlesim politikasi geregi liste basligi
 // altinda yine bir satir ayrilir. Bolunen dalda dogal, bolen sabit: bolum tipte [1, LIST_VISIBLE_MAX].
-// Karo sutun sayisi: (sw - 28) / 54, [1, 16] (dock genisledikce 1 ya da daha cok karo yan yana).
-implement tile_cols(sw) =
-    if sw < 82 then
-        1
-    else let
-        val q = (sw - 28) / ROW_PITCH_PX
-    in
-        (* clamp: sutun sayisi tasarim siniri (en cok 16 karo yan yana) *)
-        if q > 16 then 16 else q
-    end
+// Karo sutun sayisi sabit 4: yukseltilen sonuc tipi 28 + 54 c <= DOCK_W < 28 + 54 (c + 1) esitsizliklerinden
+// c = 4'u cozucuye kanitlatir (4 sutun dock'a tam sigar, 5. sutun sigmaz).
+implement tile_cols() = 4
 
 implement list_visible(sh) =
     if sh >= LIST_TOP_PX + LIST_BOTTOM_PX + ROW_PITCH_PX then
@@ -291,20 +274,20 @@ implement list_visible(sh) =
     else
         1
 
-// min(satir * sutun, 36): ardisik toplama (dogrusal olmayan carpim yok; en cok 36 adim). 36 = BRUSH_GROUP_MAX
+// min(satir * 4, 36): ardisik toplama (dogrusal olmayan carpim yok; en cok 36 adim). 36 = BRUSH_GROUP_MAX
 // (en buyuk grup): daha fazla yuva hic kullanilmaz, bu yuzden yuva sayisi tipte 36'ya doyar.
-fun mul_cap{r:nat | r <= 65535}{c:pos | c <= 16}{t:nat | t <= 36} .<r>. (r: int(r), c: int(c), t: int(t)):<> [n:nat | n <= 36] int(n) =
+fun mul_cap{r:nat | r <= 65535}{t:nat | t <= 36} .<r>. (r: int(r), t: int(t)):<> [n:nat | n <= 36] int(n) =
     if r > 0 then let
-        val nt = t + c
+        val nt = t + 4
     in
         (* clamp: yuva tavani BRUSH_GROUP_MAX (36) *)
-        if nt >= 36 then 36 else mul_cap(r - 1, c, nt)
+        if nt >= 36 then 36 else mul_cap(r - 1, nt)
     end else
         t
 
 // Gorunen karo yuvasi sayisi: min(satir * sutun, 36), en az 1 (satir >= 1, sutun >= 1).
-implement list_slots(sh, sw) = let
-    val n = mul_cap(list_visible(sh), tile_cols(sw), 0)
+implement list_slots(sh) = let
+    val n = mul_cap(list_visible(sh), 0)
 in
     if n = 0 then 1 else n
 end
@@ -369,10 +352,10 @@ end
 
 implement hit_hex_w(mx, my, sw) = in_rect(mx, my, hex_irect(0))
 
-implement hit_tab_w(mx, my, sw) = let
+implement hit_tab_w(mx, my) = let
     fun loop{t:nat | t <= 8} .<8-t>. (t: int(t)):<> @(bool, BrushGroup) =
         if t < 8 then
-            if in_rect(mx, my, tab_irect(0, sw, t)) then
+            if in_rect(mx, my, tab_irect(0, t)) then
                 @(true, brush_group_at(t))
             else
                 loop(t + 1)
@@ -385,10 +368,10 @@ end
 // Karo aramasi float->int donusumu yapmaz: tamsayi bolme ve mod ile sutun/satir bulunur; karonun icindeki (50 x 50) nokta
 // isabet eder, 4 piksellik aralik bos. Yuva = satir * sutun + sutun (ix_try ile tipli, yuva sayisinin icinde),
 // firca indeksi = kaydirma + yuva (sayiyi asarsa isabet yok).
-implement hit_brush_row_w(mx, my, sw, ph, scroll, n) = let
-    val cols = tile_cols(sw)
+implement hit_brush_row_w(mx, my, ph, scroll, n) = let
+    val cols = tile_cols()
     val rows = list_visible(ph)
-    val [v:int] vis = list_slots(ph, sw)
+    val [v:int] vis = list_slots(ph)
     val dx = mx - TILE_X0_PX
     val dy = my - TILE_Y0_PX
 in
@@ -398,7 +381,7 @@ in
         val col = dx / ROW_PITCH_PX
         val row = dy / ROW_PITCH_PX
         val inside = ((dx % ROW_PITCH_PX) <= TILE_PX) * ((dy % ROW_PITCH_PX) <= TILE_PX) * (col < cols) * (row < rows)
-        val @(ok, slot) = ix_try(mul_cap(row, cols, 0) + col, vis)
+        val @(ok, slot) = ix_try(mul_cap(row, 0) + col, vis)
         val idx = scroll + slot
     in
         if inside * ok * (idx < n) then @(true, idx) else @(false, 0)
@@ -411,8 +394,6 @@ implement hit_brush_window_w(mx, my, sw, sh) = let
 in
     (mx >= p.x - 4) * (mx <= p.x + p.w + 4) * (my >= p.y) * (my < sh)
 end
-
-implement hit_brush_window(mx, my, sh) = hit_brush_window_w(mx, my, PANEL_W_PX, sh)
 
 implement hit_floating_toggle(mx, my, win_w) = in_rect(mx, my, toggle_irect(win_w))
 
@@ -434,8 +415,6 @@ in
 end
 
 implement track_frac_w(mx, sw) = f_clamp(track_ratio_w(mx, sw), 0.0f, 1.0f)
-
-implement track_frac(mx) = track_frac_w(mx, PANEL_W_PX)
 
 implement sv_value_at(my) =
     f_clamp(

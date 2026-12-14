@@ -68,8 +68,6 @@ implement drag_bg_hue() = @{kind = DragBgHue(), slider = SliderSize()}
 
 implement drag_bg_sv() = @{kind = DragBgSv(), slider = SliderSize()}
 
-implement drag_dock() = @{kind = DragDock(), slider = SliderSize()}
-
 implement drag_slider(s) = @{kind = DragSlider(), slider = s}
 
 // Retsiz baslangic (ui.sats UiRejects).
@@ -91,7 +89,6 @@ implement ui_session_defaults(u) = let
     val () = u.val6 := 0.0f
     val () = u.val7 := 1.0f
     val () = u.dock := DockRight()
-    val () = u.dock_w := DOCK_W_MIN
     val () = u.bg_r := 0.07f
     val () = u.bg_g := 0.07f
     val () = u.bg_b := 0.07f
@@ -135,7 +132,6 @@ implement ui_state_new() = let
         bg_h = 0.0f,
         bg_s = 0.0f,
         bg_v = 0.07f,
-        dock_w = DOCK_W_MIN,
         set_page = 0,
         hex_edit = false,
         hex_dock = false,

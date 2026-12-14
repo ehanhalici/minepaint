@@ -200,7 +200,7 @@ implement lt_hit_window(mx, my, sh) = let
     val @(ok_h, h) = screen_extent_try(sh)
 in
     if ok_x * ok_y * ok_h then
-        hit_brush_window(px, py, h)
+        hit_brush_window_w(px, py, DOCK_W, h)
     else
         false
 end
@@ -250,7 +250,7 @@ implement lt_rect_tab(ox, t) = let
     val @(ok, k) = ix_try(t, 8)
 in
     if ok then
-        tab_rect(ox, 250, k)
+        tab_rect(ox, k)
     else
         @{x = 0.0f, y = 0.0f, w = ~1.0f, h = ~1.0f}
 end

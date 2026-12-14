@@ -60,8 +60,9 @@ datatype DockSide =
       DockRight
     | DockLeft
 
-// Dock genisligi sinirlari: en az DOCK_W_MIN piksel, en cok pencere genisliginin yarisi (widgets_dock_fit).
-#define DOCK_W_MIN 250
+// Dock genisligi SABIT (mantiksal piksel): yeniden boyutlama yok. 4 karo sutunu tam sigar: 28 + 4 * 54 = 244 <= 250 < 298
+// (tile_cols sonuc tipi, ui/layout.sats, bu esitsizligi cozucuye kanitlatir).
+#define DOCK_W 250
 // Ayarlar penceresi: secili kategori (0 dock, 1 arkaplan), hex alani duzenleme durumu (yazilan basamak sayisi ve degeri).
 typedef SetPage = [p:nat | p <= 1] int(p)
 typedef HexLen = [n:nat | n <= 6] int(n)
@@ -101,7 +102,6 @@ vtypedef UiState = @{
     bg_h = float,
     bg_s = float,
     bg_v = float,
-    dock_w = ScreenExtent,
     set_page = SetPage,
     hex_edit = bool,
     // true: duzenlenen alan docktaki ana renk alani (false: ayarlar penceresinin arkaplan alani)
@@ -178,15 +178,6 @@ fun widgets_on_wheel(
 fun widgets_sidebar_shown(u: &UiState):<> bool = "ext#widgets_sidebar_shown"
 fun widgets_dock_left(u: &UiState):<> bool = "ext#widgets_dock_left"
 fun widgets_dock_w(u: &UiState):<> ScreenExtent = "ext#widgets_dock_w"
-// Dock kenarindan surukleme: kenar bolgesine basma baslatir (1 = basildi); surukleme konumu genisligi
-// [DOCK_W_MIN, win_w / 2] araligina oturtur. win_w degisince widgets_dock_fit genisligi yeniden oturtur.
-fun widgets_try_dock_edge(
-    mx: ScreenPos,
-    win_w: ScreenExtent,
-    u: &UiState
-):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_try_dock_edge"
-fun widgets_dock_drag(mx: ScreenPos, win_w: ScreenExtent, u: &UiState):<!wrt> void = "ext#widgets_dock_drag"
-fun widgets_dock_fit(win_w: ScreenExtent, u: &UiState):<!wrt> void = "ext#widgets_dock_fit"
 // Ayarlar penceresi klavye (yalniz hex alani duzenlenirken etkili): ch = ASCII (0-9, a-f, 8 geri, 13 enter, 27 birak).
 fun widgets_settings_key(ch: int, u: &UiState):<!wrt> void = "ext#widgets_settings_key"
 // Hex alani (ayarlar ya da dock) duzenleniyor mu.

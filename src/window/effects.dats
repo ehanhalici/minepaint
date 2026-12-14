@@ -160,7 +160,7 @@ fun all_fit{i:nat | i <= session_write_lines} .<session_write_lines-i>. (
     b: &SessionBufs,
     u: &UiState
 ):<!wrt> bool =
-    if i >= 28 then (* session_write_lines (effect/need.sats) *)
+    if i >= 27 then (* session_write_lines (effect/need.sats) *)
         true
     else if fmt_line(b, i, u) then
         all_fit(i + 1, b, u)
@@ -175,7 +175,7 @@ fun put_lines{l:agz}{i:nat | i <= session_write_lines} .<session_write_lines-i>.
     b: &SessionBufs,
     u: &UiState
 ):<!exn,!ref,!wrt> SaveFate =
-    if i >= 28 then (* session_write_lines (effect/need.sats) *)
+    if i >= 27 then (* session_write_lines (effect/need.sats) *)
         SaveOk()
     else if not(fmt_line(b, i, u)) then
         SaveFormatOverflow()

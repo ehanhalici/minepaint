@@ -21,7 +21,7 @@ stadef nk_session_line = 2
 // dosya sabit session_write_lines satirdir (12 swatch, 4 secim, renk, 8 kaydirici, dock yani, arkaplan).
 stadef session_line_cap = 256
 stadef session_read_max = 4096
-stadef session_write_lines = 28
+stadef session_write_lines = 27
 
 vtypedef SessionLine = Text(session_line_cap)
 

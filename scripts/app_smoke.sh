@@ -30,6 +30,8 @@
 #      too_many_lines/ignore_rest ve load_truncated_earlier/keep_previous_file birer kez, dosya bayt bayt korunur
 #  (c3) kalan satir retleri (swatch rengi, active_swatch, group, negatif brush, dock, bg) ve geri yuklemede katalogda
 #       olmayan firca (session_restore brush_not_in_group): her ret tam bir kez, cikis dosyasi varsayilanlar
+#  (c3b) eski oturumdaki `dockw N` satiri (dock genisligi artik sabit): UnknownLine reti tam bir kez, sonraki kayitta
+#       dockw satiri yok
 #  (c4) bos HOME: session_load ve session_save no_session_path tam birer kez, rc=0
 #  (d) yazilamaz yapilandirma dizini: kayit hatasi (`open_tmp_failed`) tam bir kez loglanir, rc=0, onceki dosya
 #      degismedi, `.tmp` kalmadi (root ise atlanir: izinler etkisiz)
@@ -393,6 +395,33 @@ if [ -s "$DEFAULTS" ]; then
   fi
 else
   bad "(c3) kalan satir retleri: varsayilan oturum dosyasi yok"
+fi
+
+# ---------------------------------------------------------------------------------------------- (c3b)
+# Dock genisligi sabittir (DOCK_W): eski oturumlardaki `dockw N` satiri artik tanimsiz satirdir -> mevcut UnknownLine ret
+# yolu (unknown_line / ignore_line) TAM bir kez, baska satir yok, rc=0; cikista yazilan dosya varsayilanlar ve `dockw` yok.
+if [ -s "$DEFAULTS" ]; then
+  HC3B="$(new_home home_c3b)"
+  mkdir -p "$HC3B/.config/minepaint"
+  echo "dockw 400" > "$(conf_of "$HC3B")"
+  run_app c3b "$HC3B" input_none
+  c_ok=1
+  [ "$RUN_RC" -eq 0 ] || { c_ok=0; note "rc=$RUN_RC (beklenen 0)"; }
+  nr="$(token_count c3b reason unknown_line)"; nf="$(token_count c3b fallback ignore_line)"
+  { [ "$nr" -eq 1 ] && [ "$nf" -eq 1 ]; } || { c_ok=0; note "unknown_line: $nr kez, ignore_line: $nf kez (beklenen 1/1)"; }
+  nlines="$(grep -c . "$WORK/c3b.err")"
+  [ "$nlines" -eq 1 ] || { c_ok=0; note "stderr $nlines satir (beklenen tam 1 ret satiri)"; }
+  grep -q '^dockw' "$(conf_of "$HC3B")" && { c_ok=0; note "cikista yazilan dosyada dockw satiri var"; }
+  cmp -s "$DEFAULTS" "$(conf_of "$HC3B")" || { c_ok=0; note "cikista yazilan dosya varsayilanlardan farkli"; diff "$DEFAULTS" "$(conf_of "$HC3B")" | head -n 6 | sed 's/^/       diff: /'; }
+  sanitizer_clean c3b || c_ok=0
+  if [ "$c_ok" -eq 1 ]; then
+    ok "(c3b) eski dockw satiri: UnknownLine reti tam bir kez, sonraki kayitta dockw yok, rc=0"
+  else
+    bad "(c3b) eski dockw satiri"
+    show_err c3b
+  fi
+else
+  bad "(c3b) eski dockw satiri: varsayilan oturum dosyasi yok"
 fi
 
 # ---------------------------------------------------------------------------------------------- (c4)

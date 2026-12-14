@@ -34,10 +34,10 @@ void p_hit_swatch(void) {
   MP_END();
 }
 
-/* track_frac / sv_value_at: LocalPx / ScreenPos imlecte [0, 1] (NaN yok). */
+/* track_frac_w (sw = DOCK_W = 250) / sv_value_at: LocalPx / ScreenPos imlecte [0, 1] (NaN yok). */
 void p_track_sv(void) {
   int m = local_px(), v = screen_pos();
-  float a = ui_track_frac(m), b = ui_sv_value_at(v);
+  float a = ui_track_frac_w(m, 250), b = ui_sv_value_at(v);
   MP_CHECK(a >= 0.0f && a <= 1.0f && b >= 0.0f && b <= 1.0f, "imlec -> [0, 1]");
   MP_END();
 }

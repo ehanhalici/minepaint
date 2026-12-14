@@ -821,7 +821,7 @@ fn open_tab{g:nat | g < SCENE_NB}{q:nat | q < 16}(
 ):<!wrt> Opened(g) = let
     val t = q / 2
     val k = q - 2 * t
-    val rc = tab_rect(fr.sx, u.dock_w, t)
+    val rc = tab_rect(fr.sx, t)
     val on = brush_group_to_int(u.active_group) = t
 in
     if k = 0 then
@@ -842,7 +842,7 @@ in
 end
 
 // Firca karosu (q / 2 = yuva) iki blok: zemin + cerceve, onizleme dikdortgenleri. Yuva sutun/satira dock genisliginden
-// (tile_cols) bolunur; firca indeksi = kaydirma + yuva (< firca sayisi, degilse sahne biter).
+// (tile_cols = 4) bolunur; firca indeksi = kaydirma + yuva (< firca sayisi, degilse sahne biter).
 fn open_row{g:nat | g < SCENE_NB}{q:nat | q < SCENE_NB}(
     fr: SceneFrame,
     g: int(g),
@@ -854,13 +854,13 @@ fn open_row{g:nat | g < SCENE_NB}{q:nat | q < SCENE_NB}(
     val k = q - 2 * slot
     val grp = u.active_group
     val nbrush = brush_count(grp)
-    val vis = list_slots(u.panel_h, u.dock_w)
+    val vis = list_slots(u.panel_h)
 in
     if slot < vis then let
         val i = u.brush_scroll + slot
     in
         if i < nbrush then let
-            val cols = tile_cols(u.dock_w)
+            val cols = tile_cols()
             val @(ok_c, col) = ix_try(slot mod cols, 16)
             val @(ok_r, row) = ix_try(slot / cols, 3610)
             val rc = brush_tile_rect(fr.sx, col, row)
@@ -1067,7 +1067,7 @@ in
             d
         )
     else if page = 0 then
-        (* Dock sayfasi: konum secimi ve genislik notu. *)
+        (* Dock sayfasi: konum secimi. *)
         if g = 10 then
             open_string(g, ox + 184.0f, oy + 68.0f, 2.0f, "DOCK KONUMU", 0.80f, 0.80f, 0.86f, d, u)
         else if g = 11 then
@@ -1078,19 +1078,6 @@ in
             tab_block(g, set_rect(SpDockR(), ox, oy), not(left), d)
         else if g = 14 then
             btn_label(g, set_rect(SpDockR(), ox, oy), 20.0f, "SAG", not(left), d, u)
-        else if g = 15 then
-            open_string(
-                g,
-                ox + 184.0f,
-                oy + 108.0f,
-                1.0f,
-                "GENISLIK ICIN DOCK KENARINI SURUKLE",
-                0.55f,
-                0.55f,
-                0.60f,
-                d,
-                u
-            )
         else
             cur_end()
     else if g = 10 then

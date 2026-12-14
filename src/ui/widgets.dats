@@ -65,7 +65,7 @@ fn click_of(
 ):<> SidebarClick = @{kind = k, swatch = si, slider = sid, group = g, brush = bi, a = a, b = b}
 
 // Bolgeler ayriktir; sira eski dagiticiyla aynidir (daralt, ornek, ton, SV, kaydirici, sifirla, sekme, liste). Kayan
-// yuk (track_frac/sv_value_at/track_ratio) eskisi gibi yalniz secilen kolda hesaplanir.
+// yuk (track_frac_w/sv_value_at/track_ratio) eskisi gibi yalniz secilen kolda hesaplanir.
 fn classify_click{n:nat}(
     mx: LocalPx,
     my: ScreenPos,
@@ -77,8 +77,8 @@ fn classify_click{n:nat}(
 ):<> SidebarClick = let
     val @(sw_ok, si) = hit_swatch(mx, my)
     val @(sl_ok, sid) = hit_slider_w(mx, my, sw)
-    val @(tab_ok, g) = hit_tab_w(mx, my, sw)
-    val @(row_ok, bi) = hit_brush_row_w(mx, my, sw, ph, scroll, nbrush)
+    val @(tab_ok, g) = hit_tab_w(mx, my)
+    val @(row_ok, bi) = hit_brush_row_w(mx, my, ph, scroll, nbrush)
 in
     if hit_collapse_w(mx, my, sw, left) then
         click_of(ClickCollapse(), si, sid, g, bi, 0.0f, 0.0f)
@@ -285,7 +285,6 @@ in
     | DragSlider() => 1
     | DragBgHue() => 1
     | DragBgSv() => 1
-    | DragDock() => 1
 end
 
 implement widgets_on_mouse_up(canvas_ptr, ca, u) = let
@@ -296,7 +295,7 @@ end
 
 // Gecerli dock durumunda (genislik, taraf, panel yuksekligi, kaydirma, gruptaki firca sayisi) basmanin hedefi.
 fn click_at(mx: LocalPx, my: ScreenPos, u: &UiState):<> SidebarClick =
-    classify_click(mx, my, u.dock_w, widgets_dock_left(u), u.panel_h, u.brush_scroll, brush_count(u.active_group))
+    classify_click(mx, my, DOCK_W, widgets_dock_left(u), u.panel_h, u.brush_scroll, brush_count(u.active_group))
 
 implement widgets_on_mouse_down(mx, my, btn, canvas_ptr, ca, u) =
     if btn != 1 then () else apply_click(canvas_ptr, click_at(mx, my, u), ca, u)
@@ -316,13 +315,12 @@ implement widgets_on_mouse_move(mx, my, canvas_ptr, ca, u) = let
 in
     case+ d.kind of
     | DragNone() => ()
-    | DragHue() => set_hue(track_frac_w(mx, u.dock_w), canvas_ptr, ca, u)
-    | DragSv() => set_sv(track_frac_w(mx, u.dock_w), sv_value_at(my), canvas_ptr, ca, u)
+    | DragHue() => set_hue(track_frac_w(mx, DOCK_W), canvas_ptr, ca, u)
+    | DragSv() => set_sv(track_frac_w(mx, DOCK_W), sv_value_at(my), canvas_ptr, ca, u)
     | DragSlider() =>
-        slider_update_from_pct(canvas_ptr, d.slider, track_ratio_w(mx, u.dock_w), ca, u)
+        slider_update_from_pct(canvas_ptr, d.slider, track_ratio_w(mx, DOCK_W), ca, u)
     | DragBgHue() => ()
     | DragBgSv() => ()
-    | DragDock() => ()
 end
 
 // Surukleme suruyorduysa (hareket uygulandiysa) 1: widgets_is_dragging ile ayni yuklem, etkiden once okunur.
@@ -368,8 +366,8 @@ in
                 u.brush_scroll,
                 d,
                 brush_count(u.active_group),
-                list_slots(u.panel_h, u.dock_w),
-                tile_cols(u.dock_w)
+                list_slots(u.panel_h),
+                tile_cols()
             )
     else
         note_wheel_reject(u)
@@ -378,7 +376,7 @@ end
 implement widgets_on_wheel(mx, my, dy, u) = let
     val ph = u.panel_h
 in
-    if hit_brush_window_w(mx, my, u.dock_w, ph) then let
+    if hit_brush_window_w(mx, my, DOCK_W, ph) then let
         val () = wheel_scroll(dy, u)
     in
         1
@@ -391,12 +389,8 @@ end
 implement sync_panel_layout(sh, u) = let
     val () = u.panel_h := sh
 in
-    u.brush_scroll := scroll_fit(u.brush_scroll, brush_count(u.active_group), list_slots(sh, u.dock_w))
+    u.brush_scroll := scroll_fit(u.brush_scroll, brush_count(u.active_group), list_slots(sh))
 end
-
-// Dock genisligi degisince sutun sayisi (yani gorunen yuva sayisi) degisir: kaydirma yeniden oturtulur.
-fn refit_scroll(u: &UiState):<!wrt> void =
-    u.brush_scroll := scroll_fit(u.brush_scroll, brush_count(u.active_group), list_slots(u.panel_h, u.dock_w))
 
 implement panel_layout_try(sh, u) = let
     val @(ok, h) = screen_extent_try(sh)
@@ -473,49 +467,8 @@ implement widgets_settings_open(u) =
 
 implement widgets_bg_color(u) = @{r = u.bg_r, g = u.bg_g, b = u.bg_b}
 
-implement widgets_dock_w(u) = u.dock_w
-
-// Dock genisligi [DOCK_W_MIN, max(DOCK_W_MIN, win_w / 2)] araligina oturtulur.
-fn clamp_dock{w:int}(w: int(w), win_w: ScreenExtent):<> ScreenExtent = let
-    val half = win_w / 2
-    val hi = (if half > DOCK_W_MIN then half else DOCK_W_MIN): ScreenExtent
-in
-    (* clamp: dock genisligi tasarim siniri (en az 250, en cok pencerenin yarisi); disindaki surukleme konumu sinira oturur *)
-    if w < DOCK_W_MIN then DOCK_W_MIN else if w > hi then hi else w
-end
-
-implement widgets_dock_fit(win_w, u) = (u.dock_w := clamp_dock(u.dock_w, win_w); refit_scroll(u))
-
-// Dock'un kanvasa bakan kenari: sagda win_w - genislik, solda genislik. 7 piksellik tutamak.
-implement widgets_try_dock_edge(mx, win_w, u) =
-    if widgets_sidebar_shown(u) then let
-        val edge = (if widgets_dock_left(u) then u.dock_w else win_w - u.dock_w): ScreenPos
-    in
-        if (mx >= edge - 3) * (mx <= edge + 3) then let
-            val () = u.active_drag := drag_dock()
-        in
-            1
-        end else
-            0
-    end else
-        0
-
-implement widgets_dock_drag(mx, win_w, u) = let
-    val d = u.active_drag
-in
-    case+ d.kind of
-    | DragDock() =>
-        (
-            u.dock_w := (if widgets_dock_left(u) then clamp_dock(mx, win_w) else clamp_dock(win_w - mx, win_w));
-            refit_scroll(u)
-        )
-    | DragNone() => ()
-    | DragHue() => ()
-    | DragSv() => ()
-    | DragSlider() => ()
-    | DragBgHue() => ()
-    | DragBgSv() => ()
-end
+// Dock genisligi sabittir (DOCK_W): cizim, isabet testi ve pencere yerlesimi bu tek islevden okur.
+implement widgets_dock_w(u) = DOCK_W
 
 implement widgets_settings_close(u) = let
     val () = u.settings := SettingsClosed()
@@ -607,7 +560,6 @@ in
         | DragHue() => ()
         | DragSv() => ()
         | DragSlider() => ()
-        | DragDock() => ()
     end else
         ()
 end

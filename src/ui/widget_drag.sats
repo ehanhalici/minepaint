@@ -12,7 +12,6 @@ datatype DragKind =
     | DragSlider
     | DragBgHue
     | DragBgSv
-    | DragDock
 
 typedef WidgetDrag = @{
     kind = DragKind,

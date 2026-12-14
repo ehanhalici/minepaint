@@ -21,7 +21,6 @@ fun drag_hue():<> WidgetDrag = "ext#drag_hue"
 fun drag_sv():<> WidgetDrag = "ext#drag_sv"
 fun drag_bg_hue():<> WidgetDrag = "ext#drag_bg_hue"
 fun drag_bg_sv():<> WidgetDrag = "ext#drag_bg_sv"
-fun drag_dock():<> WidgetDrag = "ext#drag_dock"
 
 fun drag_slider(s: SliderId):<> WidgetDrag = "ext#drag_slider"
 

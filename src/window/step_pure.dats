@@ -324,9 +324,7 @@ fn press_routed{n,nb:int}(
 ):<!wrt> CanvasCmd = let
     val () = m.current_mouse_btn := btn
 in
-    if btn_is_left(btn) && (widgets_try_dock_edge(bx, m.win_w, u) > 0) then
-        canvas_idle(now)
-    else if btn_is_left(btn) && (widgets_try_click_gear(bx, by, gear_x_of(m, u), u) > 0) then
+    if btn_is_left(btn) && (widgets_try_click_gear(bx, by, gear_x_of(m, u), u) > 0) then
         canvas_idle(now)
     else if in_sidebar(m, bx, u) then (
         press_in_sidebar(m, canvas, btn, bx, by, ca, u);
@@ -429,10 +427,8 @@ fn motion_drag_widget{n,nb:int}(
 ):<!wrt> void =
     if widgets_settings_open(u) then
         widgets_settings_drag(mx, my, m.win_w, m.win_h, u)
-    else (
-        widgets_dock_drag(mx, m.win_w, u);
+    else
         widgets_on_mouse_move(sidebar_local_x(m, u, mx), my, canvas, ca, u)
-    )
 
 fn motion_on_canvas(m: &AppModel, u: &UiState, ev: XInput, inp: !InputState):<> CanvasCmd = let
     val now = ev.now
@@ -513,7 +509,7 @@ fn dispatch_event{n,nb:int}(
     u: &UiState
 ):<!wrt> EventPlan =
     case+ ev.kind of
-    | XevConfigure() => (on_configure(m, ev.w, ev.h); widgets_dock_fit(ev.w, u); plan_idle(ev))
+    | XevConfigure() => (on_configure(m, ev.w, ev.h); plan_idle(ev))
     | XevClient() => (on_client_message(m, ev.client); plan_idle(ev))
     | XevKeyPress() => plan_of(key_press(m, ev, canvas, ca, u), FollowNone(), ev)
     | XevKeyRelease() => plan_of(canvas_idle(ev.now), on_key_release(ev.key), ev)

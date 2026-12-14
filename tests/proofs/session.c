@@ -5,7 +5,7 @@
    state.dats, palette.dats, sidebar_state.dats, slider_id.dats, brushes/catalog.dats, effect/need.dats) uretilen C'dir.
    Her cagri bir IZ girdisi birakir (donus, bicim dizgesi, yazilan degerler); beklenen sonuc (kehanet `spec`) bu izden ve
    ayristirici girdisi OLMAYAN ilk durumdan hesaplanir (satir bicimi -> tipli aralik; dosya sirasi: swatch, active_swatch,
-   group, brush, scroll, color, dock, bg, dockw, 8 kaydirici). bg satirinin RGB'si draw_engine/color.dats hsv_to_rgb'nin
+   group, brush, scroll, color, dock, bg, 8 kaydirici). bg satirinin RGB'si draw_engine/color.dats hsv_to_rgb'nin
    (ayri birim, k.hsv_to_rgb*) ciktisidir: ozellik "RGB HSV'den turetilir" (session.dats bg_of). Cagri yeri ayni gercek
    islevi cagiran bir kayit sarmalayicisina yonlendirilir (#define; govde uretilen C'dir, model degil): kehanet donusun
    kendisini kullanir, ayni float devresi iki kez cozulmez (bellek). Ilk durum: UiState degismezini saglayan keyfi deger (MP_ASSUME_TYPE). */
@@ -39,7 +39,7 @@ typedef struct {
 } call_t;
 static call_t tr[24];
 static int ntr;
-/* Bolme (yalniz session_load_line kosumlarinda): ff_on iken ilk eslesen anahtarin sirasi ff'dir (ff = 17: hicbiri); c. cagri
+/* Bolme (yalniz session_load_line kosumlarinda): ff_on iken ilk eslesen anahtarin sirasi ff'dir (ff = NKEY: hicbiri); c. cagri
    (c < ff) eslesmez (n < k), c = ff eslesir (n = k). Girdi uzayini kesin ayirir (ff'nin araligi ispat girisinde). */
 static int ff_on, ff;
 static void *rb[4096]; /* ret tamponu: baslangicta 0 (static); yazimlar disinda kalan yerler 0 kalmali */
@@ -99,7 +99,7 @@ static int same_ui(const UI *a, const UI *b) {
          feq(a->atslab__bg_r, b->atslab__bg_r) && feq(a->atslab__bg_g, b->atslab__bg_g) &&
          feq(a->atslab__bg_b, b->atslab__bg_b) && feq(a->atslab__bg_h, b->atslab__bg_h) &&
          feq(a->atslab__bg_s, b->atslab__bg_s) && feq(a->atslab__bg_v, b->atslab__bg_v) &&
-         a->atslab__dock_w == b->atslab__dock_w && a->atslab__set_page == b->atslab__set_page &&
+         a->atslab__set_page == b->atslab__set_page &&
          a->atslab__hex_edit == b->atslab__hex_edit && a->atslab__hex_dock == b->atslab__hex_dock &&
          a->atslab__hex_len == b->atslab__hex_len && a->atslab__hex_val == b->atslab__hex_val &&
          a->atslab__active_brush.atslab__found == b->atslab__active_brush.atslab__found &&
@@ -147,8 +147,6 @@ static void mk_state(UI *u, float *pal, char *txt, char *vtxt) {
   u->atslab__settings = TAG(st);
   u->atslab__bg_r = nondet_float(); u->atslab__bg_g = nondet_float(); u->atslab__bg_b = nondet_float();
   u->atslab__bg_h = nondet_float(); u->atslab__bg_s = nondet_float(); u->atslab__bg_v = nondet_float();
-  u->atslab__dock_w = nondet_int();
-  MP_ASSUME_TYPE(u->atslab__dock_w >= 0 && u->atslab__dock_w <= 65535);
   u->atslab__set_page = nondet_int();
   MP_ASSUME_TYPE(u->atslab__set_page >= 0 && u->atslab__set_page <= 1);
   u->atslab__hex_edit = nondet_bool();
@@ -182,13 +180,13 @@ static void mk_state(UI *u, float *pal, char *txt, char *vtxt) {
   u->atslab__rejects.atslab__text_clip = nondet_bool();
 }
 
-/* ---- kehanet: satir anahtarlari, dosya sirasiyla (0..8 tekil, 9..16 kaydirici 0..7) ---- */
-#define NKEY 17
-#define KSL 9 /* ilk kaydirici anahtari = LineKey KeySliders etiketi */
+/* ---- kehanet: satir anahtarlari, dosya sirasiyla (0..7 tekil, 8..15 kaydirici 0..7) ---- */
+#define NKEY 16
+#define KSL 8 /* ilk kaydirici anahtari = LineKey KeySliders etiketi */
 static const char *const FMT[NKEY] = {"swatch %d %f %f %f", "active_swatch %d", "group %d", "brush %d", "scroll %d",
-                                      "color %f %f %f", "dock %d", "bg %f %f %f", "dockw %d", "size %f", "opaque %f",
+                                      "color %f %f %f", "dock %d", "bg %f %f %f", "size %f", "opaque %f",
                                       "sharp %f", "grain %f", "pigment %f", "smooth %f", "pressure %f", "twist %f"};
-static const int NEED[NKEY] = {4, 1, 1, 1, 1, 3, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+static const int NEED[NKEY] = {4, 1, 1, 1, 1, 3, 1, 3, 1, 1, 1, 1, 1, 1, 1, 1};
 static float flit(int tag) { return (float)FLIT_NUM[tag] / (float)FLIT_DEN[tag]; }
 static float slo(int k) {
   static const int t[8] = {TAG_FL_m2, TAG_FL_0, TAG_FL_0, TAG_FL_0, TAG_FL_0, TAG_FL_0, TAG_FL_m1_8, TAG_FL_1};
@@ -253,9 +251,6 @@ static int apply_key(int key, const call_t *c, UI *e, float *pe) {
       return 0;
     }
     return 10;
-  case 8: /* dockw: [DOCK_W_MIN = 250, 4096] */
-    if (code >= 250 && code <= 4096) { e->atslab__dock_w = code; return 0; }
-    return 9;
   default: {
     int k = key - KSL;
     float v = c->fv[0];
@@ -309,7 +304,7 @@ void p_scan_slider_from(void) {
 void p_scan_key(void) {
   SETUP;
   int k = nondet_int();
-  MP_ASSUME_TYPE(k >= 0 && k <= KSL); /* LineKey: 10 kurucu, etiket = bildirim sirasi */
+  MP_ASSUME_TYPE(k >= 0 && k <= KSL); /* LineKey: 9 kurucu, etiket = bildirim sirasi */
   CHECK_RANGE(k, k == KSL ? NKEY - 1 : k, L_ui_session__scan_key(line, TAG(k), &u));
   MP_END();
 }
@@ -336,5 +331,5 @@ void p_session_load_line_k0_2(void) { load_line_body(0, 2); }
 void p_session_load_line_k3_5(void) { load_line_body(3, 5); }
 void p_session_load_line_k6_9(void) { load_line_body(6, 9); }
 void p_session_load_line_k10_13(void) { load_line_body(10, 13); }
-void p_session_load_line_k14_16(void) { load_line_body(14, 16); }
+void p_session_load_line_k14_15(void) { load_line_body(14, 15); }
 void p_session_load_line_none(void) { load_line_body(NKEY, NKEY); }

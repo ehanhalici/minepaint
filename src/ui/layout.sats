@@ -1,7 +1,7 @@
 // src/ui/layout.sats
 // Kenar cubugu yerlesimi (SAF; ui modulu ici yuz, gerceklemesi layout.dats). Her widget'in dikdortgeni TEK bir
 // islevden gelir: cizim sahnesi (scene.dats) islevi panelin gercek kokeni (ox = sx) ve genisligiyle, isabet testi
-// ayni islevi panel yerel kokeni (0) ve sabit panel genisligiyle (PANEL_W = 250, window/events.dats sidebar_w)
+// ayni islevi panel yerel kokeni (0) ve sabit panel genisligiyle (DOCK_W = 250, ui/ui.sats)
 // cagirir. Isabet bolgesi cizilen dikdortgenin kendisi ya da onun sabit bir genisletmesidir; boylece "cizilen
 // dikdortgenin icindeki nokta o widget'a isabet eder" yapiyla dogrudur (tests/ui layout_test sinar).
 // Sayisal ifadeler refactor oncesi cizim/isabet ifadeleriyle bit duzeyinde aynidir (tests/ui GL izi).
@@ -21,7 +21,7 @@ typedef Rect = @{
 // --- Dikdortgenler (ox: panelin sol kenari, sw: panel genisligi, sh: panel yuksekligi) ---
 fun current_color_rect(ox: float):<> Rect = "ext#ui_current_color_rect"
 fun swatch_rect{i:nat | i < 12}(ox: float, i: int(i)):<> Rect = "ext#ui_swatch_rect"
-// Daraltma dugmesi: `right` panelin sag kenari (cizimde sx + sw, isabette PANEL_W).
+// Daraltma dugmesi: `right` panelin sag kenari (cizimde sx + sw, isabette DOCK_W).
 fun collapse_rect(right: float):<> Rect = "ext#ui_collapse_rect"
 fun collapse_rect_l(ox: float):<> Rect = "ext#ui_collapse_rect_l"
 fun header_rule_rect(ox: float, sw: float):<> Rect = "ext#ui_header_rule_rect"
@@ -38,7 +38,7 @@ fun slider_track_rect{i:nat | i < 8}(
 fun slider_value_x(ox: float, sw: float):<> float = "ext#ui_slider_value_x"
 fun brush_panel_rect(ox: float, sw: float, sh: float):<> Rect = "ext#ui_brush_panel_rect"
 fun reset_rect(ox: float, sw: float):<> Rect = "ext#ui_reset_rect"
-fun tab_rect{t:nat | t < 8}(ox: float, sw: ScreenExtent, t: int(t)):<> Rect = "ext#ui_tab_rect"
+fun tab_rect{t:nat | t < 8}(ox: float, t: int(t)):<> Rect = "ext#ui_tab_rect"
 fun hex_rect(ox: float):<> Rect = "ext#ui_hex_rect"
 fun brush_tile_rect{c:nat | c < 16}{r:nat | r <= 3609}(ox: float, c: int(c), r: int(r)):<> Rect = "ext#ui_brush_tile_rect"
 fun toggle_rect(win_w: float):<> Rect = "ext#ui_toggle_rect"
@@ -53,10 +53,10 @@ fun circle_vertex{i:nat | i <= 20}(
 // panel yuksekliginin araligindan gelir (satir + kaydirma toplami tasmasiz).
 #define LIST_VISIBLE_MAX 3609
 fun list_visible(sh: ScreenExtent):<> [n:pos | n <= LIST_VISIBLE_MAX] int(n) = "ext#list_visible"
-// Karo sutun sayisi dock genisligine baglidir: [1, 16] (250 piksel = 4 karo). Gorunen yuva sayisi = satir * sutun,
-// LIST_VISIBLE_MAX'a doyurulur.
-fun tile_cols(sw: ScreenExtent):<> [c:pos | c <= 16] int(c) = "ext#ui_tile_cols"
-fun list_slots(sh: ScreenExtent, sw: ScreenExtent):<> [n:pos | n <= LIST_VISIBLE_MAX] int(n) = "ext#ui_list_slots"
+// Karo sutun sayisi sabit 4: sonuc tipi 4 sutunun DOCK_W'ye tam sigdigini (28 + 54 c <= DOCK_W < 28 + 54 (c + 1)) tasir.
+// Gorunen yuva sayisi = satir * sutun, LIST_VISIBLE_MAX'a doyurulur.
+fun tile_cols():<> [c:pos | 28 + 54 * c <= DOCK_W; DOCK_W < 28 + 54 * (c + 1)] int(c) = "ext#ui_tile_cols"
+fun list_slots(sh: ScreenExtent):<> [n:pos | n <= LIST_VISIBLE_MAX] int(n) = "ext#ui_list_slots"
 
 // --- Isabet testleri (panel yerel tamsayi koordinati ScreenPos / LocalPx, sabit panel genisligi) ---
 // Karar tamsayidir: yerlesim tamsayi dikdortgenlerden (layout.dats *_irect) gelir; cizim kayan dikdortgenleri ayni
@@ -66,13 +66,8 @@ fun hit_swatch(
     mx: LocalPx,
     my: ScreenPos
 ):<> [b:bool][i:nat | i < 12; b || i == 0] @(bool(b), int(i)) = "ext#ui_hit_swatch"
-fun hit_tab_w(mx: LocalPx, my: ScreenPos, sw: ScreenExtent):<> @(bool, BrushGroup) = "ext#ui_hit_tab_w"
+fun hit_tab_w(mx: LocalPx, my: ScreenPos):<> @(bool, BrushGroup) = "ext#ui_hit_tab_w"
 fun hit_hex_w(mx: LocalPx, my: ScreenPos, sw: ScreenExtent):<> bool = "ext#ui_hit_hex_w"
-fun hit_brush_window(
-    mx: LocalPx,
-    my: ScreenPos,
-    sh: ScreenExtent
-):<> bool = "ext#ui_hit_brush_window"
 fun hit_floating_toggle(
     mx: ScreenPos,
     my: ScreenPos,
@@ -93,7 +88,6 @@ fun hit_slider_w(mx: LocalPx, my: ScreenPos, sw: ScreenExtent):<> @(bool, Slider
 fun hit_brush_row_w{n:nat}(
     mx: LocalPx,
     my: ScreenPos,
-    sw: ScreenExtent,
     ph: ScreenExtent,
     scroll: ScrollPos,
     n: int(n)
@@ -101,9 +95,8 @@ fun hit_brush_row_w{n:nat}(
 fun hit_brush_window_w(mx: LocalPx, my: ScreenPos, sw: ScreenExtent, sh: ScreenExtent):<> bool = "ext#ui_hit_brush_window_w"
 fun track_ratio_w(mx: LocalPx, sw: ScreenExtent):<> float = "ext#ui_track_ratio_w"
 fun track_frac_w(mx: LocalPx, sw: ScreenExtent):<> float = "ext#ui_track_frac_w"
-// Ton cubugu / SV kutusu / kaydirici izinde yatay konum -> oran: track_ratio_w kirpmaz (kaydirici), track_frac [0, 1]'e
+// Ton cubugu / SV kutusu / kaydirici izinde yatay konum -> oran: track_ratio_w kirpmaz (kaydirici), track_frac_w [0, 1]'e
 // oturtur (ton/SV: iz disinda uca oturur, surukleme); sv_value_at SV kutusunda dikey konum -> deger.
-fun track_frac(mx: LocalPx):<> float = "ext#ui_track_frac"
 fun sv_value_at(my: ScreenPos):<> float = "ext#ui_sv_value_at"
 
 // Kenar uzerinde gezinme sonrasi 1 saniyelik pencere: yuzen dugme gorunur ve tiklanabilir; son 0.3 sn solar.
