@@ -274,7 +274,7 @@ in
     | DragBgSv() => 1
 end
 
-implement widgets_on_mouse_up(canvas_ptr, ca, u) = u.active_drag := drag_none()
+implement widgets_on_mouse_up(u) = u.active_drag := drag_none()
 
 // Gecerli dock durumunda (taraf, panel yuksekligi, kaydirma, gruptaki firca sayisi) basmanin hedefi.
 fn click_at(mx: LocalPx, my: ScreenPos, u: &UiState):<> SidebarClick =

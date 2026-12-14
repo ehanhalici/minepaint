@@ -123,7 +123,7 @@ extern fun uibox_mouse_up{n,nb:int}(
 implement uibox_mouse_up(b, cr, ca) = let
     val @UiBox(u) = b
     val d = widgets_is_dragging(u)
-    val () = widgets_on_mouse_up(cr, ca, u)
+    val () = widgets_on_mouse_up(u)
     prval () = fold@(b)
 in
     d

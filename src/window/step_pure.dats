@@ -473,36 +473,23 @@ in
 end
 
 // Arayuz suruklemesi (kaydirici) her gercek tus birakmasiyla biter; degilse tutulan jest.
-fn release_plain{n,nb:int}(
-    m: &AppModel,
-    ev: XInput,
-    raw: MouseBtn,
-    canvas: CanvasIn(n),
-    ca: !CanvasArena(n, nb),
-    u: &UiState
-):<!wrt> CanvasCmd =
+fn release_plain(m: &AppModel, ev: XInput, raw: MouseBtn, u: &UiState):<!wrt> CanvasCmd =
     if widgets_is_dragging(u) > 0 then (
-        widgets_on_mouse_up(canvas, ca, u);
+        widgets_on_mouse_up(u);
         canvas_idle()
     ) else
         release_gesture(m, raw, i2f(canvas_local(m, u, ev.x)), i2f(ev.y), ev.xtime)
 
-fn on_button_release{n,nb:int}(
-    m: &AppModel,
-    ev: XInput,
-    canvas: CanvasIn(n),
-    ca: !CanvasArena(n, nb),
-    u: &UiState
-):<!wrt> CanvasCmd = let
+fn on_button_release(m: &AppModel, ev: XInput, u: &UiState):<!wrt> CanvasCmd = let
     val raw = mouse_btn_of_code(ev.button)
 in
     case+ raw of
     | BtnWheelUp() => canvas_idle()
     | BtnWheelDown() => canvas_idle()
     | BtnNone() => canvas_idle()
-    | BtnLeft() => release_plain(m, ev, raw, canvas, ca, u)
-    | BtnMiddle() => release_plain(m, ev, raw, canvas, ca, u)
-    | BtnRight() => release_plain(m, ev, raw, canvas, ca, u)
+    | BtnLeft() => release_plain(m, ev, raw, u)
+    | BtnMiddle() => release_plain(m, ev, raw, u)
+    | BtnRight() => release_plain(m, ev, raw, u)
 end
 
 // --- Fare hareketi ---
@@ -611,14 +598,9 @@ end
 // Pencere klavye odagini kaybedince (Alt+Tab, pencere yoneticisi kisayolu) bosluk ve basili tuslar kalkmis sayilir:
 // bosluk birakilir, arayuz suruklemesi biter ve tutulan jest son konumunda ve son vurus zamaninda bitirilir (vurus
 // canvas_finish_stroke'a ulasir, gecmis kaydi islenir). Kayip ButtonRelease/KeyRelease sonradan gelirse yok sayilir.
-fn on_focus_out{n,nb:int}(
-    m: &AppModel,
-    canvas: CanvasIn(n),
-    ca: !CanvasArena(n, nb),
-    u: &UiState
-):<!wrt> CanvasCmd = let
+fn on_focus_out(m: &AppModel, u: &UiState):<!wrt> CanvasCmd = let
     val () = m.space_key := KeyUp()
-    val () = if widgets_is_dragging(u) > 0 then widgets_on_mouse_up(canvas, ca, u) else ()
+    val () = if widgets_is_dragging(u) > 0 then widgets_on_mouse_up(u) else ()
     val h = m.held
 in
     if gesture_live(h.gesture) then (
@@ -644,11 +626,11 @@ fn dispatch_event{n,nb:int}(
     | XevKeyRelease() => plan_of(canvas_idle(), on_key_release(ev.key), ev)
     | XevGeneric() => plan_of(canvas_idle(), FollowXi2(), ev)
     | XevButtonPress() => plan_of(on_button_press(m, ev, canvas, ca, inp, u), FollowNone(), ev)
-    | XevButtonRelease() => plan_of(on_button_release(m, ev, canvas, ca, u), FollowNone(), ev)
+    | XevButtonRelease() => plan_of(on_button_release(m, ev, u), FollowNone(), ev)
     | XevMotion() => plan_of(on_motion(m, ev, canvas, ca, inp, u), FollowNone(), ev)
     | XevOther() => plan_idle(ev)
     | XevOutOfRange() => plan_of(canvas_idle(), FollowRejectInput(), ev)
-    | XevFocusOut() => plan_of(on_focus_out(m, canvas, ca, u), FollowNone(), ev)
+    | XevFocusOut() => plan_of(on_focus_out(m, u), FollowNone(), ev)
 
 implement app_on_event(m, r, canvas, ca, inp, u) =
     tracked(m, dispatch_event(m, r.body, canvas, ca, inp, u))

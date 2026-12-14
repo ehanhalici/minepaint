@@ -301,11 +301,7 @@ fun widgets_on_mouse_move_consumed{n,nb:int}(
     ca: !CanvasArena(n, nb),
     u: &UiState
 ):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_on_mouse_move_consumed"
-fun widgets_on_mouse_up{n,nb:int}(
-    canvas_ptr: CanvasIn(n),
-    ca: !CanvasArena(n, nb),
-    u: &UiState
-):<!wrt> void = "ext#widgets_on_mouse_up"
+fun widgets_on_mouse_up(u: &UiState):<!wrt> void = "ext#widgets_on_mouse_up"
 fun widgets_is_dragging(u: &UiState):<> [b:nat | b <= 1] int(b) = "ext#widgets_is_dragging"
 fun widgets_on_wheel(
     mx: LogLocal,
