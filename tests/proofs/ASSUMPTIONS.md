@@ -23,7 +23,10 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
 - `eval_segment` aralik siniri ve `catmull(1)` K ulp siniri: kanitli olan yalniz "NaN degil" ve "sonlu, fark <= 64 M".
 - `x11.xi2_devices`, `x11.xi2_label`: XI2 aygit taramasi, etiket tamponu NUL'u, listenin tek kez birakilmasi (CBMC bellek asimi).
 - `x11.xi2_raw` yalniz `mask_len = 1`; 0 ve [2, 262140] kanitsiz.
-- `x11.driver`: `app_step` govdesi ve dongunun sonlanmasi.
+- `app_drive`'in canliligi ve kullanici cikinca durmasi: ilkesel olarak tipte ifade edilemez (SKILL.md "Hala guvenilen",
+  Calisma zamani maddesi; duman testleri). `app_step`'in kendisi BEKLIYOR degildir: toplam (etkisi `!ntm` icermez,
+  `patsopt -tc` sonlanmayi ister), cagri cizgesinde ozyinelemesiz (T001) ve tahsissiz (T006 koku); davranisi tests/app
+  altin iziyle sabit.
 - `fm_hypotf` sonlu kolun dogru yuvarlamasi ve `powf_unit` genel kolu (NaN'sizlik, sadiklik < 1 ulp): CBMC'de bitmedi
   (double carpimi + tam tamsayi denetimi 1200-3000 sn); MPFR testiyle sinanan (tests/fmath). `fm_fmodf`: adim lemmalari
   kanitli (fmath.fmod_*), lemmalari zincirleyen tumevarim el argumanidir.
