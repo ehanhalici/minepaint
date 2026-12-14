@@ -227,8 +227,9 @@ CASES = [
     ("check_counters", "C001", [("a", U + "layout.dats", "fn zz_c001(f: bool): int = 1")], "C001 ui.bool_bayrak:"),
     ("check_counters", "C002", [("r", "scripts/counters.toml", "[sayac.app]\netki_cagrisi = 0",
                                  "[sayac.app]\netki_cagrisi = 1")], "C002 app.etki_cagrisi: 0 < taban 1"),
-    ("check_counters", "C003", [("r", "scripts/counters.toml", "yakit = 0\nif_derinligi = 0\n\n[sayac.sys]",
-                                 "yakit = 2\nif_derinligi = 0\n\n[sayac.sys]")], "main.yakit: taban HEAD'e gore buyudu 0 -> 2"),
+    # bolum basindan sabit: sonradan eklenen sayaclar (if_derinligi, kopya_pencere ...) vakayi bozmaz
+    ("check_counters", "C003", [("r", "scripts/counters.toml", "[sayac.main]\netki_cagrisi = 0\nkanitsiz_aritmetik = 0\ncast_airlock = 0\nolamaz_dali = 0\nbool_bayrak = 0\nyakit = 0", "[sayac.main]\netki_cagrisi = 0\nkanitsiz_aritmetik = 0\ncast_airlock = 0\nolamaz_dali = 0\nbool_bayrak = 0\nyakit = 2")],
+     "main.yakit: taban HEAD'e gore buyudu 0 -> 2"),
     ("check_counters", "C004", [("a", U + "font.dats", 'val zz_c004: int = "x"')], "C004 src/ui/font.dats: patsopt"),
     ("check_paranoid", "PX49", [("a", "src/window/effects.dats", 'val () = log_info(zz | "serbest metin")')], None),
 ]

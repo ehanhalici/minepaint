@@ -802,6 +802,20 @@ def check_noalloc(results, extras, roots):
     return viol, errs, stats
 
 
+def alloc_closure(succ, rev):
+    """Tahsis eden son dugumler (ALLOC_SINKS) ve ters kenarlar (rev) boyunca onlara ulasan her dugum."""
+    nodes = set(succ) | {v for vs in succ.values() for v in vs}
+    alloc = {n for n in nodes if ALLOC_SINKS.fullmatch(n[1])}
+    queue = list(alloc)
+    while queue:
+        v = queue.pop()
+        for u in rev.get(v, ()):
+            if u not in alloc:
+                alloc.add(u)
+                queue.append(u)
+    return alloc
+
+
 def alloc_survey(results, extras):
     """--tahsis-ozet: bizim islevlerin dogrudan cagirdigi, (baslik islevleri uzerinden) bir TAHSIS EDEN cagriya ulasan
     her ad ve onu iceren islevler. Dondurur {callee: [(birim, islev)]}."""
@@ -812,15 +826,7 @@ def alloc_survey(results, extras):
             continue
         for v in vs:
             rev.setdefault(v, set()).add(u)
-    nodes = set(succ) | {v for vs in succ.values() for v in vs}
-    alloc = {n for n in nodes if ALLOC_SINKS.fullmatch(n[1])}
-    queue = list(alloc)
-    while queue:
-        v = queue.pop()
-        for u in rev.get(v, ()):
-            if u not in alloc:
-                alloc.add(u)
-                queue.append(u)
+    alloc = alloc_closure(succ, rev)
     found = {}
     for rel, defs, edges in results:
         for f, outs in edges.items():
@@ -961,15 +967,7 @@ def alloc_sites(results, extras):
         if transparent(u):
             for v in vs:
                 rev.setdefault(v, set()).add(u)
-    nodes = set(succ) | {v for vs in succ.values() for v in vs}
-    alloc = {n for n in nodes if ALLOC_SINKS.fullmatch(n[1])}
-    queue = list(alloc)
-    while queue:
-        v = queue.pop()
-        for u in rev.get(v, ()):
-            if u not in alloc:
-                alloc.add(u)
-                queue.append(u)
+    alloc = alloc_closure(succ, rev)
     sites = {}
     for u in ours:
         if transparent(u):

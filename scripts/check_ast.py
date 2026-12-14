@@ -117,6 +117,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_rules as cr  # noqa: E402
+from check_tailcall import tarjan  # noqa: E402  (ayni SCC; tek gerceklesme)
 import check_modules as cm  # noqa: E402
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -820,50 +821,6 @@ def analyse(unit, data, err):
 
 
 # --- agac capinda denetimler -----------------------------------------------------------------------
-
-def tarjan(nodes, edges):
-    index, low, stack, on, out = {}, {}, [], set(), []
-    counter = [0]
-
-    def strong(v):
-        work = [(v, iter(edges.get(v, ())))]
-        index[v] = low[v] = counter[0]
-        counter[0] += 1
-        stack.append(v)
-        on.add(v)
-        while work:
-            node, it = work[-1]
-            advanced = False
-            for w in it:
-                if w not in index:
-                    index[w] = low[w] = counter[0]
-                    counter[0] += 1
-                    stack.append(w)
-                    on.add(w)
-                    work.append((w, iter(edges.get(w, ()))))
-                    advanced = True
-                    break
-                elif w in on:
-                    low[node] = min(low[node], index[w])
-            if advanced:
-                continue
-            work.pop()
-            if work:
-                low[work[-1][0]] = min(low[work[-1][0]], low[node])
-            if low[node] == index[node]:
-                comp = []
-                while True:
-                    w = stack.pop()
-                    on.discard(w)
-                    comp.append(w)
-                    if w == node:
-                        break
-                out.append(comp)
-    for v in nodes:
-        if v not in index:
-            strong(v)
-    return out
-
 
 def tree_checks(us, unit_paths):
     out = []   # (kural, loc, aciklama, via)

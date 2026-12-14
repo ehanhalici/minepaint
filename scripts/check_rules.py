@@ -874,6 +874,18 @@ def fun_groups(s):
     return groups
 
 
+def reachable(edges, a):
+    """a'dan en az bir adimda ulasilan dugumler (a ancak bir cevrimdeyse icindedir)."""
+    seen, stack = set(), [a]
+    while stack:
+        x = stack.pop()
+        for y in edges.get(x, ()):
+            if y not in seen:
+                seen.add(y)
+                stack.append(y)
+    return seen
+
+
 def check_mutual(s):
     groups = fun_groups(s)
     for g in groups:
@@ -882,16 +894,7 @@ def check_mutual(s):
         names = [m[0] for m in g]
         edges = {m[0]: {o for o in names if re.search(r"\b%s\s*\(" % re.escape(o), m[3])} for m in g}
         # cevrim: bir uyeden kendine >= 2 adimda (ya da dogrudan) donus
-        def reach(a):
-            seen, stack = set(), [a]
-            while stack:
-                x = stack.pop()
-                for y in edges.get(x, ()):
-                    if y not in seen:
-                        seen.add(y)
-                        stack.append(y)
-            return seen
-        cyclic = any(m[0] in reach(m[0]) and (edges[m[0]] - {m[0]}) for m in g)
+        cyclic = any(m[0] in reachable(edges, m[0]) and (edges[m[0]] - {m[0]}) for m in g)
         if not cyclic:
             continue
         for name, idx, has_metric, _, _ in g:
@@ -992,17 +995,7 @@ def recursive_calls(s):
         names = [m[0] for m in g]
         call_res = {o: re.compile(r"(?<![\w.>$])%s\s*(?:\{[^{}]*\}\s*)*\(" % re.escape(o)) for o in names}
         edges = {m[0]: {o for o in names if call_res[o].search(m[3])} for m in g}
-
-        def reach(x0):
-            seen, stack = set(), [x0]
-            while stack:
-                x = stack.pop()
-                for y in edges.get(x, ()):
-                    if y not in seen:
-                        seen.add(y)
-                        stack.append(y)
-            return seen
-        reach_of = {n: reach(n) for n in names}
+        reach_of = {n: reachable(edges, n) for n in names}
         for name, idx, _, blob, eq_line in g:
             if name not in reach_of[name]:
                 continue
