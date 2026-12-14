@@ -14,6 +14,7 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
 | X-VALUATOR | `mask` `mask_len` bayt; `values`/`raw_values` NULL ya da popcount(maske) double | `x11.xi2_raw` |
 | X-WINDOW | Xlib/GLX pencere kurulum islevleri belgelenmis sozlesmeleriyle (`x11_window.c` modelleri) | `x11.event_adapters` |
 | X-SCREEN | `XDefaultScreen` gecerli ekran no, `XRootWindow` onun kok penceresi (libX11 Macros.c; B010 `KNOWN_TRUST`) | `window/window.dats` (CBMC kapsami yok) |
+| X-XRM | `XResourceManagerString` Display'e ait NUL'lu dizge ya da NULL dondurur (XCloseDisplay'e dek gecerli, cagiran birakmaz); `xcopy_cstr` en cok n bayt kopyalar (libX11 Xrm.c; B010 `KNOWN_TRUST`) | `window/window.dats` `app_resource_copy`; ayristirici `p3.ui_scale_*` Text(n) tamponu uzerinde (CBMC dizgeyi kendisi uretir) |
 | XI2-SETUP | Uzanti ve surum sorgusu basarili, `XIQueryDevice` NULL (`x11.c` modelleri) | `x11.xi2_setup` |
 
 `session.c`'deki `n < k` / `n == k` varsayimlari dis sozlesme degil alan bolmesidir (bes parca birlikte butun alani orter).
