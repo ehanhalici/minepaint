@@ -1,0 +1,14 @@
+# tests/fmath/exhaustive.txt: son yesil tam kosu (bash tests/fmath/run.sh --full yazar; elle degistirilmez).
+# Tek degiskenliler TUM girdide (2^32; fm_logf alanindaki tum girdiler) MPFR'in RNDN yuvarlamasiyla bit bit ayni:
+# MPFR'a guvenle tam sayim ispati. Asagidaki kaynaklardan biri degisirse kayit bayattir (hizli kip FAIL).
+ok   aci_tablo  entries=76 mismatches=0
+ok   fm_fabsf   inputs=4294967296 mismatches=0
+ok   fm_floorf  inputs=4294967296 mismatches=0
+ok   fm_sqrtf   inputs=4294967296 mismatches=0
+ok   fm_expf    inputs=4294967296 mismatches=0
+ok   fm_logf    inputs=2155872256 mismatches=0
+sure_sn 1760
+sha256 33155cdb01491661dd4ce28735f528e5fba75177c4d3dac58d996047a0546383 src/sys/fmath.dats
+sha256 fd5623328eb09ce7cb700e6a4eeb0d72b4a86d4747d7ae09cbc6d6a3e345cc77 src/sys/fmath.sats
+sha256 7a6c05784c6fb8c2509462d623854b978d1eca675a7cdcb4d9aeb5f0d84c15d6 src/sys/nzfloat.dats
+sha256 5d71cd0ee228725be256534be4c6703a9690e3c445d7c8c338bf758e5c9e9cc1 src/sys/nzfloat.sats

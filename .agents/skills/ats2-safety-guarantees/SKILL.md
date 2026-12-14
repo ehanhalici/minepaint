@@ -975,6 +975,7 @@ dayandığı dış varsayımlar `tests/proofs/ASSUMPTIONS.md`'dedir.
 | Kanıtlı int ilkelleri ön koşul altında taşmaz, sonuç doğru | CBMC `int.*` (6) |
 | Kayan bölme tek sahipte; hiçbir bölen ±0 değil; `NzF`/`PosF`/`UnitF`/`NnF` kurucularının son koşulları; `FLit` tablosu değer ve sıra; float→int dönüşümleri tanımlı | T004; CBMC `nzf.*` (32); `check_proof_coverage.py` (23 kurucu); G03f |
 | `fm_floorf`, `fm_fabsf` her girdide kesin; `powf_unit` kolları ve `UnitF` sonucu | CBMC `fmath.*` (3) |
+| `fm_expf`, `fm_logf` (alanında), `fm_sqrtf`, `fm_floorf`, `fm_fabsf` doğru yuvarlanmış / kesin; sin/cos tablolarının 76 girişi gerçek değerin RN'si | tam sayım (TÜM 2^32 girdi, MPFR'a karşı bit bit): `tests/fmath/run.sh --full`; sonuç `tests/fmath/exhaustive.txt` kaynak sha256'larına bağlı (bayat kayıt verify'da FAIL); tablolar her kipte |
 | Sınır ayrıştırıcıları toplam ve UB'siz; kabul ↔ aralık, değer = girdi (`ix_try`, `nat_try`, `screen_*_try`, `wheel_step_try`, `xi2_*_try`, oturum satırı çözümü) | CBMC `p3.*` (23) |
 | X olay çözümü (`decode_xevent`/`decode_peek`), pencere kurulumu, XI2 eksen örneği ve kurulumu UB'siz, aralık dışı → tipli ret | CBMC `x11.*` (5) |
 | Saf çekirdeğin float çekirdekleri (renk, eğri, fırça yarıçapı/adım, tile/dab sınırı, zoom değişmezi, spline, basınç, yerleşim isabeti) | CBMC `k.*` (20) |
@@ -1023,10 +1024,10 @@ büyümesi yalnız PX42 ile görünür, engellemez); `src/` altında C olmaması
   üreteç, geçersiz girdi ya da uygulanmamış ayar farkıdır (kodların tanımı dosyanın başında). Bulunan tek gerçek davranış farkı
   (`opaque_clamped`, `opaque_multiply <= 0` iken çarpanı 1 alıyordu) libmypaint ile eşitlendi (2026-12-14). Fırça tablolarındaki float
   değerler veridir.
-- **Kapanmayan matematik ispatları (Faz 14, 2026-12-14):** `fm_expf`, `fm_logf`, `fm_hypotf` ve sin/cos tablolarının
-  doğru yuvarlaması yalnız MPFR'a karşı test edilir; `powf_unit`'in genel kolu (sadık, < 1 ulp; CORE-MATH hızlı yol
-  sınırlarına dayanan el argümanı) da yalnız MPFR testiyle sınanır (CBMC'de 3000 sn'de bitmedi); `fm_fmodf` kesinliği
-  (r = x − n·y tam, 0 ≤ r < y) CBMC'de bitmedi. `tests/proofs/ASSUMPTIONS.md` "Kanıtlanmayanlar" bölümündekiler de açıktır (`eval_segment` aralık sınırı,
+- **Kapanmayan matematik ispatları (Faz 14, 2026-12-14):** MPFR'ın kendisi (tam sayım ispatlarının referansı).
+  `fm_hypotf` doğru yuvarlaması ve `powf_unit`'in genel kolu (sadık, < 1 ulp; CORE-MATH hızlı yol sınırlarına dayanan el
+  argümanı) yalnız MPFR testiyle sınanır (CBMC'de 3000 sn'de bitmedi); `fm_fmodf` kesinliği (r = x − n·y tam,
+  0 ≤ r < y) CBMC'de bitmedi. `tests/proofs/ASSUMPTIONS.md` "Kanıtlanmayanlar" bölümündekiler de açıktır (`eval_segment` aralık sınırı,
   `catmull(1)` ulp sınırı, XI2 aygıt taraması ve etiket tamponu, `xi2_raw` yalnız `mask_len = 1`, `app_step` gövdesi).
 - **Çalışma zamanı özellikleri (ilkesel: canlılık ATS2 tipinde ifade edilemez):** `app_drive`'ın canlılığı ve
   kullanıcı çıkınca sonlanması yalnız duman testleriyle sınanır. Yığın sınırı (T008) araç çıktısıdır: dış kütüphane

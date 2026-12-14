@@ -120,9 +120,11 @@ run_gate "uygulama adimi testi (tests/app/run.sh)" bash tests/app/run.sh
 run_gate "gecmis defteri testi (tests/history/run.sh)" bash tests/history/run.sh
 # sys/fmath matematiksel dogruluk (MPFR referansi; ayrinti tests/fmath/fmath_main.c): varsayilan HIZLI kip (ornek alt
 # kumeler). TAM kip (--full: tek degiskenliler tum 2^32, 10^9 rastgele ciftler) yalniz sys/fmath.{dats,sats} ya da
-# tests/fmath HEAD'e gore degistiyse ya da tests/fmath izlenmeyen dosya iceriyorsa calisir.
+# tests/fmath (ya da tam sayim kaydinin dayandigi sys/nzfloat) HEAD'e gore degistiyse ya da tests/fmath izlenmeyen dosya
+# iceriyorsa calisir; yesil tam kosu tests/fmath/exhaustive.txt kaydini yeniler (hizli kip bayat kaydi reddeder).
 fmath_mode=()
-if ! git diff --quiet HEAD -- src/sys/fmath.dats src/sys/fmath.sats tests/fmath 2> /dev/null \
+if ! git diff --quiet HEAD -- src/sys/fmath.dats src/sys/fmath.sats src/sys/nzfloat.dats src/sys/nzfloat.sats tests/fmath \
+       2> /dev/null \
    || [ -n "$(git ls-files --others --exclude-standard -- tests/fmath 2> /dev/null)" ]; then
   fmath_mode=(--full)
 fi

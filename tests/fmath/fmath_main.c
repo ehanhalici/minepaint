@@ -19,6 +19,9 @@
  *             (2^30 + 1 deger, -0 ve NaN'ler) x y in {1, 1/2, 1/3, 1/4} (FMATH_POW_K=n ile y = 1/k, k = 1..n; uzun kosu);
  *             (b) yogun y kumesi (y = 1/k, k = 1..4096; (0, 1]'in her usu x 64 anlamli; 0, 1, NaN) x her y icin 2^14
  *             rastgele x + kenar x'ler (0, en kucuk alt normal, 1 - ulp, 1 ...); (c) 10^9 rastgele alan cifti
+ *   aci tablolari (canvas/dab_pure.dats fan_cos/fan_sin, ui/layout.dats circle_cos/circle_sin; run.sh kaynaktan
+ *             cikarir, trig_tables.h): her giris (76) gercek cos/sin(2 pi i / N)'nin RN binary32'si (MPFR 320 bit,
+ *             +-2^-260 araliginin iki ucu ayni float'a yuvarlanmali; gercek degeri 0 olanlarda giris 0)
  * Son satir (stderr): `fmath_tests: total=N fail=F`. */
 #include <mpfr.h>
 #include <pthread.h>
@@ -165,6 +168,34 @@ static uint32_t pow_d(uint32_t u) {
   if ((u >> 24) == 0xff) return 0x7fc00000u | (u & 0x803fffffu);
   if ((u >> 24) == 0xfe) return 0x80000000u;
   return u % 0x3f800001u;
+}
+
+#include "trig_tables.h"
+static int check_trig(void) {
+  mpfr_t t, c, e; int bad = 0, n = (int)(sizeof TRIG / sizeof TRIG[0]);
+  mpfr_inits2(320, t, c, e, (mpfr_ptr)0);
+  for (int k = 0; k < n; k++) {
+    mpfr_const_pi(t, MPFR_RNDN); mpfr_mul_ui(t, t, 2u * (unsigned)TRIG[k].i, MPFR_RNDN); mpfr_div_ui(t, t, (unsigned)TRIG[k].n, MPFR_RNDN);
+    if (TRIG[k].is_cos) mpfr_cos(c, t, MPFR_RNDN); else mpfr_sin(c, t, MPFR_RNDN);
+    float want;
+    mpfr_set_ui_2exp(e, 1, -200, MPFR_RNDN);
+    if (mpfr_cmpabs(c, e) < 0) want = 0.0f; /* gercek deger 0 (cos(pi/2), sin(pi) ...): 320 bitte artik */
+    else {
+      mpfr_set_ui_2exp(e, 1, -260, MPFR_RNDN);
+      mpfr_sub(e, c, e, MPFR_RNDN); float lo = mpfr_get_flt(e, MPFR_RNDN);
+      mpfr_set_ui_2exp(e, 1, -260, MPFR_RNDN);
+      mpfr_add(e, c, e, MPFR_RNDN); float hi = mpfr_get_flt(e, MPFR_RNDN);
+      if (bits(lo) != bits(hi)) { bad++; printf("     yuvarlama kararsiz: N %d i %d\n", TRIG[k].n, TRIG[k].i); continue; }
+      want = lo;
+    }
+    if (bits(TRIG[k].v) != bits(want)) {
+      bad++; printf("     fark: %s N %d i %d tablo %a gercek RN %a\n", TRIG[k].is_cos ? "cos" : "sin", TRIG[k].n, TRIG[k].i,
+                    TRIG[k].v, want);
+    }
+  }
+  mpfr_clears(t, c, e, (mpfr_ptr)0);
+  printf("%s %-10s entries=%d mismatches=%d\n", bad ? "FAIL" : "ok  ", "aci_tablo", n, bad);
+  return bad == 0;
 }
 
 static uint32_t *ex, *ey; static uint64_t nex, ney;
@@ -319,6 +350,7 @@ int main(int argc, char **argv) {
   /* logf alani: +0 .. +inf ve pozitif NaN'ler, -0, negatif NaN'ler */
   static const uint64_t logdom[3][2] = {{0x00000000ull, 0x7fffffffull}, {0x80000000ull, 0x80000000ull},
                                         {0xff800001ull, 0xffffffffull}};
+  total++; fail += !check_trig();
   total++; fail += !check1("fm_fabsf", t_fm_fabsf, NULL, REF_ABS, all, 1);
   total++; fail += !check1("fm_floorf", t_fm_floorf, m_floor, REF_MPFR, all, 1);
   total++; fail += !check1("fm_sqrtf", t_fm_sqrtf, mpfr_sqrt, REF_MPFR, all, 1);
