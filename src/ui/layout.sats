@@ -71,7 +71,7 @@ fun hit_swatch(
     my: ScreenPos
 ):<> [b:bool][i:nat | i < 12; b || i == 0] @(bool(b), int(i)) = "ext#ui_hit_swatch"
 fun hit_tab_w(mx: LocalPx, my: ScreenPos):<> @(bool, BrushGroup) = "ext#ui_hit_tab_w"
-fun hit_hex_w(mx: LocalPx, my: ScreenPos, sw: ScreenExtent):<> bool = "ext#ui_hit_hex_w"
+fun hit_hex_w(mx: LocalPx, my: ScreenPos):<> bool = "ext#ui_hit_hex_w"
 fun hit_floating_toggle(
     mx: ScreenPos,
     my: ScreenPos,

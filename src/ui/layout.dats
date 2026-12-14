@@ -359,7 +359,7 @@ in
     loop(0)
 end
 
-implement hit_hex_w(mx, my, sw) = in_rect(mx, my, hex_irect(0))
+implement hit_hex_w(mx, my) = in_rect(mx, my, hex_irect(0))
 
 implement hit_tab_w(mx, my) = let
     fun loop{t:nat | t <= 8} .<8-t>. (t: int(t)):<> @(bool, BrushGroup) =

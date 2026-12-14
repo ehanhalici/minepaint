@@ -69,32 +69,31 @@ fn click_of(
 fn classify_click{n:nat}(
     mx: LocalPx,
     my: ScreenPos,
-    sw: ScreenExtent,
     left: bool,
     ph: ScreenExtent,
     scroll: ScrollPos,
     nbrush: int(n)
 ):<> SidebarClick = let
     val @(sw_ok, si) = hit_swatch(mx, my)
-    val @(sl_ok, sid) = hit_slider_w(mx, my, sw)
+    val @(sl_ok, sid) = hit_slider_w(mx, my, DOCK_W)
     val @(tab_ok, g) = hit_tab_w(mx, my)
     val @(row_ok, bi) = hit_brush_row_w(mx, my, ph, scroll, nbrush)
 in
-    if hit_collapse_w(mx, my, sw, left) then
+    if hit_collapse_w(mx, my, DOCK_W, left) then
         click_of(ClickCollapse(), si, sid, g, bi, 0.0f, 0.0f)
     else if sw_ok then
         click_of(ClickSwatch(), si, sid, g, bi, 0.0f, 0.0f)
-    else if hit_hue_w(mx, my, sw) then
-        click_of(ClickHue(), si, sid, g, bi, track_frac_w(mx, sw), 0.0f)
-    else if hit_sv_w(mx, my, sw) then let
-        val sv_s = track_frac_w(mx, sw)
+    else if hit_hue_w(mx, my, DOCK_W) then
+        click_of(ClickHue(), si, sid, g, bi, track_frac_w(mx, DOCK_W), 0.0f)
+    else if hit_sv_w(mx, my, DOCK_W) then let
+        val sv_s = track_frac_w(mx, DOCK_W)
     in
         click_of(ClickSv(), si, sid, g, bi, sv_s, sv_value_at(my))
     end else if sl_ok then
-        click_of(ClickSlider(), si, sid, g, bi, track_ratio_w(mx, sw), 0.0f)
-    else if hit_hex_w(mx, my, sw) then
+        click_of(ClickSlider(), si, sid, g, bi, track_ratio_w(mx, DOCK_W), 0.0f)
+    else if hit_hex_w(mx, my) then
         click_of(ClickHex(), si, sid, g, bi, 0.0f, 0.0f)
-    else if hit_reset_w(mx, my, sw) then
+    else if hit_reset_w(mx, my, DOCK_W) then
         click_of(ClickReset(), si, sid, g, bi, 0.0f, 0.0f)
     else if tab_ok then
         click_of(ClickTab(), si, sid, g, bi, 0.0f, 0.0f)
@@ -106,7 +105,7 @@ end
 
 // Teshis/test yuzu (layout.sats): siniflandirmanin hedefi ve indeksi; tiklama uygulanmaz.
 implement sidebar_hit_probe(mx, my, ph, scroll, nbrush) = let
-    val c = classify_click(mx, my, 250, false, ph, scroll, nbrush)
+    val c = classify_click(mx, my, false, ph, scroll, nbrush)
 in
     case+ c.kind of
     | ClickNone() => @(HitNone(), 0)
@@ -277,9 +276,9 @@ end
 
 implement widgets_on_mouse_up(canvas_ptr, ca, u) = u.active_drag := drag_none()
 
-// Gecerli dock durumunda (genislik, taraf, panel yuksekligi, kaydirma, gruptaki firca sayisi) basmanin hedefi.
+// Gecerli dock durumunda (taraf, panel yuksekligi, kaydirma, gruptaki firca sayisi) basmanin hedefi.
 fn click_at(mx: LocalPx, my: ScreenPos, u: &UiState):<> SidebarClick =
-    classify_click(mx, my, DOCK_W, widgets_dock_left(u), u.panel_h, u.brush_scroll, brush_count(u.active_group))
+    classify_click(mx, my, widgets_dock_left(u), u.panel_h, u.brush_scroll, brush_count(u.active_group))
 
 implement widgets_on_mouse_down(mx, my, btn, canvas_ptr, ca, u) =
     if btn != 1 then () else apply_click(canvas_ptr, click_at(mx.lloc, my.lpos, u), ca, u)
