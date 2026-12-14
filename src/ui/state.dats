@@ -144,7 +144,8 @@ implement ui_state_new() = let
         pal = arrayptr_make_elt<float>(i2sz(36), 0.0f),
         txt = text_new(UI_TEXT_CAP),
         vtxt = text_new(UI_VALUE_CAP),
-        rejects = ui_rejects_none()
+        rejects = ui_rejects_none(),
+        scale = 4
     }
     val () = ui_session_defaults(u)
 in

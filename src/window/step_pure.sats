@@ -193,9 +193,12 @@ datatype RenderMode =
     | RenderWithSidebar
     | RenderFloatingToggle
 
-// Cizim duzeni (piksel/izdusum degerleri hesaplanmis): canvas canvas_w x canvas_h'a cizilir; izdusum
-// glViewport(0, 0, win_w, win_h) + glOrtho(0, ortho_w, ortho_h, 0, -1, 1); kenar cubugu sidebar_x'te sidebar_w
-// genisliginde ya da yuzen dugme pencere genisligine (win_wf) gore. sleep_usec: kare sonu uyku (kare hizi).
+// Cizim duzeni (piksel/izdusum degerleri hesaplanmis): canvas canvas_w x canvas_h'a cizilir (canvas_x, canvas_w,
+// canvas_h, win_w, win_h, ortho_w, ortho_h FIZIKSEL piksel); izdusum glViewport(0, 0, win_w, win_h) + glOrtho(0, ortho_w,
+// ortho_h, 0, -1, 1), ardindan arayuz gecisi icin glScalef(ui_scale, ui_scale, 1) (ui_scale = q / 4; q = 4'te 1).
+// Arayuz degerleri MANTIKSAL pikseldir (fiziksel = mantiksal * ui_scale): kenar cubugu sidebar_x'te sidebar_w (= DOCK_W)
+// genisliginde ve ui_h yuksekliginde, ayar dugmesi gear_x'te, ayarlar penceresi ui_w x ui_h'ye gore, yuzen dugme
+// win_wf'ye gore. sleep_usec: kare sonu uyku (kare hizi).
 typedef FramePlan = @{
     mode = RenderMode,
     canvas_w = int,
@@ -210,7 +213,10 @@ typedef FramePlan = @{
     now = double,
     sleep_usec = [u:nat] uint(u),
     canvas_x = int,
-    gear_x = float
+    gear_x = float,
+    ui_scale = float,
+    ui_w = int,
+    ui_h = int
 }
 
 fun app_frame_plan(
@@ -265,3 +271,18 @@ datatype QuitSave =
     | QuitReportSuppressed
 
 fun app_quit_save(p: SavePolicy):<> QuitSave = "ext#app_quit_save"
+
+// --- HiDPI olcegi: acilis reti (kabuk window/events.dats load_ui_scale tek satir loglar) ---
+fun ui_scale_rejected{k:int}(v: ScaleVerdict(k)):<> bool(k > 0) = "ext#app_ui_scale_rejected"
+fun ui_scale_reject_line{k:int | k > 0}(v: ScaleVerdict(k)):<> string = "ext#app_ui_scale_reject_line"
+
+// --- HiDPI olcegi: fiziksel -> mantiksal donusum (sinir; q = UiState.scale, ceyrek birim) ---
+// Imlec/boyut fiziksel pikseldir (X olayi); arayuzun isabet testleri mantiksal pikseldedir. Donusum v * 4 / q, sifira
+// dogru kesme (negatif konum simetrik); q >= 4 oldugundan |sonuc| <= |v| ve sonuc girdinin araligindadir (tipte).
+// q = 4'te kimlik. Degerin formulle esitligi CBMC ispatidir (tests/proofs/ui_scale.c).
+fun scale_log_pos(x: ScreenPos, q: ScaleQ):<> ScreenPos = "ext#app_scale_log_pos"
+fun scale_log_local(x: LocalPx, q: ScaleQ):<> LocalPx = "ext#app_scale_log_local"
+fun scale_log_extent(e: ScreenExtent, q: ScaleQ):<> ScreenExtent = "ext#app_scale_log_extent"
+// Dock'un sol kenari mantiksal birimde (cizim; glScalef ile carpilinca fiziksel kenar): fiziksel x * 4 / q, tek
+// yuvarlamali kayan bolme (x * 4 tipte |.| <= 2^24, kesin float).
+fun scale_log_xf(x: [x:int | ~SCREEN_PX_MAX <= x; x <= SCREEN_PX_MAX] int(x), q: ScaleQ):<> float = "ext#app_scale_log_xf"

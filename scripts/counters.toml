@@ -94,7 +94,7 @@ if_derinligi = 4
 kopya_pencere = 58
 
 [sayac.window]
-etki_cagrisi = 177
+etki_cagrisi = 179
 kanitsiz_aritmetik = 0
 cast_airlock = 5
 olamaz_dali = 0
@@ -106,7 +106,7 @@ kopya_pencere = 5
 [sayac.x11]
 etki_cagrisi = 47
 kanitsiz_aritmetik = 0
-cast_airlock = 8
+cast_airlock = 9
 olamaz_dali = 1
 bool_bayrak = 8
 yakit = 0

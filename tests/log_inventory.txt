@@ -34,6 +34,8 @@ x_close_display/unexpected_return            scripts/fault_tests.sh#x_case x9 "
 xi2_init/no_extension                        scripts/fault_tests.sh#x_case x17 "
 xi2_init/version_below_2_0                   scripts/fault_tests.sh#x_case x18 "
 xi2_init/select_events                       scripts/fault_tests.sh#x_case x19 "
+ui_scale/xft_dpi_missing                     scripts/fault_tests.sh#x_case r1 " ; scripts/fault_tests.sh#x_case r2 "
+ui_scale/xft_dpi_out_of_range                scripts/fault_tests.sh#x_case r3 " ; scripts/fault_tests.sh#x_case r4 "
 xlib_copy/unexpected_return                  ulasilamaz: clang memcpy'yi yerlesik isler ve donus degerini hedef sayar (uretilen ikilide memcpy@plt donusu atilir, karsilastirma hep esit); CopyOdd yolu yalniz xi2 kosumunda -Dmemcpy ile sinanir (xi2_scan/xi2_raw_event), window.dats kopyasi orada baglanmaz
 #
 # --- Olay dongusu (window/events.dats) ---

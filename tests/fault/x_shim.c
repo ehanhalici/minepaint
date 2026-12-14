@@ -20,6 +20,8 @@
  *     glXCreateContext NULL (cagri yok)
  *     glXMakeCurrent  drawable != None cagrisi: False (cagri yok)
  *     glXMakeCurrentNone drawable == None cagrisi (baglami birakma): gercek cagri, donus False
+ *     XResourceManagerString  gercek cagri yok; donus MP_XRM dizgesi (`\n` iki karakteri satir sonuna, `\t` sekmeye
+ *                     cevrilir; en cok 4095 bayt) ya da MP_XRM bos/tanimsizsa NULL (kaynak veritabani yok)
  *   XPeekEvent enjeksiyonu bekliyorken uygulamanin XEventsQueued cagrisi en az 1 doner (bakis yolu kuyruk bos olsa da
  *   kosar); enjekte edilen XPeekEvent kuyrukta olay varsa gercek XPeekEvent'i cagirir, yoksa olayi sifirlar.
  *   MP_XEV="alan@n=deger,..."  XNextEvent'in uygulamaya dondurdugu n. ilgili olayin alanini degistirir:
@@ -51,13 +53,13 @@ enum {
   OP_GETTIMEOFDAY, OP_NANOSLEEP, OP_XNEXTEVENT, OP_XPEEKEVENT, OP_XPENDING, OP_XCLOSEDISPLAY, OP_XMAPWINDOW,
   OP_XSTORENAME, OP_XDEFINECURSOR, OP_XDESTROYWINDOW, OP_XFREECURSOR, OP_XFREE, OP_XSETWMPROTOCOLS,
   OP_XQUERYEXTENSION, OP_XIQUERYVERSION, OP_XISELECTEVENTS, OP_GLXCHOOSEVISUAL, OP_GLXCREATECONTEXT,
-  OP_GLXMAKECURRENT, OP_GLXMAKECURRENTNONE, OP_N
+  OP_GLXMAKECURRENT, OP_GLXMAKECURRENTNONE, OP_XRESOURCEMANAGERSTRING, OP_N
 };
 static const char *const op_names[OP_N] = {
   "gettimeofday", "nanosleep", "XNextEvent", "XPeekEvent", "XPending", "XCloseDisplay", "XMapWindow",
   "XStoreName", "XDefineCursor", "XDestroyWindow", "XFreeCursor", "XFree", "XSetWMProtocols",
   "XQueryExtension", "XIQueryVersion", "XISelectEvents", "glXChooseVisual", "glXCreateContext",
-  "glXMakeCurrent", "glXMakeCurrentNone"
+  "glXMakeCurrent", "glXMakeCurrentNone", "XResourceManagerString"
 };
 
 enum { EV_MOTION_X, EV_MOTION_Y, EV_MOTION_TIME, EV_BUTTON_TIME, EV_BUTTON_BUTTON, EV_CONFIGURE_W, EV_MOTION_CLIENT, EV_N };
@@ -328,6 +330,26 @@ int XFree(void *p) {
 Status XSetWMProtocols(Display *d, Window w, Atom *protocols, int n) {
   REAL(Status, XSetWMProtocols, (Display *, Window, Atom *, int));
   RET_ZERO_ON_FAIL(OP_XSETWMPROTOCOLS, real_XSetWMProtocols(d, w, protocols, n));
+}
+
+/* ------------------------------------------------------------------ kaynak veritabani (HiDPI Xft.dpi) */
+static char g_xrm[4096];
+
+char *XResourceManagerString(Display *d) {
+  REAL(char *, XResourceManagerString, (Display *));
+  if (hit(OP_XRESOURCEMANAGERSTRING, RA)) {
+    const char *s = getenv("MP_XRM");
+    size_t i = 0;
+    if (!s || !*s) return NULL;
+    for (; *s && i + 1 < sizeof g_xrm; s++) {
+      if (s[0] == '\\' && s[1] == 'n') { g_xrm[i++] = '\n'; s++; }
+      else if (s[0] == '\\' && s[1] == 't') { g_xrm[i++] = '\t'; s++; }
+      else g_xrm[i++] = *s;
+    }
+    g_xrm[i] = 0;
+    return g_xrm;
+  }
+  return real_XResourceManagerString(d);
 }
 
 /* ------------------------------------------------------------------ XInput2 kurulumu */

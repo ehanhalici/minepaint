@@ -52,6 +52,12 @@
 #      `ctrl+shift+z` sonrasi D, Control'suz `z` sonrasi E. A != B (vurus gorunur), C == A bayt bayt (geri al), D == B
 #      (yinele), E == D (Control'suz z islemsiz); rc=0, bos stderr. Her tusun ardindan birkac kare beklenir (uygulama her
 #      karede yeniden cizer). xwd yoksa yalniz (h) atlanir.
+#  (s) HiDPI olcegi (ozel ekranda `xrdb` ile `Xft.dpi: 192`, q = 8; taban cizgisi her senaryoda `Xft.dpi: 96`, q = 4):
+#      (s1) q = 4'te kirmizi swatch tiklamasi (943, 65) ile q = 8'de AYNI mantiksal noktanin fiziksel karsiligi
+#      (500 + 193 * 2, 65 * 2) = (886, 130) ayni oturum dosyasini yazar (girdi mantiksala dogru cevrilir); q = 8'de
+#      eski fiziksel nokta (943, 65) baska bir hedefe duser (dosya farkli: olcek gercekten uygulandi); her kosu rc=0,
+#      bos stderr (kabul edilen olcek log yazmaz). (s2) xwd varsa: bos tuvalde satir 100/300/500'de soldan ilk farkli
+#      piksel q = 8'de x = 500 (fiziksel dock genisligi 250 * 8 / 4), q = 4'te x = 750.
 set -u
 
 UBSAN=0
@@ -85,6 +91,7 @@ fi
 missing=""
 command -v Xvfb > /dev/null 2>&1 || missing="$missing Xvfb"
 command -v xdotool > /dev/null 2>&1 || missing="$missing xdotool"
+command -v xrdb > /dev/null 2>&1 || missing="$missing xrdb"
 if [ -n "$missing" ]; then
   echo "app_smoke: ATLANDI: PATH'te yok:$missing"
   echo "  calistirmak icin: nix-shell -p xdotool xorg.xwd --run \"nix-shell --run 'bash scripts/app_smoke.sh $BIN'\""
@@ -110,18 +117,26 @@ ok() { total=$((total + 1)); echo "ok   $1"; }
 bad() { total=$((total + 1)); fail=$((fail + 1)); echo "FAIL $1"; }
 note() { echo "     $1"; }
 
+# HiDPI taban cizgisi: ozel ekranin kok RESOURCE_MANAGER ozelligi `Xft.dpi: <dpi>` (xrdb -load ozelligi tumden yazar).
+# Xvfb'de bu ozellik yoktur; olmasa her kosu acilista ui_scale/xft_dpi_missing yazardi. Uygulama ozelligi XOpenDisplay
+# aninda okur: degisiklik sonraki kosudan itibaren gecerlidir.
+# Xvfb `-noreset` ile baslar: son istemci ayrilinca sunucu sifirlanip kok ozelliklerini (RESOURCE_MANAGER dahil)
+# silmesin (olculdu: -noreset olmadan xrdb'nin yukledigi ozellik xrdb cikinca kaybolur).
+load_xft_dpi() { printf 'Xft.dpi:\t%s\n' "$1" | DISPLAY="$SMOKE_DISPLAY" xrdb -nocpp -load - 2>> "$WORK/xrdb.log"; }
+
 # --- Xvfb: :0 asla; kilit dosyasi olmayan ilk ekran ---
 start_xvfb() {
   local n
   for n in $(seq 90 189); do
     if [ -e "/tmp/.X$n-lock" ] || [ -e "/tmp/.X11-unix/X$n" ]; then continue; fi
-    Xvfb ":$n" -screen 0 1280x800x24 -nolisten tcp > "$WORK/xvfb.log" 2>&1 &
+    Xvfb ":$n" -screen 0 1280x800x24 -nolisten tcp -noreset > "$WORK/xvfb.log" 2>&1 &
     XVFB_PID=$!
     local i
     for i in $(seq 50); do
       if ! kill -0 "$XVFB_PID" 2> /dev/null; then break; fi
       if DISPLAY=":$n" xdotool getdisplaygeometry > /dev/null 2>&1; then
         SMOKE_DISPLAY=":$n"
+        load_xft_dpi 96 || return 1
         return 0
       fi
       sleep 0.1
@@ -667,6 +682,76 @@ if command -v xwd > /dev/null 2>&1; then
   fi
 else
   echo "atla (h) geri al piksel denetimi: PATH'te xwd yok (nix-shell -p xdotool xorg.xwd ...)"
+fi
+
+# ---------------------------------------------------------------------------------------------- (s)
+# HiDPI olcegi. Pencere fiziksel 1000x600; q = 8'de dock fiziksel x 500..1000, icerigi mantiksal (x2).
+input_s_red4() { click "$1" 943 65; sleep 0.2; }     # q = 4: kirmizi swatch (dock yerel 193, 65)
+input_s_red8() { click "$1" 886 130; sleep 0.2; }    # q = 8: ayni mantiksal nokta (500 + 193 * 2, 65 * 2)
+input_s_old8() { click "$1" 943 65; sleep 0.2; }     # q = 8: eski fiziksel nokta (mantiksal yerel 221, 32)
+S_SNAP=""
+input_s_snap() { sleep 0.5; DISPLAY="$SMOKE_DISPLAY" xwd -id "$1" -silent -out "$WORK/s_$S_SNAP.xwd" >> "$WORK/xwd.log" 2>&1; }
+# Bos tuvalde satir Y'de soldan ilk (x = 0 pikselinden) farkli pikselin x'i; Y = 100, 300, 500 icin bosluklu liste.
+dock_edge() {
+  python3 - "$1" << 'PYEOF'
+import struct, sys
+d = open(sys.argv[1], "rb").read()
+h = struct.unpack(">25I", d[:100])
+hsize, w, hh, bpp, bpl, ncol = h[0], h[4], h[5], h[11], h[12], h[19]
+off, px = hsize + 12 * ncol, bpp // 8
+out = []
+for y in (100, 300, 500):
+    row = d[off + y * bpl: off + y * bpl + w * px]
+    first = row[:px]
+    out.append(str(next((x for x in range(w) if row[x * px:(x + 1) * px] != first), -1)))
+print(" ".join(out))
+PYEOF
+}
+s_run() { # s_run ETIKET DPI GIRDI -> $WORK/ETIKET.err, oturum: $(conf_of "$WORK/home_ETIKET")
+  local h
+  h="$(new_home "home_$1")"
+  if [ -s "$DEFAULTS" ]; then mkdir -p "$h/.config/minepaint"; cp "$DEFAULTS" "$(conf_of "$h")"; fi
+  load_xft_dpi "$2"
+  run_app "$1" "$h" "$3"
+  load_xft_dpi 96
+  if [ "$RUN_RC" -ne 0 ] || ! sanitizer_clean "$1"; then S_BAD="$S_BAD $1:rc=$RUN_RC"; fi
+}
+S_BAD=""
+s_ok=1
+s_run s4 96 input_s_red4
+s_run s8 192 input_s_red8
+s_run s8old 192 input_s_old8
+[ -z "$S_BAD" ] || { s_ok=0; note "rc/sanitizer:$S_BAD"; }
+for t in s4 s8 s8old; do
+  [ ! -s "$WORK/$t.err" ] || { s_ok=0; note "$t: stderr bos degil"; show_err "$t"; }
+  [ -s "$(conf_of "$WORK/home_$t")" ] || { s_ok=0; note "$t: oturum yazilmadi"; }
+done
+cmp -s "$(conf_of "$WORK/home_s4")" "$(conf_of "$WORK/home_s8")" \
+  || { s_ok=0; note "q = 8 tiklamasi (886, 130) q = 4'teki (943, 65) ile ayni oturumu yazmadi"; \
+       diff "$(conf_of "$WORK/home_s4")" "$(conf_of "$WORK/home_s8")" | head -n 6 | sed 's/^/       /'; }
+cmp -s "$(conf_of "$WORK/home_s4")" "$(conf_of "$WORK/home_s8old")" \
+  && { s_ok=0; note "q = 8'de eski fiziksel nokta (943, 65) da ayni oturumu yazdi (olcek uygulanmamis)"; }
+[ -s "$DEFAULTS" ] && cmp -s "$DEFAULTS" "$(conf_of "$WORK/home_s4")" \
+  && { s_ok=0; note "swatch tiklamasi oturumu degistirmedi (denetim anlamsiz)"; }
+if [ "$s_ok" -eq 1 ]; then
+  ok "(s1) HiDPI q = 8: (886, 130) tiklamasi q = 4'teki (943, 65) ile ayni oturumu yazdi, eski nokta farkli; bos stderr"
+else
+  bad "(s1) HiDPI girdi donusumu"
+fi
+if command -v xwd > /dev/null 2>&1; then
+  S_BAD=""
+  S_SNAP=q4; s_run s4x 96 input_s_snap
+  S_SNAP=q8; s_run s8x 192 input_s_snap
+  e4="$(dock_edge "$WORK/s_q4.xwd" 2>&1)"
+  e8="$(dock_edge "$WORK/s_q8.xwd" 2>&1)"
+  if [ "$e4" = "750 750 750" ] && [ "$e8" = "500 500 500" ] && [ ! -s "$WORK/s4x.err" ] && [ ! -s "$WORK/s8x.err" ] \
+     && [ -z "$S_BAD" ]; then
+    ok "(s2) HiDPI dock fiziksel genisligi: soldan ilk dock pikseli q = 4'te x = 750, q = 8'de x = 500 (500 fiziksel piksel)"
+  else
+    bad "(s2) HiDPI dock genisligi: q = 4 kenar [$e4] (beklenen 750 x3), q = 8 kenar [$e8] (beklenen 500 x3)$S_BAD"
+  fi
+else
+  echo "atla (s2) HiDPI dock genisligi piksel denetimi: PATH'te xwd yok (nix-shell -p xdotool xorg.xwd ...)"
 fi
 
 echo "app_smoke: total=$total fail=$fail"

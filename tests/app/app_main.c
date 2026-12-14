@@ -9,6 +9,9 @@
  * fare/tekerlek/orta tus pan, bosluk tusu ve otomatik tekrar cifti, tablet basinci (kalem/silgi ucu, zaman asimi),
  * bekleyen olay sayisi (tavan ve negatif sayi), canvas retlerinin log satirlari, XI2 yuva durum makinesi (yeniden tarama
  * sinirlamasi), basinc normalizasyonu ve aralik disi X olayi (XevOutOfRange -> FollowRejectInput + ret satiri).
+ * HiDPI olcegi (scale_checks): fiziksel -> mantiksal donusumler (app_scale_log_*) her q = 4..12 icin bagimsiz C
+ * formuluyle tum aralikta ve q iken kare plani (dock fiziksel genisligi, mantiksal kenar/pencere) denetlenir; iz
+ * ciktisina yazilmaz (q = 4 altin izi degismez), uyusmazlik stderr'e `FAIL` satiri yazar (run.sh tek satir bekler).
  * Son satir (stderr): `app_trace lines=N` (sizinti denetimi surec sonunda LeakSanitizer'dir).
  */
 #include <stdio.h>
@@ -33,6 +36,11 @@ int apptest_rescan_unknown(int s);
 int apptest_slot_after_clear(int s, int fresh);
 int apptest_slot_with_pressure(int s);
 float apptest_pressure(int evtype, double raw_val, double min_v, double max_v);
+void apptest_scale_frame(int q);
+int app_scale_log_pos(int x, int q);
+int app_scale_log_local(int x, int q);
+int app_scale_log_extent(int e, int q);
+float app_scale_log_xf(int x, int q);
 
 #define DL(n) void n(void);
 #include "app_dl.h"
@@ -77,6 +85,52 @@ void apptrace_frame(int sidebar, int canvas_w, int canvas_h, int win_w, int win_
 }
 void apptrace_quit(int write) { OUT("  quit %s\n", write ? "write_session" : "report_suppressed"); }
 void apptrace_log(const char *line) { OUT("  log %s\n", line); }
+
+/* --- HiDPI olcegi denetimleri (iz ciktisina yazilmaz) --- */
+static long g_scale_checks, g_scale_fails;
+static void scheck(int ok, const char *what, int q, long a, double b) {
+  g_scale_checks++;
+  if (!ok) {
+    g_scale_fails++;
+    if (g_scale_fails <= 5) fprintf(stderr, "FAIL olcek %s q=%d %ld %.9g\n", what, q, a, b);
+  }
+}
+static int ref_log(long x, int q) { return x >= 0 ? (int)(x * 4 / q) : -(int)((-x) * 4 / q); }
+static int g_scale_q;
+void appscale_frame(int canvas_w, int canvas_x, float sidebar_x, float sidebar_w, float win_wf, float gear_x,
+                    float ui_scale, int ui_w, int ui_h) {
+  int q = g_scale_q, dock = 250 * q / 4;
+  float sx = (float)((1000 - dock) * 4) / (float)q;
+  scheck(canvas_w == 1000 - dock, "frame canvas_w (fiziksel)", q, canvas_w, 1000 - dock);
+  scheck(canvas_x == 0, "frame canvas_x (sag dock)", q, canvas_x, 0);
+  scheck(sidebar_x == sx, "frame sidebar_x (mantiksal)", q, (long)sidebar_x, sx);
+  scheck(sidebar_w == 250.0f, "frame sidebar_w (mantiksal DOCK_W)", q, (long)sidebar_w, 250);
+  scheck(win_wf == (float)(4000 / q), "frame win_wf (mantiksal)", q, (long)win_wf, 4000 / q);
+  scheck(gear_x == sx + 178.0f, "frame gear_x (mantiksal)", q, (long)gear_x, sx + 178.0f);
+  scheck(ui_scale == (float)q * 0.25f, "frame ui_scale", q, (long)(ui_scale * 4), q);
+  scheck(ui_w == 4000 / q && ui_h == 2400 / q, "frame ui_w x ui_h", q, ui_w * 10000L + ui_h, 0);
+  /* Cizim: dock'un fiziksel sol kenari = sidebar_x * q / 4 (tek yuvarlama; 1000 - dock'a esit). */
+  scheck(sidebar_x * ui_scale == (float)(1000 - dock), "frame sidebar_x * olcek = fiziksel kenar", q,
+         (long)(sidebar_x * ui_scale), 1000 - dock);
+}
+static void scale_checks(void) {
+  int q;
+  long x;
+  for (q = 4; q <= 12; q++) {
+    for (x = -65535; x <= 65535; x++) {
+      scheck(app_scale_log_pos((int)x, q) == ref_log(x, q), "log_pos", q, x, app_scale_log_pos((int)x, q));
+      if (x >= 0) scheck(app_scale_log_extent((int)x, q) == ref_log(x, q), "log_extent", q, x, app_scale_log_extent((int)x, q));
+      scheck(app_scale_log_xf((int)x, q) == (float)(x * 4) / (float)q, "log_xf", q, x, app_scale_log_xf((int)x, q));
+    }
+    for (x = -131070; x <= 131070; x += 7)
+      scheck(app_scale_log_local((int)x, q) == ref_log(x, q), "log_local", q, x, app_scale_log_local((int)x, q));
+    scheck(app_scale_log_local(131070, q) == ref_log(131070, q), "log_local uc", q, 131070, 0);
+    scheck(app_scale_log_local(-131070, q) == ref_log(-131070, q), "log_local uc", q, -131070, 0);
+    g_scale_q = q;
+    apptest_scale_frame(q);
+  }
+  if (g_scale_fails) fprintf(stderr, "FAIL olcek denetimleri: %ld / %ld\n", g_scale_fails, g_scale_checks);
+}
 
 /* --- Kaydedici canvas (saf adimin ve arayuzun kanitsiz canvas cagrilari) --- */
 static unsigned fb(float f) {
@@ -450,6 +504,7 @@ int main(void) {
   apptest_free(g_b);
   g_b = NULL;
 
+  scale_checks();
   fflush(stdout);
   fprintf(stderr, "app_trace lines=%ld\n", g_lines);
   return 0;

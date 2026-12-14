@@ -10,6 +10,7 @@
 // memcpy hedefi dondurur (ISO C 7.24.2.1): donus hedefin adresiyle karsilastirilir; baska deger CopyOdd'dur (tipli
 // sonuc, cagiran tek satir loglar ya da ret raporuna yazar). Normal kosuda hic olusmaz.
 staload "x11/event.sats"
+staload "sys/buf.sats"
 
 datatype CopyRet =
     | CopyOk
@@ -52,6 +53,10 @@ fun xcopy_uchar_at{l:agz}{n:int}{i:nat | i < n}(
     i: int(i),
     n: int(n)
 ):<!wrt> CopyRet = "ext#mp_xcopy_uchar_at"
+// Xlib'in sahip oldugu NUL'lu dizge (ornek XResourceManagerString): strncpy ile en cok n bayt dst'ye kopyalanir, son
+// bayt ATS'te muhurlenir (text_seal: dizge n - 1 bayttan uzunsa kesilir). Donus strncpy'nin hedefi degilse CopyOdd.
+// Guven: src NUL'lu bir dizgedir ve okuma aninda canlidir (Display'e ait bellek).
+fun xcopy_cstr{ld:addr}{l:agz}{n:pos}(dst: !TextAt(ld, n), src: ptr(l), n: int(n)):<!wrt> CopyRet = "ext#mp_xcopy_cstr"
 fun xcopy_double_at{l:agz}{n:int}{i:nat | i < n}(
     dst: &double? >> double,
     base: ptr(l),

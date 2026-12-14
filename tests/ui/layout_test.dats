@@ -12,6 +12,7 @@
 staload "brushes/brush_group.sats"
 staload "brushes/catalog.sats"
 staload "sys/screen_px.sats"
+staload "sys/buf.sats"
 staload "ui/ui.sats"
 staload "ui/state.sats"
 staload "ui/sidebar_state.sats"
@@ -432,3 +433,25 @@ implement lt_hex_keys(keys, n, which) = let
 in
     r
 end
+
+// --- HiDPI olcegi ayristiricisi (ui/ui_scale.dats ui_scale_parse) ---
+// C surucusu n baytlik bir tampon verir (Text(n): son bayt tipte NUL; surucu tam dolu tamponda son bayta NUL olmayan
+// bir bayt da yazabilir, ayristirici son bayti NUL sayar). Donus q * 10 + karar (0 kabul, 1 eksik, 2 aralik disi).
+extern fun lt_scale_parse{n:int | 2 <= n; n <= 65536}(b: !Text(n), n: int(n)): int = "ext#lt_scale_parse"
+
+implement lt_scale_parse(b, n) = let
+    val r = ui_scale_parse(b, n)
+    val v = (
+        case+ r.verdict of
+        | ScaleAccepted() => 0
+        | ScaleMissing() => 1
+        | ScaleOutOfRange() => 2
+    ): int
+in
+    r.q * 10 + v
+end
+
+extern fun lt_dock_px{q:int}(q: int(q)): int = "ext#lt_dock_px"
+
+implement lt_dock_px(q) =
+    if (q >= 4) * (q <= 12) then ui_dock_px(q) else ~1

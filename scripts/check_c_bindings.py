@@ -123,6 +123,7 @@ EFFECT_CLAIMS = {
     "mp_nzf_div_float": _NZF, "mp_nzf_div_double": _NZF,
     # Xlib okuyucular
     "XDefaultScreen": _GETTER, "XRootWindow": _GETTER, "XDefaultRootWindow": _GETTER,
+    "XResourceManagerString": _GETTER,
 }
 
 
@@ -152,6 +153,11 @@ KNOWN_TRUST = {
                        "libX11 Macros.c: Display'in default_screen alanini dondurur, 0 <= s < ScreenCount (sunucuya gitmez)"),
     "XRootWindow": (("src/x11/x_io.sats",),
                     "libX11 Macros.c: gecerli s icin o ekranin kok penceresi; tek cagiran s'yi XDefaultScreen'den alir"),
+    "XResourceManagerString": (("src/x11/x_io.sats",),
+                               "libX11 Xrm.c: Display'in xdefaults alanini dondurur (XOpenDisplay aninda okunan "
+                               "RESOURCE_MANAGER kok ozelliginin NUL'lu kopyasi ya da NULL; sunucuya gitmez); bellek "
+                               "Display'e aittir, XCloseDisplay'e dek gecerli, cagiran birakmaz; yalniz app_resource_copy "
+                               "NULL testinden sonra xcopy_cstr ile en cok n bayt kopyalar"),
 }
 
 

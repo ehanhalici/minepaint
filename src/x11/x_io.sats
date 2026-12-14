@@ -30,6 +30,11 @@ fun XCloseDisplay{l:agz}(pf: !X_IO | d: DisplayAt(l)):<!exn,!ref,!wrt> int = "ma
 fun XDefaultScreen{ld:agz}(d: !DisplayAt(ld)):<> int = "mac#XDefaultScreen"
 fun XRootWindow{ld:agz}(d: !DisplayAt(ld), screen: int):<> ulint = "mac#XRootWindow"
 fun XDefaultRootWindow{ld:agz}(d: !DisplayAt(ld)):<> ulint = "mac#XDefaultRootWindow"
+// Kaynak veritabani dizgesi (libX11 Xrm.c: Display'in xdefaults alani): XOpenDisplay aninda okunan RESOURCE_MANAGER kok
+// ozelliginin NUL'lu kopyasi ya da NULL (ozellik yok). Bellek Display'e aittir (XCloseDisplay'e dek gecerli; cagiran
+// birakmaz). Istemci tarafi okumadir (sunucuya gitmez): kanitsiz. Donus adres indeksli: NULL olmayani yalniz prelude
+// `ptr_isnot_null` testinden sonra x11/xlib_copy.sats xcopy_cstr'e verilir.
+fun XResourceManagerString{ld:agz}(d: !DisplayAt(ld)):<> [l:agez] ptr(l) = "mac#XResourceManagerString"
 
 fun vis_isnot_null{l:addr}(v: !VisAt(l)):<> bool(l > null) = "mac#atspre_ptr_isnot_null"
 fun vis_drop_null{l:addr | l <= null}(v: VisAt(l)):<> bool(l <= null) = "mac#atspre_ptr_is_null"

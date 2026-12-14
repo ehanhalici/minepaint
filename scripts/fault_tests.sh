@@ -40,6 +40,9 @@
 #  (e1..e7) XNextEvent'in dondurdugu olayin dis veri alanlari (window/events.dats decode_*): konum, pencere boyutu, X
 #       zamani (ButtonPress ve MotionNotify), buton numarasi, ClientMessage atomu (2^32 ve -1) aralik disinda ->
 #       x_event/coord_out_of_range TAM bir kez; (e0) her alan aralik ust/alt sinirinda -> bos stderr.
+#  (r1..r4) HiDPI olcegi (XResourceManagerString enjeksiyonu): NULL (kaynak yok), Xft.dpi satiri olmayan dizge ->
+#       ui_scale/xft_dpi_missing; `Xft.dpi: 960` ve `Xft.dpi: 20` -> ui_scale/xft_dpi_out_of_range TAM bir kez (q = 4 ile
+#       surer); (r0) `Xft.dpi: 192` (q = 8) kabul: bos stderr, rc=0. Taban cizgisi: ozel ekranda `Xft.dpi: 96` (xrdb).
 #  (d1) dab_limit kabuk katmani (window/events.dats report_frame_rejects): yakinlastirilmis tuvalde kucuk fircayla
 #       vurus ortasinda iki olay x = -65535 / 65535 -> dab_limit/max_dabs_per_motion en az bir kez, baska satir yok.
 set -u
@@ -60,6 +63,7 @@ missing=""
 command -v Xvfb > /dev/null 2>&1 || missing="$missing Xvfb"
 command -v xdotool > /dev/null 2>&1 || missing="$missing xdotool"
 command -v clang > /dev/null 2>&1 || missing="$missing clang"
+command -v xrdb > /dev/null 2>&1 || missing="$missing xrdb"
 if [ -n "$missing" ]; then
   echo "fault_tests: ATLANDI: PATH'te yok:$missing"
   echo "  calistirmak icin: nix-shell -p xdotool --run \"nix-shell --run 'bash scripts/fault_tests.sh $BIN'\""
@@ -96,16 +100,23 @@ ok() { total=$((total + 1)); echo "ok   $1"; }
 bad() { total=$((total + 1)); fail=$((fail + 1)); echo "FAIL $1"; }
 note() { echo "     $1"; }
 
+# HiDPI taban cizgisi: ozel ekranin kok RESOURCE_MANAGER ozelligine `Xft.dpi: 96` yuklenir (q = 4, birim olcek). Xvfb'de
+# bu ozellik yoktur; olmasa her kosu acilista ui_scale/xft_dpi_missing yazardi (bos stderr iddialari). Ret yollari
+# tests/fault/x_shim.c XResourceManagerString enjeksiyonuyla ayri senaryolardir.
+# Xvfb `-noreset` ile baslar: son istemci ayrilinca sunucu sifirlanip kok ozelliklerini (RESOURCE_MANAGER dahil)
+# silmesin (olculdu: -noreset olmadan xrdb'nin yukledigi ozellik xrdb cikinca kaybolur).
+load_xft_dpi() { printf 'Xft.dpi:\t%s\n' "$2" | DISPLAY="$1" xrdb -nocpp -load - 2>> "$WORK/xrdb.log"; }
 start_xvfb() {
   local n i
   for n in $(seq 90 189); do
     if [ -e "/tmp/.X$n-lock" ] || [ -e "/tmp/.X11-unix/X$n" ]; then continue; fi
-    Xvfb ":$n" -screen 0 1280x800x24 -nolisten tcp > "$WORK/xvfb.log" 2>&1 &
+    Xvfb ":$n" -screen 0 1280x800x24 -nolisten tcp -noreset > "$WORK/xvfb.log" 2>&1 &
     XVFB_PID=$!
     for i in $(seq 50); do
       if ! kill -0 "$XVFB_PID" 2> /dev/null; then break; fi
       if DISPLAY=":$n" xdotool getdisplaygeometry > /dev/null 2>&1; then
         FT_DISPLAY=":$n"
+        load_xft_dpi "$FT_DISPLAY" 96 || return 1
         return 0
       fi
       sleep 0.1
@@ -498,14 +509,16 @@ input_x_dab() {
   sleep 0.5
 }
 
-# x_case ETIKET ACIKLAMA RC OLAY NEDEN GIRDI MP_XFAULT [MP_XEV]: beklenen satir TAM bir kez, stderr'de baska satir yok,
-# rc beklenen, MP_XFAULT'taki her op uygulama cagrisinda enjekte edildi, MP_XEV'deki her degisiklik tam bir kez.
+# x_case ETIKET ACIKLAMA RC OLAY NEDEN GIRDI MP_XFAULT [MP_XEV [MP_XRM]]: beklenen satir TAM bir kez, stderr'de baska
+# satir yok, rc beklenen, MP_XFAULT'taki her op uygulama cagrisinda enjekte edildi, MP_XEV'deki her degisiklik tam bir
+# kez. MP_XRM: XResourceManagerString enjeksiyonunun dondurdugu dizge (x_shim.c).
 x_case() {
-  local tag="$1" desc="$2" want_rc="$3" ev="$4" reason="$5" input="$6" spec="$7" xev="${8:-}" h c_ok=1 op n
+  local tag="$1" desc="$2" want_rc="$3" ev="$4" reason="$5" input="$6" spec="$7" xev="${8:-}" xrm="${9:-}" h c_ok=1 op n
   h="$(new_home "home_$tag")"
   local -a extra=(LD_PRELOAD="$XSHIM" MP_XFAULT_LOG="$WORK/$tag.xlog")
   [ -n "$spec" ] && extra+=(MP_XFAULT="$spec")
   [ -n "$xev" ] && extra+=(MP_XEV="$xev")
+  [ -n "$xrm" ] && extra+=(MP_XRM="$xrm")
   run_app "$tag" "$h" "$input" "${extra[@]}"
   [ "$RUN_RC" -eq "$want_rc" ] || { c_ok=0; note "rc=$RUN_RC (beklenen $want_rc)"; }
   n="$(x_line "$tag" "$ev" "$reason")"
@@ -561,6 +574,26 @@ x_case e4 "MotionNotify time = 2^32 (CARD32 disi X zamani)" 0 x_event coord_out_
 x_case e5 "ButtonPress button = 2^31 (INT_MAX ustu buton)" 0 x_event coord_out_of_range input_x_stroke "" button_button@1=2147483648
 x_case e6 "ClientMessage data.l[0] = 2^32 (CARD32 disi atom)" 0 x_event coord_out_of_range input_x_stroke "" motion_client@2=4294967296
 x_case e7 "ClientMessage data.l[0] = -1 (CARD32 disi atom)" 0 x_event coord_out_of_range input_x_stroke "" motion_client@3=-1
+
+x_case r1 "XResourceManagerString NULL (kaynak veritabani yok)" 0 ui_scale xft_dpi_missing input_none XResourceManagerString
+x_case r2 "kaynak dizgesinde Xft.dpi satiri yok" 0 ui_scale xft_dpi_missing input_none XResourceManagerString "" \
+  'Xft.antialias:\t1\nXft.hinting:\t1\nXcursor.size:\t24'
+x_case r3 "Xft.dpi: 960 (q = 40, aralik [4, 12] disi)" 0 ui_scale xft_dpi_out_of_range input_none XResourceManagerString "" \
+  'Xft.antialias:\t1\nXft.dpi:\t960\n'
+x_case r4 "Xft.dpi: 20 (q = 1, aralik [4, 12] disi)" 0 ui_scale xft_dpi_out_of_range input_none XResourceManagerString "" \
+  'Xft.dpi: 20'
+
+# (r0) Xft.dpi: 192 (q = 8) kabul: log yok, enjeksiyon tam bir kez, rc=0.
+H="$(new_home home_r0)"
+run_app r0 "$H" input_none LD_PRELOAD="$XSHIM" MP_XFAULT=XResourceManagerString MP_XRM='Xft.antialias:\t1\nXft.dpi:\t192\n' \
+  MP_XFAULT_LOG="$WORK/r0.xlog"
+n="$(grep -c '^inject XResourceManagerString ' "$WORK/r0.xlog" 2> /dev/null || true)"
+if [ "$RUN_RC" -eq 0 ] && [ ! -s "$WORK/r0.err" ] && [ "$n" -eq 1 ] && sanitizer_clean r0; then
+  ok "(r0) Xft.dpi: 192 (q = 8) kabul: enjeksiyon 1 kez, bos stderr, rc=0"
+else
+  bad "(r0) Xft.dpi: 192: rc=$RUN_RC, enjeksiyon $n (beklenen 1), stderr $(grep -c . "$WORK/r0.err") satir"
+  show_err r0
+fi
 
 # (e0) sinir degerleri aralik icinde: hicbir olay reddedilmez (bos stderr).
 H="$(new_home home_e0)"

@@ -12,6 +12,8 @@ staload "sys/log_io.sats"
 staload "window/input.sats"
 staload "x11/display_box.sats"
 staload "gl/glctx_box.sats"
+staload "sys/buf.sats"
+staload "x11/xlib_copy.sats"
 
 datavtype MpApp =
     | APP_BOX of (
@@ -33,6 +35,11 @@ fun app_destroy(
     logio: !LOG_IO, gio: GL_IO, xio: X_IO | app: MpApp
 ):<!exn,!ref,!wrt> void = "ext#app_destroy"
 fun app_wm_delete(app: !MpApp):<!wrt> ulint = "ext#app_wm_delete"
+// X kaynak veritabani dizgesi (XResourceManagerString; HiDPI olcegi icin `Xft.dpi`, ui/ui.sats ui_scale_parse): dizge
+// varsa en cok n bayt b'ye kopyalanir (x11/xlib_copy.sats xcopy_cstr; donusu CopyRet); NULL dizgede b'ye dokunulmaz ve
+// CopyOk doner (cagiran taze, sifirli tampon verir: bos dizge = satir yok). Istemci tarafi okuma (sunucuya gitmez):
+// kanitsiz. Acilista bir kez (window/events.dats load_ui_scale).
+fun app_resource_copy{lb:addr}{n:pos}(app: !MpApp, b: !TextAt(lb, n), n: int(n)):<!wrt> CopyRet = "ext#app_resource_copy"
 
 // Bekleyen olay sayisi (XPending) dis veridir: sinirda bir kez dogal sayiya ayristirilir. @(false, 0) = negatif
 // sayi reddedildi; cagiran (events.dats) loglar ve o karede olay bosaltmaz.

@@ -17,3 +17,9 @@ typedef WheelStep = [d:int | ~1 <= d; d <= 1] int(d)
 // Kenar cubugu yerel imlec konumu: ScreenPos - kenar cubugunun sol kenari (iki [-SCREEN_PX_MAX, SCREEN_PX_MAX] farki):
 // [-2 * SCREEN_PX_MAX, 2 * SCREEN_PX_MAX]. ScreenPos bu tipin altkumesidir.
 typedef LocalPx = [x:int | ~131070 <= x; x <= 131070] int(x)
+
+// HiDPI arayuz olcegi, CEYREK birim: q / 4 = fiziksel piksel / mantiksal piksel; [4, 12] = %100 .. %300. Acilista bir
+// kez `Xft.dpi` X kaynagindan (ui/ui_scale.dats ui_scale_parse) okunur; aralik disi deger ret ve q = 4'tur (kirpma yok).
+// Arayuz yerlesimi mantiksal pikseldedir; olcek yalniz sinirda (cizim izdusumu, imlec donusumu, dock fiziksel
+// genisligi; window/step_pure.dats) uygulanir.
+typedef ScaleQ = [q:int | 4 <= q; q <= 12] int(q)

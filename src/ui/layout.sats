@@ -129,7 +129,7 @@ fun sidebar_hit_probe{n:nat}(
 // Dis ayar dugmesi (disli): dock'un kanvasa bakan kenarinin hemen yaninda; gx sol kenari. Cizim ve isabet ayni
 // tamsayi dikdortgenden (layout.dats gear_irect) gelir.
 fun gear_rect(gx: float):<> Rect = "ext#ui_gear_rect"
-fun hit_gear(mx: ScreenPos, my: ScreenPos, gx: ScreenPos):<> bool = "ext#ui_hit_gear"
+fun hit_gear(mx: LocalPx, my: ScreenPos, gx: ScreenPos):<> bool = "ext#ui_hit_gear"
 // Ayarlar penceresi (modal, pencere ortasinda): parcalari panel kokenine (ox, oy) gore yerlesir. Kok pencere
 // boyutundan tamsayi bolmeyle gelir (pencere panelden kucukse 0); cizim kayan kokeni ayni tamsayidan turetir.
 datatype SetPart =

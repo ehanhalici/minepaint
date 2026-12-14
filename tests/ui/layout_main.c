@@ -11,6 +11,9 @@
  *   2. glif katlamasi: kucuk harf buyuk harfle ayni, 128 ve ustu glifsiz, bilinen glif sutunlari; metin sahnesi
  *      yalniz kurulu bitler icin (x + sutun * olcek, y + satir * olcek) noktasi verir.
  *   3. durum birakildiktan sonra sayan ayiricida 0 canli blok.
+ *   4. HiDPI olcegi: `Xft.dpi` ayristiricisi (ui/ui_scale.dats; kesir, bosluk/sekme, coklu satir, ilk satir olmayan,
+ *      ilk `Xft.dpi` satiri karar verir, bozuk bicim, aralik sinirlari 84/299, doyma, kesik tampon) bagimsiz bir C
+ *      kahiniyla (q = (tamsayi kismi + 12) / 24) her tam sayi dpi 0..400 icin; dock'un fiziksel genisligi her q icin.
  * Son satir: `layout_test ok checks=N` (hata varsa `layout_test FAIL ...`, cikis 1).
  */
 #include <math.h>
@@ -57,6 +60,8 @@ Rect lt_set_rect(int part, float ox, float oy);
 int lt_set_origin(int ext, int size);
 int lt_set_hit(int mx, int my, int win_w, int win_h, int page);
 int lt_hex_keys(const char *keys, size_t n, int which);
+int lt_scale_parse(char *b, int n);
+int lt_dock_px(int q);
 static int hexk(const char *k, int which) { return lt_hex_keys(k, strlen(k), which); }
 Rect lt_gear_rect(float gx);
 int lt_hit_gear(int mx, int my, int gx);
@@ -404,6 +409,84 @@ static void hex_keys(void) {
   }
 }
 
+/* Ayristiriciya n baytlik tampon: s'nin ilk n baytı (kalan sifir). Tampon tam dolu olabilir (s >= n bayt). */
+static int scale_n(const char *s, int n) {
+  char b[256];
+  size_t l = strlen(s);
+  memset(b, 0, sizeof b);
+  memcpy(b, s, l < (size_t)n ? l : (size_t)n);
+  return lt_scale_parse(b, n);
+}
+static int scale_of(const char *s) { return scale_n(s, 256); }
+#define SC_OK(q) ((q) * 10)
+#define SC_MISSING 41
+#define SC_RANGE 42
+
+static void scale_parse(void) {
+  struct { const char *s; int want; } t[] = {
+    {"Xft.dpi:\t96", SC_OK(4)},
+    {"Xft.dpi: 192", SC_OK(8)},
+    {"Xft.dpi:192\n", SC_OK(8)},
+    {"Xft.dpi:   \t 120 \t\n", SC_OK(5)},
+    {"Xft.dpi:\t144.5", SC_OK(6)},
+    {"Xft.dpi:\t131.99", SC_OK(5)},       /* 5.49.. -> 5 */
+    {"Xft.dpi:\t132", SC_OK(6)},          /* tam 5.5 -> yukari 6 */
+    {"Xft.dpi:\t84", SC_OK(4)},           /* 3.5 -> 4: alt sinir */
+    {"Xft.dpi:\t83.999", SC_RANGE},       /* 3.49.. -> 3 */
+    {"Xft.dpi:\t299.9", SC_OK(12)},       /* 12.49.. -> 12: ust sinir */
+    {"Xft.dpi:\t300", SC_RANGE},          /* 12.5 -> 13 */
+    {"Xft.dpi:\t960", SC_RANGE},
+    {"Xft.dpi:\t0", SC_RANGE},
+    {"Xft.dpi:\t0096", SC_OK(4)},
+    {"Xft.dpi:\t99999999999999999999", SC_RANGE},  /* doyma: tasma yok */
+    {"Xft.antialias:\t1\nXft.dpi:\t192\nXft.rgba:\trgb\n", SC_OK(8)},
+    {"Xft.antialias:\t1\nXft.hinting:\t1\n", SC_MISSING},
+    {"Xft.dpi:\t960\nXft.dpi:\t96\n", SC_RANGE},   /* ilk satir karar verir */
+    {"Xft.dpi:\tabc\nXft.dpi:\t96\n", SC_MISSING}, /* ilk satir bozuk: ret, sonraki denenmez */
+    {"*Xft.dpi:\t96\nXft.dpi:\t144\n", SC_OK(6)},
+    {"", SC_MISSING},
+    {"\n\n\nXft.dpi: 96", SC_OK(4)},
+    {"Xft.dpi:", SC_MISSING},
+    {"Xft.dpi:\t", SC_MISSING},
+    {"Xft.dpi:\t96x", SC_MISSING},
+    {"Xft.dpi:\t96.", SC_MISSING},
+    {"Xft.dpi:\t.5", SC_MISSING},
+    {"Xft.dpi:\t9 6", SC_MISSING},
+    {"Xft.dpi:\t-96", SC_MISSING},
+    {"Xft.dpi:\t+96", SC_MISSING},
+    {"Xft.dpi:\t96\r\n", SC_MISSING},
+    {" Xft.dpi:\t96", SC_MISSING},
+    {"xft.dpi:\t96", SC_MISSING},
+    {"Xft.dpi :\t96", SC_MISSING},
+    {"Xft.dpix:\t96", SC_MISSING},
+    {"Xft.dp", SC_MISSING},
+  };
+  char line[64];
+  int i, d;
+  for (i = 0; i < (int)(sizeof t / sizeof t[0]); i++)
+    check(scale_of(t[i].s) == t[i].want, "olcek ayristirici: tablo", i, scale_of(t[i].s));
+  /* Kahin: her tamsayi dpi (ve .5 / .99 kesirleri) icin q = (d + 12) / 24, [4, 12] disi ret. */
+  for (d = 0; d <= 400; d++) {
+    int q = (d + 12) / 24, want = (q >= 4 && q <= 12) ? SC_OK(q) : SC_RANGE;
+    snprintf(line, sizeof line, "Xft.dpi:\t%d", d);
+    check(scale_of(line) == want, "olcek ayristirici: kahin", d, scale_of(line));
+    snprintf(line, sizeof line, "Xft.dpi: %d.99\n", d);
+    check(scale_of(line) == want, "olcek ayristirici: kahin (kesir)", d, scale_of(line));
+  }
+  /* Kesik tampon: "Xft.dpi: 192" 12 bayt. Son bayt (kopyada text_seal'in NUL'u) okunmaz: NUL tam son baytta ise dizge
+   * kesilmis olabilir ("Xft.dpi: 1925" de ayni tamponu verir), deger kabul EDILMEZ. n = 14'te NUL son bayttan once
+   * (kabul); n <= 13'te eksik. Ikinci satira tasan tampon: satir sonu '\n' son bayttan once okunursa kabul. */
+  check(scale_n("Xft.dpi: 192", 14) == SC_OK(8), "olcek ayristirici: sigan tampon", 14, scale_n("Xft.dpi: 192", 14));
+  for (i = 2; i <= 13; i++)
+    check(scale_n("Xft.dpi: 192", i) == SC_MISSING, "olcek ayristirici: kesik tampon", i, scale_n("Xft.dpi: 192", i));
+  check(scale_n("Xft.dpi: 1925", 13) == SC_MISSING, "olcek ayristirici: kesik deger", 13, scale_n("Xft.dpi: 1925", 13));
+  check(scale_n("Xft.dpi: 192\nXft.x: 1", 14) == SC_OK(8), "olcek ayristirici: kesik ikinci satir", 14,
+        scale_n("Xft.dpi: 192\nXft.x: 1", 14));
+  check(scale_n("Xft.dpi: 192\nXft.x: 1", 13) == SC_MISSING, "olcek ayristirici: satir sonu son baytta", 13,
+        scale_n("Xft.dpi: 192\nXft.x: 1", 13));
+  for (i = 4; i <= 12; i++) check(lt_dock_px(i) == 250 * i / 4, "dock fiziksel genisligi", i, lt_dock_px(i));
+}
+
 int main(void) {
 #define DL(n) n();
 #include "ui_dl.h"
@@ -414,6 +497,7 @@ int main(void) {
   settings_vs_render();
   glyphs();
   hex_keys();
+  scale_parse();
   check(cv_calls == 0, "isabet sinamasi canvas'a dokunmaz", (int)cv_calls, 0);
   if (fails) {
     printf("layout_test FAIL checks=%ld fails=%ld\n", checks, fails);

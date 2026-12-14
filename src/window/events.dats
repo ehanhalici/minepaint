@@ -20,7 +20,9 @@ staload "gl/gl_io.sats"
 staload "sys/clock_io.sats"
 staload "sys/nzfloat.sats"
 staload "sys/log_io.sats"
+staload "sys/buf.sats"
 staload "window/window.sats"
+staload "x11/xlib_copy.sats"
 
 staload "x11/event.sats"
 staload "window/app_box.sats"
@@ -421,20 +423,23 @@ fn report_sleep(logio: !LOG_IO | f: SleepFate):<!exn,!ref,!wrt> void =
             "{\"level\":\"warn\",\"event\":\"frame_sleep\",\"status\":\"rejected\",\"reason\":\"interrupted\",\"fallback\":\"short_frame\"}"
         )
 
+// Fiziksel izdusum; arayuz gecisi mantiksal koordinatla cizer: modelview glScalef(q / 4) (q = 4'te birim olcek, cizim
+// bit bit ayni). Tuval bir sonraki karede kendi modelview'unu yukler (canvas.dats glLoadIdentity).
 fn setup_screen_projection(gio: !GL_IO | p: FramePlan):<!exn,!ref,!wrt> void = let
     val () = glViewport(gio | 0, 0, p.win_w, p.win_h)
     val () = glMatrixMode(gio | GL_PROJECTION)
     val () = glLoadIdentity(gio | )
     val () = glOrtho(gio | 0.0, p.ortho_w, p.ortho_h, 0.0, ~1.0, 1.0)
     val () = glMatrixMode(gio | GL_MODELVIEW)
+    val () = glLoadIdentity(gio | )
 in
-    glLoadIdentity(gio | )
+    glScalef(gio | p.ui_scale, p.ui_scale, 1.0f)
 end
 
 fn render_overlay(gio: !GL_IO | p: FramePlan, u: &UiState):<!exn,!ref,!wrt> void =
     case+ p.mode of
     | RenderWithSidebar() => (
-            widgets_render(gio | p.sidebar_x, 0.0f, p.sidebar_w, p.win_h, u);
+            widgets_render(gio | p.sidebar_x, 0.0f, p.sidebar_w, p.ui_h, u);
             widgets_render_gear(gio | p.gear_x, u)
         )
     | RenderFloatingToggle() => widgets_render_floating_toggle(gio | p.win_wf, p.now, u)
@@ -447,7 +452,7 @@ fn present{n,nb:int}(gio: !GL_IO | r: &WorldRec(n, nb), p: FramePlan):<!exn,!ref
     val () = render_overlay(gio | p, r.ui)
     val () =
         if widgets_settings_open(r.ui) then
-            widgets_render_settings(gio | p.win_w, p.win_h, r.ui)
+            widgets_render_settings(gio | p.ui_w, p.ui_h, r.ui)
         else
             ()
 in
@@ -516,6 +521,27 @@ end
 fun app_drive{n,nb:int}(w: !World(n, nb)):<!ntm,!exn,!ref,!wrt> void =
     if app_step(w) then app_drive(w) else ()
 
+// HiDPI olcegi (acilista bir kez, oturumdan once): X kaynak dizgesi gecici bir Text(XRM_CAP) tamponuna kopyalanir
+// (app_resource_copy), saf ayristiriciya verilir (ui_scale_parse) ve sonuc arayuz durumuna yazilir; tampon hemen
+// birakilir. Ret (q = 4) tek satir loglanir (metin: window/step_pure.dats ui_scale_reject_line). Kopyanin beklenmeyen donusu
+// (CopyOdd; strncpy hedefi dondurmedi) dizge okunamadi sayilir (xft_dpi_missing).
+fn load_ui_scale{n,nb:int}(w: !World(n, nb)):<!exn,!ref,!wrt> void = let
+    val+ @WORLD(gio, xio, logio, clk, fsio | r) = w
+    val b = text_new(XRM_CAP)
+    val v = (
+        case+ app_resource_copy(r.app, b, XRM_CAP) of
+        | CopyOk() => ui_scale_parse(b, XRM_CAP)
+        | CopyOdd() => ui_scale_missing()
+    ): ScaleRead
+    val () = text_free(b)
+    val () = widgets_set_ui_scale(r.ui, v.q)
+    val vd = v.verdict
+    val () = if ui_scale_rejected(vd) then log_error(logio | ui_scale_reject_line(vd)) else ()
+    prval () = fold@(w)
+in
+    ()
+end
+
 // Oturum yukleme: dunya kutusunun arayuz durumuna ve canvas'ina uygulanir; kaydetme politikasi kutuya yazilir.
 fn load_session{n,nb:int}(w: !World(n, nb), sb: &SessionBufs):<!exn,!ref,!wrt> void = let
     val+ @WORLD(gio, xio, logio, clk, fsio | r) = w
@@ -563,6 +589,7 @@ fn run_app{c,n,nb:nat | c < n}(
             policy = SaveAllowed()
         }
     )
+    val () = load_ui_scale(w)
     val () = load_session(w, sb)
     val () = app_drive(w)
     val+ ~WORLD(gio1, xio1, logio1, clk1, fsio1 | r) = w

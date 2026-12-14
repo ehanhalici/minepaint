@@ -467,8 +467,13 @@ implement widgets_settings_open(u) =
 
 implement widgets_bg_color(u) = @{r = u.bg_r, g = u.bg_g, b = u.bg_b}
 
-// Dock genisligi sabittir (DOCK_W): cizim, isabet testi ve pencere yerlesimi bu tek islevden okur.
-implement widgets_dock_w(u) = DOCK_W
+// Dock genisligi sabittir: icerik (cizim, isabet testi) mantiksal DOCK_W genisligindedir; pencere yerlesimi
+// (window/step_pure.dats) dock'un fiziksel genisligini (DOCK_W * q / 4) bu tek islevden okur.
+implement widgets_dock_w(u) = ui_dock_px(u.scale)
+
+implement widgets_ui_scale(u) = u.scale
+
+implement widgets_set_ui_scale(u, q) = u.scale := q
 
 implement widgets_settings_close(u) = let
     val () = u.settings := SettingsClosed()

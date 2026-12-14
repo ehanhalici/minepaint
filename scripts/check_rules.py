@@ -1298,7 +1298,7 @@ BIND_BOUNDARY = (
     "src/gl/glx.sats",          # glX*
     "src/x11/x_io.sats",        # X11 sunucu cagrilari (X_IO)
     "src/x11/xi2.dats",         # strcasestr, strncpy (atom adi -> muhursuz Text)
-    "src/x11/xlib_copy.dats",   # TEK memcpy okuma baglamasi (G31)
+    "src/x11/xlib_copy.dats",   # TEK memcpy okuma baglamasi (G31); strncpy (Xlib'in NUL'lu dizgesi -> muhursuz Text)
 )
 
 BIND_RE = re.compile(r'"(mac|ext|sta)#(\w*)"')

@@ -294,6 +294,35 @@ in
     ()
 end
 
+// HiDPI olcegi: taze kutuda (pencere 1000x600, dock sagda) arayuz olcegi q iken kare plani; degerler C'ye duz sayi
+// olarak verilir (tests/app/app_main.c scale_checks denetler, iz ciktisina yazilmaz).
+extern fun appscale_frame(
+    canvas_w: int,
+    canvas_x: int,
+    sidebar_x: float,
+    sidebar_w: float,
+    win_wf: float,
+    gear_x: float,
+    ui_scale: float,
+    ui_w: int,
+    ui_h: int
+): void = "ext#appscale_frame"
+
+extern fun apptest_scale_frame{q:int}(q: int(q)): void = "ext#apptest_scale_frame"
+
+implement apptest_scale_frame(q) =
+    if (q >= 4) * (q <= 12) then let
+        val b = apptest_new()
+        val+ @APPBOX(t) = b
+        val () = widgets_set_ui_scale(t.ui, q)
+        val f = app_frame_plan(t.model, @{kind = 6, body = 1.0}, t.ui)
+        val () = appscale_frame(f.canvas_w, f.canvas_x, f.sidebar_x, f.sidebar_w, f.win_wf, f.gear_x, f.ui_scale, f.ui_w, f.ui_h)
+        prval () = fold@(b)
+    in
+        apptest_free(b)
+    end else
+        ()
+
 // Girdi durumuna XI2 kabugunun yazacagi basinci yazar (kalem ya da silgi ucu).
 extern fun apptest_tool(b: !AppBox, eraser: int, p: float, now: double): void = "ext#apptest_tool"
 

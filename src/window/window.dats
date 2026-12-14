@@ -450,6 +450,16 @@ in
     display_close(logio, xio | d)
 end
 
+// Dizge Display'e aittir (birakilmaz); NULL degilse kopyalanir (adres indeksli tip: NULL kopyaya verilemez).
+implement app_resource_copy(app, b, n) = let
+    val+ @APP_BOX(d, _, _, _, _, _) = app
+    val p = XResourceManagerString(d)
+    val r = (if ptr_isnot_null(p) then xcopy_cstr(b, p, n) else CopyOk()): CopyRet
+    prval () = fold@(app)
+in
+    r
+end
+
 implement app_wm_delete(app) = let
     val+ @APP_BOX(_, _, _, _, wm, _) = app
     val r = wm

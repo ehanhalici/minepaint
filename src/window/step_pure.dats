@@ -12,6 +12,7 @@ staload "window/input.sats"
 staload "canvas/canvas.sats"
 staload "ui/ui.sats"
 staload "sys/screen_px.sats"
+staload "sys/nzfloat.sats"
 staload "window/step_pure.sats"
 
 fn i2f{i:int | ~F32_EXACT_INT <= i; i <= F32_EXACT_INT}(i: int(i)):<> float = int2float_exact(i)
@@ -84,18 +85,57 @@ fn pan_flag_of(btn: MouseBtn, space: KeyState):<> int =
     else
         0
 
+// --- HiDPI olcegi (fiziksel -> mantiksal) ---
+// v * 4 / q: her q icin sabit bolen (cozucu sabit bolmenin araligini cikarir; degisken bolende cikaramaz). Kol k
+// tam olarak q = k'dir (onceki kollar q < k'yi eler); degerin v * 4 / q'ya esitligi CBMC ispatidir (tests/proofs/ui_scale.c).
+fn quarter_div{v:nat | v <= 131070}(v: int(v), q: ScaleQ):<> [r:nat | r <= v] int(r) = let
+    val v4 = v * 4
+in
+    if q <= 4 then v4 / 4
+    else if q <= 5 then v4 / 5
+    else if q <= 6 then v4 / 6
+    else if q <= 7 then v4 / 7
+    else if q <= 8 then v4 / 8
+    else if q <= 9 then v4 / 9
+    else if q <= 10 then v4 / 10
+    else if q <= 11 then v4 / 11
+    else v4 / 12
+end
+
+// Isaretli donusum, sifira dogru kesme: |sonuc| <= |x|, isaret korunur.
+fn quarter_signed{x:int | ~131070 <= x; x <= 131070}(
+    x: int(x),
+    q: ScaleQ
+):<> [r:int | (0 <= x && 0 <= r && r <= x) || (x < 0 && x <= r && r <= 0)] int(r) =
+    if x >= 0 then quarter_div(x, q) else ~quarter_div(~x, q)
+
+implement scale_log_pos(x, q) = quarter_signed(x, q)
+
+implement scale_log_local(x, q) = quarter_signed(x, q)
+
+implement scale_log_extent(e, q) = quarter_div(e, q)
+
+implement scale_log_xf(x, q) = nzf_div(i2f(x * 4), posf_of_pos(q))
+
+// Arayuz koordinati: fiziksel imlec konumu -> mantiksal (UiState olcegiyle).
+fn ui_pos(u: &UiState, p: ScreenPos):<> ScreenPos = scale_log_pos(p, widgets_ui_scale(u))
+
+fn ui_extent(u: &UiState, e: ScreenExtent):<> ScreenExtent = scale_log_extent(e, widgets_ui_scale(u))
+
 // Kenar cubugunun sol kenari: [-SCREEN_PX_MAX, SCREEN_PX_MAX] (iki ScreenExtent farki; tasmasiz).
 typedef SidebarX = [s:int | ~SCREEN_PX_MAX <= s; s <= SCREEN_PX_MAX] int(s)
 
-// Sol dock'ta kenar cubugu pencerenin solundadir (x = 0), sagda win_w - sidebar_w.
+// Sol dock'ta kenar cubugu pencerenin solundadir (x = 0), sagda win_w - sidebar_w (fiziksel; widgets_dock_w fiziksel
+// dock genisligi).
 fn sidebar_x_of(m: &AppModel, u: &UiState):<> SidebarX =
     if widgets_dock_left(u) then
         0
     else
         m.win_w - widgets_dock_w(u)
 
-// Imlecin kenar cubuguna gore konumu (ScreenPos - SidebarX): |deger| <= 2 * SCREEN_PX_MAX, tasmasiz.
-fn sidebar_local_x(m: &AppModel, u: &UiState, bx: ScreenPos):<> LocalPx = bx - sidebar_x_of(m, u)
+// Imlecin kenar cubuguna gore MANTIKSAL konumu: (ScreenPos - SidebarX) * 4 / q; |deger| <= 2 * SCREEN_PX_MAX, tasmasiz.
+fn sidebar_local_x(m: &AppModel, u: &UiState, bx: ScreenPos):<> LocalPx =
+    scale_log_local(bx - sidebar_x_of(m, u), widgets_ui_scale(u))
 
 fn in_sidebar(m: &AppModel, x: int, u: &UiState):<> bool =
     if not(widgets_sidebar_shown(u)) then
@@ -128,17 +168,18 @@ in
     if d < ~SCREEN_PX_MAX then ~SCREEN_PX_MAX else d
 end
 
-// Ayar dugmesinin sol kenari: dock basliginda, gizleme dugmesinin hemen ICINDE (MINEPAINT ile ayni hizada): sag dock'ta
-// gizleme dugmesi sag uctadir ve ayar dugmesi 34 piksel solunda; sol dock'ta gizleme sol uctadir ve ayar dugmesi sagindadir.
-fn gear_x_of(m: &AppModel, u: &UiState):<> ScreenPos =
-    if widgets_dock_left(u) then
-        44
-    else let
-        val d = m.win_w - 72
-    in
-        (* clamp: dugme konumu ScreenPos araligina oturtulur (dock kenari + genislik - 72 alt sinira inebilir) *)
-        if d < ~SCREEN_PX_MAX then ~SCREEN_PX_MAX else d
-    end
+// Ayar dugmesinin sol kenari, dock'un sol kenarina gore MANTIKSAL konum: dock basliginda, gizleme dugmesinin hemen ICINDE
+// (MINEPAINT ile ayni hizada): sag dock'ta gizleme dugmesi sag uctadir ve ayar dugmesi 34 piksel solunda (DOCK_W - 72);
+// sol dock'ta gizleme sol uctadir ve ayar dugmesi sagindadir (44).
+fn gear_rel_x(u: &UiState):<> ScreenPos = if widgets_dock_left(u) then 44 else DOCK_W - 72
+
+// Ayar dugmesi isabeti icin imlec: dock'a gore mantiksal konum ScreenPos araligina oturtulur.
+fn gear_local_x(m: &AppModel, u: &UiState, bx: ScreenPos):<> ScreenPos = let
+    val d = sidebar_local_x(m, u, bx)
+in
+    (* clamp: |d| > SCREEN_PX_MAX olan konum dugmeden (dock icinde, [0, DOCK_W]) uzaktir; isabet sonucu degismez *)
+    if d < ~SCREEN_PX_MAX then ~SCREEN_PX_MAX else if d > SCREEN_PX_MAX then SCREEN_PX_MAX else d
+end
 
 fn canvas_idle(now: double):<> CanvasCmd =
     @{act = CanvasIdle(), x = 0.0f, y = 0.0f, btn = 0, pan = 0, pressure = 0.0f, now = now}
@@ -229,7 +270,7 @@ fn on_wheel{n,nb:int}(
 ):<!wrt> void =
     if not(in_sidebar(m, bx, u)) then
         cv_on_wheel(canvas, canvas_local(m, u, bx), by, dy, ca)
-    else if widgets_on_wheel(sidebar_local_x(m, u, bx), by, dy, u) > 0 then
+    else if widgets_on_wheel(sidebar_local_x(m, u, bx), ui_pos(u, by), dy, u) > 0 then
         ()
     else
         cv_on_wheel(canvas, canvas_local(m, u, bx), by, dy, ca)
@@ -269,7 +310,7 @@ fn press_in_sidebar{n,nb:int}(
     u: &UiState
 ):<!wrt> void =
     if btn_is_left(btn) then
-        widgets_on_mouse_down(sidebar_local_x(m, u, bx), by, mouse_btn_code(btn), canvas, ca, u)
+        widgets_on_mouse_down(sidebar_local_x(m, u, bx), ui_pos(u, by), mouse_btn_code(btn), canvas, ca, u)
     else
         ()
 
@@ -283,9 +324,9 @@ fn floating_toggle_clicked(
     if widgets_sidebar_shown(u) then
         false
     else if widgets_dock_left(u) then
-        widgets_try_click_floating_toggle(mirror_x(bx, m.win_w), by, m.win_w, now, u) > 0
+        widgets_try_click_floating_toggle(ui_pos(u, mirror_x(bx, m.win_w)), ui_pos(u, by), ui_extent(u, m.win_w), now, u) > 0
     else
-        widgets_try_click_floating_toggle(bx, by, m.win_w, now, u) > 0
+        widgets_try_click_floating_toggle(ui_pos(u, bx), ui_pos(u, by), ui_extent(u, m.win_w), now, u) > 0
 
 fn press_on_canvas(
     m: &AppModel,
@@ -324,7 +365,7 @@ fn press_routed{n,nb:int}(
 ):<!wrt> CanvasCmd = let
     val () = m.current_mouse_btn := btn
 in
-    if btn_is_left(btn) && (widgets_try_click_gear(bx, by, gear_x_of(m, u), u) > 0) then
+    if btn_is_left(btn) && (widgets_try_click_gear(gear_local_x(m, u, bx), ui_pos(u, by), gear_rel_x(u), u) > 0) then
         canvas_idle(now)
     else if in_sidebar(m, bx, u) then (
         press_in_sidebar(m, canvas, btn, bx, by, ca, u);
@@ -339,7 +380,7 @@ end
 // (kanvas ve dock bu kare olay almaz).
 fn settings_modal_press(m: &AppModel, btn: MouseBtn, ev: XInput, u: &UiState):<!wrt> void =
     if btn_is_left(btn) then
-        widgets_settings_press(ev.x, ev.y, m.win_w, m.win_h, u)
+        widgets_settings_press(ui_pos(u, ev.x), ui_pos(u, ev.y), ui_extent(u, m.win_w), ui_extent(u, m.win_h), u)
     else
         ()
 
@@ -426,9 +467,9 @@ fn motion_drag_widget{n,nb:int}(
     u: &UiState
 ):<!wrt> void =
     if widgets_settings_open(u) then
-        widgets_settings_drag(mx, my, m.win_w, m.win_h, u)
+        widgets_settings_drag(ui_pos(u, mx), ui_pos(u, my), ui_extent(u, m.win_w), ui_extent(u, m.win_h), u)
     else
-        widgets_on_mouse_move(sidebar_local_x(m, u, mx), my, canvas, ca, u)
+        widgets_on_mouse_move(sidebar_local_x(m, u, mx), ui_pos(u, my), canvas, ca, u)
 
 fn motion_on_canvas(m: &AppModel, u: &UiState, ev: XInput, inp: !InputState):<> CanvasCmd = let
     val now = ev.now
@@ -458,7 +499,7 @@ fn on_motion{n,nb:int}(
     u: &UiState
 ):<!wrt> CanvasCmd = let
     val ex = (if widgets_dock_left(u) then mirror_x(ev.x, m.win_w) else ev.x): ScreenPos
-    val () = widgets_on_edge_hover(ex, ev.y, m.win_w, ev.now, u)
+    val () = widgets_on_edge_hover(ui_pos(u, ex), ui_pos(u, ev.y), ui_extent(u, m.win_w), ev.now, u)
 in
     if widgets_is_dragging(u) > 0 then (
         motion_drag_widget(m, canvas, ev.x, ev.y, ca, u);
@@ -580,7 +621,11 @@ implement app_on_peek(m, release_time, r) =
         (m.space_key := KeyUp(); PeekKeep())
 
 // --- Kare sonu ---
-// Kenar cubugu acikken tuval kalan genislige cizilir; pencere cubuktan darsa en az 1 piksel (yerlesim politikasi).
+// Dock'un sol kenari mantiksal birimde (cizim; glScalef(q / 4) fiziksel kenara geri goturur).
+fn sidebar_x_log(m: &AppModel, u: &UiState):<> float = scale_log_xf(sidebar_x_of(m, u), widgets_ui_scale(u))
+
+// Kenar cubugu acikken tuval kalan genislige cizilir (fiziksel; dock'un fiziksel genisligi); pencere cubuktan darsa en
+// az 1 piksel (yerlesim politikasi).
 fn canvas_width_beside_sidebar(m: &AppModel, u: &UiState):<> ScreenExtent = let
     val w = m.win_w
     val s = widgets_dock_w(u)
@@ -593,6 +638,7 @@ end
 
 implement app_frame_plan(m, r, u) = let
     val shown = widgets_sidebar_shown(u)
+    val sx = sidebar_x_log(m, u)
 in
     @{
         mode = (
@@ -612,13 +658,16 @@ in
         win_h = m.win_h,
         ortho_w = i2d(m.win_w),
         ortho_h = i2d(m.win_h),
-        sidebar_x = i2f(sidebar_x_of(m, u)),
-        sidebar_w = i2f(widgets_dock_w(u)),
-        win_wf = i2f(m.win_w),
+        sidebar_x = sx,
+        sidebar_w = i2f(DOCK_W),
+        win_wf = i2f(ui_extent(u, m.win_w)),
         now = r.body,
         sleep_usec = FRAME_SLEEP_USEC,
         canvas_x = canvas_x_of(m, u),
-        gear_x = i2f(gear_x_of(m, u))
+        gear_x = sx + i2f(gear_rel_x(u)),
+        ui_scale = i2f(widgets_ui_scale(u)) * 0.25f,
+        ui_w = ui_extent(u, m.win_w),
+        ui_h = ui_extent(u, m.win_h)
     }
 end
 
@@ -645,6 +694,20 @@ implement frame_reject_kind_at(k) =
     | 3 => RejectSidebarWheel()
     | 4 => RejectSidebarText()
     | k => RejectHistoryOverflow()
+
+// Ayristirici reti (ui/ui_scale.dats): q = 4 ile surer, acilista tek satir.
+implement ui_scale_rejected(v) =
+    case+ v of
+    | ScaleAccepted() => false
+    | ScaleMissing() => true
+    | ScaleOutOfRange() => true
+
+implement ui_scale_reject_line(v) =
+    case+ v of
+    | ScaleMissing() =>
+        "{\"level\":\"warn\",\"event\":\"ui_scale\",\"status\":\"rejected\",\"reason\":\"xft_dpi_missing\",\"fallback\":\"scale_1\"}"
+    | ScaleOutOfRange() =>
+        "{\"level\":\"warn\",\"event\":\"ui_scale\",\"status\":\"rejected\",\"reason\":\"xft_dpi_out_of_range\",\"fallback\":\"scale_1\"}"
 
 implement frame_reject_line(k) =
     case+ k of

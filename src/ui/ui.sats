@@ -63,6 +63,35 @@ datatype DockSide =
 // Dock genisligi SABIT (mantiksal piksel): yeniden boyutlama yok. 4 karo sutunu tam sigar: 28 + 4 * 54 = 244 <= 250 < 298
 // (tile_cols sonuc tipi, ui/layout.sats, bu esitsizligi cozucuye kanitlatir).
 #define DOCK_W 250
+
+// --- HiDPI olcegi (ScaleQ: ceyrek birim, sys/screen_px.sats) ---
+// Acilista bir kez: kabuk (window/events.dats load_ui_scale) Xlib'in kaynak dizgesini (XResourceManagerString) en cok
+// XRM_CAP bayt bir Text(XRM_CAP) tamponuna kopyalar (window.dats app_resource_copy) ve ui_scale_parse'a verir. Sonuc
+// UiState.scale'e yazilir; ret (ScaleMissing / ScaleOutOfRange) q = 4 ile doner ve kabuk tek satir loglar
+// (window/events.dats load_ui_scale; metin window/step_pure.dats ui_scale_reject_line). Yerlesim mantiksal pikseldedir (DOCK_W
+// ve ui/layout sabitleri degismez); olcek yalniz sinirda uygulanir (cizim glScalef, girdi ve pencere yerlesimi
+// window/step_pure.dats).
+#define XRM_CAP 4096
+// Karar, indeksli: 0 kabul, 1 eksik, 2 aralik disi (ret = indeks > 0; kabuk ret satirini yalniz k > 0'da ister).
+datatype ScaleVerdict(int) =
+    | ScaleAccepted(0)
+    | ScaleMissing(1)
+    | ScaleOutOfRange(2)
+
+// Kabulde q = round(dpi / 24) (= dpi * 4 / 96, yarim yukari), retlerde q = 4.
+typedef ScaleRead = @{q = ScaleQ, verdict = [k:int | 0 <= k; k <= 2] ScaleVerdict(k)}
+
+// Ayristirici (saf; sscanf yok): dizgede (satirlar '\n' ile ayrilir) `Xft.dpi:` ile BASLAYAN ilk satir karar verir.
+// Satir bicimi: `Xft.dpi:` [bosluk/sekme]* rakam+ ['.' rakam+] [bosluk/sekme]* ve satir sonu ('\n') ya da dizge sonu.
+// Dizge sonu yalniz tampon dolu DEGILSE (NUL son bayttan once) kabul edilir: dolu tamponda son satir kesilmis olabilir.
+// Tamsayi kismi d ile q = (d + 12) / 24 (yuvarlama sinirlari dpi = 24 k + 12 tamsayi oldugundan kesirli kisim q'yu
+// degistirmez; dogrulanir, kullanilmaz). d 4 <= q <= 12 (84 <= d <= 299) ise ScaleAccepted, degilse ScaleOutOfRange
+// (kirpma yok). Satir yok, bicim bozuk ya da tampon kesik -> ScaleMissing.
+fun ui_scale_parse{n:int | 2 <= n; n <= 65536}(b: !Text(n), n: int(n)):<> ScaleRead = "ext#ui_scale_parse"
+// Kaynak dizgesi okunamadi (kabuk; kopya beklenmeyen donus): ScaleMissing, q = 4.
+fun ui_scale_missing():<> ScaleRead = "ext#ui_scale_missing"
+// Dock'un fiziksel genisligi: DOCK_W * q / 4 (q = 4'te DOCK_W).
+fun ui_dock_px(q: ScaleQ):<> [w:int | DOCK_W <= w; w <= 3 * DOCK_W] int(w) = "ext#ui_dock_px"
 // Ayarlar penceresi: secili kategori (0 dock, 1 arkaplan), hex alani duzenleme durumu (yazilan basamak sayisi ve degeri).
 typedef SetPage = [p:nat | p <= 1] int(p)
 typedef HexLen = [n:nat | n <= 6] int(n)
@@ -115,7 +144,9 @@ vtypedef UiState = @{
     pal = arrayptr(float, 36),
     txt = Text(UI_TEXT_CAP),
     vtxt = Text(UI_VALUE_CAP),
-    rejects = UiRejects
+    rejects = UiRejects,
+    // HiDPI olcegi (acilista bir kez yazilir; varsayilan 4 = %100)
+    scale = ScaleQ
 }
 
 fun ui_state_new():<!wrt> UiState = "ext#ui_state_new"
@@ -177,7 +208,11 @@ fun widgets_on_wheel(
 ):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_on_wheel"
 fun widgets_sidebar_shown(u: &UiState):<> bool = "ext#widgets_sidebar_shown"
 fun widgets_dock_left(u: &UiState):<> bool = "ext#widgets_dock_left"
+// Dock'un FIZIKSEL genisligi (ui_dock_px(scale)): pencere yerlesimi (tuval genisligi ve sol kenari, kenar cubugu
+// konumu; window/step_pure.dats) fiziksel pikseldedir. Dock'un icerigi mantiksal DOCK_W genisligindedir.
 fun widgets_dock_w(u: &UiState):<> ScreenExtent = "ext#widgets_dock_w"
+fun widgets_ui_scale(u: &UiState):<> ScaleQ = "ext#widgets_ui_scale"
+fun widgets_set_ui_scale(u: &UiState, q: ScaleQ):<!wrt> void = "ext#widgets_set_ui_scale"
 // Ayarlar penceresi klavye (yalniz hex alani duzenlenirken etkili): ch = ASCII (0-9, a-f, 8 geri, 13 enter, 27 birak).
 fun widgets_settings_key(ch: int, u: &UiState):<!wrt> void = "ext#widgets_settings_key"
 // Hex alani (ayarlar ya da dock) duzenleniyor mu.
@@ -215,9 +250,10 @@ fun widgets_settings_drag(
     u: &UiState
 ):<!wrt> void = "ext#widgets_settings_drag"
 fun widgets_settings_close(u: &UiState):<!wrt> void = "ext#widgets_settings_close"
-// Dis ayar dugmesi (disli): gx dugmenin sol kenari (dock'un kanvasa bakan kenarinin hemen yani).
+// Dis ayar dugmesi (disli): gx dugmenin sol kenari; mx, my ve gx ayni koordinatta (kabuk dock'un sol kenarina gore
+// mantiksal konum verir: window/step_pure.dats gear_local_x).
 fun widgets_try_click_gear(
-    mx: ScreenPos,
+    mx: LocalPx,
     my: ScreenPos,
     gx: ScreenPos,
     u: &UiState
