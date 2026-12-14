@@ -25,7 +25,8 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
   (2026-12-14): libmypaint'e esit deger 414314 -> 378870, ncr exact-disi bolum 99 -> 131; mevcut formul libmypaint'in
   formuluyle ayni oldugu icin birakildi (catmull madde 2 kullanici karariyla yapilmiyor).
 - `x11.xi2_devices`, `x11.xi2_label`: XI2 aygit taramasi, etiket tamponu NUL'u, listenin tek kez birakilmasi (CBMC bellek asimi).
-- `x11.xi2_raw` yalniz `mask_len` 0 ve 1 (maske NULL dahil); [2, 262140] kanitsiz.
+- `x11.xi2_raw` uctan uca yalniz `mask_len` 0 ve 1 (maske NULL dahil); genel `mask_len` (2 .. 262140) adim lemmalariyla
+  (`x11.xi2_mask_*`), lemmalari zincirleyen tumevarim el argumanidir (tests/proofs/x11_axis_step.c).
 - `app_drive`'in canliligi ve kullanici cikinca durmasi: ilkesel olarak tipte ifade edilemez (SKILL.md "Hala guvenilen",
   Calisma zamani maddesi; duman testleri). `app_step`'in kendisi BEKLIYOR degildir: toplam (etkisi `!ntm` icermez,
   `patsopt -tc` sonlanmayi ister), cagri cizgesinde ozyinelemesiz (T001) ve tahsissiz (T006 koku); davranisi tests/app
