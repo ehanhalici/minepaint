@@ -149,6 +149,22 @@ fn cget{n,nb:int}(c: CIx, cs: &CanvasRec(n, nb)):<> canvas_state_record(nb) =
 fn cput{n,nb:int}(c: CIx, v: canvas_state_record(nb), cs: &CanvasRec(n, nb)):<!wrt> void =
     arrayptr_set_at(cs.g_canvas, c, v)
 
+// Kaydin kopyasi, tek alan grubu degisir (digerleri aynen).
+fn with_win{nb:int}(s: canvas_state_record(nb), w: StrokeWindow):<> canvas_state_record(nb) = @{
+    brush = s.brush, mode = s.mode, layer_ready = s.layer_ready, cam_x = s.cam_x, cam_y = s.cam_y, zoom = s.zoom,
+    last_mouse_x = s.last_mouse_x, last_mouse_y = s.last_mouse_y, last_time = s.last_time, win = w
+}
+
+fn with_cam{nb:int}(s: canvas_state_record(nb), cx: float, cy: float, z: PosF):<> canvas_state_record(nb) = @{
+    brush = s.brush, mode = s.mode, layer_ready = s.layer_ready, cam_x = cx, cam_y = cy, zoom = z,
+    last_mouse_x = s.last_mouse_x, last_mouse_y = s.last_mouse_y, last_time = s.last_time, win = s.win
+}
+
+fn with_mouse{nb:int}(s: canvas_state_record(nb), mx: float, my: float):<> canvas_state_record(nb) = @{
+    brush = s.brush, mode = s.mode, layer_ready = s.layer_ready, cam_x = s.cam_x, cam_y = s.cam_y, zoom = s.zoom,
+    last_mouse_x = mx, last_mouse_y = my, last_time = s.last_time, win = s.win
+}
+
 // --- Render Yardımcıları (SLAP, SRP) ---
 fn setup_canvas_viewport(
     gio: !GL_IO | vx: ScreenExtent,
@@ -174,22 +190,10 @@ fn ensure_layer{n,nb:int}(h: CIx, cs: &CanvasRec(n, nb)):<!wrt> void = let
     val s = cget(h, cs)
 in
     if not(s.layer_ready) then
-        cput(
-            h,
-            @{
-                brush = s.brush,
-                mode = s.mode,
-                layer_ready = true,
-                cam_x = s.cam_x,
-                cam_y = s.cam_y,
-                zoom = s.zoom,
-                last_mouse_x = s.last_mouse_x,
-                last_mouse_y = s.last_mouse_y,
-                last_time = s.last_time,
-                win = s.win
-            },
-            cs
-        )
+        cput(h, @{
+            brush = s.brush, mode = s.mode, layer_ready = true, cam_x = s.cam_x, cam_y = s.cam_y, zoom = s.zoom,
+            last_mouse_x = s.last_mouse_x, last_mouse_y = s.last_mouse_y, last_time = s.last_time, win = s.win
+        }, cs)
 end
 
 fn draw_layer_content{n,nb:int}(
@@ -264,22 +268,7 @@ fn wheel_zoom_at{n,nb:int}(
     val s = cget(h, cs)
     val cam = wheel_camera(s.cam_x, s.cam_y, s.zoom, mx, my, dy)
 in
-    cput(
-        h,
-        @{
-            brush = s.brush,
-            mode = s.mode,
-            layer_ready = s.layer_ready,
-            cam_x = cam.cam_x,
-            cam_y = cam.cam_y,
-            zoom = cam.zoom,
-            last_mouse_x = s.last_mouse_x,
-            last_mouse_y = s.last_mouse_y,
-            last_time = s.last_time,
-            win = s.win
-        },
-        cs
-    )
+    cput(h, with_cam{nb}(s, cam.cam_x, cam.cam_y, cam.zoom), cs)
 end
 
 // Imlec konumu ve tekerlek adimi cv_* sinirinda BIR kez ScreenPos / WheelStep'e ayristirilir; aralik disinda
@@ -303,22 +292,7 @@ end
 fn canvas_start_pan{n,nb:int}(h: CIx, mx: float, my: float, cs: &CanvasRec(n, nb)):<!wrt> void = let
     val s = cget(h, cs)
 in
-    cput(
-        h,
-        @{
-            brush = s.brush,
-            mode = s.mode,
-            layer_ready = s.layer_ready,
-            cam_x = s.cam_x,
-            cam_y = s.cam_y,
-            zoom = s.zoom,
-            last_mouse_x = mx,
-            last_mouse_y = my,
-            last_time = s.last_time,
-            win = s.win
-        },
-        cs
-    )
+    cput(h, with_mouse{nb}(s, mx, my), cs)
 end
 
 // Vurus tavani retlerini arenada biriktirir (cv_take_rejects bir kez raporlar).
@@ -364,22 +338,11 @@ fn canvas_start_stroke{n,nb:int}(
         cs
     )
 in
-    cput(
-        h,
-        @{
-            brush = s.brush,
-            mode = mode_of_button(btn),
-            layer_ready = s.layer_ready,
-            cam_x = s.cam_x,
-            cam_y = s.cam_y,
-            zoom = s.zoom,
-            last_mouse_x = s.last_mouse_x,
-            last_mouse_y = s.last_mouse_y,
-            last_time = now,
-            win = stroke_window_start(inp)
-        },
-        cs
-    )
+    cput(h, @{
+        brush = s.brush, mode = mode_of_button(btn), layer_ready = s.layer_ready, cam_x = s.cam_x, cam_y = s.cam_y,
+        zoom = s.zoom, last_mouse_x = s.last_mouse_x, last_mouse_y = s.last_mouse_y, last_time = now,
+        win = stroke_window_start(inp)
+    }, cs)
 end
 
 // Fare dugmesi cv_* sinirinda BIR kez ButtonCode'a ayristirilir (aralik disi: olay islenmez, tipli ret); pan bayragi
@@ -414,23 +377,9 @@ end
 
 fn canvas_drag_pan{n,nb:int}(h: CIx, mx: float, my: float, cs: &CanvasRec(n, nb)):<!wrt> void = let
     val s = cget(h, cs)
+    val cam = with_cam{nb}(s, pan_cam(s.cam_x, mx, s.last_mouse_x), pan_cam(s.cam_y, my, s.last_mouse_y), s.zoom)
 in
-    cput(
-        h,
-        @{
-            brush = s.brush,
-            mode = s.mode,
-            layer_ready = s.layer_ready,
-            cam_x = pan_cam(s.cam_x, mx, s.last_mouse_x),
-            cam_y = pan_cam(s.cam_y, my, s.last_mouse_y),
-            zoom = s.zoom,
-            last_mouse_x = mx,
-            last_mouse_y = my,
-            last_time = s.last_time,
-            win = s.win
-        },
-        cs
-    )
+    cput(h, with_mouse{nb}(cam, mx, my), cs)
 end
 
 // Pencere ve dab tavani sonucu canvas durumuna yazilir (hareket ve bekleme tiki ortak).
@@ -443,22 +392,7 @@ fn canvas_commit_step{n,nb:int}(
     val s = cget(h, cs)
     val () = note_limit(lim, cs)
 in
-    cput(
-        h,
-        @{
-            brush = s.brush,
-            mode = s.mode,
-            layer_ready = s.layer_ready,
-            cam_x = s.cam_x,
-            cam_y = s.cam_y,
-            zoom = s.zoom,
-            last_mouse_x = s.last_mouse_x,
-            last_mouse_y = s.last_mouse_y,
-            last_time = s.last_time,
-            win = w2
-        },
-        cs
-    )
+    cput(h, with_win{nb}(s, w2), cs)
 end
 
 // Nokta vurus yoluna itilir: pencere ilerler, hazir segment fircaya verilir.
@@ -618,22 +552,7 @@ fn canvas_finish_stroke{n,nb:int}(
     val () = minepaint_brush_reset(s.brush, cs.g_brushes)
     val () = commit_history(cs)
 in
-    cput(
-        h,
-        @{
-            brush = s.brush,
-            mode = s.mode,
-            layer_ready = s.layer_ready,
-            cam_x = s.cam_x,
-            cam_y = s.cam_y,
-            zoom = s.zoom,
-            last_mouse_x = s.last_mouse_x,
-            last_mouse_y = s.last_mouse_y,
-            last_time = s.last_time,
-            win = stroke_window_empty()
-        },
-        cs
-    )
+    cput(h, with_win{nb}(s, stroke_window_empty()), cs)
 end
 
 fn mouse_up_at{n,nb:int}(
