@@ -56,6 +56,8 @@ void lt_gear_scene(float gx);
 Rect lt_set_rect(int part, float ox, float oy);
 int lt_set_origin(int ext, int size);
 int lt_set_hit(int mx, int my, int win_w, int win_h, int page);
+int lt_hex_keys(const char *keys, size_t n, int which);
+static int hexk(const char *k, int which) { return lt_hex_keys(k, strlen(k), which); }
 Rect lt_gear_rect(float gx);
 int lt_hit_gear(int mx, int my, int gx);
 Rect lt_rect_panel(float ox, float sw, float sh);
@@ -336,6 +338,34 @@ static void settings_vs_render(void) {
   }
 }
 
+/* Hex alani klavyesi (widgets_settings_key): Enter 6 basamagi aynen, 3 basamagi #abc -> #aabbcc uygular ve
+ * duzenlemeyi bitirir; baska uzunlukta uygulamaz; Esc birakir; geri silme son basamagi atar; 7. basamak, buyuk harf ve
+ * onaltilik olmayan karakter yok sayilir; duzenleme bitince tuslar islenmez. */
+static void hex_keys(void) {
+  int bg0 = hexk("", 0);
+  struct { const char *k; int bg, len, val, edit; } t[] = {
+    {"ff8000\r", 0xff8000, 6, 0xff8000, 0},
+    {"abc\r", 0xaabbcc, 3, 0xaabbcc, 0},
+    {"12345\r", -1, 5, 0x12345, 0},
+    {"1234567", -1, 6, 0x123456, 1},
+    {"12\b3", -1, 2, 0x13, 1},
+    {"\b", -1, 0, 0, 1},
+    {"12\x1b", -1, 2, 0x12, 0},
+    {"\x1b" "5", -1, 0, 0, 0},
+    {"gA-9", -1, 1, 9, 1},
+    {"\xc8" "7", -1, 1, 7, 1},
+    {"0a0b0c\b\b\r", -1, 4, 0x0a0b, 0},
+  };
+  int i;
+  for (i = 0; i < (int)(sizeof t / sizeof t[0]); i++) {
+    int want_bg = t[i].bg < 0 ? bg0 : t[i].bg;
+    check(hexk(t[i].k, 0) == want_bg, "hex alani: arkaplan", i, hexk(t[i].k, 0));
+    check(hexk(t[i].k, 1) == t[i].len, "hex alani: basamak sayisi", i, hexk(t[i].k, 1));
+    check(hexk(t[i].k, 2) == t[i].val, "hex alani: deger", i, hexk(t[i].k, 2));
+    check(hexk(t[i].k, 3) == t[i].edit, "hex alani: duzenleme suruyor", i, hexk(t[i].k, 3));
+  }
+}
+
 int main(void) {
 #define DL(n) n();
 #include "ui_dl.h"
@@ -344,6 +374,7 @@ int main(void) {
   toggle_vs_render();
   settings_vs_render();
   glyphs();
+  hex_keys();
   check(cv_calls == 0, "isabet sinamasi canvas'a dokunmaz", (int)cv_calls, 0);
   if (fails) {
     printf("layout_test FAIL checks=%ld fails=%ld\n", checks, fails);

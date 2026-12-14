@@ -30,7 +30,7 @@ cast_airlock = 17
 olamaz_dali = 0
 bool_bayrak = 14
 yakit = 0
-if_derinligi = 1
+if_derinligi = 0
 kopya_pencere = 99
 
 [sayac.draw_engine]
@@ -90,7 +90,7 @@ cast_airlock = 11
 olamaz_dali = 0
 bool_bayrak = 19
 yakit = 0
-if_derinligi = 8
+if_derinligi = 4
 kopya_pencere = 58
 
 [sayac.window]

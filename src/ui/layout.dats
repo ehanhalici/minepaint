@@ -398,14 +398,10 @@ in
         val col = dx / ROW_PITCH_PX
         val row = dy / ROW_PITCH_PX
         val inside = ((dx % ROW_PITCH_PX) <= TILE_PX) * ((dy % ROW_PITCH_PX) <= TILE_PX) * (col < cols) * (row < rows)
+        val @(ok, slot) = ix_try(mul_cap(row, cols, 0) + col, vis)
+        val idx = scroll + slot
     in
-        if inside then let
-            val @(ok, slot) = ix_try(mul_cap(row, cols, 0) + col, vis)
-            val idx = scroll + slot
-        in
-            if ok * (idx < n) then @(true, idx) else @(false, 0)
-        end else
-            @(false, 0)
+        if inside * ok * (idx < n) then @(true, idx) else @(false, 0)
     end
 end
 

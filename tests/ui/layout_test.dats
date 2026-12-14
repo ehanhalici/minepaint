@@ -406,3 +406,30 @@ implement lt_hit_gear(mx, my, gx) = let
 in
     if ok_x * ok_y * ok_g then hit_gear(x, y, g) else false
 end
+
+// --- Hex alani klavyesi (ayarlar penceresi; widgets_settings_key) ---
+// Duzenleme bos alanla baslar (hex_begin ile ayni alanlar), keys karakter karakter verilir; sonuc which ile secilir:
+// 0 = arkaplanin hex'i (hex_of_rgb), 1 = hex_len, 2 = hex_val, 3 = duzenleme suruyor mu (1/0).
+fun lt_hex_feed{n:int}{i:nat | i <= n} .<n-i>. (s: string(n), n: size_t(n), i: size_t(i), u: &UiState): void =
+    if i < n then (widgets_settings_key(char2int0(string_get_at(s, i)), u); lt_hex_feed(s, n, succ(i), u)) else ()
+
+// C surucusu n = strlen(keys) verir.
+extern fun lt_hex_keys{n:nat}(keys: string(n), n: size_t(n), which: int): int = "ext#lt_hex_keys"
+
+implement lt_hex_keys(keys, n, which) = let
+    var u: UiState = ui_state_new()
+    val () = u.hex_edit := true
+    val () = u.hex_dock := false
+    val () = u.hex_len := 0
+    val () = u.hex_val := 0
+    val () = lt_hex_feed(keys, n, i2sz(0), u)
+    val bg = widgets_bg_color(u)
+    val r =
+        if which = 0 then hex_of_rgb(bg.r, bg.g, bg.b)
+        else if which = 1 then u.hex_len
+        else if which = 2 then u.hex_val
+        else (if u.hex_edit then 1 else 0)
+    val () = ui_state_free(u)
+in
+    r
+end

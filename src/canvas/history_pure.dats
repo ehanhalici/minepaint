@@ -231,22 +231,19 @@ fn claim_place(
     val @{ptail = pt, phead = ph, pused = pu} = pl
     val @{serial = sr, first = cf, count = cc, overflow = ov} = sk
 in
-    if pu < PATCH_CAP then (
-        if cc < PATCH_CAP then let
-            val () = arrayptr_set_at(r.patches, ph, @{tile = tile, bx = bx, by = by})
-            val () = arrayptr_set_at(r.stamps, idx, sr)
-            val first2 = (if cc <= 0 then ph else cf): PatchIx
-            val ph2 = (ph + 1) mod PATCH_CAP
-            val np: HistPool = @{ptail = pt, phead = ph2, pused = pu + 1}
-            val ns: HistStroke = @{serial = sr, first = first2, count = cc + 1, overflow = false}
-            val () = r.pool := np
-            val () = r.stroke := ns
-            val @(a, ax, ay) = slot_atlas(ph)
-        in
-            @{kind = ClaimSlot(), slot = ph, atlas = a, ax = ax, ay = ay}
-        end else
-            claim_overflow(r, sk)
-    ) else
+    if (pu < PATCH_CAP) * (cc < PATCH_CAP) then let
+        val () = arrayptr_set_at(r.patches, ph, @{tile = tile, bx = bx, by = by})
+        val () = arrayptr_set_at(r.stamps, idx, sr)
+        val first2 = (if cc <= 0 then ph else cf): PatchIx
+        val ph2 = (ph + 1) mod PATCH_CAP
+        val np: HistPool = @{ptail = pt, phead = ph2, pused = pu + 1}
+        val ns: HistStroke = @{serial = sr, first = first2, count = cc + 1, overflow = false}
+        val () = r.pool := np
+        val () = r.stroke := ns
+        val @(a, ax, ay) = slot_atlas(ph)
+    in
+        @{kind = ClaimSlot(), slot = ph, atlas = a, ax = ax, ay = ay}
+    end else
         claim_overflow(r, sk)
 end
 

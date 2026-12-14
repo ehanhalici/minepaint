@@ -621,6 +621,39 @@ fn hex_digit_of(c: Ix(128)):<> [d:int | ~1 <= d; d <= 15] int(d) =
     else
         ~1
 
+fn hex_backspace(u: &UiState):<!wrt> void = let
+    val n = u.hex_len
+in
+    if n > 0 then (u.hex_len := n - 1; u.hex_val := u.hex_val / 16) else ()
+end
+
+// Enter: duzenleme biter; 6 basamak aynen, 3 basamak #abc -> #aabbcc (2 = uygula), baska uzunluk uygulanmaz (1).
+fn hex_enter(u: &UiState):<!wrt> [r:int | r == 1 || r == 2] int(r) = let
+    val n = u.hex_len
+    val v = u.hex_val
+    val () = u.hex_edit := false
+in
+    if n = 6 then
+        2
+    else if n = 3 then let
+        val r = (v / 256) mod 16
+        val g = (v / 16) mod 16
+        val b = v mod 16
+        val () = u.hex_val := r * 17 * 65536 + g * 17 * 256 + b * 17
+    in
+        2
+    end else
+        1
+end
+
+fn hex_digit(c: Ix(128), u: &UiState):<!wrt> void = let
+    val dg = hex_digit_of(c)
+    val n = u.hex_len
+    val v = u.hex_val
+in
+    if (dg >= 0) * (n < 6) * (v <= 1048575) then (u.hex_len := n + 1; u.hex_val := v * 16 + dg) else ()
+end
+
 // Hex alani klavyesi cekirdegi (yalniz duzenlenirken): 0 = tuketilmedi, 1 = tuketildi, 2 = tuketildi ve deger
 // uygulanmali (u.hex_val: 0xRRGGBB; Enter 3 basamakta #abc -> #aabbcc genisletir, 6 basamakta aynen; duzenleme biter).
 // 27 (Esc): duzenlemeyi birakir; 8: geri; 13: uygula; 0-9 / a-f: basamak.
@@ -630,49 +663,11 @@ fn hex_key_core(ch: int, u: &UiState):<!wrt> [r:nat | r <= 2] int(r) =
     else let
         val @(ok, c) = ix_try(ch, 128)
     in
-        if not(ok) then
-            1
-        else if c = 27 then let
-            val () = u.hex_edit := false
-        in
-            1
-        end else if c = 8 then let
-            val n = u.hex_len
-            val () =
-                if n > 0 then
-                    (u.hex_len := n - 1; u.hex_val := u.hex_val / 16)
-                else
-                    ()
-        in
-            1
-        end else if c = 13 then let
-            val n = u.hex_len
-            val v = u.hex_val
-            val () = u.hex_edit := false
-        in
-            if n = 6 then
-                2
-            else if n = 3 then let
-                val r = (v / 256) mod 16
-                val g = (v / 16) mod 16
-                val b = v mod 16
-                val () = u.hex_val := r * 17 * 65536 + g * 17 * 256 + b * 17
-            in
-                2
-            end else
-                1
-        end else let
-            val dg = hex_digit_of(c)
-            val n = u.hex_len
-            val v = u.hex_val
-            val () =
-                if (dg >= 0) * (n < 6) * (v <= 1048575) then
-                    (u.hex_len := n + 1; u.hex_val := v * 16 + dg)
-                else
-                    ()
-        in
-            1
-        end
+        if not(ok) then 1
+        else if c = 27 then (u.hex_edit := false; 1)
+        else if c = 8 then (hex_backspace(u); 1)
+        else if c = 13 then hex_enter(u)
+        else (hex_digit(c, u); 1)
     end
 
 implement widgets_settings_key(ch, u) =
