@@ -80,9 +80,6 @@ datatype DRange =
     | RangeNaN of ()
 
 fun dbl_range_div(num: double, range: double):<> @(DRange, double)
-// `num / den`, den >= 1 sahipte karsilastirmayla kurulur: den >= 1 degilse (NaN dahil) bolen 1.0 (sonuc num / 1.0 = num).
-// sys/fmath powf dogru yuvarlama yolu (bolen x + 1 ya da x + 2, x in [1, 2): her zaman >= 2; ikinci kol ulasilmaz).
-fun dbl_div_ge1(num: double, den: double):<> double
 
 // --- Kurucular: her biri cagiran yerde bugun yazili olan ifadenin aynisidir ---
 // Pozitif literal (n > 0).

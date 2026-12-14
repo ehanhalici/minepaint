@@ -76,12 +76,12 @@ kopya_pencere = 0
 [sayac.sys]
 etki_cagrisi = 1
 kanitsiz_aritmetik = 0
-cast_airlock = 71
+cast_airlock = 61
 olamaz_dali = 2
 bool_bayrak = 4
 yakit = 0
-if_derinligi = 5
-kopya_pencere = 18
+if_derinligi = 2
+kopya_pencere = 8
 
 [sayac.ui]
 etki_cagrisi = 30

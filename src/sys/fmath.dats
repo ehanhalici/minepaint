@@ -1,12 +1,11 @@
 // src/sys/fmath.dats
 // Matematik islevlerinin gerceklemesi (yuz: sys/fmath.sats). Hedef MATEMATIKSEL DOGRULUK: her islev, alaninda gercek
 // degerin en yakina-cifte yuvarlanmis binary32'sini verir (libm referans degildir; tests/fmath MPFR'a karsi denetler).
-// fm_expf, fm_logf, fm_powf: CORE-MATH projesinden (https://core-math.gitlabpages.inria.fr/, MIT; tam metin ve telif
-//   satirlari THIRD_PARTY_NOTICES) tasinmistir: binary32/exp/expf.c (c) 2023-2025 Alexei Sibidanov, binary32/log/logf.c
-//   (c) 2023-2026 Alexei Sibidanov ve Paul Zimmermann, binary32/pow/powf.c (c) 2022-2025 Alexei Sibidanov ve Paul
-//   Zimmermann.
-// fm_hypotf (fma'siz kesin TwoSum + izgara sinamasi), fm_fmodf (kesin uzun bolme), fm_floorf, fm_fabsf: port degil, kanit
-//   yorumlarda.
+// fm_expf, fm_logf: CORE-MATH projesinden (https://core-math.gitlabpages.inria.fr/, MIT; tam metin ve telif satirlari
+//   THIRD_PARTY_NOTICES) tasinmistir: binary32/exp/expf.c (c) 2023-2025 Alexei Sibidanov, binary32/log/logf.c
+//   (c) 2023-2026 Alexei Sibidanov ve Paul Zimmermann.
+// powf_unit (dogru yuvarlama DEGIL, sadik: < 1 ulp; ikisinin double hizli yolu exp(e log b)), fm_hypotf (fma'siz kesin
+//   TwoSum + izgara sinamasi), fm_fmodf (kesin uzun bolme), fm_floorf, fm_fabsf: port degil, kanit yorumlarda.
 // Bit kopyasi yoktur: CORE-MATH'in tamsayi okumalari yerine us ve anlamli 2'nin kuvvetleriyle kesin olcekleme
 // (fx_frexp), 2^n kesin tablo carpimi (pow2i), tablo indeksleri nzfloat'in tek float -> int sahibiyle (float_trunc_try),
 // "dusuk 28 bit sifir" sinamalari Veltkamp izgarasiyla (grid25) yapilir.
@@ -17,8 +16,6 @@
 staload "sys/nzfloat.sats"
 staload "sys/fmath.sats"
 
-// Derleyici yerlesigi: -mfma (cmake/c_sysflags.txt, zorunlu) altinda tek vfmadd komutu; libm'e dusmez, errno yazmaz.
-extern fun mp_fma(a: double, b: double, c: double):<> double = "mac#__builtin_fma"
 // Derleyici yerlesigi: -fno-math-errno (cmake/c_sysflags.txt) altinda libm geri donusu olmadan tek vsqrtss komutu.
 extern fun mp_sqrtf(x: float):<> float = "mac#__builtin_sqrtf"
 extern fun mp_sqrt(x: double):<> double = "mac#__builtin_sqrt"
@@ -229,21 +226,27 @@ fn ex_tb{i:nat | i < 64}(i: int(i)):<> double =
     | 62 => 1.9571441241754002
     | _i => 1.978456026387951
 
-fn expf_core(x: float):<> float = let
-    val z = g0float2float_float_double(x)
+// exp hizli yolu (double girdi; fm_expf ve powf_unit ortak): @(ok, sv, ia, r), sv = 2^(K/64), ia = -K/64, r ~ e^z.
+// CORE-MATH yuvarlama sinamasinin siniri: e^z (1 - 1.45e-10) <= r <= e^z (|z| <= 104; a = z log2 e'nin yuvarlamasi
+// |a| 2^-53 kadar ekler). ok: |K| <= 9600 (|z| <= 104 icin hep dogru); degilse k = 0 ve r anlamsiz.
+fn exp_fast(z: double):<> @(bool, double, double, double) = let
     val a = 1.4426950408889634 * z
     val kd = (a + 105553116266496.0) - 105553116266496.0
     val @(ok, k) = float_trunc_try(g0float2float_double_float(kd * 64.0), 9600)
+    val kp = k + 9600
+    val sv = ex_tb(kp mod 64) * pow2i(kp / 64 - 150)
+    val ia = ~kd
+    val h = a + ia
+    val h2 = h * h
+in
+    @(ok, sv, ia, ((1.0 + h * 0.6931471805202393) + h2 * (0.2402288551437867 + h * 0.05550459682799693)) * sv)
+end
+
+fn expf_core(x: float):<> float = let
+    val z = g0float2float_float_double(x)
+    val @(ok, sv, ia, r) = exp_fast(z)
 in
     if ok then let
-        val kp = k + 9600
-        val sv = ex_tb(kp mod 64) * pow2i(kp / 64 - 150)
-        val ia = ~kd
-        val h = a + ia
-        val h2 = h * h
-        val r =
-            ((1.0 + h * 0.6931471805202393) + h2 * (0.2402288551437867 + h * 0.05550459682799693))
-                * sv
         val ub = g0float2float_double_float(r)
         val lb = g0float2float_double_float(r - r * 0.000000000145)
     in
@@ -434,23 +437,36 @@ fn lg_tl{i:nat | i < 65}(i: int(i)):<> double =
     | 63 => 0.6853040031279882
     | _i => 0.6931471805599103
 
-fn logf_core(x: float):<> float = let
+// log hizli yolu (fm_logf ve powf_unit ortak): @(ok, e, z, z2, tl[j], r), r ~ log x. CORE-MATH yuvarlama sinamasinin
+// siniri: r <= log x <= r + 0x1.f06p-33 (mutlak; pozitif sonlu x). ok: 0 <= j <= 64 (pozitif sonlu x icin hep dogru).
+fn log_fast(x: float):<> @(bool, double, double, double, double, double) = let
     val @(t, e) = fx_frexp(g0float2float_float_double(x))
     val @(ok, j) = float_trunc_try(g0float2float_double_float((t - 1.0) * 64.0 + 0.5), 65)
 in
-    if ~ok then
-        0.0f
-    else if j < 0 then
-        0.0f
-    else if j > 64 then
-        0.0f
-    else let
+    if ok * (j >= 0) * (j <= 64) then let
         val z = t * lg_tr(j) - 1.0
         val z2 = z * z
         val tlj = lg_tl(j)
-        val r =
+    in
+        @(
+            true,
+            e,
+            z,
+            z2,
+            tlj,
             ((e * 0.6931471805599453 + tlj) + z * 1.0000000014444432)
                 + z2 * (~0.5000150201101822 + z * 0.3332912677830366)
+        )
+    end else
+        @(false, 0.0, 0.0, 0.0, 0.0, 0.0)
+end
+
+fn logf_core(x: float):<> float = let
+    val @(ok, e, z, z2, tlj, r) = log_fast(x)
+in
+    if ~ok then
+        0.0f
+    else let
         val ub = g0float2float_double_float(r)
         val lb = g0float2float_double_float(r + 0.00000000022572521629626863)
     in
@@ -608,421 +624,41 @@ in
 end
 
 // ----------------------------------------------------------------------------------------------------------------
-// fm_powf: DOGRU YUVARLANMIS x^y, CORE-MATH cr_powf'tan (binary32/pow/powf.c, MIT, Copyright (c) 2022-2025 Alexei
-// Sibidanov ve Paul Zimmermann; THIRD_PARTY_NOTICES) tasindi; bit okuma yok: us ve anlamli aritmetik (fx_frexp), 2^n
-// tablodan (pow2i), dusuk bit sinamalari Veltkamp izgarasiyla (grid25). Alan (UnitF x UnitF) disindaki kollar yok:
-// negatif x, tamsayi/tek y sinamalari, |x| = 1 disi sonsuzlar, tasma/alttan tasma (0 < x < 1, 0 < y < 1: x <= x^y < 1,
-// -149 <= y log2 x < 0, yani hizli yolda -2400 < z <= 0) ve is_exact (asagidaki kanit: alanda kesin orta nokta yok).
-// CORE-MATH powf ix[j] ~ 1 / (1 + j / 32)
-fn pw_ix{i:nat | i < 33}(i: int(i)):<> double =
-    case+ i of
-    | 0 => 1.0
-    | 1 => 0.9696969696960878
-    | 2 => 0.9411764705873793
-    | 3 => 0.9142857142869616
-    | 4 => 0.8888888888905058
-    | 5 => 0.8648648648668313
-    | 6 => 0.8421052631601924
-    | 7 => 0.8205128205154324
-    | 8 => 0.8000000000029104
-    | 9 => 0.7804878048773389
-    | 10 => 0.7619047619082266
-    | 11 => 0.7441860465114587
-    | 12 => 0.7272727272720658
-    | 13 => 0.711111111108039
-    | 14 => 0.6956521739120944
-    | 15 => 0.6808510638293228
-    | 16 => 0.6666666666642413
-    | 17 => 0.6530612244896474
-    | 18 => 0.6399999999994179
-    | 19 => 0.6274509803915862
-    | 20 => 0.6153846153829363
-    | 21 => 0.6037735849022283
-    | 22 => 0.5925925925912452
-    | 23 => 0.5818181818176527
-    | 24 => 0.571428571427532
-    | 25 => 0.5614035087710363
-    | 26 => 0.551724137927522
-    | 27 => 0.5423728813548223
-    | 28 => 0.5333333333328483
-    | 29 => 0.5245901639354997
-    | 30 => 0.5161290322575951
-    | 31 => 0.5079365079363924
-    | _i => 0.5
-
-// lix[j][0]
-fn pw_lix0{i:nat | i < 33}(i: int(i)):<> double =
-    case+ i of
-    | 0 => 0.0
-    | 1 => ~0.04443359375
-    | 2 => ~0.08740234375
-    | 3 => ~0.12890625
-    | 4 => ~0.169921875
-    | 5 => ~0.208984375
-    | 6 => ~0.248046875
-    | 7 => ~0.28515625
-    | 8 => ~0.322265625
-    | 9 => ~0.357421875
-    | 10 => ~0.392578125
-    | 11 => ~0.42578125
-    | 12 => ~0.458984375
-    | 13 => ~0.4921875
-    | 14 => 0.4765625
-    | 15 => 0.4453125
-    | 16 => 0.4140625
-    | 17 => 0.384765625
-    | 18 => 0.35546875
-    | 19 => 0.328125
-    | 20 => 0.298828125
-    | 21 => 0.271484375
-    | 22 => 0.2451171875
-    | 23 => 0.21875
-    | 24 => 0.1923828125
-    | 25 => 0.1669921875
-    | 26 => 0.1416015625
-    | 27 => 0.1171875
-    | 28 => 0.09326171875
-    | 29 => 0.0693359375
-    | 30 => 0.0458984375
-    | 31 => 0.022705078125
-    | _i => 0.0
-
-// lix[j][1]
-fn pw_lix1{i:nat | i < 33}(i: int(i)):<> double =
-    case+ i of
-    | 0 => 0.0
-    | 1 => 0.000039474390234438854
-    | 2 => ~0.00006049750165153175
-    | 3 => ~0.0003767669429982701
-    | 4 => ~0.0000031264396881159154
-    | 5 => ~0.0004689906256694731
-    | 6 => 0.0001193615603508767
-    | 7 => ~0.0002459688576559096
-    | 8 => 0.0003375301178861461
-    | 9 => ~0.00013012961939581666
-    | 10 => 0.0002607022278003286
-    | 11 => ~0.00048350470242596976
-    | 12 => ~0.0004472436386093797
-    | 13 => 0.00033440366409270264
-    | 14 => ~0.00012445605898105753
-    | 15 => 0.0000986483213785352
-    | 16 => 0.0009749992735953246
-    | 17 => 0.0005245308844637542
-    | 18 => 0.0006750602239631808
-    | 19 => ~0.0005503419728077132
-    | 20 => 0.0007321568549714691
-    | 21 => 0.0005951704286000489
-    | 22 => ~0.000004689666748853101
-    | 23 => ~0.00010971352597172757
-    | 24 => 0.00026226543977164556
-    | 25 => 0.00011779833296210864
-    | 26 => 0.0004174423632430148
-    | 27 => 0.00016945063520646333
-    | 28 => ~0.00015231435983065282
-    | 29 => ~0.0000732750599339986
-    | 30 => ~0.0000947478881873323
-    | 31 => 0.000014998374755498776
-    | _i => 0.0
-
-// tb[j] = 2^(j / 16)
-fn pw_tb{i:nat | i < 16}(i: int(i)):<> double =
-    case+ i of
-    | 0 => 1.0
-    | 1 => 1.0442737824274138
-    | 2 => 1.0905077326652577
-    | 3 => 1.1387886347566916
-    | 4 => 1.189207115002721
-    | 5 => 1.241857812073484
-    | 6 => 1.2968395546510096
-    | 7 => 1.3542555469368927
-    | 8 => 1.4142135623730951
-    | 9 => 1.4768261459394993
-    | 10 => 1.5422108254079407
-    | 11 => 1.6104903319492543
-    | 12 => 1.681792830507429
-    | 13 => 1.7562521603732995
-    | 14 => 1.8340080864093424
-    | _i => 1.9152065613971474
-
-// ch[i][0] (dogru yol log2 cift-double katsayilari)
-fn pw_chh{i:nat | i < 13}(i: int(i)):<> double =
-    case+ i of
-    | 0 => 2.8853900817779268
-    | 1 => 0.9617966939259756
-    | 2 => 0.5770780163555853
-    | 3 => 0.4121985831111324
-    | 4 => 0.3205988979753255
-    | 5 => 0.26230818925246924
-    | 6 => 0.22195308322397042
-    | 7 => 0.19235933776779732
-    | 8 => 0.16972889712828465
-    | 9 => 0.15185945002402543
-    | 10 => 0.13749878152691522
-    | 11 => 0.12347055433477307
-    | _i => 0.13806280141791244
-
-// ch[i][1]
-fn pw_chl{i:nat | i < 13}(i: int(i)):<> double =
-    case+ i of
-    | 0 => 0.00000000000000004071054748191002
-    | 1 => 0.00000000000000005057761609823965
-    | 2 => 0.000000000000000052552074957089844
-    | 3 => 0.000000000000000012966716928545934
-    | 4 => 0.000000000000000022721007160373763
-    | 5 => ~0.000000000000000013180082845309455
-    | 6 => ~0.00000000000000000703730411210251
-    | 7 => 0.000000000000000013451966316321192
-    | 8 => ~0.000000000000000004892356301506132
-    | 9 => 0.0000000000000000011034764462533595
-    | 10 => ~0.000000000000000010236531880234422
-    | 11 => ~0.0000000000000000022899638320795317
-    | _i => 0.00000000000000000812205453916993
-
-// ce[i][0] (dogru yol 2^x cift-double katsayilari)
-fn pw_ceh{i:nat | i < 18}(i: int(i)):<> double =
-    case+ i of
-    | 0 => 1.0
-    | 1 => 0.6931471805599453
-    | 2 => 0.24022650695910072
-    | 3 => 0.05550410866482158
-    | 4 => 0.009618129107628477
-    | 5 => 0.0013333558146428443
-    | 6 => 0.0001540353039338161
-    | 7 => 0.000015252733804059841
-    | 8 => 0.0000013215486790144314
-    | 9 => 0.00000010178086009239703
-    | 10 => 0.000000007054911620796934
-    | 11 => 0.00000000044455382718682324
-    | 12 => 0.000000000025678436021925767
-    | 13 => 0.0000000000013691488868804127
-    | 14 => 0.00000000000006778715106350512
-    | 15 => 0.000000000000003132431569193972
-    | 16 => 0.00000000000000013594238037092167
-    | _i => 0.000000000000000005542771640076379
-
-// ce[i][1]
-fn pw_cel{i:nat | i < 18}(i: int(i)):<> double =
-    case+ i of
-    | 0 => 0.000000000000000000000000000006210306603644812
-    | 1 => 0.000000000000000023190468138467075
-    | 2 => ~0.000000000000000009493931257207092
-    | 3 => ~0.0000000000000000031658222912778202
-    | 4 => 0.00000000000000000028324649708472296
-    | 5 => 0.00000000000000000001392811665254468
-    | 6 => 0.000000000000000000011765991431639673
-    | 7 => ~0.00000000000000000000080442948550066915
-    | 8 => ~0.00000000000000000000006293372509344185
-    | 9 => ~0.0000000000000000000000013006186993534895
-    | 10 => ~0.0000000000000000000000001659037271615654
-    | 11 => ~0.0000000000000000000000000005296718261089315
-    | 12 => 0.0000000000000000000000000006132224146744111
-    | 13 => ~0.000000000000000000000000000028921457069199386
-    | 14 => ~0.000000000000000000000000000006174675424236808
-    | 15 => 0.00000000000000000000000000000019136583918642863
-    | 16 => ~0.00000000000000000000000000000000823812497323582
-    | _i => ~0.00000000000000000000000000000000004787321441390354
-
-// Cift-double carpimlar (CORE-MATH muldd / mulddd; fma tek yuvarlama).
-fn muldd(xh: double, xl: double, ch: double, cl: double):<> @(double, double) = let
-    val ahlh = ch * xl
-    val alhh = cl * xh
-    val ahhh = ch * xh
-    val ahhl0 = mp_fma(ch, xh, ~ahhh)
-    val ahhl = ahhl0 + (alhh + ahlh)
-    val h = ahhh + ahhl
+// powf_unit(b, e) = b^e, b, e UnitF (opaque_linearized: b = 1 - alpha, e = 1 / dpp). Dogru yuvarlama IDDIA EDILMEZ;
+// sonuc sadiktir (|sonuc - b^e| < 1 ulp: b^e'yi kusatan iki float'tan biri). Genel kol (0 < b < 1, 0 < e < 1) double'da
+// y = exp(e log b), sonra float'a tek yuvarlama. Hata (el argumani; [SINIR] tests/proofs/proofs.list fmath.powf_unit):
+//  (1) l = log_fast(b): |l - log b| <= 0x1.f06p-33 < 2.27e-10 (mutlak; CORE-MATH logf yuvarlama sinamasi siniri).
+//  (2) t = RN(e l): |t - e log b| <= e 2.27e-10 + |t| 2^-53 < 2.28e-10 (e <= 1, |t| <= 103.3: b >= 2^-149).
+//  (3) y = exp_fast(t): |y - e^t| <= 1.45e-10 e^t (CORE-MATH expf siniri; |t| <= 104, ok hep dogru); e^t / b^e
+//      in [e^-2.28e-10, e^2.28e-10]. Toplam |y - b^e| <= 3.8e-10 b^e < 2^-31 b^e.
+//  (4) float'a RN: b^e >= b >= 2^-149 ve b^e < 1. Normal bolgede ulp(b^e) >= 2^-24 b^e (|y - b^e| < 2^-7 ulp), alt
+//      normal bolgede (b^e < 2^-126) |y - b^e| < 2^-157 < 2^-8 ulp: RN(y), b^e'den en cok 1/2 + 2^-7 ulp uzakta, yani
+//      b^e'yi kusatan iki float'tan biridir (< 1 ulp).
+// Kollar (IEEE 754 pow ile ayni): b = 1 -> 1 (e NaN olsa da); e = +-0 -> 1 (b NaN olsa da); e = 1 -> b
+// (NaN ve -0 aynen); e NaN -> b + e; b NaN -> b + b; b = +-0 (0 < e < 1) -> +0. Sonuc [0, 1]'e oturtulur (unitf_clamp;
+// sadik sonuc zaten [b, 1] icinde: kirpma bitleri degistirmez, NaN aynen gecer).
+implement powf_unit(b, e) = let
+    val x = nzf_val(b)
+    val y = nzf_val(e)
 in
-    @(h, (ahhh - h) + ahhl)
-end
-
-fn mulddd(xh: double, xl: double, ch: double):<> @(double, double) = let
-    val ahlh = ch * xl
-    val ahhh = ch * xh
-    val ahhl0 = mp_fma(ch, xh, ~ahhh)
-    val ahhl = ahhl0 + ahlh
-    val h = ahhh + ahhl
-in
-    @(h, (ahhh - h) + ahhl)
-end
-
-// polydd: Horner, i = n - 2 .. 0 (CORE-MATH while(--i >= 0)); ch katsayi tablosu indeksi i.
-fun polydd_log{i:int | ~1 <= i; i < 12} .<i+1>. (
-    xh: double,
-    xl: double,
-    ch: double,
-    cl: double,
-    i: int(i)
-):<> @(double, double) =
-    if i < 0 then
-        @(ch, cl)
-    else let
-        val @(mh, ml) = muldd(xh, xl, ch, cl)
-        val ci = pw_chh(i)
-        val th = mh + ci
-        val tl = (ci - th) + mh
-    in
-        polydd_log(xh, xl, th, ml + (tl + pw_chl(i)), i - 1)
-    end
-
-fun polydd_exp{i:int | ~1 <= i; i < 17} .<i+1>. (
-    xh: double,
-    xl: double,
-    ch: double,
-    cl: double,
-    i: int(i)
-):<> @(double, double) =
-    if i < 0 then
-        @(ch, cl)
-    else let
-        val @(mh, ml) = muldd(xh, xl, ch, cl)
-        val ci = pw_ceh(i)
-        val th = mh + ci
-        val tl = (ci - th) + mh
-    in
-        polydd_exp(xh, xl, th, ml + (tl + pw_cel(i)), i - 1)
-    end
-
-// Dogru yol (CORE-MATH as_powf_accurate2, is_exact = 0): 0 < x < 1 (alt normal dahil), 0 < y < 1. Gercek x^y'nin
-// cift-double yaklasimi eh + el (goreli hata ~2^-90). is_exact'siz: alanda x^y hicbir zaman kesin orta nokta degildir.
-// Kanit: x = m 2^e (m tek, e >= -149), y = n / 2^k (n tek, n < 2^k). x^y = w 2^c (w tek) ise m^n = w^(2^k), w = m^y < m
-// < 2^24: x^y en cok 24 bitliktir (normal araliktaki orta nokta 25 bit ister); alt normal orta nokta tek * 2^-150 ister,
-// c = e y = -150 -> e = -150 / y < -150, celiski. Kesin float sonuclarda eh'nin bir ulp itilmesi yuvarlamayi degistirmez.
-fn powf_accurate(x: float, y: float):<> float = let
-    val yd = g0float2float_float_double(y)
-    val @(t, ex) = fx_frexp(g0float2float_float_double(x))
-    val k = t > 1.4142135623730951
-    val o: double = if k then 2.0 else 1.0
-    val kd: int = if k then 1 else 0
-    val ed: double = g0float_add(g0int2float_int_double(kd), ex)
-    val xm: double = g0float_sub(t, o)
-    val xp: double = g0float_add(t, o)
-    val zh = dbl_div_ge1(xm, xp)
-    val zl = dbl_div_ge1(mp_fma(zh, ~xp, xm), xp)
-    val @(z2h, z2l) = muldd(zh, zl, zh, zl)
-    val @(p2h, p2l) = polydd_log(z2h, z2l, pw_chh(12), pw_chl(12), 11)
-    val @(z3h, z3l) = muldd(zh, zl, p2h, p2l)
-    val @(z4h, z4l) = mulddd(z3h, z3l, yd)
-    val ey = ed * yd
-    val eh0 = ey + z4h
-    val el0 = ((ey - eh0) + z4h) + z4l
-    val ee: double = (eh0 + 6755399441055744.0) - 6755399441055744.0
-    val @(eh1, el1) = polydd_exp(eh0 - ee, el0, pw_ceh(17), pw_cel(17), 16)
-    // eh1 in [2^-0.5, 2^0.5]: 25 bitlik izgara uzerindeyse ve el1 anlamliysa el1 yonune bir double ulp (1 ustu 2^-52, alti 2^-53)
-    val ulp_dn: double =
-        if eh1 > 1.0 then
-            0.0000000000000002220446049250313
-        else
-            0.00000000000000011102230246251565
-    val ulp_up: double =
-        if eh1 >= 1.0 then
-            0.0000000000000002220446049250313
-        else
-            0.00000000000000011102230246251565
-    val big_el: bool =
-        (el1 > 0.00000000000000000000000000040389678347315804)
-            + (el1 < ~0.00000000000000000000000000040389678347315804)
-    val eh2: double =
-        if (grid25(eh1) = eh1) * big_el then
-            if el1 < 0.0 then
-                g0float_sub(eh1, ulp_dn)
-            else
-                g0float_add(eh1, ulp_up)
-        else
-            eh1
-    val @(ok, ei) = float_trunc_try(g0float2float_double_float(ee), 160)
-in
-    if ok then
-        if ei <= 159 then
-            g0float2float_double_float(g0float_mul(eh2, pow2i(ei)))
-        else
+    unitf_clamp(
+        if x = 1.0f then
+            1.0f
+        else if y = 0.0f then
+            1.0f
+        else if y = 1.0f then
+            x
+        else if y != y then
+            x + y
+        else if x != x then
+            x + x
+        else if x = 0.0f then
             0.0f
-    else
-        0.0f
-end
-
-// Hizli yol (CORE-MATH cr_powf govdesi): log2 x ~ e + log2(t) tablo + derece 7 polinom, z = 16 y log2 x, 2^(z / 16) tablo
-// + derece 6. rr'nin hata siniri 468 double ulp: rr bir izgara noktasina 468 2^-52 rr'den yakinsa (orijinal bit
-// sinamasinin ust kumesi; daha cok girdi dogru yola gider) dogru yol.
-fn powf_core(x: float, y: float):<> float = let
-    val yd = g0float2float_float_double(y)
-    val @(t, ex) = fx_frexp(g0float2float_float_double(x))
-    val @(okj, j) = float_trunc_try(g0float2float_double_float((t - 1.0) * 32.0 + 0.5), 33)
-in
-    if ~okj then
-        0.0f
-    else if j < 0 then
-        0.0f
-    else if j > 32 then
-        0.0f
-    else let
-        val k: int = if j > 13 then 1 else 0
-        val ed: double = g0float_add(g0int2float_int_double(k), ex)
-        val z = mp_fma(t, pw_ix(j), ~1.0)
-        val z2 = z * z
-        val z4 = z2 * z2
-        val c6 = 0.20617758474822143 + z * ~0.1804151705675918
-        val c4a = 0.28853899623008594 + z * ~0.24044915938489397
-        val c2 = 0.4808983469635712 + z * ~0.36067376022317404
-        val c0a = 1.4426950408889634 + z * ~0.7213475204444817
-        val c0b = c0a + z2 * c2
-        val c4 = c4a + z2 * c6
-        val c0 = c0b + z4 * c4
-        val l = z * c0 - pw_lix1(j)
-        val y16 = yd * 16.0
-        val zt = (ed - pw_lix0(j)) * y16
-        val zz = l * y16 + zt
-    in
-        if (zz < 0.000000014901161193847656) * (zz > ~0.000000014901161193847656) then
-            g0float2float_double_float(1.0 + zz)
         else let
-            val ia0 = (zz + 6755399441055744.0) - 6755399441055744.0
-            val ia: double = if ia0 > zz then ia0 - 1.0 else ia0
-            val h = mp_fma(l, y16, g0float_sub(zt, ia))
-            val @(oki, il) = float_trunc_try(g0float2float_double_float(ia), 2400)
+            val @(_, _, _, _, _, l) = log_fast(x)
+            val @(_, _, _, r) = exp_fast(g0float2float_float_double(y) * l)
         in
-            if ~oki then
-                0.0f
-            else if il > 0 then
-                0.0f
-            else let
-                val ilp = il + 2400
-                val s = pw_tb(ilp mod 16) * pow2i(ilp / 16 - 150)
-                val h2 = h * h
-                val e0 = 0.043321698784995886 + h * 0.0009383847928200837
-                val e2 = 0.000013550807712983854 + h * 0.00000014676119301623784
-                val e4 = 0.000000001271309415715539 + h * 0.000000000009382438953978075
-                val ec = e0 + h2 * (e2 + h2 * e4)
-                val w = s * h
-                val rr = s + w * ec
-                val dg = rr - grid25(rr)
-                val bnd = rr * 0.00000000000010391687510491465
-            in
-                if (dg <= bnd) * (dg >= ~bnd) then
-                    powf_accurate(x, y)
-                else
-                    g0float2float_double_float(rr)
-            end
+            g0float2float_double_float(r)
         end
-    end
-end
-
-// Kollar (IEEE 754 pow, alanda): x = 1 -> 1 (y NaN olsa da); y = +-0 -> 1 (x NaN olsa da); y = 1 -> x (NaN ve -0
-// aynen); y NaN -> x + y; x NaN -> x + x; x = +-0 (0 < y < 1) -> +0; kalan 0 < x < 1, 0 < y < 1 dogru yuvarlanmis.
-implement fm_powf(x, y) = let
-    val xv = nzf_val(x)
-    val yv = nzf_val(y)
-in
-    if xv = 1.0f then
-        1.0f
-    else if yv = 0.0f then
-        1.0f
-    else if yv = 1.0f then
-        xv
-    else if yv != yv then
-        xv + yv
-    else if xv != xv then
-        xv + xv
-    else if xv = 0.0f then
-        0.0f
-    else
-        powf_core(xv, yv)
+    )
 end

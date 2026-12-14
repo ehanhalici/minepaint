@@ -284,17 +284,6 @@ void p_unitf_recip(void) { /* d: NzF(s), s >= 2; bolme sifira bolme denetimi (--
   MP_END();
 }
 
-void p_dbl_div_ge1(void) { /* her num, den; sifira bolme yok (--float-div-by-zero-check) */
-  double num = nondet_double(), den = nondet_double();
-  double r = S_dbl_div_ge1(num, den);
-  /* den >= 1 kolunda govde tam olarak num / den'dir; bunun ikinci bir bolme devresiyle esitligi CBMC'de 600 s'de bitmez
-     (iki 53 bit bolme; proofs.list notlarindaki bolme zorlugu). Denetlenen: sifira bolme yok (her kol), den >= 1 degilse
-     (NaN dahil) sonuc num, den = 1 iken sonuc num. */
-  if (!(den >= 1.0) || den == 1.0)
-    MP_CHECK(r == num || (r != r && num != num), "dbl_div_ge1: den >= 1 degil ya da den = 1 -> num");
-  MP_END();
-}
-
 void p_dbl_range_div(void) { /* her num, range */
   double num = nondet_double(), range = nondet_double();
   range_dbl r = S_dbl_range_div(num, range);

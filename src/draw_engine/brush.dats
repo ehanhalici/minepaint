@@ -440,14 +440,14 @@ end
 // Ust uste binen dablarin toplam opakligi `alpha` olacak sekilde dab basina opaklik (linearize > 0.001).
 // dpp = 1 + linearize * (dabs_per_pixel - 1) >= 1: tipte (geone_affine; linearize > 0.001 korumasi, dabs_per_pixel
 // >= 1 kirpmasi).
-// beta = 1 - alpha (UnitF) ve ustel 1 / dpp (UnitF; dpp >= 1): fm_powf alaninda.
+// beta = 1 - alpha (UnitF) ve ustel 1 / dpp (UnitF; dpp >= 1): powf_unit alaninda (sadik, < 1 ulp).
 fn opaque_linearized(alpha: UnitF, linearize: float, sum_dabs: float):<> float = let
     val @(lin_on, lin) = posf_gt_test(linearize, FL_0_001())
 in
     if lin_on then let
         val dabs_per_pixel = geone_floor(f_mul(sum_dabs, 2.0f))
         val dpp = geone_affine(lin, dabs_per_pixel)
-        val beta_dab = fm_powf(unitf_compl(alpha), unitf_recip(dpp))
+        val beta_dab = nzf_val(powf_unit(unitf_compl(alpha), unitf_recip(dpp)))
     in
         f_sub(1.0f, beta_dab)
     end else

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # sys/fmath islevlerinin matematiksel dogruluk testi (ayrinti: tests/fmath/fmath_main.c basligi). Referans MPFR'dir (libm
 # degil): tek degiskenliler (fm_fabsf, fm_floorf, fm_sqrtf, fm_expf; fm_logf alaninda) TUM girdilerde, fm_hypotf /
-# fm_fmodf / fm_powf yogun kumeler + 10^9 rastgele ciftte gercek degerin dogru yuvarlanmisiyla (ya da kesin degerle)
-# bit bit karsilastirilir. FMATH_POW_K=n: fm_powf'u tum x in [0, 1] icin y = 1/k, k = 1..n ile (varsayilan 4; uzun kosu).
+# fm_fmodf yogun kumeler + 10^9 rastgele ciftte gercek degerin dogru yuvarlanmisiyla (ya da kesin degerle) bit bit
+# karsilastirilir; powf_unit ayni kumelerde sadik (MPFR RNDD ya da RNDU). FMATH_POW_K=n: powf_unit'i tum x in [0, 1] icin y = 1/k, k = 1..n ile (varsayilan 4; uzun kosu).
 #
 # sys/fmath.dats + bagimliliklari (sys/nzfloat.dats) + tests/fmath/fmath_glue.dats (C adli sarmalayicilar) uygulama ile
 # ayni sistem bayraklariyla (cmake/c_sysflags.txt; -mfma zorunlu) derlenir ve tests/fmath/fmath_main.c surucusune

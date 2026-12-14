@@ -6,11 +6,16 @@
      NaN -> NaN.
    fm_fabsf: NaN olmayan x icin r = |x| tam (bitler x & 0x7fffffff: +-0 -> +0, +-inf -> +inf); NaN -> NaN (isaret
      belirsiz).
-   proofs.list satirlari: fmath.floorf_exact, fmath.fabsf_exact. */
+   powf_unit (alan: b, e UnitF = [0, 1] ya da NaN): kollar bit bit (b = 1 ya da e = +-0 -> 1; e = 1 -> b; NaN -> NaN;
+     b = +-0 -> +0) ve sinif (sonuc [0, 1] ya da NaN). Genel kolun (0 < b < 1, 0 < e < 1: log/exp cekirdekleri) NaN'sizligi
+     ve b <= r <= 1 iddiasi CBMC'de 3000 sn'de bitmedi; sadiklik (< 1 ulp) CBMC'de ifade edilemez (gercek log/exp yok):
+     el argumani sys/fmath.dats powf_unit yorumunda, olcum tests/fmath (MPFR RNDD/RNDU).
+   proofs.list satirlari: fmath.floorf_exact, fmath.fabsf_exact, fmath.powf_unit. */
 #include "proof.h"
 
 float S_fm_floorf(float);
 float S_fm_fabsf(float);
+float S_powf_unit(float, float);
 
 static uint32_t fb(float f) { uint32_t u; memcpy(&u, &f, 4); return u; }
 
@@ -47,3 +52,22 @@ void p_fabsf_exact(void) {
     MP_CHECK(fb(r) == (ux & 0x7fffffffu), "NaN degil: r = |x| tam (+-0 -> +0, +-inf -> +inf)");
   MP_END();
 }
+
+static int unit_or_nan(float x) { return (x >= 0.0f && x <= 1.0f) || x != x; }
+
+void p_powf_unit(void) {
+  float b = nondet_float(), e = nondet_float();
+  MP_ASSUME_TYPE(unit_or_nan(b) && unit_or_nan(e));
+  float r = S_powf_unit(b, e);
+  MP_CHECK(unit_or_nan(r), "sonuc UnitF");
+  if (b == 1.0f || e == 0.0f)
+    MP_CHECK(f_bits(r) == 0x3f800000u, "pow(1, e) = pow(b, +-0) = 1 (NaN arguman olsa da)");
+  else if (e == 1.0f)
+    MP_CHECK(f_bits(r) == f_bits(b), "e = 1 -> b aynen (NaN ve -0 dahil)");
+  else if (b != b || e != e)
+    MP_CHECK(r != r, "NaN -> NaN");
+  else if (b == 0.0f)
+    MP_CHECK(f_bits(r) == 0u, "b = +-0, 0 < e < 1 -> +0");
+  MP_END();
+}
+

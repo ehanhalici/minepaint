@@ -4,7 +4,7 @@
  * tasma dahil). NaN beklenen yerde sonuc NaN olmali (yuk serbest); diger her sonuc bit bit esit (+-0 isareti dahil).
  * Iki kip: --full (asagidaki kapsam) ve varsayilan HIZLI kip (verify.sh): tek degiskenlilerde her 257. girdi + her usun
  * sinir anlamlilari (0, 1, 2, en buyuk - 1, en buyuk; iki isaret) ve ozel degerler; iki degiskenlilerde kucuk kenar
- * kumesi capraz carpimi ve 10^7 rastgele; powf'ta x adimi 257, yogun y basina 256 ornek x. Ayni denetim, daha az girdi.
+ * kumesi capraz carpimi ve 10^7 rastgele; powf_unit'te x adimi 257, yogun y basina 256 ornek x. Ayni denetim, daha az girdi.
  *   fm_fabsf  TUM 2^32: NaN olmayan x icin bitler x & 0x7fffffff (tam |x|); NaN -> NaN (isaret belirsiz)
  *   fm_floorf TUM 2^32: mpfr_floor (kesin); NaN -> NaN
  *   fm_sqrtf  TUM 2^32: mpfr_sqrt (IEEE dogru yuvarlanmis karekok)
@@ -13,9 +13,12 @@
  *   fm_hypotf (alansiz): yogun kenar kumesi capraz carpimi + 10^9 rastgele + 10^9 hedefli zor durum (x^2 + y^2 bir float
  *             orta noktasinin karesine yakin): mpfr_hypot (IEEE: +-inf, NaN'e baskin)
  *   fm_fmodf  (alan: x >= 0 / -0 / +inf / NaN, y > 0 / +inf / NaN): kenar kumesi capraz carpimi + 10^9 rastgele: mpfr_fmod
- *   fm_powf   (alan: x, y in [0, 1], -0, NaN): (a) TUM x in [0, 1] (2^30 + 1 deger, -0 ve NaN'ler) x y in {1, 1/2, 1/3, 1/4}
- *             (FMATH_POW_K=n ile y = 1/k, k = 1..n; uzun kosu); (b) yogun y kumesi (y = 1/k, k = 1..4096; (0, 1]'in her
- *             usu x 64 anlamli; 0, 1, NaN) x her y icin 2^14 rastgele x + kenar x'ler; (c) 10^9 rastgele alan cifti: mpfr_pow
+ *   powf_unit (alan: x, y in [0, 1], -0, NaN; SADIK, dogru yuvarlama degil): sonuc mpfr_pow'un RNDD ya da RNDU
+ *             yuvarlamasina bit bit esit (gercek degeri kusatan iki float'tan biri, < 1 ulp; kesin sonuclarda ikisi ayni),
+ *             NaN beklenen yerde NaN. RNDN'den farkli sonuclar ayrica sayilir (bilgi: cr_fark). (a) TUM x in [0, 1]
+ *             (2^30 + 1 deger, -0 ve NaN'ler) x y in {1, 1/2, 1/3, 1/4} (FMATH_POW_K=n ile y = 1/k, k = 1..n; uzun kosu);
+ *             (b) yogun y kumesi (y = 1/k, k = 1..4096; (0, 1]'in her usu x 64 anlamli; 0, 1, NaN) x her y icin 2^14
+ *             rastgele x + kenar x'ler (0, en kucuk alt normal, 1 - ulp, 1 ...); (c) 10^9 rastgele alan cifti
  * Son satir (stderr): `fmath_tests: total=N fail=F`. */
 #include <mpfr.h>
 #include <pthread.h>
@@ -31,7 +34,7 @@ float t_fm_sqrtf(float);
 float t_fm_logf(float);
 float t_fm_fmodf(float, float);
 float t_fm_hypotf(float, float);
-float t_fm_powf(float, float);
+float t_powf_unit(float, float);
 
 #define NT 16
 
@@ -66,6 +69,21 @@ static float ref2(mf2 f, float x, float y) {
   int i = f(R, A, B, MPFR_RNDN);
   i = mpfr_subnormalize(R, i, MPFR_RNDN);
   return mpfr_get_flt(R, MPFR_RNDN);
+}
+static float ref2r(mf2 f, float x, float y, mpfr_rnd_t d) {
+  tinit();
+  mpfr_set_flt(A, x, MPFR_RNDN); mpfr_set_flt(B, y, MPFR_RNDN);
+  int i = f(R, A, B, d);
+  i = mpfr_subnormalize(R, i, d);
+  return mpfr_get_flt(R, d);
+}
+/* powf_unit sadik mi: NaN beklenen yerde NaN; degilse sonuc RD ya da RU (bit bit). RNDN'den farki g_powcr sayar. */
+static unsigned long long g_powcr;
+static int pow_faithful(float x, float y, float r) {
+  uint32_t ur = bits(r), un = bits(ref2(mpfr_pow, x, y));
+  if (isnanb(un)) return isnanb(ur);
+  if (ur != un) __atomic_add_fetch(&g_powcr, 1, __ATOMIC_RELAXED);
+  return ur == bits(ref2r(mpfr_pow, x, y, MPFR_RNDD)) || ur == bits(ref2r(mpfr_pow, x, y, MPFR_RNDU));
 }
 static int m_floor(mpfr_ptr r, mpfr_srcptr a, mpfr_rnd_t d) { (void)d; return mpfr_floor(r, a); }
 
@@ -155,7 +173,8 @@ struct j2 { float (*p)(float, float); mf2 f; int dom, src; uint64_t lo, n, seed,
 static void one2(struct j2 *j, uint32_t ux, uint32_t uy) {
   float x = fbits(ux), y = fbits(uy);
   j->tried++;
-  if (!same(bits(j->p(x, y)), bits(ref2(j->f, x, y)))) { if (!j->bad) { j->fx = ux; j->fy = uy; } j->bad++; }
+  int ok = j->dom == DOM_POW ? pow_faithful(x, y, j->p(x, y)) : same(bits(j->p(x, y)), bits(ref2(j->f, x, y)));
+  if (!ok) { if (!j->bad) { j->fx = ux; j->fy = uy; } j->bad++; }
 }
 /* hypot zor durum: m = x + (2 i + 1) / 2 ulp(x) (orta nokta) ya da [x, sqrt2 x] icinde rastgele orta nokta;
    y ~ sqrt(m^2 - x^2) ve +-2 komsusu (x^2 + y^2 ~ m^2). Uzun double yalniz aday uretir, karar MPFR'indir. */
@@ -224,13 +243,13 @@ static int check2(const char *name, float (*p)(float, float), mf2 f, int dom, in
   return bad == 0;
 }
 
-/* ---- powf: tum x in [0, 1] (+ -0, NaN'ler) x verilen y listesi; y listesi x ornek x'ler ---- */
+/* ---- powf_unit: tum x in [0, 1] (+ -0, NaN'ler) x verilen y listesi; y listesi x ornek x'ler ---- */
 static const float *pys; static int pny; static uint32_t g_xstep = 1; static int g_nsamp = 16384;
 struct jp { uint32_t lo, hi; int sampled; uint64_t seed, bad, tried; uint32_t fx, fy; };
 static void pw1(struct jp *j, uint32_t ux, float y) {
   float x = fbits(ux);
   j->tried++;
-  if (!same(bits(t_fm_powf(x, y)), bits(ref2(mpfr_pow, x, y)))) { if (!j->bad) { j->fx = ux; j->fy = bits(y); } j->bad++; }
+  if (!pow_faithful(x, y, t_powf_unit(x, y))) { if (!j->bad) { j->fx = ux; j->fy = bits(y); } j->bad++; }
 }
 static void *runp(void *v) {
   struct jp *j = v;
@@ -264,11 +283,11 @@ static int checkp(const char *what, int sampled, uint32_t n) {
     if (jb[t].bad && !bad) { fx = jb[t].fx; fy = jb[t].fy; }
     bad += jb[t].bad; tried += jb[t].tried;
   }
-  printf("%s %-10s %-6s pairs=%llu mismatches=%llu\n", bad ? "FAIL" : "ok  ", "fm_powf", what, (unsigned long long)tried,
-         (unsigned long long)bad);
+  printf("%s %-10s %-6s pairs=%llu mismatches=%llu cr_fark=%llu\n", bad ? "FAIL" : "ok  ", "powf_unit", what,
+         (unsigned long long)tried, (unsigned long long)bad, __atomic_exchange_n(&g_powcr, 0, __ATOMIC_RELAXED));
   if (bad)
     printf("     ilk fark: x %08x (%a) y %08x (%a) sonuc %a beklenen %a\n", fx, fbits(fx), fy, fbits(fy),
-           t_fm_powf(fbits(fx), fbits(fy)), ref2(mpfr_pow, fbits(fx), fbits(fy)));
+           t_powf_unit(fbits(fx), fbits(fy)), ref2(mpfr_pow, fbits(fx), fbits(fy)));
   return bad == 0;
 }
 
@@ -338,7 +357,8 @@ int main(int argc, char **argv) {
   pys = yb; pny = nb;
   total++; fail += !checkp("dense-y", 1, (uint32_t)nb);
   /* powf (c): rastgele alan ciftleri */
-  total++; fail += !check2("fm_powf", t_fm_powf, mpfr_pow, DOM_POW, SRC_RAND, nrand);
+  total++; fail += !check2("powf_unit", t_powf_unit, mpfr_pow, DOM_POW, SRC_RAND, nrand);
+  printf("     powf_unit random cr_fark=%llu\n", __atomic_exchange_n(&g_powcr, 0, __ATOMIC_RELAXED));
 
   fprintf(stderr, "fmath_tests: total=%d fail=%d\n", total, fail);
   return fail != 0;

@@ -724,8 +724,8 @@ biçimlendirilmez (kapıların girdisidir).
 - Taban **x86-64-v3** (yaklaşık 2013 ve sonrası: Intel Haswell, AMD Excavator/Zen): AVX2, FMA, BMI2 var sayılır.
   Daha eski işlemciler (2010 öncesi kesinlikle, 2010–2012 FMA'sız kuşak da) desteklenmez; geriye uyum için yedek
   yol, çalışma zamanı işlemci sorgusu ya da ikinci kod yolu yazılmaz.
-- `-mfma` zorunlu derleme bayrağıdır: `fma` yerleşiği (`__builtin_fma`) her zaman tek `vfmadd` komutudur, libm'e
-  ya da yazılım yedeğine düşmez. ATS'e taşınan libm fonksiyonlarının (Faz 6) bit bit aynılığı bu tabana dayanır.
+- `-mfma` zorunlu derleme bayrağıdır (taban). Bugün açık `fma` çağrısı yoktur: tek kullanıcısı olan CORE-MATH `powf`
+  portu 2026-12-14'te `powf_unit` ile değişti (Faz 14); `-ffp-contract=off` örtük kaynaştırmayı kapalı tutar.
 - Plan ve yeni kod bu tabanı varsayar; tabanı genişletmek (eski işlemci desteği) kullanıcı kararıdır.
 
 
@@ -880,15 +880,16 @@ biçimlendirilmez (kapıların girdisidir).
   — tipte pozitif tamsayının aynı `g0int2float` dönüşümü, kesin, `>= 1` — ya da diğer kurucular), double
   `dlit_div(a, FLit)` (pozitif literal; `flit_dval` metni `flit_val`'in `f` soneksizidir, G03f) ve
   `dbl_range_div` (XI2 basıncı: `range <= 0` → bölen 1.0, `range > 0` → `range`, ikisi de yanlış →
-  `RangeNaN` kolu, bölen NaN, sonuç eskisiyle aynı bitler) ve `dbl_div_ge1`. Başka birimde kayan bölme T004
+  `RangeNaN` kolu, bölen NaN, sonuç eskisiyle aynı bitler). Başka birimde kayan bölme T004
   ihlalidir (bağlama kapısı yoktur; fikstür `tests/tailcall_fixtures/intop_unproved_float_div.dats`), G03d metin
   ikizidir. Literal tablosu `FLit(n, d)` statik indeksi literalin tam değeridir; metin ↔ değer ve binary32 sırası
   G03f'tedir. Float → int yalnız `float_trunc_try`/`float_floor_try` (aralık reti) ve `float_trunc_sat`/
   `float_floor_sat` (doyurmalı) içindedir.
-- **Matematik işlevleri (`src/sys/fmath.{sats,dats}`):** uygulamanın kullandığı libm işlevleri (`expf`, `logf`, `powf`,
-  `hypotf`, `fmodf`, `floorf`, `fabsf`, sin/cos tabloları) ATS'e taşındı, `-lm` bağlanmaz; `sqrt`/`sqrtf`/`fma`
-  derleyici yerleşiğidir (`C_BUILTINS`, tek komut; `-mfma` ve `-fno-math-errno` zorunlu). Hedef doğru yuvarlamadır
-  (MPFR testi; ARM MIT lisans notu kaynakta).
+- **Matematik işlevleri (`src/sys/fmath.{sats,dats}`):** uygulamanın kullandığı libm işlevleri (`expf`, `logf`,
+  `hypotf`, `fmodf`, `floorf`, `fabsf`, sin/cos tabloları) ATS'e taşındı, `-lm` bağlanmaz; `powf` yerine dar alanlı
+  `powf_unit` (taban ve üs `UnitF`, sonuç `UnitF`; tek çağıran `opaque_linearized`) vardır. `sqrt`/`sqrtf` derleyici
+  yerleşiğidir (`C_BUILTINS`, tek komut; `-fno-math-errno` zorunlu). Hedef doğru yuvarlamadır; tek istisna
+  `powf_unit`: sadık (< 1 ulp, kullanıcı kararı 2026-12-14) (MPFR testi; ARM MIT lisans notu kaynakta).
 - **Ret biçimi (G14):** kurtarılabilir ret durmaz; ret veri olarak `LOG_IO` tutan kabuğa döner ve
   tek satırlık JSON olarak loglanır:
   `{"level":…,"event":…,"status":"rejected","reason":…,"fallback":…}` (ör. oturum yükleme, XI2
@@ -972,8 +973,8 @@ dayandığı dış varsayımlar `tests/proofs/ASSUMPTIONS.md`'dedir.
 | Sonlanma: `app_drive` dışında her fonksiyon toplam | `patsopt -tc` (metrik), R5, G11/G11x, E01 |
 | Kanıtsız işaretli/işaretsiz tamsayı işlemi yok; daraltma tek sahipte | T003, T003u, T007; sayaç `kanitsiz_aritmetik` = 0 |
 | Kanıtlı int ilkelleri ön koşul altında taşmaz, sonuç doğru | CBMC `int.*` (6) |
-| Kayan bölme tek sahipte; hiçbir bölen ±0 değil; `NzF`/`PosF`/`UnitF`/`NnF` kurucularının son koşulları; `FLit` tablosu değer ve sıra; float→int dönüşümleri tanımlı | T004; CBMC `nzf.*` (33); `check_proof_coverage.py` (22 kurucu); G03f |
-| `fm_floorf`, `fm_fabsf` her girdide kesin | CBMC `fmath.*` (2) |
+| Kayan bölme tek sahipte; hiçbir bölen ±0 değil; `NzF`/`PosF`/`UnitF`/`NnF` kurucularının son koşulları; `FLit` tablosu değer ve sıra; float→int dönüşümleri tanımlı | T004; CBMC `nzf.*` (32); `check_proof_coverage.py` (23 kurucu); G03f |
+| `fm_floorf`, `fm_fabsf` her girdide kesin; `powf_unit` kolları ve `UnitF` sonucu | CBMC `fmath.*` (3) |
 | Sınır ayrıştırıcıları toplam ve UB'siz; kabul ↔ aralık, değer = girdi (`ix_try`, `nat_try`, `screen_*_try`, `wheel_step_try`, `xi2_*_try`, oturum satırı çözümü) | CBMC `p3.*` (23) |
 | X olay çözümü (`decode_xevent`/`decode_peek`), pencere kurulumu, XI2 eksen örneği ve kurulumu UB'siz, aralık dışı → tipli ret | CBMC `x11.*` (5) |
 | Saf çekirdeğin float çekirdekleri (renk, eğri, fırça yarıçapı/adım, tile/dab sınırı, zoom değişmezi, spline, basınç, yerleşim isabeti) | CBMC `k.*` (20) |
@@ -1022,10 +1023,10 @@ büyümesi yalnız PX42 ile görünür, engellemez); `src/` altında C olmaması
   üreteç, geçersiz girdi ya da uygulanmamış ayar farkıdır (kodların tanımı dosyanın başında). Bulunan tek gerçek davranış farkı
   (`opaque_clamped`, `opaque_multiply <= 0` iken çarpanı 1 alıyordu) libmypaint ile eşitlendi (2026-12-14). Fırça tablolarındaki float
   değerler veridir.
-- **Kapanmayan matematik ispatları (Faz 14'e ertelendi):** `fm_expf`, `fm_logf`, `fm_powf`, `fm_hypotf` ve sin/cos
-  tablolarının doğru yuvarlaması yalnız MPFR'a karşı test edilir; `fm_fmodf` kesinliği (r = x − n·y tam, 0 ≤ r < y) ve
-  `dbl_div_ge1`'in `den > 1` kolundaki bölüm eşitliği CBMC'de bitmedi (yalnız sıfıra bölmeme ve diğer kollar
-  kanıtlı). `tests/proofs/ASSUMPTIONS.md` "Kanıtlanmayanlar" bölümündekiler de açıktır (`eval_segment` aralık sınırı,
+- **Kapanmayan matematik ispatları (Faz 14, 2026-12-14):** `fm_expf`, `fm_logf`, `fm_hypotf` ve sin/cos tablolarının
+  doğru yuvarlaması yalnız MPFR'a karşı test edilir; `powf_unit`'in genel kolu (sadık, < 1 ulp; CORE-MATH hızlı yol
+  sınırlarına dayanan el argümanı) da yalnız MPFR testiyle sınanır (CBMC'de 3000 sn'de bitmedi); `fm_fmodf` kesinliği
+  (r = x − n·y tam, 0 ≤ r < y) CBMC'de bitmedi. `tests/proofs/ASSUMPTIONS.md` "Kanıtlanmayanlar" bölümündekiler de açıktır (`eval_segment` aralık sınırı,
   `catmull(1)` ulp sınırı, XI2 aygıt taraması ve etiket tamponu, `xi2_raw` yalnız `mask_len = 1`, `app_step` gövdesi).
 - **Çalışma zamanı özellikleri (ilkesel: canlılık ATS2 tipinde ifade edilemez):** `app_drive`'ın canlılığı ve
   kullanıcı çıkınca sonlanması yalnız duman testleriyle sınanır. Yığın sınırı (T008) araç çıktısıdır: dış kütüphane

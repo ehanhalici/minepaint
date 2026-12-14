@@ -1,10 +1,11 @@
 // src/sys/fmath.sats
 // Matematik islevleri (yuz; gerceklemesi sys/fmath.dats). Hedef MATEMATIKSEL DOGRULUK, libm degil: her islev alaninda
-// gercek degerin en yakina-cifte yuvarlanmis binary32'sini verir (alt normaller ve tasma dahil). Denetim:
+// gercek degerin en yakina-cifte yuvarlanmis binary32'sini verir (alt normaller ve tasma dahil; tek istisna powf_unit:
+// sadik, < 1 ulp). Denetim:
 // tests/fmath/run.sh MPFR'a (24 bit, RNDN, mpfr_subnormalize) karsi; tek degiskenliler TUM alanda, iki degiskenliler yogun
 // kume + rastgele; fm_floorf / fm_fabsf ayrica CBMC ozellikleriyle (tests/proofs/fmath_exact.c).
-// fm_expf/fm_logf/fm_powf CORE-MATH'ten (MIT; THIRD_PARTY_NOTICES) tasinmistir; bit kopyasi yoktur (us ve anlamli
-// aritmetikle). Tanim kumesi (alan) tipte kisitli olan islevlerde (fm_logf, fm_fmodf, fm_powf) alan disi girdi tipte
+// fm_expf/fm_logf CORE-MATH'ten (MIT; THIRD_PARTY_NOTICES) tasinmistir; bit kopyasi yoktur (us ve anlamli
+// aritmetikle). Tanim kumesi (alan) tipte kisitli olan islevlerde (fm_logf, fm_fmodf, powf_unit) alan disi girdi tipte
 // yoktur (sys/nzfloat.sats siniflari). errno yazilmaz.
 staload "sys/nzfloat.sats"
 
@@ -28,6 +29,8 @@ fun fm_logf{s:int | s >= 1 || s == ~2}(x: NzF(s)):<> float
 // -> NaN, y = +inf -> x. MPFR mpfr_fmod ile yogun kume + rastgele.
 fun fm_fmodf{s1,s2:int | s1 >= 1 || s1 == ~2; s2 >= 1}(x: NzF(s1), y: NzF(s2)):<> float
 fun fm_hypotf(x: float, y: float):<> float
-// powf(x, y). ALAN: x ve y UnitF (0 <= . <= 1, -0 dahil, ya da NaN). DOGRU YUVARLANMIS x^y (en yakina-cifte, alt normal
-// dahil; CORE-MATH cr_powf'tan). IEEE 754 pow ozel degerleri: pow(1, y) = 1 ve pow(x, +-0) = 1 (NaN arguman olsa da).
-fun fm_powf(x: UnitF, y: UnitF):<> float
+// b^e. ALAN: b ve e UnitF (0 <= . <= 1, -0 dahil, ya da NaN). SADIK (dogru yuvarlama degil): sonuc gercek b^e'yi
+// kusatan iki binary32'den biri (< 1 ulp; alt normal dahil); sonuc UnitF (NaN yalniz NaN girdiden). IEEE 754 pow ozel
+// degerleri: pow(1, e) = 1 ve pow(b, +-0) = 1 (NaN arguman olsa da); e = 1 -> b aynen. CBMC: fmath_exact.c p_powf_unit
+// (kollar, sinif); sinir: el argumani (fmath.dats) + MPFR (tests/fmath).
+fun powf_unit(b: UnitF, e: UnitF):<> UnitF

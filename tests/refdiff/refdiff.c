@@ -34,7 +34,8 @@
  *    bitler esittir).
  *  - Uc kip (mode): ref = fircalar oldugu gibi ve glibc libm (gercek libmypaint); neu = fircanin feat ogeleri (bizim
  *    motorun uygulamadigi ayarlar/girdiler ve uretec kullanan ayarlar) IKI motorda notrlenmis, glibc libm; ncr = neu +
- *    libmypaint'in expf/logf/powf cagrilari bizim dogru yuvarlanmis islevlerimize yonlendirilmis (ELF araya girme).
+ *    libmypaint'in expf/logf/powf cagrilari bizim islevlerimize (expf/logf dogru yuvarlanmis, powf sadik powf_unit)
+ *    yonlendirilmis (ELF araya girme).
  *    neu bizim uyguladigimiz alt kumeyi butun fircalarda karsilastirir; neu ile ncr farki libm kaynaklidir.
  *
  * Cikti (argv[1] dosyasi; libmypaint stdout'a uyari basar, run.sh stdout'u ayri tutar):
@@ -245,13 +246,13 @@ static int check_base_values(int b, void *ba, const char *what) {
 
 /* --- libm araya girmesi (ncr kipi) ---
    Yurutulebilir dosyada tanimli expf/logf/powf dinamik baglamada libmypaint'in libm cagrilarini da karsilar (ELF araya
-   girme). cr_libm kapaliyken gercek glibc islevine (dlsym RTLD_NEXT) gider; acikken bizim dogru yuvarlanmis
-   islevlerimize (sys/fmath; tests/fmath/fmath_glue.dats t_fm_*), yalniz onlarin tanim kumesinde (logf: x >= 0 ya da
-   NaN; powf: x, y in [0, 1]); kume disinda glibc. Bizim motor libm cagirmaz (tests/engine/aa_unbounded libm'siz
+   girme). cr_libm kapaliyken gercek glibc islevine (dlsym RTLD_NEXT) gider; acikken bizim islevlerimize (sys/fmath;
+   tests/fmath/fmath_glue.dats t_*: expf/logf dogru yuvarlanmis, powf motorla ayni sadik powf_unit), yalniz onlarin
+   tanim kumesinde (logf: x >= 0 ya da NaN; powf: x, y in [0, 1]); kume disinda glibc. Bizim motor libm cagirmaz (tests/engine/aa_unbounded libm'siz
    baglanir): araya girme yalniz libmypaint'i etkiler. */
 float t_fm_expf(float);
 float t_fm_logf(float);
-float t_fm_powf(float, float);
+float t_powf_unit(float, float);
 static int cr_libm;
 static float (*glibc_expf)(float), (*glibc_logf)(float), (*glibc_powf)(float, float);
 
@@ -264,7 +265,7 @@ float logf(float x) {
 }
 
 float powf(float x, float y) {
-  return cr_libm && x >= 0.0f && x <= 1.0f && y >= 0.0f && y <= 1.0f ? t_fm_powf(x, y) : glibc_powf(x, y);
+  return cr_libm && x >= 0.0f && x <= 1.0f && y >= 0.0f && y <= 1.0f ? t_powf_unit(x, y) : glibc_powf(x, y);
 }
 
 /* --- Kayit --- */
@@ -406,8 +407,8 @@ typedef struct {
 
 static Seg seg;
 /* Kip: 0 ref = fircalar oldugu gibi, glibc libm (gercek libmypaint); 1 neu = feat ogeleri IKI motorda notrlenmis, glibc
-   libm; 2 ncr = notrlenmis ve libmypaint'in expf/logf/powf cagrilari bizim dogru yuvarlanmis islevlerimize yonlendirilmis
-   (asagidaki araya girme). neu'da olup ncr'de kaybolan fark libm kaynaklidir. */
+   libm; 2 ncr = notrlenmis ve libmypaint'in expf/logf/powf cagrilari bizim islevlerimize yonlendirilmis (asagidaki
+   araya girme). neu'da olup ncr'de kaybolan fark libm kaynaklidir. */
 static int mode;
 static const char *const mode_name[3] = {"ref", "neu", "ncr"};
 static const char *dump_seg; /* REFDIFF_DUMP=<bolum>: o bolumun ornek ve dab ciftlerini stderr'e yazar (inceleme) */

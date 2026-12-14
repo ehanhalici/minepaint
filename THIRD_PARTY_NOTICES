@@ -8,9 +8,6 @@ https://gitlab.inria.fr/core-math/core-math), used under the MIT license.
   Ported routines (no bit-reinterpretation; exponent/significand read arithmetically):
     expf  src/binary32/exp/expf.c   Copyright (c) 2023-2025 Alexei Sibidanov.
     logf  src/binary32/log/logf.c   Copyright (c) 2023-2026 Alexei Sibidanov and Paul Zimmermann.
-    powf  src/binary32/pow/powf.c   Copyright (c) 2022-2025 Alexei Sibidanov and Paul Zimmermann.
-          (restricted to the domain 0 <= x <= 1, 0 <= y <= 1; is_exact() and the
-          branches unreachable in that domain are omitted)
 
 -------------------------------------------------------------------------------
 

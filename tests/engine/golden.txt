@@ -3,9 +3,13 @@
 # saf adim arayuzu + kaydedici surucu ile bayt bayt aynidir (405765 dab). Degistirmek motorun float davranisini
 # degistirmek demektir: gerekce ister.
 lines 390843
-sha256 6d9ec2231111bc04ad4c549f82cb28b84abefc6d894b5abab31f96483d62e03f
+sha256 f56f2c478931248989d786e9a0a40e86a173a286bbb00bf9925d27cfd66a3066
 # 2026-12-13 (kullanici onayli): libm yerine dogru yuvarlanmis sys/fmath (CORE-MATH expf/logf/powf, MPFR ile denetli) ve
 # gercek sin/cos degerinin dogru yuvarlamasi olan aci tablolari; her degisen deger MPFR ile yeni degere esit (eskisi glibc).
 # 2026-12-13: stroke durumu artik ilerler (libmypaint update_states: stroke += norm_dist*exp(-stroke_duration_log), 1+holdtime'da sarar). Onceden 1.0'da donuyordu; opaklik/yaricap stroke girdili fircalar (spray, hard_sting, sewing, leaves, spaced-blot, Dirty_Noise, 4H_pencil) hic cizmiyordu. Vurus stroke=0'dan baslar (hold'lu fircalar 0->1 incelir). Degisen her iz bu fircalarin duzelmesi.
 # 2026-12-14 (kullanici onayli): opaque_clamped libmypaint ile esit (opaque_multiply <= 0 iken opaklik 0; eskiden carpan 1).
 # Denetim: satir sayisi ayni, 389 dab satiri farkli ve hepsinde YALNIZ opaklik alani (10.) 0x0p+0 oldu; baska fark yok.
+# 2026-12-14 (kullanici onayli, Faz 14): opaque_linearized'in fm_powf'u (dogru yuvarlanmis) yerine sadik powf_unit (< 1 ulp,
+# exp(e log b) double'da). Denetim: satir sayisi ayni, 17 dab satiri farkli ve hepsinde YALNIZ opaklik alani (10.); her
+# satirda beta = 1 - opaklik kesin geri elde edilir (beta >= 0.52, Sterbenz) ve en cok 1 ulp degisti (opaklik ulp'si
+# 1 - beta iptaliyle 128'e kadar buyur). Baska fark yok.

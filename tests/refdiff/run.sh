@@ -47,7 +47,7 @@ CFLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -U_FORTIFY_SOURCE -O${REFDIFF_OPT:-2} 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-refdiff.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
-# tests/engine/run.sh ile ayni motor + katalog + sys birimleri; fmath_glue ncr kipinin t_fm_* adlarini verir.
+# tests/engine/run.sh ile ayni motor + katalog + sys birimleri; fmath_glue ncr kipinin t_* adlarini verir.
 UNITS=(src/draw_engine/brush.dats src/draw_engine/draw_engine.dats src/draw_engine/mapping.dats
        src/draw_engine/rng.dats src/draw_engine/helpers.dats src/draw_engine/color.dats
        src/draw_engine/setting_id.dats src/draw_engine/state_id.dats src/draw_engine/input_id.dats

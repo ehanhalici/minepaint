@@ -76,7 +76,6 @@ C_MACRO_BINDINGS = {
 # (math.h, c_sysflags.txt `-include math.h`) bildirimiyle denetlenir. Yerlesik adi -> (imza ikizi, gerekce). Yalniz bu
 # tablodakiler (kullanici onayli) baglanabilir: tabloda olmayan `__builtin_` baglamasi ve eslesen baglamasi kalmayan satir B001.
 C_BUILTINS = {
-    "__builtin_fma": ("fma", "sys/fmath.dats mp_fma: -mfma (c_sysflags.txt, zorunlu) altinda tek vfmadd komutu; libm'e dusmez"),
     "__builtin_sqrt": ("sqrt", "sys/fmath.dats mp_sqrt (fm_hypotf): -fno-math-errno (c_sysflags.txt) altinda tek vsqrtsd komutu; libm'e dusmez"),
     "__builtin_sqrtf": ("sqrtf", "sys/fmath.dats mp_sqrtf: -fno-math-errno (c_sysflags.txt) altinda tek vsqrtss komutu; libm'e dusmez"),
 }
@@ -97,8 +96,6 @@ _SNPRINTF = (":<!wrt>", "yalniz verilen tampona (en cok n bayt) yazar; bicim <->
 _GETTER = (":<>", "Display alanini okuyan istemci tarafi islev (sunucuya gitmez); odunc alinan canli Display ister")
 EFFECT_CLAIMS = {
     # derleyici yerlesikleri (sys/fmath.dats; uygulamanin kullandigi tum libm islevleri ATS'e tasindi, -lm yok)
-    "mp_fma": (":<>", "__builtin_fma: -mfma (cmake/c_sysflags.txt, zorunlu) altinda tek vfmadd komutu, tek yuvarlama; "
-                      "libm'e dusmez, errno yazmaz, bellege dokunmaz"),
     "mp_sqrt": (":<>", "__builtin_sqrt: -fno-math-errno (cmake/c_sysflags.txt) altinda tek vsqrtsd komutu, IEEE dogru yuvarlama; "
                        "libm'e dusmez, errno yazmaz, bellege dokunmaz"),
     "mp_sqrtf": (":<>", "__builtin_sqrtf: -fno-math-errno (cmake/c_sysflags.txt) altinda tek vsqrtss komutu, IEEE dogru yuvarlama; "

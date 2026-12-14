@@ -1,7 +1,7 @@
 // tests/fmath/fmath_glue.dats
 // modul: sys
 // sys/fmath islevlerinin C surucusu (tests/fmath/fmath_main.c) icin ince sarmalayicilar: her islev bir C adiyla disa
-// verilir; surucu onlari MPFR ile karsilastirir (tests/fmath/run.sh). Alan tipli islevler (fm_logf, fm_fmodf, fm_powf)
+// verilir; surucu onlari MPFR ile karsilastirir (tests/fmath/run.sh). Alan tipli islevler (fm_logf, fm_fmodf, powf_unit)
 // icin girdi sinifi, alanda KIMLIK olan nzfloat kurucularindan alinir: nnf_floor0 (x >= 0, -0, +inf ve NaN icin x'in
 // kendisi), posf_le_test (x > 0, +inf ve NaN icin false kolunda x'in kendisi), unitf_clamp (0 <= x <= 1, -0 ve NaN icin
 // x'in kendisi). Surucu yalniz alandaki girdiyi verir.
@@ -18,7 +18,7 @@ extern fun t_fm_sqrtf(x: float):<> float = "ext#t_fm_sqrtf"
 extern fun t_fm_logf(x: float):<> float = "ext#t_fm_logf"
 extern fun t_fm_fmodf(x: float, y: float):<> float = "ext#t_fm_fmodf"
 extern fun t_fm_hypotf(x: float, y: float):<> float = "ext#t_fm_hypotf"
-extern fun t_fm_powf(x: float, y: float):<> float = "ext#t_fm_powf"
+extern fun t_powf_unit(x: float, y: float):<> float = "ext#t_powf_unit"
 
 implement t_fm_fabsf(x) = fm_fabsf(x)
 
@@ -43,4 +43,4 @@ end
 implement t_fm_hypotf(x, y) = fm_hypotf(x, y)
 
 // UnitF: unitf_clamp alanda (0 <= . <= 1, -0, NaN) kimliktir.
-implement t_fm_powf(x, y) = fm_powf(unitf_clamp(x), unitf_clamp(y))
+implement t_powf_unit(x, y) = nzf_val(powf_unit(unitf_clamp(x), unitf_clamp(y)))
