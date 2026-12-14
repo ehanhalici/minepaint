@@ -92,7 +92,7 @@ extern fun c_mem_free(p: ptr):<!wrt> void = "mac#atsruntime_mfree_libc"
 // heap_new sifirlanmis bellek dondurur (calloc). NULL olmamasi tiptedir (`agz`), dayanagi c_mem_calloc sozlesmesi.
 extern fun heap_new(sz: size_t):<!wrt> [l:agz] ptr(l) = "ext#heap_new"
 
-implement heap_new(sz) = c_mem_calloc(g0int2uint_int_size(1), sz)
+implement heap_new(sz) = c_mem_calloc(i2sz(1), sz)
 
 extern fun heap_free(p: ptr):<!wrt> void = "ext#heap_free"
 

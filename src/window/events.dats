@@ -14,6 +14,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
+#include "sys/narrow.hats"
 staload "sys/fs_io.sats"
 staload "gl/gl_io.sats"
 staload "sys/clock_io.sats"
@@ -88,17 +89,22 @@ fn key_name_of(ks: ulint, state: uint):<> KeyName =
         KeyOtherName()
 
 // Yazilan karakter: rakam ve a-f ASCII kodu olarak, BackSpace 8, Return/KP_Enter 13; baska tus 0.
-fn char_of_keysym(ks: ulint):<> int =
-    if (ks >= 0x30UL) && (ks <= 0x39UL) then
-        g0uint2int_uint_int(g0uint2uint_ulint_uint(ks))
-    else if (ks >= 0x61UL) && (ks <= 0x66UL) then
-        g0uint2int_uint_int(g0uint2uint_ulint_uint(ks))
+// Rakam/harf kolunda aralik karsilastirmadan tipe gecer (indeksli ulint; `*` iki karsilastirmanin olgusunu da tasir,
+// `&&` tasimaz; ikisi de yan etkisiz): donusum kesin (sys/narrow.hats).
+fn char_of_keysym(ks0: ulint):<> int = let
+    val ks = airlock_ulint(ks0)
+in
+    if (ks >= 0x30UL) * (ks <= 0x39UL) then
+        ulint2int_exact(ks)
+    else if (ks >= 0x61UL) * (ks <= 0x66UL) then
+        ulint2int_exact(ks)
     else if ks = 0xff08UL then
         8
     else if (ks = 0xff0dUL) || (ks = 0xff8dUL) then
         13
     else
         0
+end
 
 // Hareketteki basili tus (oncelik: orta > sag > sol).
 fn held_button_of_mask(mask: uint):<> HeldButton =
@@ -140,16 +146,40 @@ in
         r.kind := XevOutOfRange()
 end
 
-// ClientMessage data.l[0] (long) X protokolu atomunu (CARD32) tasir: unsigned long olarak okunur (eski C okuyucusuyla
-// ayni donusum: (unsigned long) l[0]).
-fn client_atom(ev: &XEvent):<> ulint = g0int2uint_lint_ulint(ev.xclient.data.l.[0])
+// ClientMessage data.l[0] (long) X protokolu atomunu (CARD32) tasir: [0, 2^32 - 1] disi deger (dis veri) olay
+// XevOutOfRange olur (decode_size ile ayni politika); icindeyse unsigned long olarak karsilastirilir.
+fn decode_client(ev: &XEvent, wm: ulint, r: &XInput):<!wrt> void = let
+    val @(ok, atom) = atom_try(ev.xclient.data.l.[0])
+in
+    if ok then
+        r.client := client_msg_of(atom, wm)
+    else
+        r.kind := XevOutOfRange()
+end
 
 // X buton numarasi (1..5 ve ustu) kucuk bir isaretsiz sayidir (CARD8); saf adim int olarak ayristirir (input.dats).
-fn button_number(ev: &XEvent):<> int = g0uint2int_uint_int(ev.xbutton.button)
+// INT_MAX ustu (dis veri) olay XevOutOfRange olur.
+fn decode_button(ev: &XEvent, r: &XInput):<!wrt> void = let
+    val @(ok, b) = uint_int_try(ev.xbutton.button)
+in
+    if ok then
+        r.button := b
+    else
+        r.kind := XevOutOfRange()
+end
 
-// X sunucu zamani (Time = CARD32 milisaniye, ulint icinde): uint (32 bit, protokol genisligi) -> lint -> double saniye; tek yerde.
-fn x_time_seconds(t: ulint):<> double =
-    dlit_div(g0int2float_lint_double(g0uint2int_uint_lint(g0uint2uint_ulint_uint(t))), FL_1000())
+// X sunucu zamani (Time = CARD32 milisaniye, ulint icinde): CARD32 tipte -> double saniye (kesin); tek yerde.
+fn x_time_seconds{k:nat | k <= CARD32_MAX}(t: ulint(k)):<> double = dlit_div(card32_to_double(t), FL_1000())
+
+// CARD32 disi zaman (dis veri) olay XevOutOfRange olur.
+fn decode_xtime(t: ulint, r: &XInput):<!wrt> void = let
+    val @(ok, k) = card32_try(t)
+in
+    if ok then
+        r.xtime := x_time_seconds(k)
+    else
+        r.kind := XevOutOfRange()
+end
 
 // Her tur yalniz kendi alanlarini okur (diger alanlar xinput_blank varsayilanidir).
 fn decode_xevent(ev: &XEvent, wm: ulint, now: double):<!exn,!ref,!wrt> XInput = let
@@ -158,7 +188,7 @@ fn decode_xevent(ev: &XEvent, wm: ulint, now: double):<!exn,!ref,!wrt> XInput = 
     val () =
         case+ k of
         | XevConfigure() => decode_size(ev.xconfigure.width, ev.xconfigure.height, r)
-        | XevClient() => r.client := client_msg_of(client_atom(ev), wm)
+        | XevClient() => decode_client(ev, wm, r)
         | XevKeyPress() =>
             (
                 r.key := key_name_of(XLookupKeysym(ev.xkey, 0), ev.xkey.state);
@@ -173,20 +203,20 @@ fn decode_xevent(ev: &XEvent, wm: ulint, now: double):<!exn,!ref,!wrt> XInput = 
         | XevGeneric() => ()
         | XevButtonPress() =>
             (
-                r.button := button_number(ev);
-                r.xtime := x_time_seconds(ev.xbutton.time);
+                decode_button(ev, r);
+                decode_xtime(ev.xbutton.time, r);
                 decode_pos(ev.xbutton.x, ev.xbutton.y, r)
             )
         | XevButtonRelease() =>
             (
-                r.button := button_number(ev);
-                r.xtime := x_time_seconds(ev.xbutton.time);
+                decode_button(ev, r);
+                decode_xtime(ev.xbutton.time, r);
                 decode_pos(ev.xbutton.x, ev.xbutton.y, r)
             )
         | XevMotion() =>
             (
                 r.held := held_button_of_mask(ev.xmotion.state);
-                r.xtime := x_time_seconds(ev.xmotion.time);
+                decode_xtime(ev.xmotion.time, r);
                 decode_pos(ev.xmotion.x, ev.xmotion.y, r)
             )
         | XevOther() => ()

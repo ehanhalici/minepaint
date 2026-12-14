@@ -4,7 +4,6 @@
 staload "sys/buf.sats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
-#include "sys/bounded_uint.hats"
 #include "sys/bounded_int.hats"
 
 staload "sys/log_io.sats"
@@ -597,11 +596,9 @@ fn xi2_version_ok{ld:agz}(xio: !X_IO | dpy: !DisplayAt(ld)):<!exn,!ref,!wrt> boo
 // Olay maskesinin b. biti (bayt b/8, bit b mod 8): b tipte maske uzunlugunun icinde (b < 8 * n).
 fn{} mask_set{n:pos}{b:nat | b < 8 * n}(m: &(@[uchar][n]), b: int(b)):<!wrt> void = let
     val i = b / 8
-    val old = uchar2uint0(m[i])
-    val bit = bounded_ubit(b mod 8)    // 1 << (b mod 8): kaydirma < 8 tipte (bounded_int nmod), T003u
 in
-    // daraltma yok: eski bayt (0..255) ile tek bitin (1 << 0..7) OR'u [0, 255] icindedir; uchar <-> uint <-> int deger korur.
-    m[i] := int2uchar0(g0uint2int_uint_int(g0uint_lor_uint(old, bit)))
+    // eski bayt (0..255) ile tek bitin (1 << (b mod 8), kaydirma < 8 tipte) OR'u [0, 255] icindedir (sys/narrow.hats).
+    m[i] := byte_or_bit(m[i], b mod 8)
 end
 
 // Kok pencerede secilen XI2 olaylari (eski C xi2_select_root_events ile ayni bitler). Maske dizisinin
@@ -627,7 +624,7 @@ end
 
 fn xi2_select_root_events{ld:agz}(xio: !X_IO | dpy: !DisplayAt(ld)):<!exn,!ref,!wrt> bool = let
     // sifir maske (0 her tipte ayni deger; daraltma yok), XIMaskLen(XI_LASTEVENT) bayt (B007 ile sabit).
-    var m = @[uchar][XI2_EVMASK_LEN] (int2uchar0(0))
+    var m = @[uchar][XI2_EVMASK_LEN] (uchar_of_byte(0))
 in
     xi2_select_mask(xio | dpy, m, XI2_EVMASK_LEN_C)
 end

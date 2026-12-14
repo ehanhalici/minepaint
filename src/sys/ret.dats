@@ -7,6 +7,7 @@
 staload "sys/nzfloat.sats"
 staload "sys/ret.sats"
 #include "sys/bounded_uint.hats"
+#include "sys/narrow.hats"
 
 implement ret_zero(r) = r = 0
 
@@ -31,8 +32,8 @@ implement ret_both(a, b) = a && b
 implement ret_fits(r, cap) = (r >= 0) && (r < cap)
 
 implement timeval_seconds(sec, usec) = let
-    val s = g0int2float_lint_double(sec)
-    val u = g0int2float_lint_double(usec)
+    val s = lint2double_round(sec)
+    val u = lint2double_round(usec)
 in
     g0float_add_double(s, dlit_div(u, FL_1000000()))
 end

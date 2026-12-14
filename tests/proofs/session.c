@@ -27,8 +27,8 @@ RGB3 mp_session_hsv_to_rgb(float h, float s, float v) {
   return r;
 }
 
-typedef postiats_tyrec_4 UI; /* UiState (uretilen yerlesim) */
-typedef postiats_tyrec_5 LR; /* LineResult */
+typedef postiats_tyrec_5 UI; /* UiState (uretilen yerlesim) */
+typedef postiats_tyrec_6 LR; /* LineResult */
 
 /* ---- sscanf modeli + iz ---- */
 typedef struct {
@@ -320,7 +320,7 @@ static void load_line_body(int lo, int hi) {
   ff_on = 1;
   int i = nondet_int(), n = nondet_int();
   MP_ASSUME_TYPE(i >= 0 && i < 4096 && n >= 0 && n <= i); /* {i,n:nat | n <= i; i < session_read_max} */
-  postiats_tyrec_6 rp = {.atslab__kind = 2, .atslab__body = i};
+  postiats_tyrec_7 rp = {.atslab__kind = 2, .atslab__body = i};
   int m = session_load_line(rp, line, n, rb, &u);
   spec_t s = spec(0, NKEY - 1, &e, pe);
   int rej = !s.matched || s.code != 0;

@@ -1,5 +1,5 @@
 // src/sys/narrow.sats
-// Daraltan sayisal donusumlerin tek sahibi (Faz 6 madde 2; kullanici karari D3: narrow.hats + nzfloat + airlock + fmath).
+// Daraltan sayisal donusumlerin tek sahibi (Faz 6 madde 2; kullanici karari D3: narrow.hats + nzfloat + fmath).
 // Gerceklemesi sys/narrow.hats'tadir: kullanan birim o dosyayi #include eder; bu .sats tek basina ice alinmaz. Sahip
 // disinda uretilen C'de daraltan prelude donusumu bulunamaz: scripts/check_tailcall.py T007 (NARROW_OWNERS).
 
@@ -15,3 +15,39 @@ fun{} int2float_round(i: int):<> float
 // budur. IEEE 754 varsayilan kip: en yakin binary32'ye (esitlikte cift); |x| binary32 araligini asarsa +-inf, NaN ->
 // NaN (C double -> float donusumu, tek cvtsd2ss).
 fun{} double2float_round(x: double):<> float
+// lint -> double, YUVARLAR: |x| > 2^53 iken en yakin binary64'e (esitlikte cift); aralik tipte bilinmeyen yer icin
+// (timeval saniye/mikrosaniye: libc'den gelen long).
+fun{} lint2double_round(x: lint):<> double
+
+// --- Tamsayi daraltma (S5) ---
+stadef NARROW_INT_MAX = 2147483647
+// X protokolu CARD32 (Time, Atom): [0, 2^32 - 1].
+stadef CARD32_MAX = 4294967295
+
+// KESIN donusumler: deger tipte hedef araligindadir, donusum degeri korur.
+// ulint -> int: on kosul k <= INT_MAX tiptedir; sonuc indeksi k'ya bagli DEGILDIR (prelude'da indeksli ulint -> uint/int
+// donusumu yok; g1uint2uint_ulint_uint imzasi uint -> uint yazilmis), airlock_int ile kisitsiz indeks alir. C zinciri
+// (unsigned) -> (int).
+fun{} ulint2int_exact{k:nat | k <= NARROW_INT_MAX}(u: ulint(k)):<> [n:int] int(n)
+fun{} uint2int_exact{k:nat | k <= NARROW_INT_MAX}(u: uint(k)):<> int(k)
+fun{} size2int_exact{k:nat | k <= NARROW_INT_MAX}(z: size_t(k)):<> int(k)
+// CARD32 -> double (k <= 2^32 - 1 < 2^53: kesin); C zinciri (unsigned) -> (long) -> double.
+fun{} card32_to_double{k:nat | k <= CARD32_MAX}(u: ulint(k)):<> double
+fun{} uchar_of_byte{b:nat | b <= 255}(b: int(b)):<> uchar
+// Bayta tek bit OR'u: old (0..255) | (1 << s), s < 8; sonuc [0, 255] (uchar <-> uint <-> int deger korur).
+fun{} byte_or_bit{s:nat | s < 8}(old: uchar, s: int(s)):<> uchar
+
+// CALISMA ZAMANI DENETIMLI daraltmalar (kullanici karari D4): aralik dis kaynaktan gelir (X sunucusu, libc). Ret
+// gorunur `@(false, 0)`dir (dolgu degeri bayrakla tipte bagli: b || k == 0); cagiran basarisizlik kolunu isler.
+typedef Card32Try = [b:bool][k:nat | k <= CARD32_MAX; b || k == 0] @(bool(b), ulint(k))
+// X Time (ulint icinde CARD32 milisaniye).
+fun{} card32_try(u: ulint):<> Card32Try
+// ClientMessage data.l[0] (long) icindeki Atom (CARD32).
+fun{} atom_try(l: lint):<> Card32Try
+// uint -> int (X buton numarasi): k <= INT_MAX.
+fun{} uint_int_try(u: uint):<> [b:bool][k:nat | k <= NARROW_INT_MAX; b || k == 0] @(bool(b), int(k))
+// size_t -> int, k <= hi (strnlen sonucu).
+fun{} size_int_try{hi:nat | hi <= NARROW_INT_MAX}(
+    z: size_t,
+    hi: int(hi)
+):<> [b:bool][k:nat | k <= hi; b || k == 0] @(bool(b), int(k))

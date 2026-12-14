@@ -76,13 +76,15 @@ void p_event_readers(void) {
     kind = XK_GEN;
   } else if (t == ButtonPress || t == ButtonRelease) {
     kind = t == ButtonPress ? XK_BPRESS : XK_BREL;
-    xt = (double)(unsigned)ev.xbutton.time / 1000.0;
     button = (int)ev.xbutton.button;
+    if (ev.xbutton.time <= 0xffffffffUL) xt = (double)ev.xbutton.time / 1000.0;
+    else kind = XK_OOR; /* CARD32 disi zaman (dis veri): olay reddi, xtime 0 */
     if (in_pos(ev.xbutton.x) && in_pos(ev.xbutton.y)) x = ev.xbutton.x, y = ev.xbutton.y;
     else kind = XK_OOR;
   } else if (t == MotionNotify) {
     kind = XK_MOTION;
-    xt = (double)(unsigned)ev.xmotion.time / 1000.0;
+    if (ev.xmotion.time <= 0xffffffffUL) xt = (double)ev.xmotion.time / 1000.0;
+    else kind = XK_OOR; /* CARD32 disi zaman (dis veri): olay reddi, xtime 0 */
     unsigned st = ev.xmotion.state;
     held = (st & Button2Mask) ? HB_MIDDLE : (st & Button3Mask) ? HB_RIGHT : (st & Button1Mask) ? HB_LEFT : HB_NONE;
     if (in_pos(ev.xmotion.x) && in_pos(ev.xmotion.y)) x = ev.xmotion.x, y = ev.xmotion.y;
@@ -90,7 +92,7 @@ void p_event_readers(void) {
   } else {
     kind = XK_OTHER;
   }
-  MP_CHECK(r.atslab__kind == TAG(kind), "cozulen tur = olay turu (aralik disi boyut/konum XevOutOfRange)");
+  MP_CHECK(r.atslab__kind == TAG(kind), "cozulen tur = olay turu (aralik disi boyut/konum/CARD32 zaman XevOutOfRange)");
   MP_CHECK(r.atslab__w == w && r.atslab__h == h && r.atslab__x == x && r.atslab__y == y,
            "w/h/x/y: yalniz ilgili alan ve aralikta ise, yoksa 0");
   MP_CHECK(r.atslab__button == button && r.atslab__button >= 0 && r.atslab__button <= 255, "buton: deger koruyan [0, 255]");
@@ -100,7 +102,7 @@ void p_event_readers(void) {
   MP_CHECK(r.atslab__key_time == ktime, "key_time = xkey.time (yalniz tus olayi)");
   MP_CHECK(g_ks_calls == keyed, "XLookupKeysym yalniz tus olayinda (KeyPress 2, KeyRelease 1 kez)");
   MP_CHECK(d_bits(r.atslab__now) == d_bits(now), "now degismeden tasinir");
-  MP_CHECK(d_bits(r.atslab__xtime) == d_bits(xt), "xtime = (CARD32 ms) / 1000 saniye (yalniz buton/hareket olayi; digerleri 0.0)");
+  MP_CHECK(d_bits(r.atslab__xtime) == d_bits(xt), "xtime = (CARD32 ms) / 1000 saniye (yalniz buton/hareket olayi ve zaman CARD32 icinde; digerleri 0.0)");
 
   /* decode_peek: yalniz KeyPress tus alanlarini okur; digerleri present=true, is_press=false */
   g_ks_calls = 0;

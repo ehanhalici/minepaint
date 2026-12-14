@@ -228,13 +228,13 @@ void p_xi2_devices(void) {
   g_force_ok = 1;
   g_nodev = 0;
   void *d = new_display();
-  postiats_tyrec_3 st;
+  postiats_tyrec_4 st;
   char *label = malloc(128);
   __CPROVER_assume(label != NULL);
   label[127] = 0; /* Text(128) degismezi: son bayt NUL (text_new) */
   st.atslab__label = label;
-  st.atslab__devs = malloc(128 * sizeof(postiats_tyrec_1));
-  st.atslab__rejs = malloc(32 * sizeof(postiats_tyrec_2));
+  st.atslab__devs = malloc(128 * sizeof(postiats_tyrec_2));
+  st.atslab__rejs = malloc(32 * sizeof(postiats_tyrec_3));
   __CPROVER_assume(st.atslab__devs != NULL && st.atslab__rejs != NULL);
   st.atslab__opcode = nondet_int();
   st.atslab__active = nondet_int();
