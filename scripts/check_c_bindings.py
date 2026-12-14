@@ -41,6 +41,10 @@ Kurallar:
        zorunlu). Tabloda olmayan ya da eki farkli baglama engelleyici ihlaldir; eslesen baglamasi kalmayan (ya da kapsam
        disina cikan) satir bayat satirdir (B009). Etki eki olmayan (tum etkiler) ve `:<!exn,!ref,!wrt>` (projenin G/C
        baglamalari icin tum-etki yazimi; `!ntm` ATS'in C govdesi icin denetlemedigi etkidir) kapsam disidir.
+  B010 bilinen tekil guvenler (Faz 6 madde 3; kapatilamaz, tabloya yazilir): KNOWN_TRUST'taki C hedefine (memcpy,
+       XGetEventData, atspre_add_ptr_bsz, atspre_ptr_is_null/isnot_null, sabit donuslu Xlib islevleri) baglama yalniz
+       satirin izinli dosyalarinda olabilir ve her satirin en az bir baglamasi olmalidir (bayat satir B010). Satir notu
+       C tarafinin saglamasi gereken sozlesmedir (tip sisteminin disinda kalan anlam).
 Ayni genislikte isaret farki yalniz not olarak sayilir (`--notlar` ile yazilir).
 Kip: RULE_MODE; `--strict` hepsini engelleyici yapar. `--ozet` kural basina sayi verir.
 """
@@ -61,7 +65,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 SRC = os.path.join(ROOT, "src")
 
 # Tum kurallar engelleyicidir (ihlal 0). Yeni kural ihlalliyken eklenecekse "report" ile baslar.
-RULE_MODE = {"B001": "block", "B002": "block", "B003": "block", "B004": "block", "B005": "block", "B006": "block",
+RULE_MODE = {"B010": "block", "B001": "block", "B002": "block", "B003": "block", "B004": "block", "B005": "block", "B006": "block",
              "B007": "block", "B008": "block", "B009": "block"}
 
 # Fonksiyon-benzeri makroya bilincli baglamalar: C adi -> gerekce. Artik makro olmayan satir hatadir.
@@ -126,6 +130,47 @@ EFFECT_CLAIMS = {
     # Xlib okuyucular
     "XDefaultScreen": _GETTER, "XRootWindow": _GETTER, "XDefaultRootWindow": _GETTER,
 }
+
+
+# B010: C hedefi -> (izinli dosyalar, sozlesme). Tip sisteminin gormedigi, C tarafinin anlamina dayanan tekil guvenler.
+_XRET = "sabit donus (libX11 kaynagi): beklenen deger -> devam, baska deger XlibRet ile tipli sonuc ve tek satir log"
+KNOWN_TRUST = {
+    "memcpy": (("src/x11/xlib_copy.dats",),
+               "Xlib'in dondurdugu dizi kendi sayim alani kadar ogeyi gecerli bellekte tutar; xcopy_* yalniz o siniri okur"),
+    "XGetEventData": (("src/x11/x_io.sats",),
+                      "True donusunde cookie.data XFreeEventData'ya kadar canli ve gecerlidir (RAW_LIVE yetkisi)"),
+    "atspre_add_ptr_bsz": (("src/x11/x_io.sats",),
+                           "vis_addr/devlist_addr: dogrusal tutamacin adresi + 0 = Xlib'in verdigi dizinin basi"),
+    "atspre_ptr_is_null": (("src/x11/x_io.sats", "src/gl/glx.sats", "src/sys/libc.dats"),
+                           "*_drop_null: NULL tutamac kaynak tasimaz; testin dogru donusu tutamaci guvenle dusurur"),
+    "atspre_ptr_isnot_null": (("src/x11/x_io.sats", "src/gl/glx.sats", "src/sys/fs_io.sats"),
+                              "*_isnot_null: p != 0 testi; tipte l > null verir"),
+    "XCloseDisplay": (("src/x11/x_io.sats",), "0 " + _XRET),
+    "XFree": (("src/x11/x_io.sats",), "1 " + _XRET),
+    "XStoreName": (("src/x11/x_io.sats",), "1 " + _XRET),
+    "XFreeCursor": (("src/x11/x_io.sats",), "1 " + _XRET),
+    "XNextEvent": (("src/x11/x_io.sats",), "0 " + _XRET),
+    "XPeekEvent": (("src/x11/x_io.sats",), "1 " + _XRET),
+    "XMapWindow": (("src/x11/x_io.sats",), "1 " + _XRET),
+    "XDefineCursor": (("src/x11/x_io.sats",), "1 " + _XRET),
+    "XDestroyWindow": (("src/x11/x_io.sats",), "1 " + _XRET),
+}
+
+
+def check_known_trust(binds, table):
+    """B010; dondurur [(kural, dosya, metin)]."""
+    res, seen = [], set()
+    for b in binds:
+        row = table.get(b[4])
+        if row is None:
+            continue
+        seen.add(b[4])
+        if b[0] not in row[0]:
+            res.append(("B010", b[0], "B010 %s:%d %s -> %s: bilinen guven yalniz %s icinde baglanir" % (
+                b[0], b[1], b[3], b[4], ", ".join(row[0]))))
+    for c in sorted(set(table) - seen):
+        res.append(("B010", "", "B010 KNOWN_TRUST bayat satir: %s baglamasi yok" % c))
+    return res
 
 
 def effect_claim(b):
@@ -758,6 +803,14 @@ def selftest():
     print("selftest B009 etki_iddiasi: gercek_agac=%d (beklenen 0), fikstur=%d (beklenen 4: yok 1, farkli 1, bayat 2) %s" % (
         len(b9_real), len(b9), "ok" if ok_9 else "HATA"))
     ok = ok and ok_9
+    fx = [("src/x.dats", 1, "mac", "cp", "memcpy", [], "ptr", {}, None),
+          ("src/x11/xlib_copy.dats", 2, "mac", "cp", "memcpy", [], "ptr", {}, None)]
+    b10 = check_known_trust(fx, {"memcpy": (("src/x11/xlib_copy.dats",), "n"), "XFoo": (("a",), "n")})
+    b10_real = check_known_trust(collect_bindings(load_ats()), KNOWN_TRUST)
+    ok_10 = not b10_real and len(b10) == 2 and "src/x.dats" in b10[0][2] and "bayat" in b10[1][2]
+    print("selftest B010 bilinen_guven: gercek_agac=%d (beklenen 0), fikstur=%d (beklenen 2: izinsiz dosya 1, bayat 1) %s" % (
+        len(b10_real), len(b10), "ok" if ok_10 else "HATA"))
+    ok = ok and ok_10
     print("check_c_bindings --selftest: %s" % ("OK" if ok else "BASARISIZ"))
     return 0 if ok else 1
 
@@ -776,7 +829,7 @@ def main(argv):
     with tempfile.TemporaryDirectory() as td:
         funcs, typedefs, macros = c_side(td)
         ext_res = check_extvals(extvals, td) + check_int_width(td) + check_extype_structs(structs, td)
-    out = list(ext_res) + check_effect_claims(binds, EFFECT_CLAIMS)
+    out = list(ext_res) + check_effect_claims(binds, EFFECT_CLAIMS) + check_known_trust(binds, KNOWN_TRUST)
     notes = []
 
     def add(rule, b, msg):

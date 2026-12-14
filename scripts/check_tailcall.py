@@ -56,9 +56,8 @@ Kural:
        NARROW_OWNERS sahibinde ve sahibe izinli sinifta (f2i, i2f, d2f, int ya da tam ad) bulunur. Kayipsiz ciftler
        (LOSSLESS; g1int2uint icin LOSSLESS_G1: prelude imzasi kaynagin dogal oldugunu ister) eslesmez.
        T003u/T007 ortak: prelude sablon orneklerindeki yerler (emit yeri `{$PATSPRE}/DATS/...`) PRELUDE_UNSIGNED'daki
-       TAM (dosya, satir, islem) listesiyle muaftir, kullanilmayan satir ihlaldir. Gecis donemi: UNSIGNED_NARROW_DEBT
-       dosya/islem basina yer sayisi tablosudur; gercek sayi tablodan FAZLA ya da EKSIK ise ihlaldir (borc dilimlerle
-       sifirlanir, tablo silinir). Fiksturler: tests/tailcall_fixtures/uintop_*.dats, narrow_*.dats.
+       TAM (dosya, satir, islem) listesiyle muaftir, kullanilmayan satir ihlaldir; baska her yer ihlaldir (gecis
+       donemi borc tablosu Faz 6 S6'da silindi). Fiksturler: tests/tailcall_fixtures/uintop_*.dats, narrow_*.dats.
   T006 "baslangictan sonra tahsis yok" kaniti (eski MINEPAINT_MEMCHECK=3 sayac testinin yerini tutar): NOALLOC_ROOTS
        tablosundaki her kokten (kare adimi `app_step`, oturum yukleme/kaydetme `session_load`/`session_save`) uretilen C
        cagri cizgesinde TAHSIS EDEN bir cagriya (ALLOC_SINKS: ATS_MALLOC/CALLOC/REALLOC'un acildigi
@@ -74,8 +73,32 @@ Kural:
        (2) Xlib/GL/libc ve Mesa'nin kendi tahsisleri iddianin disindadir (yalniz bu cagri cizgesindeki ada gore
        bakilir; ornegin fopen icinde malloc vardir ve burada sayilmaz); (3) bu BIR ADA DAYALI cagri cizgesi
        kanitidir, calisma zamani olcumu degildir.
+  T008 yigin ust siniri (Faz 7): cagri cizgesi cevrimsiz (T001) oldugundan STACK_ROOT'tan (`main`) en agir yol
+       hesaplanabilir. Her birim CMakeLists.txt'teki CMAKE_C_FLAGS_DEBUG ve CMAKE_C_FLAGS_RELEASE bayraklariyla (-flto
+       ve -g atilir) `clang -c -fstack-usage` ile ayrica derlenir (uygulama derlemesine dokunulmaz); islev cercevesi
+       .su dosyasindan okunur (push + sub rsp; donus adresi haric). Dugum maliyeti = cerceve + RET_ADDR (8) satir disi
+       derlenmis islevde, 0 satir ici acilmis/elenmis govdede (yerel alani cagiraninin cercevesindedir, kenarlari
+       cizgede kalir). Sinir = en agir yol + RED_ZONE (128; yalniz en icteki islev rsp altini kullanabilir).
+       Ihlal: sinir > STACK_BOUND[yapilandirma]; sinir < STACK_BOUND * STACK_STALE (sinir bayat, pay sessizce
+       buyumez); kokten erisilen `dynamic` cerceve (alloca/VLA); kokten erisilen dolayli cagri (cizge eksik); cevrim;
+       kok yok. --yigin-ozet en agir yolu cercevelerle ve cercevesi sayilmayan dis islevleri yazar.
+       SINIRLAR: (1) dis islevlerin (Xlib, GL/Mesa, libc; --yigin-ozet listesi) yigini sayilmaz; (2) Release sayisi
+       birim basina derlemedir: ThinLTO'nun birimler arasi satir ici acmasi modellenmez (birlesen cerceve pratikte
+       ayri cerceveler toplamini asmaz, ama bu bir derleyici garantisi degildir); -march=native olcen makineye
+       baglidir; (3) surec baslangici (_start, __libc_start_main, argv/ortam) sayilmaz.
+  T009 tahsis siteleri olumlu tablo (Faz 7; T006'nin tersi): tahsis sitesi = bizim, prelude sablon ornegi olmayan bir
+       islevin dogrudan cagirdigi ve (baslik/prelude islevleri ve bizim birimlerdeki prelude sablon ornekleri
+       uzerinden) ALLOC_SINKS'e ulasan cagri. Site kumesi ALLOC_SITES ile TAM esit olmali: tablo disi site ve site
+       olmayan (bayat) satir ihlaldir. Tablodaki her satir adli bir baslangic kurucusudur (gerekce satirda); kare
+       adiminin ve oturum G/C'nin tahsis etmedigi T006'dir.
+  T010 tek is parcacigi: bizim islevlerden cagri cizgesinde THREAD_CALLS'a (pthread_create, thrd_create, clone, fork,
+       vfork, posix_spawn, system, popen, syscall ...) giden yol yoktur; derleme duzeninde (CMakeLists.txt, cmake/)
+       pthread/Threads/OpenMP baglanmaz (LINK_THREAD). Sinir: Mesa'nin kendi is parcaciklari (llvmpipe) iddia disidir.
+  T011 sinyal yok: bizim islevlerden SIGNAL_CALLS'a (signal, sigaction, sigprocmask, pthread_sigmask, sigaltstack,
+       raise, kill, alarm, setitimer, timer_create ...) giden yol yoktur; uygulama sinyal isleyicisi kurmaz ve
+       sinyal uretmez.
 
-Kullanim: python3 scripts/check_tailcall.py [--selftest] [--ozet] [--tahsis-ozet] [-j N]   (nix-shell icinde: PATSHOME)
+Kullanim: python3 scripts/check_tailcall.py [--selftest] [--ozet] [--tahsis-ozet] [--yigin-ozet] [-j N]   (nix-shell icinde: PATSHOME)
 Cikis kodu: ihlal varsa 1.
 """
 import json
@@ -174,12 +197,6 @@ PRELUDE_UNSIGNED = frozenset([
     ("{$PATSPRE}/DATS/pointer.dats", 81, "T003u:atspre_g0uint_mul_size"),
     ("{$PATSPRE}/DATS/pointer.dats", 90, "T003u:atspre_g0uint_mul_size"),
 ])
-# T003u/T007 borc tablosu (Faz 6 dilim S1; dilimler sifirlar, S6 tabloyu siler): kaynak dosya -> {etiket:islem: yer
-# sayisi}. Yer = uretilen C'de ayri (kaynak satiri, islem) cifti, birimler arasi tekil (ayni .hats satiri birden cok
-# birimde orneklenince bir kez sayilir). Sayi gercekten FAZLA da EKSIK de olsa ihlaldir (eksik: borc odendi, satiri
-# guncelleyin); tabloda olmayan her yer dogrudan T003u/T007'dir.
-UNSIGNED_NARROW_DEBT = {
-}
 # T003u/T007 fiksturleri: fikstur -> prelude disi bayrak kumesi (tam).
 UOP_FIXTURES = {
     "uintop_bad.dats": {"T003u:atspre_g0uint_add_uint", "T003u:atspre_g0uint_mul_ulint", "T003u:atspre_g0uint_lsl_uint",
@@ -216,6 +233,52 @@ ALLOC_SINKS = re.compile(
     r"atspre_malloc_gc|atspre_malloc_libc|atspre_calloc_gc|atspre_array_ptr_alloc|atspre_arrayptr_alloc|"
     r"atspre_matrix_ptr_alloc)")
 EMIT_LOC = re.compile(r"emit_instr: loc0 = (\S+?): \d+\(line=(\d+), offs=(\d+)\)")
+
+# T008: yigin ust siniri (bkz. ust aciklama). Kok ve yapilandirma basina sabitlenen sinir (bayt). Olculen deger
+# sinirdan BUYUKSE ihlal; STACK_STALE ile carpilmis siniri gecemeyecek kadar KUCUKSE de ihlal (sinir bayat: dusurun;
+# boylece pay sessizce buyumez). Sinir = olculen + ~%3 pay, 256'ya yukari yuvarlanmis (olcum: 2026-12-14, f0d16ca +
+# bu degisiklik; Ryzen 9 7900X3D, -march=native = znver4, clang 21.1.8).
+STACK_ROOT = "src/main.dats:main"
+STACK_INFO_ROOTS = ("src/window/events.dats:app_step",)     # yalniz --ozet (main'in alt agaci)
+STACK_BOUND = {"debug": 78592, "release": 49920}      # olculen 76160 / 48264
+STACK_STALE = 0.90
+RET_ADDR = 8        # cagri basina donus adresi (clang -fstack-usage saymaz: yalniz push + sub rsp)
+RED_ZONE = 128      # en icteki (yaprak) islevin rsp altinda kullanabildigi alan (LLVM bunu cerceveden dusurur)
+# T009: tahsis siteleri (bkz. ust aciklama): "dosya:islev" -> gerekce. TAM tablo: tablo disi site ve site olmayan
+# (bayat) satir ihlaldir.
+ALLOC_SITES = {
+    # Cagri zinciri (--yigin-ozet "cagiranlar"): main -> ui_init -> {brush_arena_new, canvas_arena_new} ->
+    # run_window -> {ui_state_new, window_create_and_run -> app_create ... app_assemble, run_app}. Hepsi olay dongusu
+    # (app_drive -> app_step, T006) baslamadan once BIR kez; serbest birakma kapanista (*_free / ~ / app_destroy).
+    "src/draw_engine/brush.dats:brush_arena_new": "firca arenasi kutusu ve dizileri; ui_init, bir kez",
+    "src/draw_engine/mapping.dats:mapping_arena_new": "egri (mapping) arenasi dizisi; yalniz brush_arena_new",
+    "src/draw_engine/rng.dats:rng_arena_new": "rng arenasi dizisi; yalniz brush_arena_new",
+    "src/canvas/canvas.dats:canvas_arena_new": "canvas arenasi kutusu ve dizileri; ui_init, bir kez",
+    "src/canvas/layer.dats:layer_arena_new": "katman/tile arenasi; yalniz canvas_arena_new",
+    "src/canvas/history_pure.dats:hist_new": "geri al defteri kutusu ve dizileri; yalniz canvas_arena_new",
+    "src/ui/state.dats:ui_state_new": "UiState kutusu ve dizileri; run_window, bir kez",
+    "src/sys/libc.dats:text_new": "Text(n) tamponu (array_ptr_alloc); cagiranlar yalniz ui_state_new, xi2_state_new, "
+                                  "session_bufs_new (bu tablodaki kuruculardan ya da run_app'ten bir kez)",
+    "src/sys/libc.dats:heap_new": "ham calloc yuzeyi; src'de cagirani YOK (main'den erisilmez), tests/alloc kullanir",
+    "src/effect/need.dats:reject_buf_new": "oturum ret tamponu; yalniz session_bufs_new (run_app basinda bir kez)",
+    "src/window/window.dats:display_open": "Some_vt(Display) kutusu; app_create, bir kez",
+    "src/window/window.dats:vis_choose": "Some_vt(Vis) kutusu; app_with_display, bir kez",
+    "src/window/window.dats:glctx_create": "Some_vt(GlCtx) kutusu; app_with_visual, bir kez",
+    "src/window/window.dats:app_assemble": "APP_BOX (MpApp) kutusu; app_finish, bir kez",
+    "src/x11/xi2.dats:xi2_state_new": "Xi2State kutusu ve dizileri; yalniz app_assemble",
+    "src/window/input.dats:input_state_new": "InputState kutusu; run_app, dongu oncesi bir kez",
+    "src/window/events.dats:run_app": "WORLD kutusu (datavtype kurucusu); window_create_and_run, dongu oncesi bir kez",
+}
+# T010/T011: tek is parcacigi ve sinyal yok (bkz. ust aciklama). Ad regex'i, tam eslesme.
+THREAD_CALLS = re.compile(
+    r"(?:pthread_create|thrd_create|clone|clone3|__clone|__clone2|fork|vfork|_Fork|__fork|posix_spawnp?|system|popen|"
+    r"daemon|syscall)")
+SIGNAL_CALLS = re.compile(
+    r"(?:signal|sigaction|__sigaction|__sysv_signal|sysv_signal|bsd_signal|ssignal|sigset|sigvec|sigprocmask|"
+    r"pthread_sigmask|sigsuspend|sigwait|sigwaitinfo|sigtimedwait|signalfd|sigaltstack|sigqueue|raise|gsignal|kill|"
+    r"killpg|tgkill|pthread_kill|alarm|ualarm|setitimer|timer_create)")
+# T010 baglama: derleme duzeninde is parcacigi kutuphanesi/bayragi yok.
+LINK_THREAD = re.compile(r"pthread|Threads::|find_package\s*\(\s*Threads|-fopenmp|openmp|\bgomp\b|-lrt\b", re.I)
 
 
 def is_core(rel):
@@ -302,11 +365,11 @@ def scan_uops(cfile):
     return sorted(out)
 
 
-def check_uops(hits, debt, prelude_allow, stale_prelude=True):
+def check_uops(hits, prelude_allow, stale_prelude=True):
     """T003u/T007 karari. hits: [(dosya, satir, etiket:op)] (birimler arasi tekrarlar olabilir). Dondurur: ihlal
     metinleri. Prelude satirlari prelude_allow'da tam eslesmeli (kullanilmayan satir, stale_prelude ise ihlal);
-    kalan yerler dosya/islem basina sayilir ve debt ile TAM esit olmali (fazla, eksik ve tabloda olmayan ihlal)."""
-    msgs, used, cnt, sites = [], set(), {}, {}
+    kalan her yer ihlaldir."""
+    msgs, used, sites = [], set(), {}
     for f, ln, op in sorted(set(hits)):
         if f.startswith("{$PATSPRE}"):
             if (f, ln, op) in prelude_allow:
@@ -315,28 +378,16 @@ def check_uops(hits, debt, prelude_allow, stale_prelude=True):
                 msgs.append("%s %s:%d: %s prelude ici yer PRELUDE_UNSIGNED listesinde yok" % (op.split(":")[0], f, ln,
                                                                                             op.split(":", 1)[1]))
             continue
-        cnt[(f, op)] = cnt.get((f, op), 0) + 1
         sites.setdefault((f, op), []).append(ln)
     if stale_prelude:
         for f, ln, op in sorted(prelude_allow - used):
             msgs.append("%s PRELUDE_UNSIGNED bayat satir: %s:%d %s artik uretilmiyor" % (op.split(":")[0], f, ln,
                                                                                        op.split(":", 1)[1]))
-    keys = set(cnt) | {(f, op) for f, d in debt.items() for op in d}
-    for f, op in sorted(keys):
-        have, want = cnt.get((f, op), 0), debt.get(f, {}).get(op, 0)
-        if have == want:
-            continue
+    for f, op in sorted(sites):
         tag, name = op.split(":", 1)
-        lines = ",".join(str(x) for x in sites.get((f, op), []))
         why = ("tasmasi tipte kanitlanmamis isaretsiz islem; %s ya da prelude g1uint_{sub,pred,div,mod}" % BOUNDED_UINT_HATS
                if tag == "T003u" else "daraltan donusum NARROW_OWNERS sahipleri disinda")
-        if want == 0:
-            msgs.append("%s %s:%s: %s %s" % (tag, f, lines, name, why))
-        elif have > want:
-            msgs.append("%s %s: %s %d yer, borc tablosunda %d (yeni yer: %s; %s)" % (tag, f, name, have, want, lines, why))
-        else:
-            msgs.append("%s %s: %s %d yer, borc tablosunda %d (borc odendi: UNSIGNED_NARROW_DEBT satirini guncelleyin)"
-                        % (tag, f, name, have, want))
+        msgs.append("%s %s:%s: %s %s" % (tag, f, ",".join(str(x) for x in sites[(f, op)]), name, why))
     return msgs
 
 
@@ -353,6 +404,65 @@ def clang_flags():
     ph = patshome()
     return (["-std=gnu99", "-w", "-I", SRC, "-I", os.path.join(SRC, "draw_engine")] + sysflags() +
             ["-I", ph, "-I", os.path.join(ph, "ccomp", "runtime")])
+
+
+def stack_cfgs():
+    """T008 yapilandirmalari: [(ad, bayraklar)]. Bayraklar CMakeLists.txt'teki CMAKE_C_FLAGS_{DEBUG,RELEASE}'den
+    okunur (tek kaynak), -flto* ve -g atilir (birim basina derleme; -g cerceveyi degistirmez). Taban CMAKE_C_FLAGS'in
+    -U/-D bayraklari eklenir (-I ve sistem bayraklari clang_flags()'tadir). Okunamazsa bos liste (T008 ihlali)."""
+    try:
+        with open(os.path.join(ROOT, "CMakeLists.txt"), encoding="utf-8") as fh:
+            txt = fh.read()
+    except OSError:
+        return []
+    base = re.search(r'set\(CMAKE_C_FLAGS "([^"]*)"', txt)
+    extra = [t for t in (base.group(1).split() if base else []) if t.startswith(("-U", "-D")) and "${" not in t]
+    out = []
+    for name in ("debug", "release"):
+        m = re.search(r'set\(CMAKE_C_FLAGS_%s "([^"]*)"' % name.upper(), txt)
+        if not m:
+            return []
+        out.append((name, extra + [t for t in m.group(1).split() if not t.startswith("-flto") and t != "-g"]))
+    return out
+
+
+def parse_su(path, own_file):
+    """clang -fstack-usage satiri `dosya:satir:islev<TAB>bayt<TAB>nitelik` -> [(bizim_mi, islev, bayt, nitelik)].
+    bizim_mi: tanim derlenen C dosyasinin kendisinde (baslik/prelude degil)."""
+    out = []
+    with open(path, errors="replace") as fh:
+        for line in fh:
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) < 3:
+                continue
+            loc, name = parts[0].rsplit(":", 1)
+            f = loc.rsplit(":", 1)[0]
+            out.append((f == own_file, name, int(parts[1]), parts[2]))
+    return out
+
+
+def stack_usage(cfile, tmp, base):
+    """T008: cfile'i her yapilandirmada -fstack-usage ile derler. Dondurur {yapilandirma: parse_su ciktisi}."""
+    res = {}
+    cfgs = stack_cfgs()
+    if not cfgs:
+        raise RuntimeError("T008: CMakeLists.txt CMAKE_C_FLAGS_{DEBUG,RELEASE} okunamadi")
+    for name, flags in cfgs:
+        obj = os.path.join(tmp, "%s.%s.o" % (base, name))
+        p = subprocess.run(["clang"] + clang_flags() + flags + ["-c", "-fstack-usage", "-o", obj, cfile],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        su = obj[:-2] + ".su"
+        if p.returncode != 0:
+            sys.stderr.write(p.stderr.decode(errors="replace")[-3000:])
+            raise RuntimeError("clang -fstack-usage (%s) %s basarisiz" % (name, cfile))
+        # govdeli islevi olmayan birimde (yalniz bildirim, ornegin src/gl/glx.dats) clang .su yazmaz
+        res[name] = parse_su(su, cfile) if os.path.exists(su) else []
+        for f in (obj, su):
+            try:
+                os.remove(f)
+            except OSError:
+                pass
+    return res
 
 
 def patsopt_flags():
@@ -479,6 +589,7 @@ def work1(job):
         cfile = os.path.join(ROOT, rel) if not os.path.isabs(rel) else rel
         suffix = os.path.basename(cfile)
     defs, edges, extra = analyze_c(cfile, suffix, rel)
+    extra["su"] = stack_usage(cfile, tmp, base)
     return rel, defs, edges, time.time() - t0, None, intops, extra
 
 
@@ -703,6 +814,239 @@ def alloc_survey(results, extras):
                     found.setdefault(c, []).append((rel, short_name(f)))
     return found
 
+
+# ---------------------------------------------------------------- T008: yigin ust siniri
+
+def find_starts(results, root):
+    """"dosya:islev" -> cizge anahtarlari (bos: kok yok)."""
+    rel, _, fn = root.rpartition(":")
+    defs = {r: d for r, d, _ in results}.get(rel)
+    return [key_of(rel, defs, n) for n in (defs or {}) if root_matches(n, fn)]
+
+
+def stack_frames(results, extras, cfg):
+    """Yapilandirma cfg icin {anahtar: cerceve bayti} ve {anahtar: nitelik} (yalniz `static` olmayanlar: dynamic ...).
+    Ayni baslik islevi birden cok birimde satir disi derlenmisse en buyugu."""
+    fr, dyn = {}, {}
+    for rel, defs, _ in results:
+        for own, name, nb, qual in extras[rel].get("su", {}).get(cfg, ()):
+            k = key_of(rel, defs, name) if own else (None, name)
+            fr[k] = max(fr.get(k, 0), nb)
+            if qual != "static":
+                dyn[k] = qual
+    return fr, dyn
+
+
+def stack_bound(succ, fr, starts):
+    """Cevrimsiz cizgede kokten en agir yol. Dugum maliyeti: cercevesi olan (satir disi derlenmis) islev icin
+    fr + RET_ADDR; cercevesiz dugum (satir ici acilmis / elenmis govde ya da dis islev) 0. Satir ici acilan islevin
+    yerel alani cagiraninin cercevesindedir; kenarlari yine cizgededir (yol ust siniri bozulmaz).
+    Dondurur (sinir = en agir yol + RED_ZONE, yol[anahtar], erisilen kume, cevrim kenarlari)."""
+    best, nxt, state, cyc = {}, {}, {}, []
+
+    def order(u):
+        return iter(sorted(succ.get(u, ()), key=lambda x: (str(x[0]), x[1])))
+    for s in starts:
+        if s in state:
+            continue
+        state[s] = 1
+        st = [(s, order(s))]
+        while st:
+            u, it = st[-1]
+            pushed = False
+            for v in it:
+                if v not in state:
+                    state[v] = 1
+                    st.append((v, order(v)))
+                    pushed = True
+                    break
+                if state[v] == 1:
+                    cyc.append((u, v))
+            if pushed:
+                continue
+            st.pop()
+            state[u] = 2
+            cost = fr[u] + RET_ADDR if u in fr else 0
+            b, n = 0, None
+            for v in succ.get(u, ()):
+                if state.get(v) == 2 and best[v] > b:
+                    b, n = best[v], v
+            best[u], nxt[u] = cost + b, n
+    top = max(starts, key=lambda k: best.get(k, 0))
+    path, u = [], top
+    while u is not None:
+        path.append(u)
+        u = nxt.get(u)
+    return best.get(top, 0) + RED_ZONE, path, set(state), cyc
+
+
+def check_stack(results, extras, root, pins, stale=STACK_STALE):
+    """T008: root icin her yapilandirmada sinir. pins: {yapilandirma: N} (None: yalniz olc). Dondurur
+    (ihlal metinleri, {yapilandirma: (sinir, yol[(ad, cerceve)], dis islevler[ad])})."""
+    succ, ind, ours = build_full_graph(results, extras)
+    starts = find_starts(results, root)
+    if not starts:
+        return ["T008 %s: kok bulunamadi (STACK_ROOT bayat ya da birim uretilemedi)" % root], {}
+    msgs, info = [], {}
+    cfgs = sorted({c for r, _, _ in results for c in extras[r].get("su", {})})
+    if pins is not None and set(cfgs) != set(pins):
+        msgs.append("T008 %s: yapilandirmalar %s, STACK_BOUND %s" % (root, cfgs, sorted(pins)))
+    for cfg in cfgs:
+        fr, dyn = stack_frames(results, extras, cfg)
+        bound, path, reach, cyc = stack_bound(succ, fr, starts)
+        for u, v in sorted(set(cyc), key=str)[:5]:
+            msgs.append("T008 %s [%s]: cevrim kenari %s -> %s; sinir tanimsiz" % (root, cfg, short_name(u[1]),
+                                                                                short_name(v[1])))
+        for k in sorted((k for k in reach if k in dyn), key=str):
+            msgs.append("T008 %s [%s]: %s cercevesi %s (alloca/VLA); sinir hesaplanamaz" % (root, cfg, short_name(k[1]),
+                                                                                         dyn[k]))
+        nind = sum(ind.get(k, 0) for k in reach)
+        if nind:
+            msgs.append("T008 %s [%s]: kokten erisilen %d dolayli cagri (islev isaretcisi); cizge eksik, sinir gecersiz"
+                        % (root, cfg, nind))
+        dis = sorted(k[1] for k in reach if k not in succ)
+        info[cfg] = (bound, [(short_name(k[1]), fr[k] + RET_ADDR if k in fr else 0) for k in path], dis)
+        if pins is None:
+            continue
+        n = pins.get(cfg)
+        if n is None:
+            continue
+        if bound > n:
+            msgs.append("T008 %s [%s]: yigin ust siniri %d bayt > STACK_BOUND %d (en agir yol: %s)" % (
+                root, cfg, bound, n, " -> ".join(a for a, _ in info[cfg][1][:12])))
+        elif bound < n * stale:
+            msgs.append("T008 %s [%s]: yigin ust siniri %d bayt, STACK_BOUND %d (%%%d altinda: sinir bayat, dusurun)" % (
+                root, cfg, bound, n, int(round(stale * 100))))
+    return msgs, info
+
+
+# ---------------------------------------------------------------- T009: tahsis siteleri
+
+def unit_of(results):
+    """Global islev adi -> tanimlandigi birim."""
+    owner = {}
+    for rel, defs, _ in results:
+        for n, kind in defs.items():
+            if kind == "global":
+                owner.setdefault(n, rel)
+    return owner
+
+
+def alloc_sites(results, extras):
+    """T009: tahsis sitesi = bizim (prelude sablon ornegi olmayan) bir islev ve dogrudan cagirdigi, tahsis eden bir
+    cagriya ulasan ad. Seffaf ara dugumler: baslik/prelude/sistem islevleri ve bizim birimlerde orneklenen prelude
+    sablonlari (`prelude:array_ptr_alloc` ...): onlarin cagirani sitedir. Dondurur {"dosya:islev": set(cagri)}."""
+    succ, _, ours = build_full_graph(results, extras)
+    owner = unit_of(results)
+
+    def transparent(k):
+        return k not in ours or short_name(k[1]).startswith("prelude:")
+    rev = {}
+    for u, vs in succ.items():
+        if transparent(u):
+            for v in vs:
+                rev.setdefault(v, set()).add(u)
+    nodes = set(succ) | {v for vs in succ.values() for v in vs}
+    alloc = {n for n in nodes if ALLOC_SINKS.fullmatch(n[1])}
+    queue = list(alloc)
+    while queue:
+        v = queue.pop()
+        for u in rev.get(v, ()):
+            if u not in alloc:
+                alloc.add(u)
+                queue.append(u)
+    sites = {}
+    for u in ours:
+        if transparent(u):
+            continue
+        hits = {short_name(v[1]) for v in succ.get(u, ()) if v in alloc}
+        if hits:
+            rel = u[0] if u[0] is not None else owner.get(u[1], "?")
+            sites.setdefault("%s:%s" % (rel, short_name(u[1])), set()).update(hits)
+    return sites
+
+
+def site_callers(results, extras, sites):
+    """--yigin-ozet: site -> dogrudan cagiran bizim islevler ("birim:islev")."""
+    succ, _, ours = build_full_graph(results, extras)
+    owner = unit_of(results)
+    out = {}
+    for u in ours:
+        ru = u[0] if u[0] is not None else owner.get(u[1], "?")
+        for v in succ.get(u, ()):
+            if v in ours:
+                rv = v[0] if v[0] is not None else owner.get(v[1], "?")
+                k = "%s:%s" % (rv, short_name(v[1]))
+                if k in sites:
+                    out.setdefault(k, []).append("%s:%s" % (ru, short_name(u[1])))
+    return {k: sorted(set(v)) for k, v in out.items()}
+
+
+def check_alloc_sites(sites, table):
+    """T009 karari: tablo disi site ve bayat satir ihlal. Dondurur ihlal metinleri."""
+    msgs = []
+    for s in sorted(set(sites) - set(table)):
+        msgs.append("T009 %s: ALLOC_SITES disinda tahsis sitesi (cagri: %s); yalniz adli baslangic kuruculari "
+                    "tahsis eder" % (s, ", ".join(sorted(sites[s]))))
+    for s in sorted(set(table) - set(sites)):
+        msgs.append("T009 ALLOC_SITES bayat satir: %s artik tahsis etmiyor" % s)
+    return msgs
+
+
+# ---------------------------------------------------------------- T010/T011: is parcacigi ve sinyal yok
+
+def check_forbidden(results, extras, units=None):
+    """T010/T011: bizim islevlerden (units verilirse yalniz o birimlerinkinden) erisilen, THREAD_CALLS ya da
+    SIGNAL_CALLS ile eslesen her ad yolla ihlaldir. Dondurur ihlal metinleri."""
+    succ, _, ours = build_full_graph(results, extras)
+    owner = unit_of(results)
+    starts = sorted((k for k in ours if units is None or (k[0] or owner.get(k[1])) in units),
+                    key=lambda x: (str(x[0]), x[1]))
+    parent = {k: None for k in starts}
+    queue, qi, msgs = list(starts), 0, []
+    while qi < len(queue):
+        u = queue[qi]
+        qi += 1
+        tag = "T010" if THREAD_CALLS.fullmatch(u[1]) else "T011" if SIGNAL_CALLS.fullmatch(u[1]) else None
+        if tag:
+            path, w = [], u
+            while w is not None:
+                path.append(w)
+                w = parent[w]
+            path.reverse()
+            r = path[0][0] or owner.get(path[0][1], "?")
+            what = "is parcacigi/surec olusturma" if tag == "T010" else "sinyal isleyicisi/sinyal"
+            msgs.append("%s %s: %s cagrisi (%s): %s" % (tag, r, u[1], what, " -> ".join(short_name(k[1]) for k in path)))
+            continue
+        for v in sorted(succ.get(u, ()), key=lambda x: (str(x[0]), x[1])):
+            if v not in parent:
+                parent[v] = u
+                queue.append(v)
+    return msgs
+
+
+def check_link_threads(texts):
+    """T010 baglama: texts = [(yol, metin)] derleme duzeni dosyalari. Yorum satirlari (`#`) atlanir."""
+    msgs = []
+    for path, txt in texts:
+        for i, line in enumerate(txt.splitlines(), 1):
+            code = line.split("#", 1)[0]
+            if LINK_THREAD.search(code):
+                msgs.append("T010 %s:%d: is parcacigi kutuphanesi/bayragi baglaniyor: %s" % (path, i, code.strip()[:100]))
+    return msgs
+
+
+def build_texts():
+    """T010 baglama taramasi: CMakeLists.txt ve cmake/*.cmake, cmake/*.txt."""
+    out = []
+    paths = [os.path.join(ROOT, "CMakeLists.txt")]
+    cdir = os.path.join(ROOT, "cmake")
+    paths += [os.path.join(cdir, f) for f in sorted(os.listdir(cdir)) if f.endswith((".cmake", ".txt"))]
+    for p in paths:
+        with open(p, errors="replace") as fh:
+            out.append((os.path.relpath(p, ROOT), fh.read()))
+    return out
+
 # ---------------------------------------------------------------- oz-sinama
 
 def selftest(jobs):
@@ -718,6 +1062,9 @@ def selftest(jobs):
              ("ats", os.path.join("tests", "tailcall_fixtures", "noalloc_bad.dats")),
              ("ats", os.path.join("tests", "tailcall_fixtures", "noalloc_good.dats")),
              ("c", os.path.join("tests", "tailcall_fixtures", "noalloc_indirect.c"))]
+    # T008-T011 (Faz 7) fiksturleri
+    units += [("c", os.path.join("tests", "tailcall_fixtures", f))
+              for f in ("stack_ok.c", "stack_dyn.c", "alloc_sites.c", "runtime_bad.c")]
     # eski tests/runtime/*_unproved baglama-reddi testlerinin T003/T004 karsiliklari (UNPROVED_FIXTURES)
     units += [("ats", os.path.join("tests", "tailcall_fixtures", f)) for f in sorted(UNPROVED_FIXTURES)]
     units += [("ats", os.path.join("tests", "tailcall_fixtures", f)) for f in sorted(UOP_FIXTURES)]
@@ -786,25 +1133,21 @@ def selftest(jobs):
         if g != w:
             ok = False
         print("selftest %-20s T003u/T007=%s beklenen=%s %s" % (f, sorted(g), sorted(w), st))
-    pm = check_uops(hits_by.get("uintop_prelude.dats", []), {}, PRELUDE_UNSIGNED)
+    pm = check_uops(hits_by.get("uintop_prelude.dats", []), PRELUDE_UNSIGNED)
     st = "ok" if not pm else "HATA %s" % pm
     if pm:
         ok = False
     print("selftest %-20s PRELUDE_UNSIGNED alti satir kullanildi, ihlal=[] %s" % ("uintop_prelude.dats", st))
-    # check_uops karari (sentetik): borc tam esit sessiz; fazla, eksik, tabloda olmayan, bayat borc satiri, listede
-    # olmayan prelude yeri ve bayat prelude satiri birer ihlal.
+    # check_uops karari (sentetik): prelude disi yer, listede olmayan prelude yeri ve bayat prelude satiri birer ihlal.
     a2 = [("src/a.dats", 1, "T007:x"), ("src/a.dats", 2, "T007:x"), ("src/a.dats", 2, "T007:x")]
     pre = ("{$PATSPRE}/DATS/p.dats", 9, "T003u:y")
-    cases = (("borc esit", a2, {"src/a.dats": {"T007:x": 2}}, frozenset(), 0),
-             ("borc fazla", a2, {"src/a.dats": {"T007:x": 1}}, frozenset(), 1),
-             ("borc eksik", a2, {"src/a.dats": {"T007:x": 3}}, frozenset(), 1),
-             ("tabloda yok", a2, {}, frozenset(), 1),
-             ("bayat borc", [], {"src/b.dats": {"T003u:y": 1}}, frozenset(), 1),
-             ("prelude listede", [pre], {}, frozenset([pre]), 0),
-             ("prelude listede yok", [pre], {}, frozenset(), 1),
-             ("prelude bayat", [], {}, frozenset([pre]), 1))
-    for lbl, hs, debt, pa, want in cases:
-        got_n = len(check_uops(hs, debt, pa))
+    cases = (("prelude disi yer", a2, frozenset(), 1),
+             ("yer yok", [], frozenset(), 0),
+             ("prelude listede", [pre], frozenset([pre]), 0),
+             ("prelude listede yok", [pre], frozenset(), 1),
+             ("prelude bayat", [], frozenset([pre]), 1))
+    for lbl, hs, pa, want in cases:
+        got_n = len(check_uops(hs, pa))
         if got_n != want:
             ok = False
         print("selftest T003u/T007 %-22s ihlal=%d beklenen=%d %s" % (lbl, got_n, want, "ok" if got_n == want else "HATA"))
@@ -843,8 +1186,65 @@ def selftest(jobs):
     print("selftest T006 %-44s %s" % ("dolayli cagri sayaci (ind_call=1, ind_direct=0)", "ok" if ind_ok else "HATA %s" % ind_fx))
     if bp:
         print("selftest T006 ornek yol: %s" % " -> ".join(bp[0]))
+    ok = selftest_runtime(results, extras) and ok
     print("check_tailcall --selftest: %s" % ("OK" if ok else "BASARISIZ"))
     return 0 if ok else 1
+
+
+def selftest_runtime(results, extras):
+    """T008-T011 oz-sinamasi (Faz 7). Dondurur: hepsi gecti mi."""
+    ok = [True]
+
+    def rep(lbl, good, more=""):
+        if not good:
+            ok[0] = False
+        print("selftest %-58s %s%s" % (lbl, "ok" if good else "HATA", (" " + more) if more else ""))
+    fx = "tests/tailcall_fixtures/"
+    # T008: en agir yol ve sinir; sabitleme karari (sinir esit/ustunde/bayat); dynamic; dolayli; olmayan kok.
+    m0, inf = check_stack(results, extras, fx + "stack_ok.c:st_root", None)
+    floor = 4096 + 1024 + RED_ZONE + 3 * RET_ADDR
+    for cfg in ("debug", "release"):
+        b, path, _ = inf.get(cfg, (0, [], []))
+        names = [a for a, _ in path]
+        rep("T008 stack_ok [%s] yol st_root -> st_mid -> st_leaf, sinir >= %d" % (cfg, floor),
+            not m0 and names[:3] == ["st_root", "st_mid", "st_leaf"] and b >= floor, "sinir=%d yol=%s" % (b, names))
+    pins = {c: inf[c][0] for c in inf}
+    for lbl, pk, want in (("sinir == STACK_BOUND sessiz", 1.0, 0), ("sinir > STACK_BOUND ihlal", 0.5, 2),
+                          ("sinir < STACK_BOUND * STACK_STALE (bayat) ihlal", 2.0, 2)):
+        mm, _ = check_stack(results, extras, fx + "stack_ok.c:st_root", {c: int(n * pk) for c, n in pins.items()})
+        rep("T008 %s" % lbl, len(mm) == want, "ihlal=%d beklenen=%d" % (len(mm), want))
+    mm, _ = check_stack(results, extras, fx + "stack_ok.c:st_root", {"debug": pins.get("debug", 0)})
+    rep("T008 STACK_BOUND yapilandirma eksik ihlal", len(mm) == 1, "%s" % mm)
+    md, _ = check_stack(results, extras, fx + "stack_dyn.c:sd_root", None)
+    rep("T008 stack_dyn (VLA, iki yapilandirma) ihlal", len(md) == 2 and all("sd_vla" in m and "dynamic" in m for m in md),
+        "%s" % md)
+    mi, _ = check_stack(results, extras, fx + "noalloc_indirect.c:ind_call", None)
+    rep("T008 dolayli cagri (ind_call) ihlal", len(mi) == 2 and all("dolayli" in m for m in mi), "%s" % mi)
+    mn, _ = check_stack(results, extras, fx + "stack_ok.c:st_yok", None)
+    rep("T008 olmayan kok ihlal", len(mn) == 1 and "kok bulunamadi" in mn[0])
+    # T008 cevrim: sentetik cizge (a -> b -> a) kenari bildirir.
+    _, _, _, cyc = stack_bound({("u", "a"): {("u", "b")}, ("u", "b"): {("u", "a")}}, {}, [("u", "a")])
+    rep("T008 cevrim kenari bulunur (sentetik a -> b -> a)", len(cyc) == 1)
+    # T009: tablo {as_ctor_new, as_stale}: as_rogue tablo disi, as_stale bayat; as_caller ve prelude ornegi site degil.
+    sites = {k: v for k, v in alloc_sites(results, extras).items() if k.startswith(fx + "alloc_sites.c:")}
+    want_sites = {fx + "alloc_sites.c:as_ctor_new", fx + "alloc_sites.c:as_rogue"}
+    rep("T009 alloc_sites site kumesi {as_ctor_new, as_rogue}", set(sites) == want_sites, "%s" % sorted(sites))
+    m9 = check_alloc_sites(sites, {fx + "alloc_sites.c:as_ctor_new": "", fx + "alloc_sites.c:as_stale": ""})
+    rep("T009 tablo disi (as_rogue) ve bayat (as_stale) ihlal",
+        len(m9) == 2 and "as_rogue" in m9[0] and "as_stale" in m9[1], "%s" % m9)
+    rep("T009 tam tablo sessiz", not check_alloc_sites(sites, dict.fromkeys(want_sites, "")))
+    # T010/T011: kotu fikstur dort cagri; temiz fikstur (good_loop.c, stack_ok.c) sessiz.
+    mf = check_forbidden(results, extras, {fx + "runtime_bad.c"})
+    got = sorted((m.split()[0], m.split()[2]) for m in mf)
+    want = [("T010", "fork"), ("T010", "pthread_create"), ("T011", "sigaction"), ("T011", "signal")]
+    rep("T010/T011 runtime_bad (pthread_create, fork, signal, sigaction)", got == want, "%s" % got)
+    mg = check_forbidden(results, extras, {fx + "good_loop.c", fx + "stack_ok.c"})
+    rep("T010/T011 temiz fiksturler sessiz", not mg, "%s" % mg)
+    ml = check_link_threads([("x.cmake", "target_link_libraries(x Threads::Threads)\n# -pthread yorum\n"),
+                             ("y.cmake", "target_link_libraries(y m)\n")])
+    rep("T010 baglama (Threads::Threads ihlal, yorum ve -lm sessiz)", len(ml) == 1 and "x.cmake:1" in ml[0], "%s" % ml)
+    rep("T010 baglama: depo derleme duzeni temiz", not check_link_threads(build_texts()))
+    return ok[0]
 
 
 def uop_hits(intops):
@@ -914,7 +1314,7 @@ def main(argv):
         n += 1
         print("T001 BOUNDED_RECURSION bayat satir: %s artik ozyinelemeli degil" % s)
     n += check_assumes([(rel, op[5:]) for rel, _, op in intops if op.startswith("T005:")])
-    umsgs = check_uops(uop_hits(intops), UNSIGNED_NARROW_DEBT, PRELUDE_UNSIGNED)
+    umsgs = check_uops(uop_hits(intops), PRELUDE_UNSIGNED)
     for m in umsgs:
         print(m)
     n += len(umsgs)
@@ -934,6 +1334,26 @@ def main(argv):
     for root, path in viol6:
         n += 1
         print("T006 %s: kok tahsis eden bir cagriya ulasiyor: %s" % (root, " -> ".join(path)))
+    msgs8, info8 = check_stack(results, extras, STACK_ROOT, STACK_BOUND)
+    sites9 = alloc_sites(results, extras)
+    rest = msgs8 + check_alloc_sites(sites9, ALLOC_SITES) + check_forbidden(results, extras) + \
+        check_link_threads(build_texts())
+    for m in rest:
+        print(m)
+    n += len(rest)
+    if "--yigin-ozet" in argv:
+        for root in (STACK_ROOT,) + STACK_INFO_ROOTS:
+            _, inf = (msgs8, info8) if root == STACK_ROOT else check_stack(results, extras, root, None)
+            for cfg, (b, path, dis) in sorted(inf.items()):
+                print("T008 ozet %s [%s]: sinir %d bayt (yol %d dugum, dis islev %d); en agir yol:" % (
+                    root, cfg, b, len(path), len(dis)))
+                for a, c in path:
+                    if c:
+                        print("    %6d  %s" % (c, a))
+                print("T008 ozet %s [%s]: cercevesi sayilmayan dis islevler: %s" % (root, cfg, " ".join(dis)))
+        callers = site_callers(results, extras, sites9)
+        for s, cs in sorted(sites9.items()):
+            print("T009 site %s: %s; cagiranlar: %s" % (s, ", ".join(sorted(cs)), ", ".join(callers.get(s, [])) or "-"))
     if "--tahsis-ozet" in argv:
         for c, who in sorted(alloc_survey(results, extras).items()):
             cs = sorted({"%s:%s" % (r, f) for r, f in who})
