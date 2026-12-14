@@ -7,8 +7,10 @@ staload "ui/slider_id.sats"
 staload "ui/ui.sats"
 staload "ui/layout.sats"
 staload "sys/screen_px.sats"
+staload "ui/text_art.sats"
 
-fun tab_label(g: BrushGroup):<> string = "ext#tab_label"
+// Sekme ve kaydirici etiketleri vektor resim kimligidir (ui/text_art.list), ekrana dize gitmez.
+fun tab_label(g: BrushGroup):<> TextLabelAny = "ext#tab_label"
 // Kaydirma konumu tipte dogaldir (ScrollPos); disaridan gelen deger (oturum dosyasi, tekerlek adimi) girisinde
 // ayristirilir. Asagidaki iki toplam islev yalniz liste/panel boyutu degisimini yansitir ve sonucun araligi
 // donus tipindedir (r + v <= c ya da r = 0; r <= s): kirpilan bir dis deger yoktur.
@@ -36,7 +38,7 @@ fun sync_panel_layout(sh: ScreenExtent, u: &UiState):<!wrt> void = "ext#sync_pan
 // Kabuktan gelen panel yuksekligini (X pencere yuksekligi, int) BIR kez ScreenExtent'e ayristirir ve sync_panel_layout
 // yapar: true. Aralik disi yukseklikte durum degismez, ret UiRejects.panel_size'a yazilir: false (o kare cizilmez).
 fun panel_layout_try(sh: int, u: &UiState):<!wrt> bool = "ext#panel_layout_try"
-fun slider_get_label(i: SliderId, u: &UiState):<> string = "ext#slider_get_label"
+fun slider_get_label(i: SliderId, u: &UiState):<> TextLabelAny = "ext#slider_get_label"
 fun slider_get_val(i: SliderId, u: &UiState):<> float = "ext#slider_get_val"
 fun slider_get_pct(i: SliderId, u: &UiState):<> float = "ext#slider_get_pct"
 // Kaydiricinin gecerli araligi [alt, ust]; NaN dahil aralik disi deger false.

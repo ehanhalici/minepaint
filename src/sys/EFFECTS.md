@@ -113,11 +113,11 @@ Karsilastirma (`= != <> < <= > >=`) ve mantik (`&& || andalso orelse`) islecleri
 ### Sahne: kabugun cektigi saf imlec
 
 Kenar cubugu sahnesi (`ui/scene.{sats,dats}`) etki TIPIYLE saftir: her basligi `:<>` ya da `:<!wrt>`'dir (`wrt` yalniz
-kabugun odunc verdigi yuk `SceneData`, arayuz durumunun metin tamponlari `u.txt`/`u.vtxt` ve `UiRejects.text_clip`
-icin). Sahne komut VERMEZ; kabuk komutlari
+kabugun odunc verdigi yuk `SceneData`, arayuz durumunun dinamik metin tamponlari `u.txt`/`u.vtxt` (hex alani,
+kaydirici degeri) ve `UiRejects.text_clip` icin; sabit etiketler `ui/text_art` uretilmis vektor tablolarindandir). Sahne komut VERMEZ; kabuk komutlari
 bir imlecle CEKER (firca motorunun `motion_begin`/`motion_pending`/`motion_step` deseni):
 
-- `scene_sidebar_begin` / `scene_toggle_begin` / `scene_string_begin` (`:<!wrt>`) imleci (`SceneCur(m)`, kucuk duz
+- `scene_sidebar_begin` / `scene_toggle_begin` / `scene_label_begin` (`:<!wrt>`) imleci (`SceneCur(m)`, kucuk duz
   kayit) kurar ve kabugun yiginda tuttugu yuku (`SceneData`: kare parametreleri, acik blogun yerlesimi, metin durumu;
   `var d: SceneData = scene_data_none()`) yazar; `scene_pending` (`:<>`) `bool(m > 0)` doner; `scene_next{m:pos}`
   (`:<!wrt>`) siradaki `DrawCmd`'u ve `m2 < m` olculu imleci doner (yuk yerinde guncellenir: komut basina buyuk kayit

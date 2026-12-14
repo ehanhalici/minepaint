@@ -102,6 +102,35 @@ in
     u.active_swatch := swatch_sel_none()
 end
 
+// Dock onbellegi baslangic anahtari: doku adi 0 iken okunmaz (ilk kare her zaman yeniden kurar); degerleri anlamsizdir.
+fn dock_key0(f: float, i: int):<> DockKey =
+    @{
+        sx = f,
+        sh = i,
+        px0 = i,
+        pw = i,
+        ph = i,
+        left = false,
+        group = i,
+        brush_found = false,
+        brush_at = i,
+        scroll = i,
+        panel_h = i,
+        swatch_found = false,
+        swatch_at = i,
+        cur = @(f, f, f, f, f, f),
+        vals = @(f, f, f, f, f, f, f, f),
+        bg = @(f, f, f),
+        hex_edit = false,
+        hex_dock = false,
+        hex_len = i,
+        hex_val = i,
+        scale = i
+    }
+
+// 36 kanallik bos palet (12 renk x 3); UiState.pal ve dock onbelleginin kopyasi (dock_pal).
+fn pal_new():<!wrt> arrayptr(float, 36) = arrayptr_make_elt<float>(i2sz(36), 0.0f)
+
 // Oturum alanlari once sifir/bos kurulur, sonra ui_session_defaults ile baslangic degerlerine getirilir (eski
 // ui_state_new ile ayni sonuc; okuma hatasinin geri alinmasiyla ayni kaynak).
 implement ui_state_new() = let
@@ -141,11 +170,14 @@ implement ui_state_new() = let
         brush_scroll = 0,
         panel_h = 0,
         active_swatch = swatch_sel_none(),
-        pal = arrayptr_make_elt<float>(i2sz(36), 0.0f),
+        pal = pal_new(),
         txt = text_new(UI_TEXT_CAP),
         vtxt = text_new(UI_VALUE_CAP),
         rejects = ui_rejects_none(),
-        scale = 4
+        scale = 4,
+        dock_seen = dock_key0(0.0f, 0),
+        dock_pal = pal_new(),
+        dock_tex = 0u
     }
     val () = ui_session_defaults(u)
 in
@@ -155,6 +187,7 @@ end
 implement ui_state_free(u) = let
     val () = text_free(u.txt)
     val () = text_free(u.vtxt)
+    val () = arrayptr_free(u.dock_pal)
 in
     arrayptr_free(u.pal)
 end

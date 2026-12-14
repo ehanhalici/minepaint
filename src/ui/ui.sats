@@ -101,6 +101,70 @@ datatype SettingsMode =
       SettingsClosed
     | SettingsOpen
 
+// --- Dock onbellegi (kare basina tek dortgen kopya) ---
+// Kenar cubugu sahnesi yalniz gorunur girdisi degisince yeniden cizilir; arada dock'un fiziksel dikdortgeni bir dokudan
+// tek dokulu dortgenle pencereye kopyalanir (ui/render_gl.dats widgets_render_dock; sahne ui/scene.sats
+// scene_dock_copy_begin). Karar SAFTIR (widgets_dock_plan): kabugun kare
+// plani (window/step_pure.dats app_frame_plan) DockGeom'u kurar ve karari plana yazar; GL kabugu yalniz uygular.
+//   DockDirect : onbellek yok (dikdortgen pencereye sigmiyor ya da doku siniri asildi): her kare cizilir (eski yol).
+//   DockCreate : ilk kopya (doku adi henuz yok): doku uretilir, sonra DockRebuild gibi.
+//   DockRebuild: sahne cizilir, dikdortgen dokuya kopyalanir, anahtar (DockKey + palet kopyasi) kaydedilir.
+//   DockReuse  : anahtar ve palet kaydedilenle ayni: dokudan pencereye tek dortgen (GL_NEAREST, texel = piksel).
+// Sahne komut akisi degismez (tests/ui izi widgets_render'dan alinir); onbellek yalniz kabuk yoludur.
+datatype DockCache =
+    | DockDirect
+    | DockCreate
+    | DockRebuild
+    | DockReuse
+
+// Doku yuksekligi tavani (fiziksel piksel; llvmpipe ve yaygin suruculerde GL_MAX_TEXTURE_SIZE >= 8192).
+#define DOCK_TEX_MAX 8192
+
+// Dock'un yerlesimi: sx kenar cubugunun MANTIKSAL sol kenari, sw genisligi (DOCK_W), sh yuksekligi (widgets_render
+// argumanlari); fiziksel dikdortgen [px0, px1) x [0, ph) (px1 - px0 = pw, dock'un fiziksel genisligi), pencere
+// genisligi win_w; ayni dikdortgenin mantiksal sag ve alt kenari lx1 = px1 * 4 / q, ly1 = ph * 4 / q (sol kenar sx).
+typedef DockGeom = @{
+    sx = float,
+    sw = float,
+    lx1 = float,
+    ly1 = float,
+    sh = ScreenExtent,
+    px0 = int,
+    px1 = int,
+    pw = int,
+    ph = int,
+    win_w = int
+}
+
+typedef DockPlan = @{cache = DockCache, g = DockGeom}
+
+// Kaydedilen anahtar: kenar cubugu sahnesinin okudugu TUM durum (yerlesim + UiState alanlari; palet ayri kopyada,
+// UiState.dock_pal). Sahne bunlar disinda durum okumaz (txt/vtxt sahnenin kendi tamponlari, rejects yalniz yazilir).
+typedef DockKey = @{
+    sx = float,
+    sh = int,
+    px0 = int,
+    pw = int,
+    ph = int,
+    left = bool,
+    group = int,
+    brush_found = bool,
+    brush_at = int,
+    scroll = int,
+    panel_h = int,
+    swatch_found = bool,
+    swatch_at = int,
+    // secili renk (r, g, b, h, s, v), kaydirici degerleri (val0..val7), tuval arka plani (r, g, b)
+    cur = @(float, float, float, float, float, float),
+    vals = @(float, float, float, float, float, float, float, float),
+    bg = @(float, float, float),
+    hex_edit = bool,
+    hex_dock = bool,
+    hex_len = int,
+    hex_val = int,
+    scale = int
+}
+
 // Kenar cubugu durumu: dogrusal duz kayit (palet arrayptr). Kabuk (app/ui.dats) yiginda `var` olarak tutar, ui
 // islemlerine `&` ile odunc verir ve kapanista ui_state_free ile birakir. Alanlar ui modulunun ic durumudur; kabuk
 // yalniz kurar, odunc verir ve birakir (cok dosyali modul oldugu icin tip soyut degildir).
@@ -146,7 +210,11 @@ vtypedef UiState = @{
     vtxt = Text(UI_VALUE_CAP),
     rejects = UiRejects,
     // HiDPI olcegi (acilista bir kez yazilir; varsayilan 4 = %100)
-    scale = ScaleQ
+    scale = ScaleQ,
+    // Dock onbellegi: son kopyanin anahtari ve palet kopyasi (acilista bir kez ayrilir), doku adi (0 = henuz yok).
+    dock_seen = DockKey,
+    dock_pal = arrayptr(float, 36),
+    dock_tex = uint
 }
 
 fun ui_state_new():<!wrt> UiState = "ext#ui_state_new"
@@ -154,6 +222,12 @@ fun ui_state_free(u: UiState):<!wrt> void = "ext#ui_state_free"
 // Raporlanmamis arayuz retleri (UiRejects): okunur ve temizlenir (her ret bir kez raporlanir).
 fun widgets_take_rejects(u: &UiState):<!wrt> UiRejects = "ext#widgets_take_rejects"
 
+// Dock onbellegi karari (saf): DockReuse yalniz doku varken ve anahtar + palet kaydedilenle ayniyken.
+fun widgets_dock_plan(g: DockGeom, u: &UiState):<> DockPlan = "ext#widgets_dock_plan"
+// Yeniden kurulumdan sonra anahtari ve paleti kaydeder (GL kabugu cagirir).
+fun widgets_dock_mark(g: DockGeom, u: &UiState):<!wrt> void = "ext#widgets_dock_mark"
+// Kenar cubugu, onbellek planiyla (ayar dugmesi ayri cizilir: widgets_render_gear).
+fun widgets_render_dock(gio: !GL_IO | p: DockPlan, u: &UiState):<!exn,!ref,!wrt> void = "ext#widgets_render_dock"
 fun widgets_render(
     gio: !GL_IO | sx: float,
     sy: float,

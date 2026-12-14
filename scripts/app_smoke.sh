@@ -58,6 +58,12 @@
 #      eski fiziksel nokta (943, 65) baska bir hedefe duser (dosya farkli: olcek gercekten uygulandi); her kosu rc=0,
 #      bos stderr (kabul edilen olcek log yazmaz). (s2) xwd varsa: bos tuvalde satir 100/300/500'de soldan ilk farkli
 #      piksel q = 8'de x = 500 (fiziksel dock genisligi 250 * 8 / 4), q = 4'te x = 750.
+#  (k) dock onbellegi (xwd varsa; ui/render_gl.dats widgets_render_dock): pencere 1000x900, her arayuz degisikliginden
+#      sonra goruntu X1, ardindan pencere boyutu gidis-donusu (1001x901 -> 1000x900; dock anahtarindaki yerlesim degisir,
+#      onbellek her zaman yeniden kurulur) sonrasi X2. Iddia: X1 bir onceki X2'den farkli (degisiklik gorunur) ve X1 == X2
+#      bayt bayt (onbellek bayat degil). Degisiklikler: (k4) q = 4'te kaydirici surukleme, ton cubugu, hex alani
+#      duzenleme + yazma + Enter, grup sekmesi, firca listesi kaydirma, ayarlar penceresi acma, dock sola, ayarlar
+#      kapatma; (k8) q = 8'de kaydirici surukleme, ayarlar acma ve Esc ile kapatma. Her kosu rc=0, bos stderr.
 set -u
 
 UBSAN=0
@@ -752,6 +758,76 @@ if command -v xwd > /dev/null 2>&1; then
   fi
 else
   echo "atla (s2) HiDPI dock genisligi piksel denetimi: PATH'te xwd yok (nix-shell -p xdotool xorg.xwd ...)"
+fi
+
+# ---------------------------------------------------------------------------------------------- (k)
+# Dock onbellegi: her degisiklikten sonra X1 (k_<n>a) ve boyut gidis-donusu sonrasi X2 (k_<n>b).
+K_N=0
+K_TAG=""
+k_snap() { sleep 0.6; DISPLAY="$SMOKE_DISPLAY" xwd -id "$1" -silent -out "$WORK/${K_TAG}_$2.xwd" >> "$WORK/xwd.log" 2>&1; }
+k_step() { # k_step W ADIM_ADI: X1, gidis-donus, X2
+  K_N=$((K_N + 1))
+  k_snap "$1" "${K_N}a"
+  XDO windowsize "$1" 1001 901
+  sleep 0.3
+  XDO windowsize "$1" 1000 900
+  k_snap "$1" "${K_N}b"
+  echo "$K_N $2" >> "$WORK/${K_TAG}_steps"
+}
+k_begin() { XDO windowsize "$1" 1000 900; sleep 0.5; K_N=0; : > "$WORK/${K_TAG}_steps"; k_snap "$1" 0b; }
+input_k4() {
+  local w="$1"
+  k_begin "$w"
+  XDO mousemove --window "$w" 860 286; XDO mousedown 1; XDO mousemove --window "$w" 930 286; XDO mouseup 1
+  k_step "$w" "kaydirici surukleme"
+  click "$w" 870 123; k_step "$w" "ton cubugu"
+  click "$w" 830 238; k_step "$w" "hex alani duzenleme"
+  XDO key --window "$w" 1 2 3; k_step "$w" "hex yazma"
+  XDO key --window "$w" Return; k_step "$w" "hex Enter"
+  click "$w" 900 580; k_step "$w" "grup sekmesi"
+  XDO mousemove --window "$w" 870 750; XDO click 5; XDO click 5; k_step "$w" "firca listesi kaydirma"
+  click "$w" 942 22; k_step "$w" "ayarlar acik"
+  click "$w" 625 376; k_step "$w" "dock sola"
+  click "$w" 723 322; k_step "$w" "ayarlar kapali"
+}
+input_k8() {
+  local w="$1"
+  k_begin "$w"
+  XDO mousemove --window "$w" 600 572; XDO mousedown 1; XDO mousemove --window "$w" 700 572; XDO mouseup 1
+  k_step "$w" "q = 8 kaydirici surukleme"
+  click "$w" 884 44; k_step "$w" "q = 8 ayarlar acik"
+  XDO key --window "$w" Escape; k_step "$w" "q = 8 ayarlar kapali (Esc)"
+}
+k_check() { # k_check ETIKET -> 0 iyi
+  local t="$1" n name rc=0 prev
+  while read -r n name; do
+    prev=$((n - 1))
+    if [ ! -s "$WORK/${t}_${n}a.xwd" ] || [ ! -s "$WORK/${t}_${n}b.xwd" ]; then
+      note "$t adim $n ($name): goruntu yok"; rc=1; continue
+    fi
+    cmp -s "$WORK/${t}_${prev}b.xwd" "$WORK/${t}_${n}a.xwd" && { note "$t adim $n ($name): degisiklik gorunmedi"; rc=1; }
+    cmp -s "$WORK/${t}_${n}a.xwd" "$WORK/${t}_${n}b.xwd" \
+      || { note "$t adim $n ($name): goruntu yeniden kurulumdan sonra farkli (onbellek bayat)"; rc=1; }
+  done < "$WORK/${t}_steps"
+  return "$rc"
+}
+if command -v xwd > /dev/null 2>&1; then
+  S_BAD=""
+  K_TAG=k4; s_run k4 96 input_k4
+  K_TAG=k8; s_run k8 192 input_k8
+  k_ok=1
+  [ -z "$S_BAD" ] || { k_ok=0; note "rc/sanitizer:$S_BAD"; }
+  for t in k4 k8; do
+    [ ! -s "$WORK/$t.err" ] || { k_ok=0; note "$t: stderr bos degil"; show_err "$t"; }
+    k_check "$t" || k_ok=0
+  done
+  if [ "$k_ok" -eq 1 ]; then
+    ok "(k) dock onbellegi: $(cat "$WORK/k4_steps" "$WORK/k8_steps" | wc -l) degisiklik (q = 4 ve q = 8) gorunur ve boyut gidis-donusu sonrasi goruntuyle bayt bayt ayni; rc=0, bos stderr"
+  else
+    bad "(k) dock onbellegi piksel denetimi"
+  fi
+else
+  echo "atla (k) dock onbellegi piksel denetimi: PATH'te xwd yok (nix-shell -p xdotool xorg.xwd ...)"
 fi
 
 echo "app_smoke: total=$total fail=$fail"

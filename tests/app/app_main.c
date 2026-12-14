@@ -50,7 +50,8 @@ float app_scale_log_xf(int x, int q);
 #undef DL
 
 static long g_lines;
-#define OUT(...) (g_lines++, printf(__VA_ARGS__))
+static int g_mute; /* dock_checks: iz ciktisina yazilmaz */
+#define OUT(...) (g_mute ? (void)0 : (void)(g_lines++, printf(__VA_ARGS__)))
 
 /* --- Kodlar (app_trace.dats ile ayni) --- */
 enum { K_CONFIGURE, K_CLIENT, K_KEYPRESS, K_KEYRELEASE, K_GENERIC, K_BPRESS, K_BRELEASE, K_MOTION, K_OTHER };
@@ -186,6 +187,89 @@ static void frame(void) {
   apptest_frame(g_b, g_now);
 }
 static void section(const char *s) { OUT("== %s\n", s); }
+
+/* --- Dock onbellegi karari (iz ciktisina yazilmaz): her arayuz degisikliginden sonraki ilk kare yeniden kurar (1),
+ * ardindan gelen kare kopyalar (2); arayuzu degistirmeyen olay (tuval vurusu, ayarlar penceresi, kenar cubugu
+ * kapat/ac) kopyayi bozmaz. 3 = kenar cubugu kapali (dock cizilmez). Kodlar app_trace.dats apptest_dock. */
+int apptest_dock(void *b, double now);
+void apptest_dock_scale(void *b, int q);
+void apptest_dock_pal(void *b, float v);
+static long g_dock_checks, g_dock_fails;
+static void dcheck(const char *what, int want) {
+  int got = apptest_dock(g_b, g_now);
+  g_dock_checks++;
+  if (got != want) {
+    g_dock_fails++;
+    fprintf(stderr, "FAIL dock onbellegi %s: karar %d, beklenen %d\n", what, got, want);
+  }
+}
+/* Degisiklik: once yeniden kurulum, sonra kopya. */
+static void dchange(const char *what) {
+  dcheck(what, 1);
+  dcheck(what, 2);
+}
+static void dock_checks(void) {
+  g_mute = 1;
+  g_b = apptest_new();
+  ev("configure", K_CONFIGURE, 1000, 600, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  dchange("ilk kare");
+  dcheck("bos kare", 2);
+  press(300, 300, 1); /* tuval vurusu */
+  motion(340, 320, H_LEFT);
+  release(340, 320, 1);
+  dcheck("tuval vurusu", 2);
+  press(900, 286, 1); /* BOYUT kaydiricisi */
+  motion(930, 286, H_LEFT);
+  dcheck("kaydirici surukleme (basma + hareket)", 1);
+  motion(950, 286, H_LEFT);
+  dchange("kaydirici surukleme (hareket)");
+  release(950, 286, 1);
+  dcheck("kaydirici birakma", 2);
+  press(870, 123, 1); /* ton cubugu */
+  release(870, 123, 1);
+  dchange("ton cubugu");
+  press(830, 238, 1); /* hex alani: duzenleme */
+  release(830, 238, 1);
+  dchange("hex alani duzenleme");
+  press(300, 300, 3); /* baska yere tiklama: duzenleme biter */
+  release(300, 300, 3);
+  dchange("hex duzenleme birakma");
+  press(900, 580, 1); /* Deevad sekmesi */
+  release(900, 580, 1);
+  dchange("sekme");
+  press(975, 25, 1); /* kenar cubugunu kapat */
+  release(975, 25, 1);
+  dcheck("kenar cubugu kapali", 3);
+  g_now += 1.0;
+  motion(995, 20, H_NONE);
+  press(990, 20, 1); /* yuzen dugme: ac */
+  release(990, 20, 1);
+  dcheck("kenar cubugu yeniden acik (doku gecerli)", 2);
+  press(942, 22, 1); /* ayar dugmesi: ayarlar penceresi */
+  release(942, 22, 1);
+  dcheck("ayarlar acik", 2);
+  press(625, 226, 1); /* PANEL KONUMU: SOL */
+  release(625, 226, 1);
+  dchange("dock sola");
+  press(723, 172, 1); /* KAPAT */
+  release(723, 172, 1);
+  dcheck("ayarlar kapali", 2);
+  ev("configure", K_CONFIGURE, 1000, 900, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  dchange("pencere boyutu");
+  ev("wheel_in_list", K_BPRESS, 125, 750, 5, H_NONE, KEY_OTHER, 0, C_OTHER);
+  dchange("liste kaydirma");
+  apptest_dock_pal(g_b, 0.123f);
+  dchange("palet girdisi");
+  apptest_dock_scale(g_b, 8);
+  dchange("olcek q = 8");
+  ev("configure_narrow", K_CONFIGURE, 300, 400, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  dcheck("dar pencere (dock sigmaz)", 0);
+  dcheck("dar pencere (dock sigmaz)", 0);
+  apptest_free(g_b);
+  g_b = NULL;
+  g_mute = 0;
+  if (g_dock_fails) fprintf(stderr, "FAIL dock onbellegi denetimleri: %ld / %ld\n", g_dock_fails, g_dock_checks);
+}
 
 /* Tek aygit yuvasinin XI2 olaylari: in_list = yeniden tarama aygiti listede (kalem olarak) bulur mu. Yol RouteRescan
    ise BIR tazeleme simule edilir (sayilir); hala bilinmiyorsa yuva Ignored olur ve log satiri sayilir. */
@@ -505,6 +589,7 @@ int main(void) {
   g_b = NULL;
 
   scale_checks();
+  dock_checks();
   fflush(stdout);
   fprintf(stderr, "app_trace lines=%ld\n", g_lines);
   return 0;

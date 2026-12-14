@@ -196,9 +196,10 @@ datatype RenderMode =
 // Cizim duzeni (piksel/izdusum degerleri hesaplanmis): canvas canvas_w x canvas_h'a cizilir (canvas_x, canvas_w,
 // canvas_h, win_w, win_h, ortho_w, ortho_h FIZIKSEL piksel); izdusum glViewport(0, 0, win_w, win_h) + glOrtho(0, ortho_w,
 // ortho_h, 0, -1, 1), ardindan arayuz gecisi icin glScalef(ui_scale, ui_scale, 1) (ui_scale = q / 4; q = 4'te 1).
-// Arayuz degerleri MANTIKSAL pikseldir (fiziksel = mantiksal * ui_scale): kenar cubugu sidebar_x'te sidebar_w (= DOCK_W)
-// genisliginde ve ui_h yuksekliginde, ayar dugmesi gear_x'te, ayarlar penceresi ui_w x ui_h'ye gore, yuzen dugme
-// win_wf'ye gore. sleep_usec: kare sonu uyku (kare hizi).
+// Arayuz degerleri MANTIKSAL pikseldir (fiziksel = mantiksal * ui_scale): kenar cubugu dock.g.sx'te dock.g.sw (= DOCK_W)
+// genisliginde ve ui_h yuksekliginde (dock: onbellek plani ve yerlesim, ui.sats DockPlan; karar saf,
+// widgets_dock_plan), ayar dugmesi gear_x'te, ayarlar penceresi ui_w x ui_h'ye gore, yuzen dugme win_wf'ye gore.
+// sleep_usec: kare sonu uyku (kare hizi).
 typedef FramePlan = @{
     mode = RenderMode,
     canvas_w = int,
@@ -207,8 +208,6 @@ typedef FramePlan = @{
     win_h = int,
     ortho_w = double,
     ortho_h = double,
-    sidebar_x = float,
-    sidebar_w = float,
     win_wf = float,
     now = double,
     sleep_usec = [u:nat] uint(u),
@@ -216,7 +215,8 @@ typedef FramePlan = @{
     gear_x = float,
     ui_scale = float,
     ui_w = int,
-    ui_h = int
+    ui_h = int,
+    dock = DockPlan
 }
 
 fun app_frame_plan(

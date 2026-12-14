@@ -60,4 +60,4 @@ olur); asagidaki "testle sinanan" satirlar aralik iddiasi icindir.
 | `glViewport` (tuval ve pencere) | `p3.screen_extent_try_*`, `p3.screen_pos_try_*` (tamsayi araligi) |
 | pencere `glOrtho(ortho_w, ortho_h)` | tip: pencere boyutu tamsayi (`i2d`, kesin) |
 | tuval arka plani `glClearColor` | alti bg_* alani [0, 1] tumevarimi, yazicilar: ilk deger literal; `hsv_to_rgb` (`k.hsv_to_rgb`; girdiler unit_range denetimli, `k.bg_hsv_drag` ya da mevcut alan); `rgb_of_hex` (`k.bg_rgb_of_hex`); `rgb_to_hsv` (`k.rgb_to_hsv`). Yazici listesi kod okumasi (tests/proofs/ui_bg.c basligi) |
-| UI `glColor*`/`glVertex2f`/`glPointSize` (`render_gl`, sahne komutlari) | konumlar `LocalPx`/`ScreenPos` tamsayi (kesin donusum); renkler tema literalleri ve `k.hsv_to_rgb`; `k.track_sv`; geri kalan testle sinanan (tests/ui altin izi) |
+| UI `glColor*`/`glVertex2f` (`render_gl`, sahne komutlari; yazi parcalari `ui/text_art` uretilmis tablolarindan) | konumlar `LocalPx`/`ScreenPos` tamsayi (kesin donusum); renkler tema literalleri ve `k.hsv_to_rgb`; `k.track_sv`; geri kalan testle sinanan (tests/ui altin izi) |

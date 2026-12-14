@@ -656,3 +656,63 @@ end
 
 implement widgets_dock_hex_key(ch, canvas_ptr, ca, u) =
     if hex_key_core(ch, u) = 2 then set_color_hex(u.hex_val, canvas_ptr, ca, u) else ()
+
+// ===================== Dock onbellegi (saf karar) =====================
+// Anahtar: kenar cubugu sahnesinin okudugu durumun tamami (ui.sats DockKey; palet pal_snapshot_*).
+fn dock_key(g: DockGeom, u: &UiState):<> DockKey =
+    @{
+        sx = g.sx,
+        sh = g.sh,
+        px0 = g.px0,
+        pw = g.pw,
+        ph = g.ph,
+        left = widgets_dock_left(u),
+        group = brush_group_to_int(u.active_group),
+        brush_found = u.active_brush.found,
+        brush_at = u.active_brush.at,
+        scroll = u.brush_scroll,
+        panel_h = u.panel_h,
+        swatch_found = u.active_swatch.found,
+        swatch_at = u.active_swatch.at,
+        cur = @(u.cur_r, u.cur_g, u.cur_b, u.cur_h, u.cur_s, u.cur_v),
+        vals = @(u.val0, u.val1, u.val2, u.val3, u.val4, u.val5, u.val6, u.val7),
+        bg = @(u.bg_r, u.bg_g, u.bg_b),
+        hex_edit = u.hex_edit,
+        hex_dock = u.hex_dock,
+        hex_len = u.hex_len,
+        hex_val = u.hex_val,
+        scale = u.scale
+    }
+
+// Kayan alanlar `=` ile: NaN hic esit degildir (yeniden kurulum; yanlis "ayni" yok).
+fn dock_key_same(a: DockKey, b: DockKey):<> bool =
+    a.sx = b.sx && a.sh = b.sh && a.px0 = b.px0 && a.pw = b.pw && a.ph = b.ph && a.left = b.left
+    && a.group = b.group && a.brush_found = b.brush_found && a.brush_at = b.brush_at && a.scroll = b.scroll
+    && a.panel_h = b.panel_h && a.swatch_found = b.swatch_found && a.swatch_at = b.swatch_at
+    && a.cur.0 = b.cur.0 && a.cur.1 = b.cur.1 && a.cur.2 = b.cur.2 && a.cur.3 = b.cur.3 && a.cur.4 = b.cur.4
+    && a.cur.5 = b.cur.5 && a.vals.0 = b.vals.0 && a.vals.1 = b.vals.1 && a.vals.2 = b.vals.2
+    && a.vals.3 = b.vals.3 && a.vals.4 = b.vals.4 && a.vals.5 = b.vals.5 && a.vals.6 = b.vals.6
+    && a.vals.7 = b.vals.7 && a.bg.0 = b.bg.0 && a.bg.1 = b.bg.1 && a.bg.2 = b.bg.2 && a.hex_edit = b.hex_edit
+    && a.hex_dock = b.hex_dock && a.hex_len = b.hex_len && a.hex_val = b.hex_val && a.scale = b.scale
+
+// Fiziksel dikdortgen pencerenin icinde ve doku tavaninin altinda (aksi halde onbelleksiz cizim).
+fn dock_fits(g: DockGeom):<> bool =
+    g.px0 >= 0 && g.px1 <= g.win_w && g.pw > 0 && g.ph > 0 && g.ph <= DOCK_TEX_MAX
+
+fn dock_cache_of(g: DockGeom, u: &UiState):<> DockCache =
+    if not(dock_fits(g)) then
+        DockDirect()
+    else if u.dock_tex = 0u then
+        DockCreate()
+    else if dock_key_same(dock_key(g, u), u.dock_seen) && pal_snapshot_same(u) then
+        DockReuse()
+    else
+        DockRebuild()
+
+implement widgets_dock_plan(g, u) = @{cache = dock_cache_of(g, u), g = g}
+
+implement widgets_dock_mark(g, u) = let
+    val () = u.dock_seen := dock_key(g, u)
+in
+    pal_snapshot_take(u)
+end

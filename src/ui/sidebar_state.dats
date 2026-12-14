@@ -20,6 +20,7 @@ staload "ui/sidebar_state.sats"
 staload "ui/layout.sats"
 staload "ui/ui.sats"
 staload "sys/nzfloat.sats"
+staload "ui/text_art.sats"
 
 fn f_add(a: float, b: float):<> float = g0float_add_float(a, b)
 
@@ -36,14 +37,14 @@ fn f_clamp(x: float, lo: float, hi: float):<> float = f_max(lo, f_min(hi, x))
 // --- Sidebar Sekme Etiketleri ---
 implement tab_label(g) =
     case+ g of
-    | GroupDieterle() => "DIET"
-    | GroupClassic() => "CLAS"
-    | GroupDeevad() => "DEEV"
-    | GroupFavorites() => "FAV"
-    | GroupRamon() => "RAMO"
-    | GroupExperimental() => "EXPR"
-    | GroupTanda() => "TAND"
-    | GroupKaerhon() => "KAER"
+    | GroupDieterle() => TaDieterle()
+    | GroupClassic() => TaKlasik()
+    | GroupDeevad() => TaDeevad()
+    | GroupFavorites() => TaFavori()
+    | GroupRamon() => TaRamon()
+    | GroupExperimental() => TaDeneysel()
+    | GroupTanda() => TaTanda()
+    | GroupKaerhon() => TaKaerhon()
 
 // --- Kaydirma Listesi Yerlesimi ---
 // Sonuc min(s, m), m = en buyuk kaydirma (liste gorunen satirlardan uzunsa count - vis, sigiyorsa 0). Konum sigiyorsa
@@ -74,16 +75,16 @@ implement scroll_step{c}{v}{s}(s, dy, count, vis) =
 // n1/d1 < n2/d2; bozuk aralik derlenmez), bu yuzden yuzde bolmesinin paydasi (hi - lo) tipte pozitiftir.
 typedef SliderRange = [n1,n2:int][d1,d2:pos | n1 * d2 < n2 * d1] @(FLit(n1, d1), FLit(n2, d2))
 
-fn get_slider_info(i: SliderId, u: &UiState):<> @(string, SettingId, SliderRange, float) =
+fn get_slider_info(i: SliderId, u: &UiState):<> @(TextLabelAny, SettingId, SliderRange, float) =
     case+ i of
-    | SliderSize() => @("SIZE", SetRadiusLogarithmic(), @(FL_m2(), FL_6()), u.val0)
-    | SliderOpaque() => @("OPAQUE", SetOpaque(), @(FL_0(), FL_2()), u.val1)
-    | SliderSharp() => @("SHARP", SetHardness(), @(FL_0(), FL_1()), u.val2)
-    | SliderGrain() => @("GRAIN", SetOffsetByRandom(), @(FL_0(), FL_25()), u.val3)
-    | SliderPigment() => @("PIGMENT", SetPaintMode(), @(FL_0(), FL_1()), u.val4)
-    | SliderSmooth() => @("SMOOTH", SetSlowTracking(), @(FL_0(), FL_10()), u.val5)
-    | SliderPressure() => @("PRESSURE", SetPressureGainLog(), @(FL_m1_8(), FL_1_8()), u.val6)
-    | SliderTwist() => @("TWIST", SetEllipticalDabRatio(), @(FL_1(), FL_10()), u.val7)
+    | SliderSize() => @(TaBoyut(), SetRadiusLogarithmic(), @(FL_m2(), FL_6()), u.val0)
+    | SliderOpaque() => @(TaOpaklik(), SetOpaque(), @(FL_0(), FL_2()), u.val1)
+    | SliderSharp() => @(TaSertlik(), SetHardness(), @(FL_0(), FL_1()), u.val2)
+    | SliderGrain() => @(TaDaginiklik(), SetOffsetByRandom(), @(FL_0(), FL_25()), u.val3)
+    | SliderPigment() => @(TaPigment(), SetPaintMode(), @(FL_0(), FL_1()), u.val4)
+    | SliderSmooth() => @(TaYumusatma(), SetSlowTracking(), @(FL_0(), FL_10()), u.val5)
+    | SliderPressure() => @(TaBaski(), SetPressureGainLog(), @(FL_m1_8(), FL_1_8()), u.val6)
+    | SliderTwist() => @(TaElips(), SetEllipticalDabRatio(), @(FL_1(), FL_10()), u.val7)
 
 implement slider_set_val(i, v, u) = let
 

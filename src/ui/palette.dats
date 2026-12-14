@@ -18,3 +18,22 @@ implement pal_get_color{i}(i, u) = @(pal_get(i, 0, u), pal_get(i, 1, u), pal_get
 // Yazilan kanal degeri [0, 1]'e oturtulur (unitf_clamp: tipli birim kurucu; oturum yuklemesi aralik disini zaten
 // reddeder).
 implement pal_set{i,c}(i, c, v, u) = arrayptr_set_at(u.pal, 3 * i + c, nzf_val(unitf_clamp(v)))
+
+// Olcu 36 - i.
+fun pal_same_from{i:nat | i <= 36} .<36-i>. (i: int(i), u: &UiState):<> bool =
+    if i < 36 then
+        (arrayptr_get_at(u.pal, i) = arrayptr_get_at(u.dock_pal, i)) && pal_same_from(i + 1, u)
+    else
+        true
+
+implement pal_snapshot_same(u) = pal_same_from(0, u)
+
+// Olcu 36 - i.
+fun pal_take_from{i:nat | i <= 36} .<36-i>. (i: int(i), u: &UiState):<!wrt> void =
+    if i < 36 then (
+        arrayptr_set_at(u.dock_pal, i, arrayptr_get_at(u.pal, i));
+        pal_take_from(i + 1, u)
+    ) else
+        ()
+
+implement pal_snapshot_take(u) = pal_take_from(0, u)

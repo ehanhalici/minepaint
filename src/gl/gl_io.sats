@@ -24,7 +24,8 @@ val GL_QUADS: int = "mac#GL_QUADS"
 val GL_QUAD_STRIP: int = "mac#GL_QUAD_STRIP"
 val GL_LINE_LOOP: int = "mac#GL_LINE_LOOP"
 val GL_TRIANGLE_FAN: int = "mac#GL_TRIANGLE_FAN"
-val GL_POINTS: int = "mac#GL_POINTS"
+val GL_TRIANGLES: int = "mac#GL_TRIANGLES"
+val GL_TRIANGLE_STRIP: int = "mac#GL_TRIANGLE_STRIP"
 val GL_PROJECTION: int = "mac#GL_PROJECTION"
 val GL_MODELVIEW: int = "mac#GL_MODELVIEW"
 val GL_DEPTH_TEST: int = "mac#GL_DEPTH_TEST"
@@ -33,6 +34,8 @@ val GL_ONE: int = "mac#GL_ONE"
 val GL_TEXTURE_WRAP_S: int = "mac#GL_TEXTURE_WRAP_S"
 val GL_TEXTURE_WRAP_T: int = "mac#GL_TEXTURE_WRAP_T"
 val GL_CLAMP_TO_EDGE: int = "mac#GL_CLAMP_TO_EDGE"
+val GL_NEAREST: int = "mac#GL_NEAREST"
+val GL_RGB: int = "mac#GL_RGB"
 
 fun glBegin(pf: !GL_IO | mode: int):<!exn,!ref,!wrt> void = "mac#glBegin"
 fun glBindFramebuffer(
@@ -93,7 +96,6 @@ fun glOrtho(
     n: double,
     f: double
 ):<!exn,!ref,!wrt> void = "mac#glOrtho"
-fun glPointSize(pf: !GL_IO | sz: float):<!exn,!ref,!wrt> void = "mac#glPointSize"
 fun glPopMatrix(pf: !GL_IO | ):<!exn,!ref,!wrt> void = "mac#glPopMatrix"
 fun glPushMatrix(pf: !GL_IO | ):<!exn,!ref,!wrt> void = "mac#glPushMatrix"
 fun glRotatef(

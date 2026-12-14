@@ -10,7 +10,8 @@
 # 2. Yerlesim testi (tests/ui/layout_test.dats): GL'siz. Yorumlayici birimi (src/ui/render_gl.dats) ve sahte GL
 #    BAGLANMAZ; saf sahnenin imleci (ui/scene.sats SceneCur) test icinde GL'siz cekilir. Isabet testi <-> cizim uyumu: her widget'in
 #    cizilen dikdortgeninin icindeki noktalar o widget'a isabet eder; sahnedeki dolgu komutlari yerlesim
-#    islevlerinin dikdortgenleriyle aynidir; glif katlamasi font tablosuyla tutarlidir.
+#    islevlerinin dikdortgenleriyle aynidir; her yazi (ui/text_art vektor parcalari) komut cercevesine uyar ve
+#    kutusuna sigar.
 #
 # UI_TRACE_OUT=<dosya> izin kopyasini birakir. `--print` altin degeri yazar (yalniz bilerek davranis degisikliginde).
 # UI_TEST_SANITIZE (ya da RUNTIME_TEST_SANITIZE): ek derleme/baglama bayraklari (CMake ui_tests hedefi).
@@ -71,7 +72,7 @@ compile_ats() {   # $1 = .dats; C yolunu CFILE'a yazar, dynload adini $WORK/dl_<
   return 0
 }
 
-for u in "${BASE_UNITS[@]}" "${UI_UNITS[@]}" tests/ui/ui_trace.dats tests/ui/layout_test.dats; do
+for u in "${BASE_UNITS[@]}" "${UI_UNITS[@]}" src/gl/gl.dats tests/ui/ui_trace.dats tests/ui/layout_test.dats; do
   [ -f "$u" ] || continue
   compile_ats "$u" || exit 1
 done
@@ -86,7 +87,8 @@ dl_header() {   # $1 = cikti, kalan = birimler
 }
 
 # --- 1. GL izi ---
-TRACE_UNITS=("${BASE_UNITS[@]}" "${UI_UNITS[@]}" tests/ui/ui_trace.dats)
+# gl/gl.dats: tekil GL nesne sarmalayicilari (render_gl.dats dock onbellegi gl_gen_texture).
+TRACE_UNITS=("${BASE_UNITS[@]}" "${UI_UNITS[@]}" src/gl/gl.dats tests/ui/ui_trace.dats)
 mkdir -p "$WORK/trace"
 dl_header "$WORK/trace/ui_dl.h" "${TRACE_UNITS[@]}"
 CS=()

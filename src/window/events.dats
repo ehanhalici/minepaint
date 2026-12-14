@@ -439,7 +439,7 @@ end
 fn render_overlay(gio: !GL_IO | p: FramePlan, u: &UiState):<!exn,!ref,!wrt> void =
     case+ p.mode of
     | RenderWithSidebar() => (
-            widgets_render(gio | p.sidebar_x, 0.0f, p.sidebar_w, p.ui_h, u);
+            widgets_render_dock(gio | p.dock, u);
             widgets_render_gear(gio | p.gear_x, u)
         )
     | RenderFloatingToggle() => widgets_render_floating_toggle(gio | p.win_wf, p.now, u)

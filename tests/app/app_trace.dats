@@ -18,6 +18,8 @@ staload "window/input.sats"
 staload "canvas/canvas_id.sats"
 staload "canvas/canvas.sats"
 staload "ui/ui.sats"
+staload "ui/palette.sats"
+staload "ui/sidebar_state.sats"
 staload "window/step_pure.sats"
 staload "x11/xi2_pure.sats"
 
@@ -316,12 +318,66 @@ implement apptest_scale_frame(q) =
         val+ @APPBOX(t) = b
         val () = widgets_set_ui_scale(t.ui, q)
         val f = app_frame_plan(t.model, @{kind = 6, body = 1.0}, t.ui)
-        val () = appscale_frame(f.canvas_w, f.canvas_x, f.sidebar_x, f.sidebar_w, f.win_wf, f.gear_x, f.ui_scale, f.ui_w, f.ui_h)
+        val () = appscale_frame(f.canvas_w, f.canvas_x, f.dock.g.sx, f.dock.g.sw, f.win_wf, f.gear_x, f.ui_scale, f.ui_w, f.ui_h)
         prval () = fold@(b)
     in
         apptest_free(b)
     end else
         ()
+
+// --- Dock onbellegi karari (iz ciktisina yazilmaz; app_main.c dock_checks) ---
+// Kare plani: 0 DockDirect, 1 DockCreate / DockRebuild, 2 DockReuse, 3 kenar cubugu kapali (dock cizilmez). Yeniden kurulumda GL
+// kabugunun (ui/render_gl.dats widgets_render_dock) saf yarisi taklit edilir: widgets_render'in yerlesim oturtmasi
+// (panel_layout_try), doku adi (1, kaydedici yok) ve anahtarin kaydi (widgets_dock_mark).
+extern fun apptest_dock(b: !AppBox, now: double): int = "ext#apptest_dock"
+
+implement apptest_dock(b, now) = let
+    val+ @APPBOX(t) = b
+    val f = app_frame_plan(t.model, @{kind = 6, body = now}, t.ui)
+    val shown = (
+        case+ f.mode of
+        | RenderWithSidebar() => true
+        | RenderFloatingToggle() => false
+    ): bool
+    val code = (
+        case+ f.dock.cache of
+        | DockDirect() => 0
+        | DockCreate() => 1
+        | DockRebuild() => 1
+        | DockReuse() => 2
+    ): int
+    val () =
+        if shown && code = 1 then let
+            val _fit = panel_layout_try(f.dock.g.sh, t.ui)
+            val () = t.ui.dock_tex := 1u
+        in
+            widgets_dock_mark(f.dock.g, t.ui)
+        end
+    prval () = fold@(b)
+in
+    if shown then code else 3
+end
+
+// Dogrudan durum degisiklikleri (olay yolu olmayanlar): olcek q ve palet girdisi 0 (kirmizi kanal).
+extern fun apptest_dock_scale{q:int}(b: !AppBox, q: int(q)): void = "ext#apptest_dock_scale"
+
+implement apptest_dock_scale(b, q) = let
+    val+ @APPBOX(t) = b
+    val () = if (q >= 4) * (q <= 12) then widgets_set_ui_scale(t.ui, q)
+    prval () = fold@(b)
+in
+    ()
+end
+
+extern fun apptest_dock_pal(b: !AppBox, v: float): void = "ext#apptest_dock_pal"
+
+implement apptest_dock_pal(b, v) = let
+    val+ @APPBOX(t) = b
+    val () = pal_set(0, 0, v, t.ui)
+    prval () = fold@(b)
+in
+    ()
+end
 
 // Girdi durumuna XI2 kabugunun yazacagi basinci yazar (kalem ya da silgi ucu).
 extern fun apptest_tool(b: !AppBox, eraser: int, p: float, now: double): void = "ext#apptest_tool"
@@ -370,8 +426,8 @@ implement apptest_frame(b, now) = let
         f.win_h,
         f.ortho_w,
         f.ortho_h,
-        f.sidebar_x,
-        f.sidebar_w,
+        f.dock.g.sx,
+        f.dock.g.sw,
         f.win_wf,
         f.now,
         f.sleep_usec,

@@ -251,7 +251,7 @@ RED_ZONE = 128      # en icteki (yaprak) islevin rsp altinda kullanabildigi alan
 # (bayat) satir ihlaldir.
 ALLOC_SITES = {
     # Cagri zinciri (--yigin-ozet "cagiranlar"): main -> ui_init -> {brush_arena_new, canvas_arena_new} ->
-    # run_window -> {ui_state_new, window_create_and_run -> app_create ... app_assemble, run_app}. Hepsi olay dongusu
+    # run_window -> {ui_state_new (pal_new), window_create_and_run -> app_create ... app_assemble, run_app}. Hepsi olay dongusu
     # (app_drive -> app_step, T006) baslamadan once BIR kez; serbest birakma kapanista (*_free / ~ / app_destroy).
     "src/draw_engine/brush.dats:brush_arena_new": "firca arenasi kutusu ve dizileri; ui_init, bir kez",
     "src/draw_engine/mapping.dats:mapping_arena_new": "egri (mapping) arenasi dizisi; yalniz brush_arena_new",
@@ -259,7 +259,8 @@ ALLOC_SITES = {
     "src/canvas/canvas.dats:canvas_arena_new": "canvas arenasi kutusu ve dizileri; ui_init, bir kez",
     "src/canvas/layer.dats:layer_arena_new": "katman/tile arenasi; yalniz canvas_arena_new",
     "src/canvas/history_pure.dats:hist_new": "geri al defteri kutusu ve dizileri; yalniz canvas_arena_new",
-    "src/ui/state.dats:ui_state_new": "UiState kutusu ve dizileri; run_window, bir kez",
+    "src/ui/state.dats:pal_new": "UiState paleti ve dock onbellegi palet kopyasi (36 float); yalniz ui_state_new "
+                                 "(run_window, bir kez)",
     "src/sys/libc.dats:text_new": "Text(n) tamponu (array_ptr_alloc); cagiranlar yalniz ui_state_new, xi2_state_new, "
                                   "session_bufs_new (bu tablodaki kuruculardan ya da run_app'ten bir kez) ve "
                                   "load_ui_scale (run_app'te dongu oncesi bir kez; gecici, hemen birakilir)",

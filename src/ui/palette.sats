@@ -15,3 +15,8 @@ fun pal_set{i,c:nat | i < 12; c < 3}(
     v: float,
     u: &UiState
 ):<!wrt> void = "ext#pal_set"
+
+// Dock onbellegi (ui.sats DockKey): paletin kaydedilen kopyayla (UiState.dock_pal) ayni olmasi ve kopyalanmasi.
+// Esitlik kayan `=`: NaN hic esit degildir (o zaman dock her kare yeniden kurulur; yanlis "ayni" yok).
+fun pal_snapshot_same(u: &UiState):<> bool = "ext#pal_snapshot_same"
+fun pal_snapshot_take(u: &UiState):<!wrt> void = "ext#pal_snapshot_take"

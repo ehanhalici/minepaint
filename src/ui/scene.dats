@@ -1,8 +1,9 @@
 // src/ui/scene.dats
 // Kenar cubugu sahnesi (SAF, etki tipiyle; yuz ui/scene.sats): her islev `:<>` ya da `:<!wrt>`'dir. Sahne bir imlectir
 // (kucuk indeksli SceneCur + kabugun odunc verdigi yuk SceneData): blok acilisi (open_*) blogun yerlesimini bir kez
-// hesaplayip yuke yazar ve metin bloklarinda dizeyi arayuz durumunun metin tamponuna kopyalar; komut (cmd_at) imlecin konumundan O(1) hesaplanir; settle imleci bir sonraki komuta (bos
-// blok ve bos glif konumu atlanarak) ya da sona tasir. Geometri yalniz layout.sats islevlerinden gelir; isabet
+// hesaplayip yuke yazar (dinamik yazida hex / deger metnini arayuz durumunun metin tamponuna bicimler); komut (cmd_at)
+// imlecin konumundan O(1) hesaplanir; settle imleci bir sonraki komuta (bos blok ve yazi parcalarinin bos konumlari
+// atlanarak) ya da sona tasir. Ekranda yazi yoktur: her metin ui/text_art'in vektor parcalaridir (ucgen + kenar seridi). Geometri yalniz layout.sats islevlerinden gelir; isabet
 // testleri ayni islevleri kullanir. Sayisal ifadeler ve komut sirasi refactor oncesi GL cagri dizisiyle bit duzeyinde
 // aynidir (tests/ui GL izi).
 #define ATS_DYNLOADFLAG 0
@@ -26,7 +27,7 @@ staload "ui/state.sats"
 staload "ui/palette.sats"
 staload "ui/sidebar_state.sats"
 staload "ui/layout.sats"
-staload "ui/font.sats"
+staload "ui/text_art.sats"
 staload "ui/scene.sats"
 staload "sys/nzfloat.sats"
 
@@ -37,14 +38,12 @@ fn cmd_at(t: CmdTag, p: Prim, x0: float, y0: float):<> DrawCmd =
     @{tag = t, prim = p, x0 = x0, y0 = y0, x1 = 0.0f, y1 = 0.0f, r = 0.0f, g = 0.0f, b = 0.0f, a = 0.0f}
 
 fn cmd_rgba(t: CmdTag, r: float, g: float, b: float, a: float):<> DrawCmd =
-    @{tag = t, prim = PrimPoints(), x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f, r = r, g = g, b = b, a = a}
+    @{tag = t, prim = PrimQuads(), x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f, r = r, g = g, b = b, a = a}
 
-implement cmd_state2d() = cmd_at(CmdState2D(), PrimPoints(), 0.0f, 0.0f)
-
-implement cmd_point_size(s) = cmd_at(CmdPointSize(), PrimPoints(), s, 0.0f)
+implement cmd_state2d() = cmd_at(CmdState2D(), PrimQuads(), 0.0f, 0.0f)
 
 fn quad(t: CmdTag, rc: Rect, r: float, g: float, b: float, a: float):<> DrawCmd = @{
-    tag = t, prim = PrimPoints(), x0 = rc.x, y0 = rc.y,
+    tag = t, prim = PrimQuads(), x0 = rc.x, y0 = rc.y,
     x1 = g0float_add_float(rc.x, rc.w), y1 = g0float_add_float(rc.y, rc.h), r = r, g = g, b = b, a = a
 }
 
@@ -52,25 +51,27 @@ implement cmd_fill(rc, r, g, b, a) = quad(CmdFill(), rc, r, g, b, a)
 
 implement cmd_frame(rc, r, g, b, a) = quad(CmdFrame(), rc, r, g, b, a)
 
-// Nokta ilkeli (metin): nokta boyu x0'da tasinir (yorumlayici glBegin'den once glPointSize'a verir); boyut glif
-// olcegine esittir, boylece 1 piksel olcekte tam kare noktalar bitisik durur.
-fn begin_points(size: float):<> DrawCmd = cmd_at(CmdBegin(), PrimPoints(), size, 0.0f)
-
 implement cmd_begin(p) = cmd_at(CmdBegin(), p, 0.0f, 0.0f)
 
 implement cmd_color3(r, g, b) = cmd_rgba(CmdColor3(), r, g, b, 0.0f)
 
 implement cmd_color4(r, g, b, a) = cmd_rgba(CmdColor4(), r, g, b, a)
 
-implement cmd_vertex(x, y) = cmd_at(CmdVertex(), PrimPoints(), x, y)
+implement cmd_vertex(x, y) = cmd_at(CmdVertex(), PrimQuads(), x, y)
 
-implement cmd_end() = cmd_at(CmdEnd(), PrimPoints(), 0.0f, 0.0f)
+implement cmd_vertex_c(x, y, r, g, b, a) =
+    @{tag = CmdVertexC(), prim = PrimQuads(), x0 = x, y0 = y, x1 = 0.0f, y1 = 0.0f, r = r, g = g, b = b, a = a}
+
+implement cmd_end() = cmd_at(CmdEnd(), PrimQuads(), 0.0f, 0.0f)
+
+implement cmd_tex_on() = cmd_at(CmdTexOn(), PrimQuads(), 0.0f, 0.0f)
+
+implement cmd_vertex_t(x, y, s, t) =
+    @{tag = CmdVertexT(), prim = PrimQuads(), x0 = x, y0 = y, x1 = 0.0f, y1 = 0.0f, r = s, g = t, b = 0.0f, a = 0.0f}
 
 // ===================== Blok kuruculari =====================
 
 fn rect0():<> Rect = @{x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f}
-
-fn glyph_none():<> Glyph = @{ok = false, c0 = 0, c1 = 0, c2 = 0, c3 = 0, c4 = 0}
 
 fn bk_make(
     k: BlockKind,
@@ -94,14 +95,18 @@ fn tx_none():<> SceneText =
     @{
         x = 0.0f,
         y = 0.0f,
-        scale = 0.0f,
         r = 0.0f,
         g = 0.0f,
         b = 0.0f,
-        adv = 0.0f,
+        hw = 0.0f,
         cx = 0.0f,
+        cy = 0.0f,
         ci = 0,
-        glyph = glyph_none()
+        pc = piece_blank(),
+        plen = 0,
+        adv = 0.0f,
+        src = RunLabel(),
+        lbl = label_at(0)
     }
 
 // Acilmis blok (p = 0): blok g ya da (firca listesi bittiginde) son; son disinda uzunluk en cok SCENE_LMAX.
@@ -127,177 +132,149 @@ end
 fn cur_end():<> SceneCurAt(SCENE_NB, 0, 0) =
     @{g = SCENE_NB, p = 0, l = 0, txt = false, tcap = UI_TEXT_CAP, tlen = 0}
 
-// Metin blogu: n karakter (tampon kapasitesi cap) -> 3 + 35 n konum; yuke metin durumu yazilir (ilk karakterin glifi
-// `first`, cx = x).
-fn cur_text{g:nat | g < SCENE_NB}{n,c:nat | n < c; c == UI_TEXT_CAP || c == UI_VALUE_CAP}(
-    g: int(g),
-    cap: int(c),
-    n: int(n),
-    first: Glyph,
-    x: float,
-    y: float,
-    scale: float,
-    r: float,
-    gg: float,
-    b: float,
-    d: &SceneData
-):<!wrt> SceneCurAt(g, 0, 3 + SCENE_GLYPH_SPAN * n) = let
-    val () = d.tx := @{
-        x = x,
-        y = y,
-        scale = scale,
-        r = r,
-        g = gg,
-        b = b,
-        adv = text_advance(scale),
-        cx = x,
-        ci = 0,
-        glyph = first
-    }
+// ===================== Yazi: vektor parcalar =====================
+// Ekranda yazi motoru yoktur: her metin derleme zamaninda Noto Sans'tan uretilmis parcalarin (ui/text_art.sats)
+// ucgenleri ve kenar seritleridir. Sabit etiket parca tablosundan (kalem + kerning ofsetleri), dinamik metin (kaydirici
+// degeri "%.2f", hex alani) tampon baytlarindan glif glif dizilir. Tablo degerleri ART_OFF ofsetlidir (ArtCoord).
+
+typedef Ink = @(float, float, float)
+
+// Kenar seridinin yari genisligi: serit 1 fiziksel piksel = 4 / q mantiksal pikseldir; yarisi 2 / q, normal birimi
+// (8192) basina 1 / (4096 q). Dolgu ic kenari (kose - normal * yarim), serit ic kenardan (alfa 1) dis kenara
+// (kose + normal * yarim, alfa 0) gider: gercek kontur seridin ortasindadir.
+fn strip_hw(q: ScaleQ):<> float = nzf_div(1.0f, posf_of_pos(4096 * q))
+
+// Parcanin i. kosesi, normal boyunca f kadar kaydirilmis: (ox, oy) + kose / 16 + normal * f.
+fn piece_point{t,c,v:nat}(pc: TextPiece(t, c, v), i: natLt(v), ox: float, oy: float, f: float):<> @(float, float) = let
+    val @(xy, nr) = piece_vtx(pc, i)
+    val px = xy / 32768
+    val py = xy mod 32768
+    val nx = nr / 32768
+    val ny = nr mod 32768
 in
-    @{g = g, p = 0, l = 3 + SCENE_GLYPH_SPAN * n, txt = true, tcap = cap, tlen = n}
+    @(
+        ox + int2float_exact(px - 16384) * 0.0625f + int2float_exact(nx - 8192) * f,
+        oy + int2float_exact(py - 16384) * 0.0625f + int2float_exact(ny - 8192) * f
+    )
 end
 
-// ===================== Metin =====================
-
-// C dizesi (`string`) dogrudan indekslenmez: once arayuz durumunun sahipli metin tamponuna (u.txt, UI_TEXT_CAP bayt;
-// kare basina tahsis yok) kopyalanir, cizim sinirli text_len/text_at okumasiyla yapilir (G09: calisma zamani indeks
-// kapisi yok). Tampona sigmayan dize (UI_TEXT_CAP - 1 bayttan uzun; katalogda yok) kesilmis cizilir ve
-// UiRejects.text_clip ile raporlanir; bicimleme hatasi (~1) tamponu bos muhurler (bos metin).
-fn note_text_clip(u: &UiState):<!wrt> void = let
-    val rj = u.rejects
+// Dolgu ucgeninin k. kosesi (ic kenar).
+fn piece_fill_cmd{t,c,v:nat}(pc: TextPiece(t, c, v), k: natLt(3 * t), tx: &SceneText):<> DrawCmd = let
+    val @(x, y) = piece_point(pc, piece_tri_v(pc, k), tx.cx, tx.cy, ~tx.hw)
 in
-    u.rejects := @{panel_size = rj.panel_size, wheel_input = rj.wheel_input, text_clip = true}
+    cmd_vertex(x, y)
 end
 
-fn load_string(s: string, u: &UiState):<!wrt> void = let
-    val w = mp_format_path(u.txt, UI_TEXT_CAP, s, "")
+// Kontur seridinin e. elemani (kose a + e / 2; cift e ic kenar alfa 1, tek e dis kenar alfa 0).
+fn strip_vtx_cmd{t,c,v:nat | v <= TEXT_PIECE_SPAN}{a,e:nat | a + e / 2 < v}(
+    pc: TextPiece(t, c, v),
+    a: int(a),
+    e: int(e),
+    tx: &SceneText
+):<> DrawCmd = let
+    val @(f, al) = (if e mod 2 = 0 then @(~tx.hw, 1.0f) else @(tx.hw, 0.0f)): @(float, float)
+    val @(x, y) = piece_point(pc, a + e / 2, tx.cx, tx.cy, f)
 in
-    if w >= UI_TEXT_CAP then note_text_clip(u)
+    cmd_vertex_c(x, y, tx.r, tx.g, tx.b, al)
 end
 
-// "%.2f" tampona sigmazsa snprintf keser ve tampon muhurlenir: true = kesildi (cagiran UiRejects.text_clip'e yazar,
-// kabuk karede bir kez loglar; load_string ile ayni ret). Bicimleme hatasi (~1) tamponu bos muhurler, kesme degildir.
-fn format_slider_val{n:pos}(buf: !Text(n), sz: int(n), v: float):<!wrt> bool =
-    mp_snprintf_f(buf, sz, "%.2f", g0float2float_float_double(v)) >= sz
-
-// Dize blogu: dize u.txt'ye kopyalanir (blok acilisinda, komut sirasiyla), sonra blok u.txt'yi okur.
-fn open_string{g:nat | g < SCENE_NB}(
-    g: int(g),
-    x: float,
-    y: float,
-    scale: float,
-    s: string,
-    r: float,
-    gg: float,
-    b: float,
-    d: &SceneData,
-    u: &UiState
-):<!wrt> [l:nat | l <= SCENE_LMAX] SceneCurAt(g, 0, l) = let
-    val () = load_string(s, u)
-    val n = text_len(u.txt, UI_TEXT_CAP)
-    val first = glyph_columns(char2u2int0(text_at(u.txt, 0)))
+// Kontur j'nin blogu (kose araligi [a, b), n = b - a): 0 serit basi, 1..2n kose cifti, 2n + 1..2n + 2 ilk kose
+// (kapanis), 2n + 3 son.
+fn contour_cmd{t,c,v:nat | v <= TEXT_PIECE_SPAN}{o:int}(pc: TextPiece(t, c, v), j: natLt(c), off: int(o), tx: &SceneText):<> DrawCmd = let
+    val @(a, b) = piece_contour(pc, j)
+    val n = b - a
 in
-    cur_text(g, UI_TEXT_CAP, n, first, x, y, scale, r, gg, b, d)
+    if off <= 0 then
+        cmd_begin(PrimTriangleStrip())
+    else if off <= 2 * n then
+        strip_vtx_cmd(pc, a, off - 1, tx)
+    else if off <= 2 * n + 2 then
+        strip_vtx_cmd(pc, a, off - 1 - 2 * n, tx)
+    else
+        cmd_end()
 end
 
-// Kaydirici deger metni (u.vtxt: UI_VALUE_CAP bayt, eski 16 baytlik kesmeyle ayni).
-fn open_value{g:nat | g < SCENE_NB}(
-    g: int(g),
-    x: float,
-    y: float,
-    value: float,
-    d: &SceneData,
-    u: &UiState
-):<!wrt> [l:nat | l <= SCENE_LMAX] SceneCurAt(g, 0, l) = let
-    val clipped = format_slider_val(u.vtxt, UI_VALUE_CAP, value)
-    val () = if clipped then note_text_clip(u)
-    val n = text_len(u.vtxt, UI_VALUE_CAP)
-    val first = glyph_columns(char2u2int0(text_at(u.vtxt, 0)))
+// Kontur j'nin parca blogundaki ilk konumu: dolgudan (3 + 3 t) sonra onceki konturlarin bloklari (2 kose + 4).
+fn contour_base{t,c,v:nat | 3 + 3 * t + 2 * v + 4 * c <= TEXT_PIECE_SPAN}(pc: TextPiece(t, c, v), j: natLt(c)):<> int = let
+    val @(a, _) = piece_contour(pc, j)
 in
-    cur_text(g, UI_VALUE_CAP, n, first, x, y, 2.0f, 0.6f, 0.6f, 0.65f, d)
+    3 + 3 * piece_ntri(pc) + 2 * a + 4 * j
 end
 
-// Karakter i'nin glifi (i < n < cap; cap tamponu secer).
-fn glyph_in{n,c,i:nat | i < n; n < c; c == UI_TEXT_CAP || c == UI_VALUE_CAP}(
+// k konumunu iceren kontur: blogu k'dan once baslayan en buyuk j (j azalarak aranir; kontur sayisi kucuk).
+fun contour_of{t,c,v:nat | 3 + 3 * t + 2 * v + 4 * c <= TEXT_PIECE_SPAN}{j:nat | j < c} .<j>. (
+    pc: TextPiece(t, c, v),
+    k: int,
+    j: int(j)
+):<> natLt(c) =
+    if j = 0 then 0 else if contour_base(pc, j) <= k then j else contour_of(pc, k, j - 1)
+
+// Parca blogunun k. komutu (k < piece_len = 3 + 3 t + 2 v + 4 c): renk, ucgen basi, 3 t dolgu kosesi, son, kontur
+// bloklari.
+fn piece_cmd{t,c,v:nat | 3 + 3 * t + 2 * v + 4 * c <= TEXT_PIECE_SPAN; 0 < c}{k:nat | k < TEXT_PIECE_SPAN}(
+    pc: TextPiece(t, c, v),
+    k: int(k),
+    tx: &SceneText
+):<> DrawCmd = let
+    val f0 = 2 + 3 * piece_ntri(pc)
+in
+    if k = 0 then
+        cmd_color4(tx.r, tx.g, tx.b, 1.0f)
+    else if k = 1 then
+        cmd_begin(PrimTriangles())
+    else if k < f0 then
+        piece_fill_cmd(pc, k - 2, tx)
+    else if k = f0 then
+        cmd_end()
+    else let
+        val j = contour_of(pc, k, piece_ncontour(pc) - 1)
+        val @(a, _) = piece_contour(pc, j)
+    in
+        contour_cmd(pc, j, k - (f0 + 1 + 2 * a + 4 * j), tx)
+    end
+end
+
+// Dinamik tamponun i. bayti (cap tamponu secer).
+fn buf_byte{n,c,i:nat | i < n; n < c; c == UI_TEXT_CAP || c == UI_VALUE_CAP}(
     cap: int(c),
     n: int(n),
     i: int(i),
     u: &UiState
-):<> Glyph =
+):<> int =
     if cap = UI_TEXT_CAP then
-        glyph_columns(char2u2int0(text_at(u.txt, i)))
+        char2u2int0(text_at(u.txt, i))
     else
-        glyph_columns(char2u2int0(text_at(u.vtxt, i)))
+        char2u2int0(text_at(u.vtxt, i))
 
-// Glif sutunu col'un bit maskesi.
-fn glyph_col{c:nat | c < 5}(gl: Glyph, col: int(c)):<> GlyphCol =
-    if col = 0 then
-        gl.c0
-    else if col = 1 then
-        gl.c1
-    else if col = 2 then
-        gl.c2
-    else if col = 3 then
-        gl.c3
-    else
-        gl.c4
-
-// bits / 2^satir (sabit pozitif bolen; sonuc dogal).
-fn row_shift{b:nat}{r:nat | r < 7}(bits: int(b), row: int(r)):<> [x:nat] int(x) =
-    if row = 0 then
-        bits
-    else if row = 1 then
-        bits / 2
-    else if row = 2 then
-        bits / 4
-    else if row = 3 then
-        bits / 8
-    else if row = 4 then
-        bits / 16
-    else if row = 5 then
-        bits / 32
-    else
-        bits / 64
-
-// Glif konumu k (sutun k / 7, satir k mod 7; sutun maskesi tipte [0, 128)): bit kurulu mu.
-fn glyph_bit{k:nat | k < SCENE_GLYPH_SPAN}(gl: Glyph, k: int(k)):<> bool = let
-    val col = k / 7
-    val row = k - 7 * col
-    val bits = glyph_col(gl, col)
+// Etiketin i. parcasi: koken etiket kokenine gore tablodan. i imlecin parca indeksidir (tlen = label_n, acilista);
+// karsilastirma yalniz indeksi tipte etiketin parca sayisina baglar.
+fn label_load{i:nat}(i: int(i), tx: &SceneText):<!wrt> void = let
+    val l = tx.lbl
 in
-    row_shift(bits, row) mod 2 != 0
+    if i < label_n(l) then let
+        val @(pc, dx, dy) = label_piece(l, i)
+        val () = tx.cx := tx.x + int2float_exact(dx - ART_OFF) * 0.0625f
+        val () = tx.cy := tx.y + int2float_exact(dy - ART_OFF) * 0.0625f
+        val () = tx.pc := pc
+    in
+        tx.plen := piece_len(pc)
+    end else
+        tx.plen := 0
 end
 
-// k0'dan itibaren kurulu ilk glif biti; yoksa 35 (karakterin sonu). Glifi olmayan bayt nokta vermez.
-fn next_bit{k0:nat | k0 < SCENE_GLYPH_SPAN}(
-    gl: Glyph,
-    k0: int(k0)
-):<> [k:int | k0 <= k; k <= SCENE_GLYPH_SPAN] int(k) = let
-    fun loop{k:int | k0 <= k; k <= SCENE_GLYPH_SPAN} .<SCENE_GLYPH_SPAN-k>. (
-        k: int(k)
-    ):<> [k2:int | k0 <= k2; k2 <= SCENE_GLYPH_SPAN] int(k2) =
-        if k < SCENE_GLYPH_SPAN then
-            if glyph_bit(gl, k) then k else loop(k + 1)
-        else
-            k
+// Tamponun bayti: glif (kokeni onceki glifin kokeni + ilerlemesi). Glifi olmayan bayt bos parcadir (cizilmez, yer
+// kaplamaz).
+fn buf_load(b: int, tx: &SceneText):<!wrt> void = let
+    val @(ok, pc, adv) = glyph_of_byte(b)
+    val () = tx.cx := tx.cx + tx.adv
+    val () = tx.pc := pc
+    val () = tx.adv := int2float_exact(adv - ART_OFF) * 0.0625f
 in
-    if gl.ok then loop(k0) else SCENE_GLYPH_SPAN
+    if ok then tx.plen := piece_len(pc) else tx.plen := 0
 end
 
-// Glif konumu q (karakter q / 35, sutun, satir): (cx + sutun * olcek, y + satir * olcek) noktasi; cx eski dongunun
-// karakter basina `cur_x + ilerleme` toplamidir.
-fn glyph_cmd{q:nat | q < SCENE_LMAX}(tx: &SceneText, q: int(q)):<> DrawCmd = let
-    val i = q / SCENE_GLYPH_SPAN
-    val k = q - SCENE_GLYPH_SPAN * i
-    val col = k / 7
-    val row = k - 7 * col
-in
-    cmd_vertex(tx.cx + int2float_exact(col) * tx.scale, tx.y + int2float_exact(row) * tx.scale)
-end
-
-// Karakter i'ye girerken (i = ci + 1): x ilerlemesi eklenir, glif yuklenir (yukte yerinde).
-fn char_enter{n,c,i:nat | i < n; n < c; c == UI_TEXT_CAP || c == UI_VALUE_CAP}(
+// Parca i'ye girerken (i != ci): parca yuklenir (yukte yerinde). Dizi acilisinda ci = n (gecersiz indeks).
+fn piece_enter{n,c,i:nat | i < n; n < c; c == UI_TEXT_CAP || c == UI_VALUE_CAP}(
     cap: int(c),
     n: int(n),
     i: int(i),
@@ -305,11 +282,113 @@ fn char_enter{n,c,i:nat | i < n; n < c; c == UI_TEXT_CAP || c == UI_VALUE_CAP}(
     u: &UiState
 ):<!wrt> void =
     if i != tx.ci then let
-        val () = tx.cx := tx.cx + tx.adv
         val () = tx.ci := i
     in
-        tx.glyph := glyph_in(cap, n, i, u)
+        case+ tx.src of
+        | RunLabel() => label_load(i, tx)
+        | RunBuf() => buf_load(buf_byte(cap, n, i, u), tx)
     end
+
+// Yazi dizisi: n parca (tamponda cap kapasite; etikette UI_TEXT_CAP) -> TEXT_PIECE_SPAN * n konum; ilk parca yuklenir.
+// Koken (x, y): sol kenar ve taban cizgisi.
+fn cur_run{g:nat | g < SCENE_NB}{n,c:nat | n < c; c == UI_TEXT_CAP || c == UI_VALUE_CAP}(
+    g: int(g),
+    cap: int(c),
+    n: int(n),
+    src: RunSrc,
+    lbl: TextLabelAny,
+    x: float,
+    y: float,
+    ink: Ink,
+    d: &SceneData,
+    u: &UiState
+):<!wrt> SceneCurAt(g, 0, TEXT_PIECE_SPAN * n) = let
+    val () = d.tx := @{
+        x = x,
+        y = y,
+        r = ink.0,
+        g = ink.1,
+        b = ink.2,
+        hw = strip_hw(u.scale),
+        cx = x,
+        cy = y,
+        ci = n,
+        pc = piece_blank(),
+        plen = 0,
+        adv = 0.0f,
+        src = src,
+        lbl = lbl
+    }
+    val () = if n > 0 then piece_enter(cap, n, 0, d.tx, u)
+in
+    @{g = g, p = 0, l = TEXT_PIECE_SPAN * n, txt = true, tcap = cap, tlen = n}
+end
+
+// Sabit etiket: sol kenar x, buyuk harf kutusunun dikey ortasi ymid (taban cizgisi ymid + cap / 2).
+fn open_label{g:nat | g < SCENE_NB}(
+    g: int(g),
+    l: TextLabelAny,
+    x: float,
+    ymid: float,
+    ink: Ink,
+    d: &SceneData,
+    u: &UiState
+):<!wrt> Opened(g) =
+    cur_run(g, UI_TEXT_CAP, label_n(l), RunLabel(), l, x, ymid + int2float_exact(label_cap(l) - ART_OFF) * 0.03125f, ink, d, u)
+
+// Satir etiketi: sol ust (x, ytop), 14 piksellik satir kutusunda dikey ortali.
+fn label_line{g:nat | g < SCENE_NB}(g: int(g), l: TextLabelAny, x: float, ytop: float, ink: Ink, d: &SceneData, u: &UiState):<!wrt> Opened(g) =
+    open_label(g, l, x, ytop + 7.0f, ink, d, u)
+
+// Dikdortgende ortali etiket (murekkep kutusunun ortasi dikdortgenin ortasinda; dikeyde buyuk harf kutusu).
+fn label_mid{g:nat | g < SCENE_NB}(g: int(g), l: TextLabelAny, rc: Rect, ink: Ink, d: &SceneData, u: &UiState):<!wrt> Opened(g) = let
+    val @(x0, _, x1, _) = label_box(l)
+    val x = rc.x + rc.w * 0.5f - int2float_exact(x0 + x1 - 2 * ART_OFF) * 0.03125f
+in
+    open_label(g, l, x, rc.y + rc.h * 0.5f, ink, d, u)
+end
+
+// Dinamik yazi (tampon): sol kenar x, buyuk harf kutusunun dikey ortasi ymid.
+fn open_buf{g:nat | g < SCENE_NB}{n,c:nat | n < c; c == UI_TEXT_CAP || c == UI_VALUE_CAP}(
+    g: int(g),
+    cap: int(c),
+    n: int(n),
+    x: float,
+    ymid: float,
+    ink: Ink,
+    d: &SceneData,
+    u: &UiState
+):<!wrt> Opened(g) =
+    cur_run(g, cap, n, RunBuf(), label_at(0), x, ymid + int2float_exact(glyph_cap() - ART_OFF) * 0.03125f, ink, d, u)
+
+// Bicimleme tamponu sigmadi (UI_VALUE_CAP / UI_TEXT_CAP): metin kesilmis cizilir ve UiRejects.text_clip'e yazilir;
+// bicimleme hatasi (~1) tamponu bos muhurler (bos metin).
+fn note_text_clip(u: &UiState):<!wrt> void = let
+    val rj = u.rejects
+in
+    u.rejects := @{panel_size = rj.panel_size, wheel_input = rj.wheel_input, text_clip = true}
+end
+
+// "%.2f" tampona sigmazsa snprintf keser ve tampon muhurlenir: true = kesildi (cagiran UiRejects.text_clip'e yazar,
+// kabuk karede bir kez loglar). Bicimleme hatasi (~1) tamponu bos muhurler, kesme degildir.
+fn format_slider_val{n:pos}(buf: !Text(n), sz: int(n), v: float):<!wrt> bool =
+    mp_snprintf_f(buf, sz, "%.2f", g0float2float_float_double(v)) >= sz
+
+// Kaydirici deger metni (u.vtxt: UI_VALUE_CAP bayt), satir kutusunda (ytop .. ytop + 14) dikey ortali.
+fn open_value{g:nat | g < SCENE_NB}(
+    g: int(g),
+    x: float,
+    ytop: float,
+    value: float,
+    d: &SceneData,
+    u: &UiState
+):<!wrt> Opened(g) = let
+    val clipped = format_slider_val(u.vtxt, UI_VALUE_CAP, value)
+    val () = if clipped then note_text_clip(u)
+    val n = text_len(u.vtxt, UI_VALUE_CAP)
+in
+    open_buf(g, UI_VALUE_CAP, n, x, ytop + 7.0f, @(0.6f, 0.6f, 0.65f), d, u)
+end
 
 // ===================== Ilkeller =====================
 
@@ -339,7 +418,7 @@ fn circle_cmd{j:nat | j < 25}(
 
 // ===================== Kenar cubugu bloklari (komutlar) =====================
 
-// Zemin (sx, sy, sw, sh) ve sol kenar cizgisi; basligin nokta boyu.
+// Zemin (sx, sy, sw, sh) ve sol kenar cizgisi.
 fn dock_is_left(d: DockSide):<> bool =
     case+ d of
     | DockLeft() => true
@@ -350,13 +429,10 @@ fn head_cmd{p:nat}(rc: Rect, p: int(p), left: bool):<> DrawCmd =
         cmd_state2d()
     else if p = 1 then
         cmd_fill(rc, 0.12f, 0.12f, 0.13f, 1.0f)
-    else if p = 2 then
-        if left then
-            cmd_fill(@{x = rc.x + rc.w - 1.0f, y = rc.y, w = 1.0f, h = rc.h}, 0.22f, 0.22f, 0.25f, 1.0f)
-        else
-            cmd_fill(@{x = rc.x, y = rc.y, w = 1.0f, h = rc.h}, 0.22f, 0.22f, 0.25f, 1.0f)
+    else if left then
+        cmd_fill(@{x = rc.x + rc.w - 1.0f, y = rc.y, w = 1.0f, h = rc.h}, 0.22f, 0.22f, 0.25f, 1.0f)
     else
-        cmd_point_size(2.0f)
+        cmd_fill(@{x = rc.x, y = rc.y, w = 1.0f, h = rc.h}, 0.22f, 0.22f, 0.25f, 1.0f)
 
 // Yuzen acma dugmesi; fa = solma carpani (son 0.3 sn).
 fn toggle_cmd{p:nat}(rc: Rect, fa: float, p: int(p)):<> DrawCmd =
@@ -364,18 +440,14 @@ fn toggle_cmd{p:nat}(rc: Rect, fa: float, p: int(p)):<> DrawCmd =
         cmd_state2d()
     else if p = 1 then
         cmd_fill(rc, 0.12f, 0.12f, 0.15f, 0.85f * fa)
-    else if p = 2 then
-        cmd_frame(rc, 0.0f, 0.55f, 0.95f, 0.95f * fa)
     else
-        cmd_point_size(2.0f)
+        cmd_frame(rc, 0.0f, 0.55f, 0.95f, 0.95f * fa)
 
 fn collapse_cmd{p:nat}(btn: Rect, p: int(p)):<> DrawCmd =
     if p = 0 then
         cmd_fill(btn, 0.18f, 0.18f, 0.22f, 1.0f)
-    else if p = 1 then
-        cmd_frame(btn, 0.35f, 0.35f, 0.40f, 1.0f)
     else
-        cmd_point_size(1.5f)
+        cmd_frame(btn, 0.35f, 0.35f, 0.40f, 1.0f)
 
 // Baslik cizgisi ve gecerli renk ornegi.
 fn rule_cc_cmd{p:nat}(fr: &SceneFrame, rule: Rect, p: int(p), u: &UiState):<> DrawCmd =
@@ -501,10 +573,8 @@ end
 fn panel_cmd{p:nat}(panel: Rect, p: int(p)):<> DrawCmd =
     if p = 0 then
         cmd_fill(panel, 0.10f, 0.10f, 0.11f, 1.0f)
-    else if p = 1 then
-        cmd_frame(panel, 0.28f, 0.28f, 0.32f, 1.0f)
     else
-        cmd_point_size(1.5f)
+        cmd_frame(panel, 0.28f, 0.28f, 0.32f, 1.0f)
 
 fn reset_cmd{p:nat}(rr: Rect, p: int(p)):<> DrawCmd =
     if p = 0 then
@@ -530,7 +600,7 @@ fn tab_ink(e: Emphasis):<> @(float, float, float) =
     | EmphActive() => @(1.0f, 1.0f, 1.0f)
     | EmphIdle() => @(0.70f, 0.70f, 0.75f)
 
-// Sekme: dolgu, cerceve; etiketin nokta boyu (etiket sonraki metin blogudur).
+// Sekme: dolgu ve cerceve (etiket sonraki yazi blogudur).
 fn tab_head_cmd{p:nat}(bk: &SceneBlock, p: int(p)):<> DrawCmd = let
     val e = emphasis(bk.on)
 in
@@ -538,23 +608,12 @@ in
         val @(fr, fg, fb) = tab_fill(e)
     in
         cmd_fill(bk.rc, fr, fg, fb, 1.0f)
-    end else if p = 1 then let
+    end else let
         val @(er, eg, eb) = tab_edge(e)
     in
         cmd_frame(bk.rc, er, eg, eb, 1.0f)
-    end else
-        cmd_point_size(1.3f)
+    end
 end
-
-// Secili satirin vurgu dolgusu (bos satirda zemin cizilmez) ve adin nokta boyu.
-fn row_head_cmd{p:nat}(bk: &SceneBlock, p: int(p)):<> DrawCmd =
-    if bk.on then
-        if p = 0 then
-            cmd_fill(bk.rc, 0.0f, 0.48f, 0.80f, 1.0f)
-        else
-            cmd_point_size(1.2f)
-    else
-        cmd_point_size(1.2f)
 
 // Karo: zemin dolgusu (onizlemenin zemin rengi) ve cerceve (secili: vurgu rengi, 2 komut).
 fn tile_head_cmd{p:nat}(bk: &SceneBlock, p: int(p)):<> DrawCmd =
@@ -617,6 +676,27 @@ fn gear_cmd{p:nat}(rc: Rect, p: int(p)):<> DrawCmd =
     else
         cmd_fill(@{x = rc.x + 7.0f, y = rc.y + 16.0f, w = 14.0f, h = 2.0f}, 0.80f, 0.80f, 0.90f, 1.0f)
 
+// Dock kopyasi: sol kenar fr.sx, sag kenar fr.sw (= lx1), alt kenar fr.sh (= ly1); ust kenar 0.
+fn dock_copy_cmd{p:nat}(fr: &SceneFrame, p: int(p)):<> DrawCmd =
+    if p = 0 then
+        cmd_color4(1.0f, 1.0f, 1.0f, 1.0f)
+    else if p = 1 then
+        cmd_tex_on()
+    else if p = 2 then
+        cmd_begin(PrimQuads())
+    else if p = 3 then
+        cmd_vertex_t(fr.sx, 0.0f, 0.0f, 1.0f)
+    else if p = 4 then
+        cmd_vertex_t(fr.sw, 0.0f, 1.0f, 1.0f)
+    else if p = 5 then
+        cmd_vertex_t(fr.sw, fr.sh, 1.0f, 0.0f)
+    else if p = 6 then
+        cmd_vertex_t(fr.sx, fr.sh, 0.0f, 0.0f)
+    else if p = 7 then
+        cmd_end()
+    else
+        cmd_state2d()
+
 // Renk onizlemesi: secilen renkle dolgu ve cerceve.
 fn preview_cmd{p:nat}(bk: &SceneBlock, p: int(p)):<> DrawCmd =
     if p = 0 then
@@ -630,6 +710,7 @@ fn block_cmd{p:nat}(d: &SceneData, p: int(p), u: &UiState):<> DrawCmd =
     | BkHueBg() => hue_cmd(d.bk.rc, p, u.bg_h)
     | BkShade() => shade_cmd(d.bk, p)
     | BkGear() => gear_cmd(d.bk.rc, p)
+    | BkDockCopy() => dock_copy_cmd(d.fr, p)
     | BkPreview() => preview_cmd(d.bk, p)
     | BkHead() => head_cmd(d.bk.rc, p, dock_is_left(u.dock))
     | BkToggle() => toggle_cmd(d.bk.rc, d.bk.r, p)
@@ -638,31 +719,24 @@ fn block_cmd{p:nat}(d: &SceneData, p: int(p), u: &UiState):<> DrawCmd =
     | BkSwatch() => swatch_cmd(d.bk, p)
     | BkHue() => hue_cmd(d.bk.rc, p, u.cur_h)
     | BkSv() => sv_cmd(d.fr, d.bk, p)
-    | BkSliderHead() => cmd_point_size(1.2f)
     | BkSliderTrack() => track_cmd(d.bk, p)
     | BkPanel() => panel_cmd(d.bk.rc, p)
     | BkReset() => reset_cmd(d.bk.rc, p)
     | BkTabHead() => tab_head_cmd(d.bk, p)
-    | BkRowHead() => row_head_cmd(d.bk, p)
     | BkTileHead() => tile_head_cmd(d.bk, p)
     | BkTileArt() => tile_art_cmd(d, p, u)
 
-// Imlecin konumundaki komut (p < l). Metin blogu: renk, nokta ilkeli, glif noktalari, son.
+// Imlecin konumundaki komut (p < l). Yazi dizisi: gecerli parcanin (p / TEXT_PIECE_SPAN) blogunun komutu.
 fn cmd_at{g,p,l:nat | p < l; l <= SCENE_LMAX}(
     c: SceneCurAt(g, p, l),
     d: &SceneData,
     u: &UiState
 ):<> DrawCmd =
-    if c.txt then
-        if c.p = 0 then
-            cmd_color3(d.tx.r, d.tx.g, d.tx.b)
-        else if c.p = 1 then
-            begin_points(d.tx.scale)
-        else if c.p + 1 < c.l then
-            glyph_cmd(d.tx, c.p - 2)
-        else
-            cmd_end()
-    else
+    if c.txt then let
+        val i = c.p / TEXT_PIECE_SPAN
+    in
+        piece_cmd(d.tx.pc, c.p - TEXT_PIECE_SPAN * i, d.tx)
+    end else
         block_cmd(d, c.p, u)
 
 // ===================== Kenar cubugu bloklari (acilis) =====================
@@ -682,39 +756,17 @@ fn open_head{g:nat | g < 5}(
     u: &UiState
 ):<!wrt> Opened(g) =
     if g = 0 then
-        cur_fixed(g, 4, bk_rect(BkHead(), @{x = fr.sx, y = fr.sy, w = fr.sw, h = fr.sh}), d)
+        cur_fixed(g, 3, bk_rect(BkHead(), @{x = fr.sx, y = fr.sy, w = fr.sw, h = fr.sh}), d)
     else if g = 1 then let
         val tx = (if dock_is_left(u.dock) then 80.0f else 20.0f): float
     in
-        open_string(
-            g,
-            fr.sx + tx,
-            17.0f,
-            2.0f,
-            "MINEPAINT",
-            0.0f,
-            0.6f,
-            1.0f,
-            d,
-            u
-        )
+        label_line(g, TaMinepaint(), fr.sx + tx, 17.0f, @(0.0f, 0.6f, 1.0f), d, u)
     end else if g = 2 then
-        cur_fixed(g, 3, bk_rect(BkCollapse(), collapse_btn(fr, u)), d)
+        cur_fixed(g, 2, bk_rect(BkCollapse(), collapse_btn(fr, u)), d)
     else if g = 3 then let
-        val btn = collapse_btn(fr, u)
+        val arrow = (if dock_is_left(u.dock) then TaArrowL() else TaArrowR()): TextLabelAny
     in
-        open_string(
-            g,
-            btn.x + 1.0f,
-            btn.y + 5.0f,
-            2.0f,
-            (if dock_is_left(u.dock) then "<<" else ">>"): string,
-            0.80f,
-            0.80f,
-            0.90f,
-            d,
-            u
-        )
+        label_mid(g, arrow, collapse_btn(fr, u), @(0.80f, 0.80f, 0.90f), d, u)
     end else
         cur_fixed(g, 3, bk_rect(BkRuleCc(), header_rule_rect(fr.sx, fr.sw)), d)
 
@@ -747,35 +799,22 @@ in
     cur_fixed(g, 62, bk_make(BkSv(), rc, pure_r, pure_g, pure_b, cx, cy, false), d)
 end
 
-// Kaydirici s'nin dort blogu: nokta boyu, etiket, deger metni, iz + basparmak.
-fn open_slider{g:nat | g < SCENE_NB}{q:nat | q < 32}(
+// Kaydirici s'nin uc blogu: etiket, deger metni, iz + basparmak.
+fn open_slider{g:nat | g < SCENE_NB}{q:nat | q < 24}(
     fr: SceneFrame,
     g: int(g),
     q: int(q),
     d: &SceneData,
     u: &UiState
 ):<!wrt> Opened(g) = let
-    val s = q / 4
-    val k = q - 4 * s
+    val s = q / 3
+    val k = q - 3 * s
     val id = slider_id_at(s)
     val row_y = slider_row_y(s)
 in
     if k = 0 then
-        cur_fixed(g, 1, bk_rect(BkSliderHead(), rect0()), d)
+        label_line(g, slider_get_label(id, u), fr.sx + 20.0f, row_y, @(0.85f, 0.85f, 0.85f), d, u)
     else if k = 1 then
-        open_string(
-            g,
-            fr.sx + 20.0f,
-            row_y,
-            2.0f,
-            slider_get_label(id, u),
-            0.85f,
-            0.85f,
-            0.85f,
-            d,
-            u
-        )
-    else if k = 2 then
         open_value(g, slider_value_x(fr.sx, fr.sw), row_y, slider_get_val(id, u), d, u)
     else let
         val track = slider_track_rect(fr.sx, fr.sw, s)
@@ -792,26 +831,23 @@ in
     end
 end
 
-// Firca paneli: zemin + cerceve, "FIRCALAR", RESET dugmesi ve etiketi.
-fn open_panel{g:nat | 51 <= g; g < 55}(
+// Firca paneli: zemin + cerceve, FIRCALAR basligi, sifirlama dugmesi ve etiketi.
+fn open_panel{g:nat | 43 <= g; g < 47}(
     fr: SceneFrame,
     g: int(g),
     d: &SceneData,
     u: &UiState
 ):<!wrt> Opened(g) =
-    if g = 51 then
-        cur_fixed(g, 3, bk_rect(BkPanel(), brush_panel_rect(fr.sx, fr.sw, fr.sh)), d)
-    else if g = 52 then
-        open_string(g, fr.sx + 20.0f, 548.0f, 2.0f, "FIRCALAR", 0.65f, 0.65f, 0.70f, d, u)
-    else if g = 53 then
+    if g = 43 then
+        cur_fixed(g, 2, bk_rect(BkPanel(), brush_panel_rect(fr.sx, fr.sw, fr.sh)), d)
+    else if g = 44 then
+        label_line(g, TaFircalar(), fr.sx + 20.0f, 548.0f, @(0.65f, 0.65f, 0.70f), d, u)
+    else if g = 45 then
         cur_fixed(g, 2, bk_rect(BkReset(), reset_rect(fr.sx, fr.sw)), d)
-    else let
-        val rr = reset_rect(fr.sx, fr.sw)
-    in
-        open_string(g, rr.x + 6.0f, rr.y + 5.0f, 2.0f, "RESET", 0.90f, 0.90f, 0.95f, d, u)
-    end
+    else
+        label_mid(g, TaSifirla(), reset_rect(fr.sx, fr.sw), @(0.90f, 0.90f, 0.95f), d, u)
 
-// Sekme t'nin iki blogu: dolgu/cerceve/nokta boyu ve ortalanmis etiket (genislik font ilerlemesinden: text_width).
+// Sekme t'nin iki blogu: dolgu/cerceve ve ortalanmis etiket.
 fn open_tab{g:nat | g < SCENE_NB}{q:nat | q < 16}(
     fr: SceneFrame,
     g: int(g),
@@ -825,20 +861,9 @@ fn open_tab{g:nat | g < SCENE_NB}{q:nat | q < 16}(
     val on = brush_group_to_int(u.active_group) = t
 in
     if k = 0 then
-        cur_fixed(g, 3, bk_make(BkTabHead(), rc, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, on), d)
-    else let
-        val label = tab_label(brush_group_at(t))
-        // Etiket uzunlugu tipli hava kilidinden (sinirli strlen, [k:nat]); size_t -> int daraltmasi yok.
-        // Sekme yeterince genisse (dock genisleyince) etiket 2 kat olcekle, degilse 1 olcekle ve ortalanir.
-        val big = rc.w >= 60.0f
-        val sc = (if big then 2.0f else 1.0f): float
-        val txt_w = text_width(airlock_cstr_len(label), sc)
-        val tx = rc.x + nzf_div(rc.w - txt_w, posf_lit(FL_2()))
-        val @(ir, ig, ib) = tab_ink(emphasis(on))
-        val ty = (if big then 5.0f else 8.0f): float
-    in
-        open_string(g, tx, rc.y + ty, sc, label, ir, ig, ib, d, u)
-    end
+        cur_fixed(g, 2, bk_make(BkTabHead(), rc, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, on), d)
+    else
+        label_mid(g, tab_label(brush_group_at(t)), rc, tab_ink(emphasis(on)), d, u)
 end
 
 // Firca karosu (q / 2 = yuva) iki blok: zemin + cerceve, onizleme dikdortgenleri. Yuva -> hucre bolmesi layout'ta (tek sarma kurali); firca indeksi = kaydirma + yuva (< firca sayisi, degilse sahne biter).
@@ -908,14 +933,15 @@ fn hex_print(u: &UiState, n: HexLen, editing: bool, v: HexVal):<!wrt> FmtLen =
     else
         mp_snprintf_i(u.txt, UI_TEXT_CAP, "#%06X", v)
 
+// Hex alani yazisi: sol kenar x, dikeyde rc'de ortali.
 fn open_hex{g:nat | g < SCENE_NB}(
     g: int(g),
     x: float,
-    y: float,
+    rc: Rect,
     dock: bool,
     d: &SceneData,
     u: &UiState
-):<!wrt> [l:nat | l <= SCENE_LMAX] SceneCurAt(g, 0, l) = let
+):<!wrt> Opened(g) = let
     // Duzenlenen alan bu alansa yazilan basamaklar, degilse ilgili rengin (dock: firca rengi, ayarlar: arkaplan) hex'i.
     val editing = u.hex_edit && (u.hex_dock = dock)
     val col = (if dock then hex_of_rgb(u.cur_r, u.cur_g, u.cur_b) else hex_of_rgb(u.bg_r, u.bg_g, u.bg_b)): HexVal
@@ -923,13 +949,12 @@ fn open_hex{g:nat | g < SCENE_NB}(
     val w = hex_print(u, u.hex_len, editing, v)
     val () = if w >= UI_TEXT_CAP then note_text_clip(u)
     val n = text_len(u.txt, UI_TEXT_CAP)
-    val first = glyph_columns(char2u2int0(text_at(u.txt, 0)))
 in
-    cur_text(g, UI_TEXT_CAP, n, first, x, y, 2.0f, 1.0f, 1.0f, 1.0f, d)
+    open_buf(g, UI_TEXT_CAP, n, x, rc.y + rc.h * 0.5f, @(1.0f, 1.0f, 1.0f), d, u)
 end
 
 fn tab_block{g:nat | g < SCENE_NB}(g: int(g), rc: Rect, on: bool, d: &SceneData):<!wrt> Opened(g) =
-    cur_fixed(g, 3, bk_make(BkTabHead(), rc, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, on), d)
+    cur_fixed(g, 2, bk_make(BkTabHead(), rc, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, on), d)
 
 // Kenar cubugu programi: blok g (g < SCENE_ROW0 sabit bolumler, sonrasi firca listesi).
 fn open_sidebar{g:nat | g < SCENE_NB}(
@@ -946,23 +971,23 @@ fn open_sidebar{g:nat | g < SCENE_NB}(
         cur_fixed(g, 115, bk_rect(BkHue(), hue_rect(fr.sx, fr.sw)), d)
     else if g = 18 then
         open_sv(fr, g, d, u)
-    else if g < 51 then
+    else if g < 43 then
         open_slider(fr, g, g - 19, d, u)
-    else if g < 55 then
+    else if g < 47 then
         open_panel(fr, g, d, u)
-    else if g < 71 then
-        open_tab(fr, g, g - 55, d, u)
-    else if g = 71 then
+    else if g < 63 then
+        open_tab(fr, g, g - 47, d, u)
+    else if g = 63 then
         tab_block(g, hex_rect(fr.sx), u.hex_edit && u.hex_dock, d)
     else if g < SCENE_ROW0 then let
         val rc = hex_rect(fr.sx)
     in
-        open_hex(g, rc.x + 10.0f, rc.y + 5.0f, true, d, u)
+        open_hex(g, rc.x + 10.0f, rc, true, d, u)
     end
     else
         open_row(fr, g, g - SCENE_ROW0, d, u)
 
-// Yuzen dugme: dugme blogu ve "<<".
+// Yuzen dugme: dugme blogu ve ok etiketi.
 fn open_toggle{g:nat | g < SCENE_NB}(
     fr: SceneFrame,
     g: int(g),
@@ -972,26 +997,21 @@ fn open_toggle{g:nat | g < SCENE_NB}(
     if g = 0 then
         cur_fixed(
             g,
-            4,
+            3,
             bk_make(BkToggle(), toggle_rect(fr.sx), fr.sw, 0.0f, 0.0f, 0.0f, 0.0f, false),
             d
         )
     else if g = 1 then let
-        val rc = toggle_rect(fr.sx)
+        val arrow = (if dock_is_left(u.dock) then TaArrowR() else TaArrowL()): TextLabelAny
     in
-        open_string(
-            g,
-            rc.x + 6.0f,
-            rc.y + 7.0f,
-            1.3f,
-            (if dock_is_left(u.dock) then ">>" else "<<"): string,
-            0.3f,
-            0.8f,
-            1.0f,
-            d,
-            u
-        )
+        label_mid(g, arrow, toggle_rect(fr.sx), @(0.3f, 0.8f, 1.0f), d, u)
     end else
+        cur_end()
+
+fn open_dock_copy{g:nat | g < SCENE_NB}(g: int(g), d: &SceneData):<!wrt> Opened(g) =
+    if g = 0 then
+        cur_fixed(g, 9, bk_rect(BkDockCopy(), rect0()), d)
+    else
         cur_end()
 
 fn open_gear{g:nat | g < SCENE_NB}(
@@ -1004,20 +1024,23 @@ fn open_gear{g:nat | g < SCENE_NB}(
     else
         cur_end()
 
-// Metin (1.0 olcek) bir dugme/satir icinde: sol ust (rc.x + dx, rc.y + 8).
+// Dugme etiketi (vurguya gore renk): ortali ya da sola yasli (liste satiri, sol bosluk 12), dikeyde ortali.
+datatype Align =
+    | AlignMid
+    | AlignLeft
+
 fn btn_label{g:nat | g < SCENE_NB}(
     g: int(g),
+    l: TextLabelAny,
     rc: Rect,
-    dx: float,
-    s: string,
-    on: bool,
+    e: Emphasis,
+    al: Align,
     d: &SceneData,
     u: &UiState
-):<!wrt> Opened(g) = let
-    val @(ir, ig, ib) = tab_ink(emphasis(on))
-in
-    open_string(g, rc.x + dx, rc.y + 5.0f, 2.0f, s, ir, ig, ib, d, u)
-end
+):<!wrt> Opened(g) =
+    case+ al of
+    | AlignMid() => label_mid(g, l, rc, tab_ink(e), d, u)
+    | AlignLeft() => open_label(g, l, rc.x + 12.0f, rc.y + rc.h * 0.5f, tab_ink(e), d, u)
 
 // Ayarlar penceresi programi (anthracite bicimi: solda kategori listesi, sagda secili kategorinin ayrintisi):
 // fr.sx, fr.sy panel kokeni, fr.sw, fr.sh pencere boyutu. Bloklar 0..9 ortak, 10.. sayfaya gore.
@@ -1042,19 +1065,19 @@ in
     else if g = 1 then
         cur_fixed(g, 3, bk_rect(BkPanel(), set_rect(SpPanel(), ox, oy)), d)
     else if g = 2 then
-        open_string(g, ox + 20.0f, oy + 17.0f, 2.0f, "AYARLAR", 0.0f, 0.6f, 1.0f, d, u)
+        label_line(g, TaAyarlar(), ox + 20.0f, oy + 17.0f, @(0.0f, 0.6f, 1.0f), d, u)
     else if g = 3 then
         tab_block(g, set_rect(SpClose(), ox, oy), false, d)
     else if g = 4 then
-        btn_label(g, set_rect(SpClose(), ox, oy), 5.0f, "KAPAT", false, d, u)
+        btn_label(g, TaKapat(), set_rect(SpClose(), ox, oy), EmphIdle(), AlignMid(), d, u)
     else if g = 5 then
         tab_block(g, set_rect(SpNav0(), ox, oy), page = 0, d)
     else if g = 6 then
-        btn_label(g, set_rect(SpNav0(), ox, oy), 12.0f, "DOCK", page = 0, d, u)
+        btn_label(g, TaPanel(), set_rect(SpNav0(), ox, oy), emphasis(page = 0), AlignLeft(), d, u)
     else if g = 7 then
         tab_block(g, set_rect(SpNav1(), ox, oy), page = 1, d)
     else if g = 8 then
-        btn_label(g, set_rect(SpNav1(), ox, oy), 12.0f, "ARKAPLAN", page = 1, d, u)
+        btn_label(g, TaArkaPlan(), set_rect(SpNav1(), ox, oy), emphasis(page = 1), AlignLeft(), d, u)
     else if g = 9 then
         cur_fixed(
             g,
@@ -1065,19 +1088,19 @@ in
     else if page = 0 then
         (* Dock sayfasi: konum secimi. *)
         if g = 10 then
-            open_string(g, ox + 184.0f, oy + 68.0f, 2.0f, "DOCK KONUMU", 0.80f, 0.80f, 0.86f, d, u)
+            label_line(g, TaPanelKonumu(), ox + 184.0f, oy + 68.0f, @(0.80f, 0.80f, 0.86f), d, u)
         else if g = 11 then
             tab_block(g, set_rect(SpDockL(), ox, oy), left, d)
         else if g = 12 then
-            btn_label(g, set_rect(SpDockL(), ox, oy), 20.0f, "SOL", left, d, u)
+            btn_label(g, TaSol(), set_rect(SpDockL(), ox, oy), emphasis(left), AlignMid(), d, u)
         else if g = 13 then
             tab_block(g, set_rect(SpDockR(), ox, oy), not(left), d)
         else if g = 14 then
-            btn_label(g, set_rect(SpDockR(), ox, oy), 20.0f, "SAG", not(left), d, u)
+            btn_label(g, TaSag(), set_rect(SpDockR(), ox, oy), emphasis(not(left)), AlignMid(), d, u)
         else
             cur_end()
     else if g = 10 then
-        open_string(g, ox + 184.0f, oy + 68.0f, 2.0f, "ARKAPLAN RENGI", 0.80f, 0.80f, 0.86f, d, u)
+        label_line(g, TaArkaPlanRengi(), ox + 184.0f, oy + 68.0f, @(0.80f, 0.80f, 0.86f), d, u)
     else if g = 11 then
         cur_fixed(g, 115, bk_rect(BkHueBg(), set_rect(SpHue(), ox, oy)), d)
     else if g = 12 then let
@@ -1099,9 +1122,9 @@ in
     else if g = 15 then let
         val rc = set_rect(SpHex(), ox, oy)
     in
-        open_hex(g, rc.x + 6.0f, rc.y + 5.0f, false, d, u)
+        open_hex(g, rc.x + 6.0f, rc, false, d, u)
     end else if g = 16 then
-        open_string(g, ox + 306.0f, oy + 225.0f, 2.0f, "ELLE DEGISTIR", 0.55f, 0.55f, 0.60f, d, u)
+        label_line(g, TaElleDegistir(), ox + 306.0f, oy + 225.0f, @(0.55f, 0.55f, 0.60f), d, u)
     else
         cur_end()
 end
@@ -1116,11 +1139,12 @@ in
         | SkLabel() => cur_end()
         | SkSettings() => open_settings(fr, g, d, u)
         | SkGear() => open_gear(fr, g, d)
+        | SkDockCopy() => open_dock_copy(g, d)
     else
         cur_end()
 end
 
-// Blok g'den sonraki blok: kenar cubugu sirayla, yuzen dugme iki blok, tek metin tek blok.
+// Blok g'den sonraki blok: kenar cubugu sirayla, yuzen dugme iki blok, tek etiket tek blok.
 fn next_g{g:nat | g < SCENE_NB}(
     fr: &SceneFrame,
     g: int(g)
@@ -1131,6 +1155,7 @@ fn next_g{g:nat | g < SCENE_NB}(
     | SkLabel() => SCENE_NB
     | SkSettings() => g + 1
     | SkGear() => SCENE_NB
+    | SkDockCopy() => SCENE_NB
 
 // ===================== Imlec ilerlemesi =====================
 
@@ -1147,9 +1172,8 @@ typedef Settled(m:int) =
         (SCENE_NB - g2) * (SCENE_LMAX + 1) + l2 - p2 <= m
     ] SceneCurAt(g2, p2, l2)
 
-// Imleci bir sonraki komuta ya da sona tasir (olcu azalmaz). Metin blogunda kurulu olmayan glif bitleri atlanir:
-// karakterin kalan konumlarinda kurulu bit yoksa imlec sonraki karakterin basina (ya da son komuta) gecer; bos blok
-// sonraki bloga gecer.
+// Imleci bir sonraki komuta ya da sona tasir (olcu azalmaz). Yazi dizisinde parcanin blogundan artan konumlar (ve glifi
+// olmayan baytin tum konumlari) atlanir: imlec sonraki parcanin basina gecer; bos blok sonraki bloga gecer.
 fun settle
     {g,p,l:nat | g <= SCENE_NB; p <= l; l <= SCENE_LMAX; g < SCENE_NB || l == 0}
     .<(SCENE_NB-g)*(SCENE_LMAX+1)+l-p>.
@@ -1159,23 +1183,13 @@ fun settle
     u: &UiState
 ):<!wrt> Settled((SCENE_NB - g) * (SCENE_LMAX + 1) + l - p) =
     if c.p < c.l then
-        if c.txt then
-            if c.p < 2 then
-                c
-            else if c.p + 1 < c.l then let
-                val q = c.p - 2
-                val i = q / SCENE_GLYPH_SPAN
-                val k = q - SCENE_GLYPH_SPAN * i
-                val () = char_enter(c.tcap, c.tlen, i, d.tx, u)
-                val k2 = next_bit(d.tx.glyph, k)
-            in
-                if k2 < SCENE_GLYPH_SPAN then
-                    with_p(c, c.p + (k2 - k))
-                else
-                    settle(with_p(c, c.p + (SCENE_GLYPH_SPAN - k)), d, u)
-            end else
-                c
-        else
+        if c.txt then let
+            val i = c.p / TEXT_PIECE_SPAN
+            val k = c.p - TEXT_PIECE_SPAN * i
+            val () = piece_enter(c.tcap, c.tlen, i, d.tx, u)
+        in
+            if k < d.tx.plen then c else settle(with_p(c, c.p + (TEXT_PIECE_SPAN - k)), d, u)
+        end else
             c
     else if c.g < SCENE_NB then
         settle(open_at(next_g(d.fr, c.g), d, u), d, u)
@@ -1235,6 +1249,12 @@ in
         pack(cur_end())
 end
 
+implement scene_dock_copy_begin(g, d, u) = let
+    val () = data_init(@{kind = SkDockCopy(), sx = g.sx, sy = 0.0f, sw = g.lx1, sh = g.ly1}, d)
+in
+    pack(settle(open_at(0, d, u), d, u))
+end
+
 implement scene_gear_begin(gx, d, u) = let
     val () = data_init(@{kind = SkGear(), sx = gx, sy = 0.0f, sw = 0.0f, sh = 0.0f}, d)
 in
@@ -1263,10 +1283,10 @@ in
         pack(cur_end())
 end
 
-implement scene_string_begin(x, y, scale, s, r, g, b, d, u) = let
-    val () = data_init(@{kind = SkLabel(), sx = x, sy = y, sw = scale, sh = 0.0f}, d)
+implement scene_label_begin(x, ymid, l, r, g, b, d, u) = let
+    val () = data_init(@{kind = SkLabel(), sx = x, sy = ymid, sw = 0.0f, sh = 0.0f}, d)
 in
-    pack(settle(open_string(0, x, y, scale, s, r, g, b, d, u), d, u))
+    pack(settle(open_label(0, l, x, ymid, @(r, g, b), d, u), d, u))
 end
 
 implement scene_pending(c) = let

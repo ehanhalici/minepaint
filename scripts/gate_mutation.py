@@ -61,7 +61,7 @@ U, C, D, B = "src/ui/", "src/canvas/", "src/draw_engine/", "src/brushes/"
 CASES = [
     # ---------------------------------------------------------------- check_rules (metin kapisi)
     ("check_rules", "R1", [("a", U + "layout.dats", 'val zz_r1: int = $extfcall(int, "abs", 1)')], None),
-    ("check_rules", "R2", [("a", U + "font.dats", "assume ZzR2 = int")], None),
+    ("check_rules", "R2", [("a", U + "palette.dats", "assume ZzR2 = int")], None),
     ("check_rules", "R3", [("a", U + "scene.dats", "praxi zz_r3(): void")], None),
     ("check_rules", "R4", [("a", U + "session.dats", "val zz_r4 = mp_id_ptr")], None),
     ("check_rules", "R5", [("a", U + "sidebar_state.dats", "fun zz_r5(x: int): int = zz_r5(x)")], None),
@@ -104,6 +104,8 @@ CASES = [
     ("check_rules", "G26", [("a", B + "favorites.dats", "val _ = zz_g26(1)")], None),
     ("check_rules", "G31", [("a", B + "kaerhon.dats", "val zz_g31 = c_memcpy")], None),
     ("check_rules", "G32", [("a", "src/sys/fs_io.sats", 'fun zz_g32(n: int): ptr = "ext#text_new"')], None),
+    ("check_rules", "G33", [("a", U + "scene.dats", 'val zz_g33 = "MERHABA"')], None),
+    ("check_rules", "G34", [("a", U + "text_art.list", "label\tZzG34\t12\tZZ")], "src/ui/text_art.dats:5"),
     ("check_rules", "G28", [("r", "scripts/check_rules.py", '\nEXT_BOUNDARY = (\n',
                              '\nEXT_BOUNDARY = (\n    "src/zz/g28.dats",\n')], "re:EXT_BOUNDARY .*zz/g28\\.dats"),
     ("check_rules", "G28r", [("a", "scripts/rules.toml", "[ratchet.G14c]"),
@@ -112,7 +114,7 @@ CASES = [
     ("check_rules", "G28s", [("r", "scripts/check_rules.py", '\nNONTERM_ALLOWED = (\n',
                               '\nNONTERM_ALLOWED = (\n    "src/zz/g28s.dats:zz",\n')], "g28s.dats:zz"),
     # ---------------------------------------------------------------- check_modules
-    ("check_modules", "M001", [("a", U + "font.dats", 'staload "canvas/tile_pure.dats"')], None),
+    ("check_modules", "M001", [("a", U + "palette.dats", 'staload "canvas/tile_pure.dats"')], None),
     ("check_modules", "M002", [("a", C + "view_pure.dats", "implement pal_get(i, c, u) = 0.0f")], None),
     ("check_modules", "M003", [("a", C + "tile_pure.dats", "extern fun pal_get(x: int): int")], None),
     ("check_modules", "M004", [("a", "tests/ui/layout_test.dats", 'staload "canvas/canvas.dats"')], None),
@@ -125,7 +127,7 @@ CASES = [
      None),
     # ---------------------------------------------------------------- check_ast (patsopt --jsonize-2; ad cozumlenebilmeli)
     ("check_ast", "G01", [("a", U + "layout.dats", 'staload UNZZ = "prelude/SATS/unsafe.sats"')], None),
-    ("check_ast", "G02", [("a", U + "font.dats", "extern castfn zz_ag02(x: int): bool")], None),
+    ("check_ast", "G02", [("a", U + "palette.dats", "extern castfn zz_ag02(x: int): bool")], None),
     ("check_ast", "G03", [("a", U + "palette.dats", "assume NzF(s:int) = float")], None),
     ("check_ast", "G04", [("a", U + "session.dats", "val zz_ag04 = g1ofg0(0)")], None),
     ("check_ast", "G05", [("a", U + "sidebar_state.dats", "fn zz_ag05(x: int): int = case x of 0 => 1")], None),
@@ -175,7 +177,7 @@ CASES = [
     ("check_tailcall", "T001", [("a", U + "layout.dats",
                                  "fun zz_t001(x: bool): bool = if x then ~zz_t001(~x) else true")],
      "re:T001 src/ui/layout\\.dats:\\S*zz_t001"),
-    ("check_tailcall", "T002", [("a", U + "font.dats", 'val zz_t002: int = "x"')], "T002 src/ui/font.dats: C"),
+    ("check_tailcall", "T002", [("a", U + "palette.dats", 'val zz_t002: int = "x"')], "T002 src/ui/palette.dats: C"),
     ("check_tailcall", "T003", [("a", U + "scene.dats", "fn zz_t003(x: int): int = g0int_add_int(x, 1)")], None),
     ("check_tailcall", "T003u", [("a", U + "scene.dats", "fn zz_t003u(x: uint): uint = g0uint_add_uint(x, 1u)")],
      "re:T003u src/ui/scene\\.dats"),
@@ -198,7 +200,7 @@ CASES = [
     # ---------------------------------------------------------------- check_paranoid (--all; engelleyici degil)
     ("check_paranoid", "PX00", [("a", "src/window/events.dats", 'val zz_px00: int = $extval(int, "1")')], None),
     ("check_paranoid", "PX02", [("a", U + "layout.dats", "praxi zz_px02(): void")], None),
-    ("check_paranoid", "PX03", [("a", U + "font.dats", "assume ZzPX03 = int")], None),
+    ("check_paranoid", "PX03", [("a", U + "palette.dats", "assume ZzPX03 = int")], None),
     ("check_paranoid", "PX05", [("a", U + "scene.dats", "val zz_px05 = g0float2int_float_int(1.0f)")], None),
     ("check_paranoid", "PX13", [("a", U + "session.dats", "val zz_px13 = anth_require(1)")], None),
     ("check_paranoid", "PX14", [("a", U + "sidebar_state.dats", "val zz_px14 = imax(0, 1)")], None),
@@ -231,7 +233,7 @@ CASES = [
     # bolum basindan sabit: sonradan eklenen sayaclar (if_derinligi, kopya_pencere ...) vakayi bozmaz
     ("check_counters", "C003", [("r", "scripts/counters.toml", "[sayac.main]\netki_cagrisi = 0\nkanitsiz_aritmetik = 0\ncast_airlock = 0\nolamaz_dali = 0\nbool_bayrak = 0\nyakit = 0", "[sayac.main]\netki_cagrisi = 0\nkanitsiz_aritmetik = 0\ncast_airlock = 0\nolamaz_dali = 0\nbool_bayrak = 0\nyakit = 2")],
      "main.yakit: taban HEAD'e gore buyudu 0 -> 2"),
-    ("check_counters", "C004", [("a", U + "font.dats", 'val zz_c004: int = "x"')], "C004 src/ui/font.dats: patsopt"),
+    ("check_counters", "C004", [("a", U + "palette.dats", 'val zz_c004: int = "x"')], "C004 src/ui/palette.dats: patsopt"),
     # ---------------------------------------------------------------- check_proof_coverage (tip/ispat koprusu)
     ("check_proof_coverage", "K001", [("r", "tests/proofs/proofs.list", "|g_posf_lit|", "|g_posf_lit_yok|")],
      "K001 tests/proofs/proofs.list: posf_lit"),

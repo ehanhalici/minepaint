@@ -3,8 +3,8 @@
 # hesap ile GL cagrisini ayni islevde yaparken), ayni senaryo ve ortak kaydedici GL (tests/canvas/gl_record.c, %a).
 # Ayrimdan sonraki agacin izi bayt bayt aynidir. Degistirmek kenar cubugunun cizimini (piksel/renk/cagri sirasi)
 # degistirmek demektir: gerekce ister.
-lines 3334952
-sha256 9d08a607956ecdbd4d6db93cc5d67644e98eea948d2ef3ee5110a0ac9eec5683
+lines 14077099
+sha256 5fc65fd39852d64c08dbbf63daed43e894f2e910195af5d79629acdcd8cd9c0b
 # 2026-12-13 (kullanici onayli): libm yerine dogru yuvarlanmis sys/fmath (CORE-MATH expf/logf/powf, MPFR ile denetli) ve
 # gercek sin/cos degerinin dogru yuvarlamasi olan aci tablolari; her degisen deger MPFR ile yeni degere esit (eskisi glibc).
 # Dock yenileme (kullanici istegi): tum dugmeler 24 piksel yukseklik / ayni boyut (sekme, RESET, ac/kapa, fircaicon), metin dikey ortali,
@@ -12,3 +12,7 @@ sha256 9d08a607956ecdbd4d6db93cc5d67644e98eea948d2ef3ee5110a0ac9eec5683
 # '#' glifi eklendi (hex alani); glif tablosu izde cizilir.
 # Firca listesi: ad satirlari yerine 50x50 onizleme karolari (MyPaint resimlerinin vektor karsiligi, dock genisligine gore sutun), RESET dugmesi dock genisligine sagdan hizali. Her fark bilerek.
 # Dock metinleri 2 kat olcek (glif olcegine esit nokta boyu CmdBegin'de), eksik glifler (Q W X Z ve noktalama), ana renk hex alani (+52 piksel kayma), sekmeler dock genisligine gore. Her fark bilerek.
+# 2026-12-15 (kullanici onayli, dock dilim 4): 5x7 nokta glifleri yerine Noto Sans'tan derleme zamaninda uretilmis vektor
+# yazi (ui/text_art: GL_TRIANGLES dolgu + kenar seridi GL_TRIANGLE_STRIP, kose basina alfa) ve onayli Turkce etiketler.
+# Yazi disindaki cizim (dortgenler, ornekler, ton/SV, kaydirici izleri, karolar) eski izle ayni; satir artisi yazi
+# ucgenlerinden. Dock onbellegi yalniz kabuk yoludur, sahne komut akisi (bu iz) onbellekten etkilenmez.

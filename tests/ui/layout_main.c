@@ -8,8 +8,11 @@
  *   1. isabet <-> cizim: her widget'in cizim dikdortgeni (layout.sats, panel kokeni 0, genislik 250) sahnenin bir
  *      dolgu/cerceve komutunda AYNEN vardir ve dikdortgenin icindeki (kenarlar dahil) her ornek nokta o widget'a
  *      isabet eder (kaydirici basparmaklari dahil); yuzen dugme ve kenar bolgesi, liste penceresi ve tekerlek.
- *   2. glif katlamasi: kucuk harf buyuk harfle ayni, 128 ve ustu glifsiz, bilinen glif sutunlari; metin sahnesi
- *      yalniz kurulu bitler icin (x + sutun * olcek, y + satir * olcek) noktasi verir.
+ *   2. yazi (ui/text_art vektor parcalari): her etiketin komutlari parca cercevesine uyar (renk, ucgenler, kenar
+ *      seridi: ic alfa 1 / dis alfa 0), komut sayisi tablodaki parca bloklarinin toplamidir, koseler murekkep
+ *      kutusundadir; dinamik bayt kumesi (rakam, A-F, # . - _ %, nan/inf); kenar cubugunun ve ayarlar penceresinin
+ *      her yazisi kendi kutusuna sigar (dugme ici, satir sonraki widget'a degmeden; deger ve hex en genis halleriyle,
+ *      q = 4 ve 8).
  *   3. durum birakildiktan sonra sayan ayiricida 0 canli blok.
  *   4. HiDPI olcegi: `Xft.dpi` ayristiricisi (ui/ui_scale.dats; kesir, bosluk/sekme, coklu satir, ilk satir olmayan,
  *      ilk `Xft.dpi` satiri karar verir, bozuk bicim, aralik sinirlari 84/299, doyma, kesik tampon) bagimsiz bir C
@@ -39,7 +42,12 @@ typedef struct {
 /* --- ATS tarafi (layout_test.dats); REC kaniti C'de silinir --- */
 void lt_scene(float sx, float sw, int sh, int swatch, int group, int scroll, int brush);
 void lt_toggle(float win_w, double now, double hover);
-void lt_text(float x, float y, float scale, const char *s);
+void lt_label(int i, float x, float ymid);
+void lt_value_scene(float v, int rgb, int n, int q);
+int lt_label_n(int i);
+int lt_label_piece(int i, int j, int what);
+int lt_label_box(int i, int what);
+int lt_glyph(int b, int what);
 int lt_probe(int mx, int my, int ph, int scroll, int n);
 int lt_hit_toggle(int mx, int my, int win_w);
 int lt_hit_edge(int mx, int my, int win_w);
@@ -56,6 +64,7 @@ Rect lt_rect_hex(float ox);
 Rect lt_rect_toggle(float win_w);
 void lt_settings_scene(int win_w, int win_h, int left, int page);
 void lt_gear_scene(float gx);
+void lt_dock_copy_scene(float sx, float lx1, float ly1);
 Rect lt_set_rect(int part, float ox, float oy);
 int lt_set_origin(int ext, int size);
 int lt_set_hit(int mx, int my, int win_w, int win_h, int page);
@@ -68,7 +77,6 @@ int lt_hit_gear(int mx, int my, int gx);
 Rect lt_rect_panel(float ox, float sw, float sh);
 int lt_list_visible(int sh);
 int lt_brush_count(int g);
-int lt_glyph_col(int code, int col);
 
 /* --- canvas yuzu: yalniz sayilir (sahne canvas'a dokunmaz; isabet sinamasi uygulamaz) --- */
 static long cv_calls;
@@ -95,8 +103,8 @@ float cv_get_brush_setting(int raw, int id, void *ca) {
 }
 
 /* --- komut kaydedicisi --- */
-enum { T_STATE, T_PSIZE, T_FILL, T_FRAME, T_BEGIN, T_COLOR3, T_COLOR4, T_VERTEX, T_END };
-enum { P_QUADS, P_QSTRIP, P_FAN, P_POINTS };
+enum { T_STATE, T_UNUSED1, T_FILL, T_FRAME, T_BEGIN, T_COLOR3, T_COLOR4, T_VERTEX, T_END, T_VERTEXC, T_TEXON, T_VERTEXT };
+enum { P_QUADS, P_QSTRIP, P_FAN, P_TRIS, P_TSTRIP };
 typedef struct {
   int tag, prim;
   float x0, y0, x1, y1, r, g, b, a;
@@ -272,52 +280,229 @@ static void toggle_vs_render(void) {
   }
 }
 
-static int popcount7(int bits) {
-  int k, c = 0;
-  for (k = 0; k < 7; k++) c += (bits >> k) & 1;
-  return c;
+/* --- Yazi: vektor parcalar (ui/text_art) --- */
+/* Etiket kutulari: ozdeslik ui/text_art.list sirasidir (TEXT_LABEL_N = 30). */
+#define NLABEL 30
+
+/* Yazi kosesi: dolgu (P_TRIS icindeki T_VERTEX) ya da kenar seridi (T_VERTEXC). */
+static int is_text_vtx(int k, int in_text) { return (cmds[k].tag == T_VERTEX && in_text) || cmds[k].tag == T_VERTEXC; }
+
+/* Komut [k0, k1) araligi parca dizisi mi: her parca renk (alfa 1), ucgen basi, 3t kose, son; kontur basina serit
+ * basi, cift sayida kose (ic kenar alfa 1, dis kenar alfa 0, sirayla; renk parcanin rengi), son. Parca sayisi
+ * dondurulur (bozuksa -1); ucgen, kontur ve serit kosesi sayilari toplanir. */
+static int pieces_ok(int k0, int k1, int *ntri, int *ncont, int *nstrip) {
+  int k = k0, np = 0;
+  while (k < k1) {
+    float r, g, b;
+    int t = 0;
+    if (cmds[k].tag != T_COLOR4 || cmds[k].a != 1.0f) return -1;
+    r = cmds[k].r, g = cmds[k].g, b = cmds[k].b;
+    if (k + 1 >= k1 || cmds[k + 1].tag != T_BEGIN || cmds[k + 1].prim != P_TRIS) return -1;
+    k += 2;
+    while (k < k1 && cmds[k].tag == T_VERTEX) k++, t++;
+    if (t == 0 || t % 3 != 0 || k >= k1 || cmds[k].tag != T_END) return -1;
+    k++;
+    *ntri += t / 3;
+    do {
+      int s = 0;
+      if (k + 1 >= k1 || cmds[k].tag != T_BEGIN || cmds[k].prim != P_TSTRIP) return -1;
+      k++;
+      while (k < k1 && cmds[k].tag == T_VERTEXC) {
+        if (cmds[k].a != (s % 2 ? 0.0f : 1.0f) || cmds[k].r != r || cmds[k].g != g || cmds[k].b != b) return -1;
+        k++, s++;
+      }
+      if (s < 8 || s % 2 != 0 || k >= k1 || cmds[k].tag != T_END) return -1;
+      k++;
+      *ncont += 1;
+      *nstrip += s;
+    } while (k < k1 && cmds[k].tag == T_BEGIN);
+    np++;
+  }
+  return np;
 }
 
-static void glyphs(void) {
-  static const int A[5] = {0x7c, 0x12, 0x11, 0x12, 0x7c};
-  static const int Z0[5] = {0x3e, 0x51, 0x49, 0x45, 0x3e};
-  int code, col, i;
-  for (code = 0; code < 256; code++) {
-    int ok = lt_glyph_col(code, 0) >= 0;
-    check(ok == (code < 128), "glif yalniz ASCII", code, ok);
-    if (code >= 'a' && code <= 'z')
-      for (col = 0; col < 5; col++)
-        check(lt_glyph_col(code, col) == lt_glyph_col(code - 32, col), "kucuk harf buyuge katlanir", code, col);
+typedef struct {
+  int k0, k1;           /* komut araligi */
+  float x0, y0, x1, y1; /* tum kose kutusu (serit dis kenari dahil) */
+  float r, g, b;
+} Run;
+#define MAXRUN 64
+static Run runs[MAXRUN];
+static int nrun;
+
+/* Sahnedeki yazi dizileri: P_TRIS ile baslayan parca zincirleri; ardisik parcalar ayni renkteyse ayni dizidir
+ * (etiket + deger gibi bitisik iki blok renkleriyle ayrilir). */
+static void collect_runs(void) {
+  int k = 0;
+  nrun = 0;
+  while (k + 1 < ncmd) {
+    if (cmds[k].tag == T_COLOR4 && cmds[k + 1].tag == T_BEGIN && cmds[k + 1].prim == P_TRIS) {
+      Run *ru;
+      int same = nrun > 0 && runs[nrun - 1].k1 == k && runs[nrun - 1].r == cmds[k].r && runs[nrun - 1].g == cmds[k].g &&
+                 runs[nrun - 1].b == cmds[k].b;
+      int e = k + 2, in_tris = 1, i;
+      /* parcanin sonu: son konturun END'i (ardindan kontur basi gelmez) */
+      while (e < ncmd && !(cmds[e].tag == T_END && cmds[e - 1].tag == T_VERTEXC &&
+                           !(e + 1 < ncmd && cmds[e + 1].tag == T_BEGIN && cmds[e + 1].prim == P_TSTRIP)))
+        e++;
+      e++;
+      if (!same) {
+        if (nrun >= MAXRUN) return;
+        ru = &runs[nrun++];
+        ru->k0 = k, ru->r = cmds[k].r, ru->g = cmds[k].g, ru->b = cmds[k].b;
+        ru->x0 = ru->y0 = 1e9f, ru->x1 = ru->y1 = -1e9f;
+      } else
+        ru = &runs[nrun - 1];
+      ru->k1 = e;
+      for (i = k; i < e && i < ncmd; i++) {
+        if (cmds[i].tag == T_END) in_tris = 0;
+        if (!is_text_vtx(i, in_tris)) continue;
+        if (cmds[i].x0 < ru->x0) ru->x0 = cmds[i].x0;
+        if (cmds[i].y0 < ru->y0) ru->y0 = cmds[i].y0;
+        if (cmds[i].x0 > ru->x1) ru->x1 = cmds[i].x0;
+        if (cmds[i].y0 > ru->y1) ru->y1 = cmds[i].y0;
+      }
+      k = e;
+    } else
+      k++;
   }
-  for (col = 0; col < 5; col++) {
-    check(lt_glyph_col('A', col) == A[col], "glif A", col, lt_glyph_col('A', col));
-    check(lt_glyph_col('0', col) == Z0[col], "glif 0", col, lt_glyph_col('0', col));
+}
+
+static void run_in(int i, Rect c, const char *what, int idx) {
+  Run *r = &runs[i];
+  int t = 0, nc = 0, s = 0;
+  check(i < nrun, what, idx, nrun);
+  if (i >= nrun) return;
+  check(pieces_ok(r->k0, r->k1, &t, &nc, &s) > 0, what, idx, 1);
+  check(r->x0 >= c.x && r->x1 <= c.x + c.w, what, idx, (int)(r->x1 - c.x - c.w));
+  check(r->y0 >= c.y && r->y1 <= c.y + c.h, what, idx, (int)(r->y1 - c.y - c.h));
+}
+
+static Rect rc(float x, float y, float w, float h) {
+  Rect r;
+  r.x = x, r.y = y, r.w = w, r.h = h;
+  return r;
+}
+
+/* Satir yazisi kutusu: sol x (kenar seridinin yarisi icin 1 piksel pay: sol yan boslugu 0'a yakin harf, Y gibi), sag
+ * sinir x1, 14 piksellik satir (ytop) +-2. */
+static Rect line_box(float x, float x1, float ytop) { return rc(x - 1.0f, ytop - 2.0f, x1 - x + 1.0f, 18.0f); }
+
+/* Ic kutu: dikdortgenin 1 piksel icerisi (cerceve cizgisine degmez). */
+static Rect inner(Rect r) { return rc(r.x + 1.0f, r.y + 1.0f, r.w - 2.0f, r.h - 2.0f); }
+
+/* Kenar cubugu (kok 0, genislik 250): her yazi kendi kutusunda. Dizi sirasi sahnenin blok sirasidir. */
+static void sidebar_text_fits(const char *what) {
+  int i, n = 0;
+  float vx = 250.0f - 76.0f; /* slider_value_x */
+  collect_runs();
+  check(nrun == 1 + 1 + 16 + 2 + 8 + 1, what, nrun, 29);
+  run_in(n++, line_box(20.0f, lt_rect_collapse(250.0f).x - 4.0f, 17.0f), what, 0); /* MINEPAINT */
+  run_in(n++, inner(lt_rect_collapse(250.0f)), what, 1);
+  for (i = 0; i < 8; i++) {
+    Rect t = lt_rect_track(0.0f, 250.0f, i);
+    float ytop = t.y - 18.0f;
+    run_in(n++, line_box(20.0f, vx - 4.0f, ytop), what, 10 + i);          /* etiket */
+    run_in(n++, line_box(vx, 250.0f - 4.0f, ytop), what, 20 + i);         /* deger */
+    check(runs[n - 1].y1 < t.y - 5.0f + 2.0f, what, 30 + i, (int)runs[n - 1].y1); /* basparmaga degmez */
   }
-  /* metin sahnesi: renk, nokta ilkeli, kurulu bitler, son */
-  {
-    const char *s = "A0az?";
-    float x = 10.0f, y = 20.0f, scale = 1.5f;
-    int want = 0, k = 2, ci;
+  run_in(n++, line_box(20.0f, lt_rect_reset(0.0f).x - 4.0f, 548.0f), what, 40); /* FIRCALAR */
+  run_in(n++, inner(lt_rect_reset(0.0f)), what, 41);
+  for (i = 0; i < 8; i++) run_in(n++, inner(lt_rect_tab(0.0f, i)), what, 50 + i);
+  run_in(n++, inner(lt_rect_hex(0.0f)), what, 60);
+}
+
+static void texts(void) {
+  int i, j, b;
+  /* tablo ve komut cercevesi: her etiket parca dizisidir, parca bloklari tablodakiyle ayni, kutusu kosesini kapsar */
+  for (i = 0; i < NLABEL; i++) {
+    int n = lt_label_n(i), want = 0, t = 0, c = 0, s = 0, tt = 0, cc = 0, ss = 0;
+    float bx0 = (float)lt_label_box(i, 0) / 16.0f, by0 = (float)lt_label_box(i, 1) / 16.0f;
+    float bx1 = (float)lt_label_box(i, 2) / 16.0f, by1 = (float)lt_label_box(i, 3) / 16.0f;
+    float cap = (float)lt_label_box(i, 4) / 16.0f, x = 10.0f, ym = 30.0f, base = ym + cap / 2.0f;
+    check(n > 0 && n <= 16, "etiket parca sayisi", i, n);
+    for (j = 0; j < n; j++) {
+      int pt = lt_label_piece(i, j, 1), pc = lt_label_piece(i, j, 2), pv = lt_label_piece(i, j, 3);
+      want += lt_label_piece(i, j, 0);
+      tt += pt, cc += pc, ss += 2 * pv + 2 * pc;
+      check(pc > 0 && pv >= 3 * pc && lt_label_piece(i, j, 0) == 3 + 3 * pt + 2 * pv + 4 * pc, "parca blogu", i, j);
+    }
+    check(lt_label_piece(i, n, 0) == -1, "parca indeksi sinirli", i, n);
     ncmd = 0;
-    lt_text(x, y, scale, s);
-    check(ncmd >= 3 && cmds[0].tag == T_COLOR3 && cmds[1].tag == T_BEGIN && cmds[1].prim == P_POINTS &&
-              cmds[ncmd - 1].tag == T_END, "metin komut cercevesi", ncmd, 0);
-    for (ci = 0; s[ci]; ci++) {
-      float cur_x = x;
-      for (i = 0; i < ci; i++) cur_x += 7.0f * scale;
-      for (col = 0; col < 5; col++) {
-        int bits = lt_glyph_col((unsigned char)s[ci], col), row;
-        if (bits < 0) continue;
-        want += popcount7(bits);
-        for (row = 0; row < 7; row++) {
-          if (!((bits >> row) & 1)) continue;
-          check(k < ncmd - 1 && cmds[k].tag == T_VERTEX && cmds[k].x0 == cur_x + (float)col * scale &&
-                    cmds[k].y0 == y + (float)row * scale, "glif pikseli", ci, col * 10 + row);
-          k++;
+    lt_label(i, x, ym);
+    check(ncmd == want, "etiket komut sayisi = parca bloklari", ncmd, want);
+    check(pieces_ok(0, ncmd, &t, &c, &s) == n && t == tt && c == cc && s == ss, "etiket komut cercevesi", i, t);
+    collect_runs();
+    check(nrun == 1, "etiket tek dizi", i, nrun);
+    /* dolgu koseleri murekkep kutusunda (ic kenar: kutu icinde); serit dis kenari en cok 1 fiziksel piksel disarda */
+    check(runs[0].x0 >= x + bx0 - 0.51f && runs[0].x1 <= x + bx1 + 0.51f, "etiket kutusu x", i, 0);
+    check(runs[0].y0 >= base + by0 - 0.51f && runs[0].y1 <= base + by1 + 0.51f, "etiket kutusu y", i, 0);
+    check(cap > 0.0f && by0 < 0.0f, "buyuk harf yuksekligi", i, (int)cap);
+  }
+  check(lt_label_n(NLABEL) == -1 && lt_label_n(-1) == -1, "etiket kimligi sinirli", 0, 0);
+  ncmd = 0;
+  lt_label(NLABEL, 0.0f, 0.0f);
+  check(ncmd == 0, "gecersiz etiket cizilmez", ncmd, 0);
+  /* bayt -> glif: yalniz dinamik kume; kucuk n a i f buyuge katlanir (nan / inf), digerleri glifsiz */
+  for (b = -1; b < 257; b++) {
+    const char *set = "0123456789ABCDEF#.-_%NI";
+    int in = b > 0 && b < 256 && strchr(set, b) != NULL;
+    int lower = b == 'n' || b == 'a' || b == 'i' || b == 'f';
+    check((lt_glyph(b, 0) >= 0) == (in || lower), "glif kumesi", b, lt_glyph(b, 0));
+    if (lower) check(lt_glyph(b, 1) == lt_glyph(b - 32, 1) && lt_glyph(b, 0) == lt_glyph(b - 32, 0), "kucuk harf katlanir", b, 0);
+  }
+  check(lt_glyph('0', 0) == lt_glyph('9', 0), "rakamlar esit genislik", lt_glyph('0', 0), lt_glyph('9', 0));
+  /* kenar cubugu: varsayilan durum (q = 4) ve dinamik metnin en genis halleri (kaydirici araliklarinin uclari, hex) */
+  ncmd = 0;
+  lt_scene(0.0f, 250.0f, 768, 3, 0, 0, 2);
+  sidebar_text_fits("yazi kutusunda (varsayilan)");
+  {
+    static const float vs[] = {-2.0f, 25.0f, -1.875f, 10.0f, 0.0f, 8.88f};
+    static const int rgbs[] = {0xdddddd, 0x000000, 0xffffff, 0x8b4ab0};
+    size_t a, c;
+    for (a = 0; a < sizeof vs / sizeof vs[0]; a++)
+      for (c = 0; c < sizeof rgbs / sizeof rgbs[0]; c++) {
+        ncmd = 0;
+        lt_value_scene(vs[a], rgbs[c], -1, 4);
+        sidebar_text_fits("yazi kutusunda (deger / hex)");
+      }
+    for (j = 0; j <= 6; j++) {
+      ncmd = 0;
+      lt_value_scene(-2.0f, 0xddddd, j, 4);
+      sidebar_text_fits("yazi kutusunda (hex duzenleme)");
+    }
+  }
+  /* serit genisligi: q = 8'de yari genislik yarilanir (1 fiziksel piksel); kutu yine sigar */
+  ncmd = 0;
+  lt_value_scene(25.0f, 0xdddddd, -1, 8);
+  sidebar_text_fits("yazi kutusunda (q = 8)");
+  /* ayarlar: sayfa 0 / 1, sol / sag dock, q = 4 ve 8 */
+  {
+    int page, left;
+    for (page = 0; page < 4; page++)
+      for (left = 0; left <= 1; left++) {
+        int ox = lt_set_origin(1000, 560), oy = lt_set_origin(600, 300), n = 0, p1 = page % 2;
+        Rect cl = lt_set_rect(1, (float)ox, (float)oy), hx = lt_set_rect(10, (float)ox, (float)oy);
+        Rect pl = lt_set_rect(0, (float)ox, (float)oy);
+        ncmd = 0;
+        lt_settings_scene(1000, 600, left, page);
+        collect_runs();
+        check(nrun == 7, "ayar yazilari", page, nrun);
+        run_in(n++, line_box((float)ox + 20.0f, cl.x - 4.0f, (float)oy + 17.0f), "AYARLAR", page);
+        run_in(n++, inner(cl), "KAPAT", page);
+        run_in(n++, inner(lt_set_rect(2, (float)ox, (float)oy)), "PANEL", page);
+        run_in(n++, inner(lt_set_rect(3, (float)ox, (float)oy)), "ARKA PLAN", page);
+        if (!p1) {
+          run_in(n++, line_box((float)ox + 184.0f, lt_set_rect(5, (float)ox, (float)oy).x - 4.0f, (float)oy + 68.0f),
+                 "PANEL KONUMU", page);
+          run_in(n++, inner(lt_set_rect(5, (float)ox, (float)oy)), "SOL", page);
+          run_in(n++, inner(lt_set_rect(6, (float)ox, (float)oy)), "SAG", page);
+        } else {
+          run_in(n++, line_box((float)ox + 184.0f, pl.x + pl.w - 16.0f, (float)oy + 68.0f), "ARKA PLAN RENGI", page);
+          run_in(n++, inner(hx), "hex", page);
+          run_in(n++, line_box(hx.x + hx.w + 4.0f, pl.x + pl.w - 16.0f, (float)oy + 225.0f), "ELLE DEGISTIR", page);
         }
       }
-    }
-    check(ncmd == want + 3, "metin nokta sayisi = kurulu bit sayisi", ncmd, want + 3);
   }
 }
 
@@ -487,6 +672,32 @@ static void scale_parse(void) {
   for (i = 4; i <= 12; i++) check(lt_dock_px(i) == 250 * i / 4, "dock fiziksel genisligi", i, lt_dock_px(i));
 }
 
+/* Dock kopyasi (DockReuse): beyaz renk, doku acik, tek dortgen [sx, lx1) x [0, ly1) (ust kenar t = 1: doku satiri 0
+ * pencerenin alt satiri), son, 2B durum (doku kapanir). Baska komut yok. */
+static void dock_copy(void) {
+  static const float c[3][3] = {{0.0f, 250.0f, 600.0f}, {750.0f, 1000.0f, 900.0f}, {562.5f, 1125.0f, 450.0f}};
+  static const float st[4][4] = {{0, 0, 0, 1}, {1, 0, 1, 1}, {1, 1, 1, 0}, {0, 1, 0, 0}};
+  int a, k;
+  for (a = 0; a < 3; a++) {
+    ncmd = 0;
+    lt_dock_copy_scene(c[a][0], c[a][1], c[a][2]);
+    check(ncmd == 9, "dock kopyasi 9 komut", a, ncmd);
+    if (ncmd != 9) continue;
+    check(cmds[0].tag == T_COLOR4 && cmds[0].r == 1.0f && cmds[0].g == 1.0f && cmds[0].b == 1.0f && cmds[0].a == 1.0f,
+          "dock kopyasi beyaz", a, 0);
+    check(cmds[1].tag == T_TEXON, "dock kopyasi doku acik", a, 1);
+    check(cmds[2].tag == T_BEGIN && cmds[2].prim == P_QUADS, "dock kopyasi dortgen", a, 2);
+    for (k = 0; k < 4; k++) {
+      Cmd *v = &cmds[3 + k];
+      float x = st[k][0] ? c[a][1] : c[a][0], y = st[k][1] ? c[a][2] : 0.0f;
+      check(v->tag == T_VERTEXT && v->x0 == x && v->y0 == y && v->r == st[k][2] && v->g == st[k][3],
+            "dock kopyasi kosesi", a, k);
+    }
+    check(cmds[7].tag == T_END, "dock kopyasi son", a, 7);
+    check(cmds[8].tag == T_STATE, "dock kopyasi 2B durum (doku kapali)", a, 8);
+  }
+}
+
 int main(void) {
 #define DL(n) n();
 #include "ui_dl.h"
@@ -495,7 +706,8 @@ int main(void) {
   grid_all();
   toggle_vs_render();
   settings_vs_render();
-  glyphs();
+  dock_copy();
+  texts();
   hex_keys();
   scale_parse();
   check(cv_calls == 0, "isabet sinamasi canvas'a dokunmaz", (int)cv_calls, 0);

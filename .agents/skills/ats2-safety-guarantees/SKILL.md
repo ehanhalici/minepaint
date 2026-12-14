@@ -783,7 +783,7 @@ biçimlendirilmez (kapıların girdisidir).
     almaz, `*_IO` adı geçmez;
   - kabuk modüllerinde saf dosyalar (M008): `canvas/*_pure.{sats,dats}` (`view_pure`,
     `tile_pure`, `dab_pure`, `stroke_pure`, `history_pure`), `ui`'nin `render_gl.dats` ve `ui.sats` dışındaki
-    tüm dosyaları (`layout`, `scene`, `font`, `widgets`, `sidebar_state`, `state`, `palette`,
+    tüm dosyaları (`layout`, `scene`, `text_art`, `widgets`, `sidebar_state`, `state`, `palette`,
     `session`, `slider_id`), `window/step_pure.*`, `x11/xi2_pure.*`: etki yüzü, başka kabuk
     dosyası ve `*_IO` adı yok;
   - kabuk dosyaları: canvas GL kabuğu (`canvas.dats`, `layer.dats`, `gl_surface.dats`,
@@ -813,7 +813,7 @@ biçimlendirilmez (kapıların girdisidir).
   araç zinciri stderr'e tek satır yazıp `exit(1)` çağırır (bizim log biçimimiz değildir; güvenilen araç zinciri).
 - **Süreç ömürlü global tablo yok:** her durum `World(n, nb)` kutusuna ya da kabuktaki doğrusal sahiplere bağlıdır ve
   normal kapanışta serbest bırakılır; ASan/LSan ikilisi temiz çıkışta ve ekransız erken çıkışta sızıntı bulmaz.
-  Katalog yüklemesi ve sabit veri tabloları (id ters tabloları, ayar metaverisi, font, fırça adları) yığın dizisidir.
+  Katalog yüklemesi ve sabit veri tabloları (id ters tabloları, ayar metaverisi, yazı resimleri, fırça adları) yığın dizisidir.
   Oturum G/Ç'si satır satırdır ve çağıranın sabit tamponlarını kullanır (`window/effects.sats` `SessionBufs`: tek
   256 baytlık satır tamponu, iki 512 baytlık yol tamponu, 4096 girişlik satır retleri tamponu `RejectBuf`; `run_app`
   başında bir kez ayrılır).

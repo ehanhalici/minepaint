@@ -84,14 +84,14 @@ if_derinligi = 2
 kopya_pencere = 8
 
 [sayac.ui]
-etki_cagrisi = 30
+etki_cagrisi = 40
 kanitsiz_aritmetik = 0
-cast_airlock = 9
+cast_airlock = 8
 olamaz_dali = 0
-bool_bayrak = 19
+bool_bayrak = 18
 yakit = 0
-if_derinligi = 4
-kopya_pencere = 58
+if_derinligi = 3
+kopya_pencere = 11
 
 [sayac.window]
 etki_cagrisi = 179

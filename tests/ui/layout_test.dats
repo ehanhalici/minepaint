@@ -17,7 +17,7 @@ staload "ui/ui.sats"
 staload "ui/state.sats"
 staload "ui/sidebar_state.sats"
 staload "ui/layout.sats"
-staload "ui/font.sats"
+staload "ui/text_art.sats"
 staload "ui/scene.sats"
 
 extern fun lt_emit(
@@ -36,7 +36,6 @@ extern fun lt_emit(
 fn tag_code(t: CmdTag):<> int =
     case+ t of
     | CmdState2D() => 0
-    | CmdPointSize() => 1
     | CmdFill() => 2
     | CmdFrame() => 3
     | CmdBegin() => 4
@@ -44,13 +43,17 @@ fn tag_code(t: CmdTag):<> int =
     | CmdColor4() => 6
     | CmdVertex() => 7
     | CmdEnd() => 8
+    | CmdVertexC() => 9
+    | CmdTexOn() => 10
+    | CmdVertexT() => 11
 
 fn prim_code(p: Prim):<> int =
     case+ p of
     | PrimQuads() => 0
     | PrimQuadStrip() => 1
     | PrimTriangleFan() => 2
-    | PrimPoints() => 3
+    | PrimTriangles() => 3
+    | PrimTriangleStrip() => 4
 
 // Cekme dongusu (render_gl.dats scene_pump'in GL'siz esi): olcu m her komutta kesin azalir.
 fun lt_pump{m:nat} .<m>. (c: SceneCur(m), d: &SceneData, u: &UiState):<!exn,!ref,!wrt> void =
@@ -121,15 +124,117 @@ in
     ui_state_free(u)
 end
 
-extern fun lt_text(x: float, y: float, scale: float, s: string): void = "ext#lt_text"
+// Dinamik yazi sahnesi: tum kaydirici degerleri v, firca rengi rgb (0xRRGGBB); n >= 0 ise dock hex alani n basamak
+// duzenleniyor (hex_val = rgb). Olcek q (ceyrek birim; aralik disi 4).
+extern fun lt_value_scene(v: float, rgb: int, n: int, q: int): void = "ext#lt_value_scene"
 
-implement lt_text(x, y, scale, s) = let
+implement lt_value_scene(v, rgb, n, q) = let
     var u: UiState = ui_state_new()
-    var d: SceneData = scene_data_none()
-    val c = scene_string_begin(x, y, scale, s, 1.0f, 1.0f, 1.0f, d, u)
-    val () = lt_pump(c, d, u)
+    val @(ok_q, qq) = ix_try(q - 4, 9)
+    val () = if ok_q then u.scale := qq + 4 else ()
+    val () = u.val0 := v
+    val () = u.val1 := v
+    val () = u.val2 := v
+    val () = u.val3 := v
+    val () = u.val4 := v
+    val () = u.val5 := v
+    val () = u.val6 := v
+    val () = u.val7 := v
+    val @(ok_c, c) = ix_try(rgb, 16777216)
+    val () =
+        if ok_c then let
+            val () = u.cur_r := int2float_exact(c / 65536) / 255.0f
+            val () = u.cur_g := int2float_exact((c / 256) mod 256) / 255.0f
+        in
+            u.cur_b := int2float_exact(c mod 256) / 255.0f
+        end
+    val @(ok_n, k) = ix_try(n, 7)
+    val () =
+        if ok_n * ok_c then let
+            val () = u.hex_edit := true
+            val () = u.hex_dock := true
+            val () = u.hex_len := k
+        in
+            u.hex_val := c
+        end
+    val () =
+        if panel_layout_try(768, u) then let
+            var d: SceneData = scene_data_none()
+            val c = scene_sidebar_begin(0.0f, 0.0f, 250.0f, d, u)
+        in
+            lt_pump(c, d, u)
+        end
 in
     ui_state_free(u)
+end
+
+// Tek etiket (kimlik i < TEXT_LABEL_N; disinda komut yok): sol kenar x, buyuk harf kutusunun ortasi ymid.
+extern fun lt_label(i: int, x: float, ymid: float): void = "ext#lt_label"
+
+implement lt_label(i, x, ymid) = let
+    val @(ok, k) = ix_try(i, TEXT_LABEL_N)
+in
+    if ok then let
+        var u: UiState = ui_state_new()
+        var d: SceneData = scene_data_none()
+        val c = scene_label_begin(x, ymid, label_at(k), 1.0f, 1.0f, 1.0f, d, u)
+        val () = lt_pump(c, d, u)
+    in
+        ui_state_free(u)
+    end
+end
+
+// Etiket tablosu: parca sayisi, j. parcanin blok uzunlugu / ucgen / kontur / kose sayisi, murekkep kutusu (1/16 px), buyuk harf
+// yuksekligi (gecersiz indeks ~1).
+extern fun lt_label_n(i: int): int = "ext#lt_label_n"
+
+implement lt_label_n(i) = let
+    val @(ok, k) = ix_try(i, TEXT_LABEL_N)
+in
+    if ok then label_n(label_at(k)) else ~1
+end
+
+extern fun lt_label_piece(i: int, j: int, what: int): int = "ext#lt_label_piece"
+
+implement lt_label_piece(i, j, what) = let
+    val @(ok, k) = ix_try(i, TEXT_LABEL_N)
+in
+    if ok then let
+        val l = label_at(k)
+        val @(okj, jj) = ix_try(j, label_n(l))
+    in
+        if okj then let
+            val @(pc, _, _) = label_piece(l, jj)
+        in
+            if what = 0 then piece_len(pc) else if what = 1 then piece_ntri(pc) else if what = 2 then piece_ncontour(pc) else piece_nvtx(pc)
+        end else
+            ~1
+    end else
+        ~1
+end
+
+extern fun lt_label_box(i: int, what: int): int = "ext#lt_label_box"
+
+implement lt_label_box(i, what) = let
+    val @(ok, k) = ix_try(i, TEXT_LABEL_N)
+in
+    if ok then let
+        val l = label_at(k)
+        val @(x0, y0, x1, y1) = label_box(l)
+        val v = (if what = 0 then x0 else if what = 1 then y0 else if what = 2 then x1 else if what = 3 then y1 else label_cap(l)): ArtCoord
+    in
+        v - ART_OFF
+    end else
+        ~1
+end
+
+// Bayt -> glif: ilerleme (1/16 px; glif yoksa ~1) ya da blok uzunlugu.
+extern fun lt_glyph(b: int, what: int): int = "ext#lt_glyph"
+
+implement lt_glyph(b, what) = let
+    val @(ok, pc, adv) = glyph_of_byte(b)
+in
+    if not(ok) then ~1 else if what = 0 then adv - ART_OFF else piece_len(pc) * 1000 + piece_ntri(pc)
 end
 
 // Isabet: hedef * 1000 + indeks (gecersiz panel yuksekligi / kaydirma / sayi: ~1). Kod aritmetigi tasmasiz
@@ -295,32 +400,13 @@ in
     if ok then brush_count(grp) else ~1
 end
 
-// Glif sutunu (ok = false ise ~1).
-extern fun lt_glyph_col(code: int, col: int): int = "ext#lt_glyph_col"
-
-implement lt_glyph_col(code, col) = let
-    val gl = glyph_columns(code)
-in
-    if not(gl.ok) then
-        ~1
-    else if col = 0 then
-        gl.c0
-    else if col = 1 then
-        gl.c1
-    else if col = 2 then
-        gl.c2
-    else if col = 3 then
-        gl.c3
-    else
-        gl.c4
-end
-
 // --- Ayar dugmesi ve ayarlar penceresi ---
 extern fun lt_settings_scene(win_w: int, win_h: int, left: int, page: int): void = "ext#lt_settings_scene"
 
 implement lt_settings_scene(win_w, win_h, left, page) = let
     var u: UiState = ui_state_new()
-    val () = if page > 0 then u.set_page := 1 else ()
+    val () = if page >= 2 then u.scale := 8 else ()
+    val () = if (page = 1) + (page = 3) then u.set_page := 1 else ()
     val () = if left > 0 then u.dock := DockLeft() else ()
     var d: SceneData = scene_data_none()
     val c = scene_settings_begin(win_w, win_h, d, u)
@@ -335,6 +421,21 @@ implement lt_gear_scene(gx) = let
     var u: UiState = ui_state_new()
     var d: SceneData = scene_data_none()
     val c = scene_gear_begin(gx, d, u)
+    val () = lt_pump(c, d, u)
+in
+    ui_state_free(u)
+end
+
+// Dock kopyasi sahnesi (DockReuse): mantiksal dikdortgen [sx, lx1) x [0, ly1).
+extern fun lt_dock_copy_scene(sx: float, lx1: float, ly1: float): void = "ext#lt_dock_copy_scene"
+
+implement lt_dock_copy_scene(sx, lx1, ly1) = let
+    var u: UiState = ui_state_new()
+    var d: SceneData = scene_data_none()
+    val g = @{
+        sx = sx, sw = 250.0f, lx1 = lx1, ly1 = ly1, sh = 600, px0 = 0, px1 = 250, pw = 250, ph = 600, win_w = 1000
+    }: DockGeom
+    val c = scene_dock_copy_begin(g, d, u)
     val () = lt_pump(c, d, u)
 in
     ui_state_free(u)

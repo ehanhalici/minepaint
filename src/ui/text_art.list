@@ -1,0 +1,59 @@
+# src/ui/text_art.list: ekrandaki her yazinin TEK listesi (scripts/gen_text_art.py okur; uretilen src/ui/text_art.{sats,dats}).
+# Satir: tur<TAB>ad<TAB>boyut<TAB>metin. tur: label = sabit etiket (tek vektor resim), glyph = dinamik metin glifi
+# (kaydirici degeri "%.2f" ve hex alani "#RRGGBB" calisma zamaninda bu gliflerle dizilir). ad: kurucu adi (Ta<ad>).
+# boyut: font boyu, mantiksal piksel. Degisince uretici yeniden kosulur (yoksa text_art kapisi FAIL: liste sha'si).
+# --- sabit etiketler ---
+label	Minepaint	16	MINEPAINT
+label	ArrowL	12	<<
+label	ArrowR	12	>>
+label	Fircalar	12	FIRÇALAR
+label	Sifirla	12	SIFIRLA
+label	Boyut	12	BOYUT
+label	Opaklik	12	OPAKLIK
+label	Sertlik	12	SERTLİK
+label	Daginiklik	12	DAĞINIKLIK
+label	Pigment	12	PİGMENT
+label	Yumusatma	12	YUMUŞATMA
+label	Baski	12	BASKI
+label	Elips	12	ELİPS
+label	Klasik	10	KLASİK
+label	Favori	10	FAVORİ
+label	Deneysel	10	DENEYSEL
+label	Dieterle	10	Dieterle
+label	Deevad	10	Deevad
+label	Ramon	10	Ramon
+label	Tanda	10	Tanda
+label	Kaerhon	10	Kaerhon
+label	Ayarlar	16	AYARLAR
+label	Kapat	12	KAPAT
+label	Panel	12	PANEL
+label	ArkaPlan	12	ARKA PLAN
+label	PanelKonumu	12	PANEL KONUMU
+label	Sol	12	SOL
+label	Sag	12	SAĞ
+label	ArkaPlanRengi	12	ARKA PLAN RENGİ
+label	ElleDegistir	11	ELLE DEĞİŞTİR
+# --- dinamik glifler (sayi / hex; kucuk n a i f buyuge katlanir) ---
+glyph	G0	12	0
+glyph	G1	12	1
+glyph	G2	12	2
+glyph	G3	12	3
+glyph	G4	12	4
+glyph	G5	12	5
+glyph	G6	12	6
+glyph	G7	12	7
+glyph	G8	12	8
+glyph	G9	12	9
+glyph	GA	12	A
+glyph	GB	12	B
+glyph	GC	12	C
+glyph	GD	12	D
+glyph	GE	12	E
+glyph	GF	12	F
+glyph	GN	12	N
+glyph	GI	12	I
+glyph	GHash	12	#
+glyph	GDot	12	.
+glyph	GMinus	12	-
+glyph	GUnder	12	_
+glyph	GPct	12	%

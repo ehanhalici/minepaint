@@ -100,6 +100,13 @@ Kurallar (garanti adli; .agents/skills/ats2-safety-guarantees/SKILL.md G01..G30)
        (`extern fun forge_gl():<> (GL_IO | void) = "ext#env_open"`). Muafiyet tablosu yok. C kutuphanesi baglamalari (iki ATS adi,
        ayni `mac#glXMakeCurrent`, ATS'te gerceklenmeyen) etkilenmez. ext# olmayan ATS islevlerinin uretilen C adlari
        (`_057_..._056_sats__ad__N`) hic baglanamaz. Fikstur: tests/rule_fixtures/g32_redecl.dats
+  G33  ekranda dize yok: cizim dosyalari (DRAW_FILES: ui/scene.dats, ui/render_gl.dats) dize literali tasimaz ve
+       `string` tipini anmaz; her ekran yazisi uretilmis vektor resim tablosundan (ui/text_art) gelir. Tek istisna
+       dinamik sayi/hex metninin bicim dizesi: ayni satirdaki `mp_snprintf_f(`/`mp_snprintf_i(` cagrisi (bicim dizesi
+       G18f ile ayrica denetlenir). Fikstur: tests/rule_fixtures/g33_draw.dats
+  G34  uretilmis yazi resmi tazeligi: src/ui/text_art.sats ve .dats basligindaki `// list_sha256:` degeri
+       src/ui/text_art.list'in sha256'sina esit (liste degisip scripts/gen_text_art.py kosulmadiysa bayat: ret).
+       Yalniz tam agacta (`--src` yokken) kosar; oz-sinama uydurma girdiyle.
   G28  muafiyet tablolarinin (GROWTH_TABLES) ve rules.toml ratchet sayilarinin git HEAD'e gore BUYUMESI. Yalniz
        `--strict` ya da MINEPAINT_FREEZE_STRICT=1 ile engeller: mesru bir muafiyet eklemek mumkun kalir ama
        gorunur bir adimdir (rapor satiri + inceleme). HEAD'de olmayan tablo bos sayilir.
@@ -154,6 +161,8 @@ uretilen C'de yok (yorum, dize icerigi, statik tip ifadesi, dosya uzantisi, kapi
   G18f   -- (bicim dizesi icerigi <-> adaptor; bicim C'de parametre, -Wformat goremez) metin kurali
   G26    AST G26 (D2Cvaldecs deseni P2Tany / `_ad`)                                   AST
   G31    AST G31 (c_memcpy adi, mac#memcpy); sahibin tam imzasi metin                 AST + metin kurali (imza)
+  G33    -- (dize literali / `string` tip adi; ekran yazisi resim tablosundan)         metin kurali
+  G34    -- (uretilmis dosya basligi <-> liste sha256)                                metin kurali (dosya)
   G28    -- (kapi tablolarinin git HEAD'e gore buyumesi)                              metin kurali (tablo)
   G28r   -- (rules.toml ratchet)                                                      metin kurali (tablo)
   G28s   -- (bayat tablo satiri)                                                      metin kurali (tablo)
@@ -205,6 +214,8 @@ RULE_MODE = {
     "G14c": "block",
     "G31": "block",
     "G32": "block",
+    "G33": "block",
+    "G34": "block",
     "G28": "report",    # HEAD'e gore tablo buyumesi: yalniz --strict / MINEPAINT_FREEZE_STRICT=1 ile engeller
     "G28r": "block",
     "G28s": "block",
@@ -1375,6 +1386,60 @@ def check_single_decl(srcs):
 
 # G17: src/ altinda elle yazilmis C YOKTUR. Muafiyet listesi yoktur: .c/.cats/.h uzantili her dosya ihlaldir
 # (tests/rule_fixtures/g17_hand_c.c bunu oz-sinamada sinar).
+# G33: ekrana giden yol dize tasimaz. Cizim dosyalari ve fikstur oneki.
+DRAW_FILES = ("src/ui/scene.dats", "src/ui/render_gl.dats")
+DRAW_FIXTURE = "tests/rule_fixtures/g33_draw"
+FMT_CALL_RE = re.compile(r"\bmp_snprintf_[fi]\(")
+
+
+def check_draw_strings(s):
+    r = rel(s.path)
+    if r not in DRAW_FILES and not r.startswith(DRAW_FIXTURE):
+        return
+    for n, raw in enumerate(s.raw, 1):
+        l, b = s.code[n - 1], s.bare[n - 1]
+        lits = re.findall(r'"(?:[^"\\\n]|\\.)*"', l)
+        if re.match(r"\s*(?:staload|#include|dynload|#dynload)\b", l):
+            lits = []
+        if lits and not FMT_CALL_RE.search(b):
+            report("G33", s.path, n, "ekran yolunda dize literali (yazi ui/text_art resim tablosundan gelir)", raw)
+        if re.search(r"\bstring\b", b):
+            report("G33", s.path, n, "ekran yolunda `string` tipi (yazi ui/text_art resim tablosundan gelir)", raw)
+
+
+# G34: uretilmis yazi resmi (scripts/gen_text_art.py) girdi listesiyle tazedir.
+TEXT_ART_LIST = "src/ui/text_art.list"
+TEXT_ART_OUT = ("src/ui/text_art.sats", "src/ui/text_art.dats")
+LIST_SHA_RE = re.compile(r"^// list_sha256: ([0-9a-f]{64})$", re.M)
+
+
+def check_text_art(list_bytes, outputs):
+    """list_bytes: liste dosyasinin baytlari; outputs: {goreli_yol: metin}. Bayat/eksik baslik G34."""
+    import hashlib
+    want = hashlib.sha256(list_bytes).hexdigest()
+    for r, text in sorted(outputs.items()):
+        m = LIST_SHA_RE.search(text or "")
+        if text is None:
+            report("G34", os.path.join(ROOT, r), 1, "uretilmis dosya yok (scripts/gen_text_art.py kosun)")
+        elif not m:
+            report("G34", os.path.join(ROOT, r), 1, "`// list_sha256:` basligi yok (scripts/gen_text_art.py)")
+        elif m.group(1) != want:
+            n = text[:m.start()].count("\n") + 1
+            report("G34", os.path.join(ROOT, r), n, "bayat: %s degisti, scripts/gen_text_art.py yeniden kosulmali "
+                   "(baslik %s, liste %s)" % (TEXT_ART_LIST, m.group(1)[:12], want[:12]))
+
+
+def check_text_art_tree():
+    lp = os.path.join(ROOT, TEXT_ART_LIST)
+    if not os.path.exists(lp):
+        return
+    outs = {}
+    for r in TEXT_ART_OUT:
+        p = os.path.join(ROOT, r)
+        outs[r] = open(p, encoding="utf-8").read() if os.path.exists(p) else None
+    check_text_art(open(lp, "rb").read(), outs)
+
+
 def check_c_sources(srcs):
     for path in srcs:
         if path.endswith(C_EXT):
@@ -1579,6 +1644,7 @@ def run_checks(srcs):
             check_mutual(s)
             check_jokers(s)
             check_tail(s)
+        check_draw_strings(s)
     check_assume(srcs)
     check_flit_table(srcs)
     check_fmt_strings(srcs)
@@ -1617,7 +1683,7 @@ def selftest():
     HEAD buyume denetimleri uydurma girdilerle sinanir."""
     global SRC, RATCHET, BOUNDED_RECURSION, EXT_BOUNDARY
     ok = True
-    new_rules = ("G12", "G14b", "G14c", "R3", "R18", "G03d", "G26", "R19", "G31", "G17", "G32")
+    new_rules = ("G12", "G14b", "G14c", "R3", "R18", "G03d", "G26", "R19", "G31", "G17", "G32", "G33")
     SRC = FIXTURE_DIR
     srcs = load_srcs()
     want = set()
@@ -1638,6 +1704,22 @@ def selftest():
         ok = False
         print("selftest FAZLA  %s %s:%d" % x)
     print("selftest kural bulgulari: %d beklenen, %d bulunan" % (len(want), len(got)))
+    # G34: taze baslik sessiz; bayat, eksik baslik ve eksik dosya ates eder
+    def art_case(lst, outs, expect):
+        del violations[:]
+        check_text_art(lst, outs)
+        got_a = len([1 for r, _, _ in violations if r == "G34"])
+        good = got_a == expect
+        print("selftest G34 %-28s -> %d %s" % (",".join(sorted(k for k, v in outs.items())), got_a,
+                                                "ok" if good else "HATA beklenen %d" % expect))
+        return good
+    import hashlib
+    lst = b"label\tA\t12\tA\n"
+    hdr = "// list_sha256: %s\n" % hashlib.sha256(lst).hexdigest()
+    ok &= art_case(lst, {"a.sats": hdr, "a.dats": hdr}, 0)
+    ok &= art_case(lst + b"label\tB\t12\tB\n", {"a.sats": hdr, "a.dats": hdr}, 2)
+    ok &= art_case(lst, {"a.sats": hdr, "a.dats": "// baslik yok\n"}, 1)
+    ok &= art_case(lst, {"a.sats": hdr, "a.dats": None}, 1)
     fx = "tests/rule_fixtures/g14_clamp.dats"
     real = rule_counts("G14b").get(fx, 0)
 
@@ -1811,6 +1893,7 @@ def main(argv):
     if full_tree:
         check_stale_tables()
         check_growth()
+        check_text_art_tree()
     blocking = 0
     rapor = 0
     for rule, _, text in violations:

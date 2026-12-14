@@ -636,6 +636,25 @@ end
 // Kare hizi: her kare sonunda 10 ms uyku.
 #define FRAME_SLEEP_USEC 10000u
 
+// Dock'un yerlesimi (ui.sats DockGeom): fiziksel dikdortgen [sidebar_x_of, sag kenar) x [0, win_h); sag kenar solda
+// dock genisligi, sagda pencere genisligi (sidebar_x_of = win_w - dock genisligi).
+fn dock_geom(m: &AppModel, u: &UiState, sx: float):<> DockGeom = let
+    val px1 = (if widgets_dock_left(u) then widgets_dock_w(u) else m.win_w): ScreenExtent
+in
+    @{
+        sx = sx,
+        sw = i2f(DOCK_W),
+        lx1 = scale_log_xf(px1, widgets_ui_scale(u)),
+        ly1 = scale_log_xf(m.win_h, widgets_ui_scale(u)),
+        sh = ui_extent(u, m.win_h),
+        px0 = sidebar_x_of(m, u),
+        px1 = px1,
+        pw = widgets_dock_w(u),
+        ph = m.win_h,
+        win_w = m.win_w
+    }
+end
+
 implement app_frame_plan(m, r, u) = let
     val shown = widgets_sidebar_shown(u)
     val sx = sidebar_x_log(m, u)
@@ -658,8 +677,6 @@ in
         win_h = m.win_h,
         ortho_w = i2d(m.win_w),
         ortho_h = i2d(m.win_h),
-        sidebar_x = sx,
-        sidebar_w = i2f(DOCK_W),
         win_wf = i2f(ui_extent(u, m.win_w)),
         now = r.body,
         sleep_usec = FRAME_SLEEP_USEC,
@@ -667,7 +684,8 @@ in
         gear_x = sx + i2f(gear_rel_x(u)),
         ui_scale = i2f(widgets_ui_scale(u)) * 0.25f,
         ui_w = ui_extent(u, m.win_w),
-        ui_h = ui_extent(u, m.win_h)
+        ui_h = ui_extent(u, m.win_h),
+        dock = widgets_dock_plan(dock_geom(m, u, sx), u)
     }
 end
 
