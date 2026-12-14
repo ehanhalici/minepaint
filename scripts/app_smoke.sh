@@ -58,6 +58,13 @@
 #      eski fiziksel nokta (943, 65) baska bir hedefe duser (dosya farkli: olcek gercekten uygulandi); her kosu rc=0,
 #      bos stderr (kabul edilen olcek log yazmaz). (s2) xwd varsa: bos tuvalde satir 100/300/500'de soldan ilk farkli
 #      piksel q = 8'de x = 500 (fiziksel dock genisligi 250 * 8 / 4), q = 4'te x = 750.
+#      (s3) ayarlar penceresi (xwd varsa ek olarak iki sayfanin goruntusu): ayni mantiksal pencere 600x360 (q = 4'te
+#      fiziksel 600x360, q = 8'de 1200x720; panel kokeni mantiksal (20, 30)); ayar dugmesi, dock konumu SOL hucresi,
+#      ARKA PLAN kategori hucresi ve renk alani mantiksal noktalarda (q = 8'de x2) tiklanir, Esc ile kapanir. Iddia: iki
+#      kosu ayni oturum dosyasini yazar ve dosya varsayilandan dock (sol) ve arkaplan satirlarinda farklidir (SOL
+#      tiklamasi dock'u degistirdi, ARKA PLAN sayfasi acildi: renk alani tiklamasi arkaplani degistirdi); q = 8'de
+#      ayni tiklamalar mantiksal koordinatlarla (x2'siz) verilince dosya farklidir; her kosu rc=0, bos stderr. Sayfa
+#      goruntuleri (xwd) iki sayfada farklidir. APP_SMOKE_KEEP=1 ile goruntuler s3_<q>_page<n>.xwd olarak kalir.
 #  (k) dock onbellegi (xwd varsa; ui/render_gl.dats widgets_render_dock): pencere 1000x900, her arayuz degisikliginden
 #      sonra goruntu X1, ardindan pencere boyutu gidis-donusu (1001x901 -> 1000x900; dock anahtarindaki yerlesim degisir,
 #      onbellek her zaman yeniden kurulur) sonrasi X2. Iddia: X1 bir onceki X2'den farkli (degisiklik gorunur) ve X1 == X2
@@ -758,6 +765,77 @@ if command -v xwd > /dev/null 2>&1; then
   fi
 else
   echo "atla (s2) HiDPI dock genisligi piksel denetimi: PATH'te xwd yok (nix-shell -p xdotool xorg.xwd ...)"
+fi
+
+# ---------------------------------------------------------------------------------------------- (s3)
+# Ayarlar penceresi HiDPI: mantiksal pencere 600x360 (q = 8'de fiziksel 1200x720, Xvfb ekrani 1280x800 icinde), panel
+# kokeni ((600 - 560) / 2, (360 - 300) / 2) = (20, 30). Mantiksal noktalar (layout.dats set_irect): ayar dugmesi
+# merkezi (dock sag: 350 + 178 + 14, 22) = (542, 22); SOL (dock konumu hucre 0) merkezi (20 + 366 + 40, 30 + 64 + 12)
+# = (426, 106); ARKA PLAN (kategori hucre 1) merkezi (20 + 16 + 70, 30 + 84 + 12) = (106, 126); renk alani
+# (20 + 184 + 120, 30 + 118 + 45) = (324, 193). S3_F fiziksel carpan.
+S3_F=1
+S3_Q=""
+s3_click() { click "$1" $(($2 * S3_F)) $(($3 * S3_F)); sleep 0.3; }
+s3_snap() {
+  command -v xwd > /dev/null 2>&1 || return 0
+  sleep 0.5
+  DISPLAY="$SMOKE_DISPLAY" xwd -id "$1" -silent -out "$WORK/s3_${S3_Q}_$2.xwd" >> "$WORK/xwd.log" 2>&1
+}
+input_s3() {
+  local w="$1"
+  XDO windowsize "$w" $((600 * S3_F)) $((360 * S3_F))
+  sleep 0.5
+  s3_click "$w" 542 22    # ayar dugmesi
+  s3_click "$w" 426 106   # SOL
+  s3_snap "$w" page0
+  s3_click "$w" 106 126   # ARKA PLAN
+  s3_snap "$w" page1
+  s3_click "$w" 324 193   # renk alani (doygunluk 0.5, deger 0.5)
+  XDO key --window "$w" Escape   # ayarlari kapat (ikinci Escape uygulamayi kapatir: run_app)
+  sleep 0.2
+}
+input_s3_4() { S3_F=1; S3_Q=q4; input_s3 "$1"; }
+input_s3_8() { S3_F=2; S3_Q=q8; input_s3 "$1"; }
+input_s3_8log() { S3_F=1; S3_Q=q8log; input_s3 "$1"; }
+S_BAD=""
+s3_ok=1
+s_run s3q4 96 input_s3_4
+s_run s3q8 192 input_s3_8
+s_run s3q8log 192 input_s3_8log
+[ -z "$S_BAD" ] || { s3_ok=0; note "rc/sanitizer:$S_BAD"; }
+for t in s3q4 s3q8 s3q8log; do
+  [ ! -s "$WORK/$t.err" ] || { s3_ok=0; note "$t: stderr bos degil"; show_err "$t"; }
+  [ -s "$(conf_of "$WORK/home_$t")" ] || { s3_ok=0; note "$t: oturum yazilmadi"; }
+done
+S3_4="$(conf_of "$WORK/home_s3q4")"
+cmp -s "$S3_4" "$(conf_of "$WORK/home_s3q8")" \
+  || { s3_ok=0; note "q = 8 ayar tiklamalari (x2) q = 4'teki ile ayni oturumu yazmadi"; \
+       diff "$S3_4" "$(conf_of "$WORK/home_s3q8")" | head -n 6 | sed 's/^/       /'; }
+cmp -s "$S3_4" "$(conf_of "$WORK/home_s3q8log")" \
+  && { s3_ok=0; note "q = 8'de x2'siz (mantiksal) noktalar da ayni oturumu yazdi (olcek uygulanmamis)"; }
+if [ -s "$DEFAULTS" ]; then
+  grep -q '^dock ' "$DEFAULTS" && [ "$(grep '^dock ' "$DEFAULTS")" != "$(grep '^dock ' "$S3_4")" ] \
+    || { s3_ok=0; note "SOL tiklamasi dock satirini degistirmedi: [$(grep '^dock ' "$DEFAULTS")] -> [$(grep '^dock ' "$S3_4")]"; }
+  grep -q '^bg ' "$DEFAULTS" && [ "$(grep '^bg ' "$DEFAULTS")" != "$(grep '^bg ' "$S3_4")" ] \
+    || { s3_ok=0; note "ARKA PLAN sayfasindaki renk alani tiklamasi bg satirini degistirmedi (sayfa acilmadi)"; }
+else
+  s3_ok=0; note "varsayilan oturum yok (denetim anlamsiz)"
+fi
+s3_shots=""
+if command -v xwd > /dev/null 2>&1; then
+  for q in q4 q8; do
+    if [ -s "$WORK/s3_${q}_page0.xwd" ] && [ -s "$WORK/s3_${q}_page1.xwd" ]; then
+      cmp -s "$WORK/s3_${q}_page0.xwd" "$WORK/s3_${q}_page1.xwd" && { s3_ok=0; note "$q: iki sayfanin goruntusu ayni"; }
+    else
+      s3_ok=0; note "$q: sayfa goruntusu yok"
+    fi
+  done
+  s3_shots=", iki sayfanin goruntusu farkli"
+fi
+if [ "$s3_ok" -eq 1 ]; then
+  ok "(s3) HiDPI ayarlar penceresi: q = 8'de x2 tiklamalar (ayar, SOL, ARKA PLAN, renk alani) q = 4 ile ayni oturumu yazdi (dock sol, arkaplan degisti), x2'siz farkli$s3_shots; bos stderr"
+else
+  bad "(s3) HiDPI ayarlar penceresi"
 fi
 
 # ---------------------------------------------------------------------------------------------- (k)

@@ -461,16 +461,25 @@ implement settings_origin(ext, size) =
     else
         0
 
+// Ayarlar penceresinin satir/sutun dizilen dugmeleri grid_irect hucreleridir (dock izgaralariyla ayni TEK sarma kurali;
+// y kokeni pencere kokune gore): kategori listesi 1 sutun (adim 28, 140 x 24; hucre 0 PANEL, 1 ARKA PLAN), dock
+// konumu 2 sutun (adim 90, 80 x 24; hucre 0 SOL, 1 SAG). Tek sutun/satirda kullanilmayan adim 0'dir.
+fn set_nav_irect{i:nat | i < 2}(ox: Anchor, oy: Anchor, i: int(i)):<> IRect =
+    grid_irect(ox, 16, oy + 56, 0, 28, 140, 24, 1, i)
+
+fn set_side_irect{i:nat | i < 2}(ox: Anchor, oy: Anchor, i: int(i)):<> IRect =
+    grid_irect(ox, 366, oy + 64, 90, 0, 80, 24, 2, i)
+
 // Ayarlar penceresi parcalari (pencere koklu). Tum duz dugmeler 80 x 24, liste satirlari 140 x 24, hex alani 110 x 24.
 fn set_irect(p: SetPart, ox: Anchor, oy: Anchor):<> IRect =
     case+ p of
     | SpPanel() => irect(ox, oy, SET_W_PX, SET_H_PX)
     | SpClose() => irect(ox + 464, oy + 10, 80, 24)
-    | SpNav0() => irect(ox + 16, oy + 56, 140, 24)
-    | SpNav1() => irect(ox + 16, oy + 84, 140, 24)
+    | SpNav0() => set_nav_irect(ox, oy, 0)
+    | SpNav1() => set_nav_irect(ox, oy, 1)
     | SpRule() => irect(ox + 170, oy + 56, 1, 228)
-    | SpDockL() => irect(ox + 366, oy + 64, 80, 24)
-    | SpDockR() => irect(ox + 456, oy + 64, 80, 24)
+    | SpDockL() => set_side_irect(ox, oy, 0)
+    | SpDockR() => set_side_irect(ox, oy, 1)
     | SpHue() => irect(ox + 184, oy + 92, 350, 16)
     | SpSv() => irect(ox + 184, oy + 118, 240, 90)
     | SpPreview() => irect(ox + 440, oy + 118, 94, 50)

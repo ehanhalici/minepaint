@@ -566,6 +566,52 @@ static void settings_vs_render(void) {
   }
 }
 
+/* Ayarlar penceresi parcalari ve izgaralari (layout.dats set_irect, set_nav_irect, set_side_irect; grid_irect), her
+ * pencere boyutunda (panelden kucuk: kok 0) ve iki sayfada: (a) her parca panel [ox, ox + 560) x [oy, oy + 300)
+ * icinde, (b) ayni sayfanin farkli iki parcasi (panel haric) ortusmez, (c) kategori listesi 1 sutun (hucre i:
+ * x 16, y 56 + 28 i, 140 x 24), dock konumu 2 sutun (hucre i: x 366 + 90 i, y 64, 80 x 24), satir-oncelikli sira,
+ * (d) hucre merkezindeki isabet hucrenin kodu: liste her iki sayfada, dock konumu yalniz dock sayfasinda (arkaplan
+ * sayfasinda o nokta yalniz panel). Parca kodlari lt_set_rect, isabet kodlari lt_set_hit ile aynidir. */
+static void settings_cells(void) {
+  /* parca -> sayfa (0 dock, 1 arkaplan, 2 her ikisi); 0 panel ayrica. */
+  static const int on_page[11] = {2, 2, 2, 2, 2, 0, 0, 1, 1, 1, 1};
+  static const int dims[][2] = {{1000, 600}, {560, 300}, {561, 301}, {559, 299}, {200, 100}, {0, 0}, {1, 1},
+                                {3840, 2160}, {65535, 65535}};
+  int d, page, p, q, i;
+  for (d = 0; d < (int)(sizeof dims / sizeof dims[0]); d++)
+    for (page = 0; page <= 1; page++) {
+      int ww = dims[d][0], wh = dims[d][1];
+      int ox = lt_set_origin(ww, 560), oy = lt_set_origin(wh, 300);
+      for (p = 1; p < 11; p++) {
+        Rect a = lt_set_rect(p, (float)ox, (float)oy);
+        if (on_page[p] != 2 && on_page[p] != page) continue;
+        check(a.x >= (float)ox && a.y >= (float)oy && a.x + a.w <= (float)(ox + 560) && a.y + a.h <= (float)(oy + 300) &&
+                  a.w > 0.0f && a.h > 0.0f,
+              "ayar parcasi panel icinde", p, d);
+        for (q = p + 1; q < 11; q++) {
+          Rect b = lt_set_rect(q, (float)ox, (float)oy);
+          if (on_page[q] != 2 && on_page[q] != page) continue;
+          check(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, "ayar parcalari ortusmez",
+                p, q);
+        }
+      }
+      for (i = 0; i < 2; i++) {
+        Rect n = lt_set_rect(2 + i, (float)ox, (float)oy), s = lt_set_rect(5 + i, (float)ox, (float)oy);
+        Rect n0 = lt_set_rect(2, (float)ox, (float)oy), s0 = lt_set_rect(5, (float)ox, (float)oy);
+        check(n.x == (float)(ox + 16) && n.y == (float)(oy + 56 + 28 * i) && n.w == 140.0f && n.h == 24.0f,
+              "kategori listesi hucresi (1 sutun, adim 28)", i, d);
+        check(s.x == (float)(ox + 366 + 90 * i) && s.y == (float)(oy + 64) && s.w == 80.0f && s.h == 24.0f,
+              "dock konumu hucresi (2 sutun, adim 90)", i, d);
+        check(i == 0 || (n.y > n0.y && n.x == n0.x), "kategori listesi satir-oncelikli", i, d);
+        check(i == 0 || (s.y == s0.y && s.x > s0.x), "dock konumu satir-oncelikli", i, d);
+        check(lt_set_hit(px(n.x + n.w * 0.5f), px(n.y + n.h * 0.5f), ww, wh, page) == 3 + i, "kategori hucresi merkezi",
+              i, page);
+        check(lt_set_hit(px(s.x + s.w * 0.5f), px(s.y + s.h * 0.5f), ww, wh, page) == (page == 0 ? 5 + i : 1),
+              "dock konumu hucresi merkezi", i, page);
+      }
+    }
+}
+
 /* Hex alani klavyesi (widgets_settings_key): Enter 6 basamagi aynen, 3 basamagi #abc -> #aabbcc uygular ve
  * duzenlemeyi bitirir; baska uzunlukta uygulamaz; Esc birakir; geri silme son basamagi atar; 7. basamak, buyuk harf ve
  * onaltilik olmayan karakter yok sayilir; duzenleme bitince tuslar islenmez. */
@@ -706,6 +752,7 @@ int main(void) {
   grid_all();
   toggle_vs_render();
   settings_vs_render();
+  settings_cells();
   dock_copy();
   texts();
   hex_keys();
