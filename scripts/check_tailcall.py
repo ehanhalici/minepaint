@@ -161,8 +161,7 @@ UINT_OP = re.compile(r"atspre_(?:g0uint_(?:add|sub|mul|div|mod|nmod|succ|pred|ls
                      r"g1uint_(?:add|mul|succ|lsl|lsr))_" + UINT_TYPES + r"\(")
 # T003u muafiyeti: yalniz kaynagi BOUNDED_UINT_HATS olan kanitli ilkeller (uint32_t = uint, uintptr_t = size_t).
 BOUNDED_UINT_HATS = "src/sys/bounded_uint.hats"
-PROVED_UINT = frozenset("atspre_g0uint_%s_%s" % (o, t) for o in ("add", "mul", "succ", "lsl")
-                        for t in ("uint32", "uintptr"))
+PROVED_UINT = frozenset(["atspre_g0uint_%s_uint32" % o for o in ("add", "mul", "lsl")] + ["atspre_g0uint_succ_uintptr"])
 # T007: daraltan donusum yalniz sahibinde (bkz. ust aciklama). Uretilen C'de her sayisal donusum prelude adidir.
 CONV_OP = re.compile(r"atspre_(g[01](?:u?int|float)2(?:u?int|float)_[a-z0-9]+_[a-z0-9]+|"
                      r"(?:u?int|u?char)2u?char0|uchar2u?int0)\(")

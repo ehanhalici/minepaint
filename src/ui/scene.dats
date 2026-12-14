@@ -618,11 +618,6 @@ fn tab_ink(e: Emphasis):<> @(float, float, float) =
     | EmphActive() => @(1.0f, 1.0f, 1.0f)
     | EmphIdle() => @(0.70f, 0.70f, 0.75f)
 
-fn row_ink(e: Emphasis):<> @(float, float, float) =
-    case+ e of
-    | EmphActive() => @(1.0f, 1.0f, 1.0f)
-    | EmphIdle() => @(0.82f, 0.82f, 0.86f)
-
 // Sekme: dolgu, cerceve; etiketin nokta boyu (etiket sonraki metin blogudur).
 fn tab_head_cmd{p:nat}(bk: &SceneBlock, p: int(p)):<> DrawCmd = let
     val e = emphasis(bk.on)

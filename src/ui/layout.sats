@@ -61,28 +61,13 @@ fun list_slots(sh: ScreenExtent, sw: ScreenExtent):<> [n:pos | n <= LIST_VISIBLE
 // --- Isabet testleri (panel yerel tamsayi koordinati ScreenPos / LocalPx, sabit panel genisligi) ---
 // Karar tamsayidir: yerlesim tamsayi dikdortgenlerden (layout.dats *_irect) gelir; cizim kayan dikdortgenleri ayni
 // tamsayilardan turetilir (ox + i2f(alan)), yani "cizilen dikdortgenin icindeki nokta isabet eder" yapiyla dogrudur.
-fun hit_collapse(mx: LocalPx, my: ScreenPos):<> bool = "ext#ui_hit_collapse"
-fun hit_hue(mx: LocalPx, my: ScreenPos):<> bool = "ext#ui_hit_hue"
-fun hit_sv(mx: LocalPx, my: ScreenPos):<> bool = "ext#ui_hit_sv"
-fun hit_reset(mx: LocalPx, my: ScreenPos):<> bool = "ext#ui_hit_reset"
 fun hit_reset_w(mx: LocalPx, my: ScreenPos, sw: ScreenExtent):<> bool = "ext#ui_hit_reset_w"
 fun hit_swatch(
     mx: LocalPx,
     my: ScreenPos
 ):<> [b:bool][i:nat | i < 12; b || i == 0] @(bool(b), int(i)) = "ext#ui_hit_swatch"
-fun hit_slider(mx: LocalPx, my: ScreenPos):<> @(bool, SliderId) = "ext#ui_hit_slider"
-fun hit_tab(mx: LocalPx, my: ScreenPos):<> @(bool, BrushGroup) = "ext#ui_hit_tab"
 fun hit_tab_w(mx: LocalPx, my: ScreenPos, sw: ScreenExtent):<> @(bool, BrushGroup) = "ext#ui_hit_tab_w"
 fun hit_hex_w(mx: LocalPx, my: ScreenPos, sw: ScreenExtent):<> bool = "ext#ui_hit_hex_w"
-// Firca listesi satiri: panel yuksekligi ph, kaydirma ve gruptaki firca sayisi n ile; bos satir isabet degil.
-// Bulunan indeks tipte [0, n) araligindadir.
-fun hit_brush_row{n:nat}(
-    mx: LocalPx,
-    my: ScreenPos,
-    ph: ScreenExtent,
-    scroll: ScrollPos,
-    n: int(n)
-):<> [b:bool][k:nat | k < n || k == 0; b || k == 0] @(bool(b), int(k)) = "ext#ui_hit_brush_row"
 fun hit_brush_window(
     mx: LocalPx,
     my: ScreenPos,
@@ -98,8 +83,9 @@ fun hit_edge_zone(
     my: ScreenPos,
     win_w: ScreenExtent
 ):<> bool = "ext#ui_hit_edge_zone"
-// Dock genisligi sw'ye gore isabet testleri (yukaridakiler sw = 250 sabit genisligiyle ayni sonucu verir). left:
-// sol dock'ta gizleme dugmesi dock'un sol ucundadir.
+// Dock genisligi sw'ye gore isabet testleri. left: sol dock'ta gizleme dugmesi dock'un sol ucundadir.
+// Firca listesi satiri: panel yuksekligi ph, kaydirma ve gruptaki firca sayisi n ile; bos satir isabet degil;
+// bulunan indeks tipte [0, n) araligindadir.
 fun hit_collapse_w(mx: LocalPx, my: ScreenPos, sw: ScreenExtent, left: bool):<> bool = "ext#ui_hit_collapse_w"
 fun hit_hue_w(mx: LocalPx, my: ScreenPos, sw: ScreenExtent):<> bool = "ext#ui_hit_hue_w"
 fun hit_sv_w(mx: LocalPx, my: ScreenPos, sw: ScreenExtent):<> bool = "ext#ui_hit_sv_w"
@@ -115,9 +101,8 @@ fun hit_brush_row_w{n:nat}(
 fun hit_brush_window_w(mx: LocalPx, my: ScreenPos, sw: ScreenExtent, sh: ScreenExtent):<> bool = "ext#ui_hit_brush_window_w"
 fun track_ratio_w(mx: LocalPx, sw: ScreenExtent):<> float = "ext#ui_track_ratio_w"
 fun track_frac_w(mx: LocalPx, sw: ScreenExtent):<> float = "ext#ui_track_frac_w"
-// Ton cubugu / SV kutusu / kaydirici izinde yatay konum -> oran: track_ratio kirpmaz (kaydirici), track_frac [0, 1]'e
+// Ton cubugu / SV kutusu / kaydirici izinde yatay konum -> oran: track_ratio_w kirpmaz (kaydirici), track_frac [0, 1]'e
 // oturtur (ton/SV: iz disinda uca oturur, surukleme); sv_value_at SV kutusunda dikey konum -> deger.
-fun track_ratio(mx: LocalPx):<> float = "ext#ui_track_ratio"
 fun track_frac(mx: LocalPx):<> float = "ext#ui_track_frac"
 fun sv_value_at(my: ScreenPos):<> float = "ext#ui_sv_value_at"
 

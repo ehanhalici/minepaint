@@ -121,8 +121,7 @@ EFFECT_CLAIMS = {
     "vis_addr": _PTRADD, "devlist_addr": _PTRADD,
     "mp_proved_add_int": _PROVED, "mp_proved_sub_int": _PROVED, "mp_proved_mul_int": _PROVED, "mp_proved_neg_int": _PROVED,
     "mp_proved_div_int": _PROVED, "mp_proved_nmod_int": _PROVED,
-    "mp_proved_uadd_uint": _PROVED_U, "mp_proved_umul_uint": _PROVED_U, "mp_proved_usucc_uint": _PROVED_U,
-    "mp_proved_ulsl_uint": _PROVED_U, "mp_proved_zadd_size": _PROVED_U, "mp_proved_zmul_size": _PROVED_U,
+    "mp_proved_uadd_uint": _PROVED_U, "mp_proved_umul_uint": _PROVED_U, "mp_proved_ulsl_uint": _PROVED_U,
     "mp_proved_zsucc_size": _PROVED_U,
     "mp_nzf_div_float": _NZF, "mp_nzf_div_double": _NZF,
     # Xlib okuyucular

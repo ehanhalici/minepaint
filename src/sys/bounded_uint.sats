@@ -10,10 +10,7 @@ stadef SIZE_MAX = 18446744073709551615
 
 fun{} bounded_uadd{i,j:nat | i + j <= UINT_MAX}(x: uint(i), y: uint(j)):<> uint(i + j)
 fun{} bounded_umul{i,j:nat | i * j <= UINT_MAX}(x: uint(i), y: uint(j)):<> uint(i * j)
-fun{} bounded_usucc{i:nat | i + 1 <= UINT_MAX}(x: uint(i)):<> uint(i + 1)
 // Tek bit: 1 << s (s < 32; kaydirma genisligi asilmaz, sonuc pozitif).
 fun{} bounded_ubit{s:nat | s < 32}(s: int(s)):<> [r:pos] uint(r)
 // size_t (LP64: uintptr_t ile ayni tur; scripts/check_c_bindings.py B007).
-fun{} bounded_zadd{i,j:nat | i + j <= SIZE_MAX}(x: size_t(i), y: size_t(j)):<> size_t(i + j)
-fun{} bounded_zmul{i,j:nat | i * j <= SIZE_MAX}(x: size_t(i), y: size_t(j)):<> size_t(i * j)
 fun{} bounded_zsucc{i:nat | i + 1 <= SIZE_MAX}(x: size_t(i)):<> size_t(i + 1)

@@ -65,8 +65,7 @@ PROVED_INT32 = frozenset("atspre_g0int_%s_int32" % o for o in ("add", "sub", "mu
 # prelude g1uint_{sub,pred,div,mod}: on kosul imzada (i >= j, i > 0, j > 0), sonuc kanitli (check_tailcall T003u ile ayni)
 PRELUDE_PROVED_UINT = re.compile(r"atspre_g1uint_(?:sub|pred|div|mod)_\w+$")
 # sys/bounded_uint.hats'in kanitli isaretsiz ilkelleri (check_tailcall PROVED_UINT)
-PROVED_UINT = frozenset(["atspre_g0uint_%s_uint32" % o for o in ("add", "mul", "succ", "lsl")] +
-                        ["atspre_g0uint_%s_uintptr" % o for o in ("add", "mul", "succ")])
+PROVED_UINT = frozenset(["atspre_g0uint_%s_uint32" % o for o in ("add", "mul", "lsl")] + ["atspre_g0uint_succ_uintptr"])
 EMIT_LOC = re.compile(r"emit_instr: loc0 = (\S+?): \d+\(line=(\d+), offs=(\d+)\)")
 ARITH_RE = re.compile(r"\b(atspre_g[01](?:int|uint)_(?:add|sub|mul|div|mod|nmod|neg|abs|succ|pred)_\w+)\(")
 CONV_RE = re.compile(r"\b(atspre_g[01](?:int|uint|float)2(?:int|uint|float)_\w+)\(")

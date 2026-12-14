@@ -57,10 +57,8 @@ fn d_gt(a: double, b: double):<> bool = g0float_gt_double(a, b)
 
 fn rect(x: float, y: float, w: float, h: float):<> Rect = @{x = x, y = y, w = w, h = h}
 
-// Isabet testinin panel genisligi (kayan) ve iz genisligi: 250 - 40 = 210 derleme zamaninda denetlenir.
+// Isabet testinin panel genisligi (kayan).
 fn panel_w():<> float = int2float_exact(PANEL_W_PX)
-
-fn hit_track_w():<> int(210) = PANEL_W_PX - TRACK_MARGIN_PX
 
 fn track_inner(sw: float):<> float = f_sub(sw, int2float_exact(TRACK_MARGIN_PX))
 
@@ -333,20 +331,12 @@ implement hit_collapse_w(mx, my, sw, left) =
     else
         in_rect_pad(mx, my, collapse_irect(sw), 2, 2, 2, 2)
 
-implement hit_collapse(mx, my) = hit_collapse_w(mx, my, PANEL_W_PX, false)
-
 // Ton cubugu (16 piksel) imlecle birlikte 4 piksel alta dogru genis tiklanir.
 implement hit_hue_w(mx, my, sw) = in_rect_pad(mx, my, hue_irect(0, sw), 0, 0, 0, 4)
 
-implement hit_hue(mx, my) = hit_hue_w(mx, my, PANEL_W_PX)
-
 implement hit_sv_w(mx, my, sw) = in_rect(mx, my, sv_irect(0, sw))
 
-implement hit_sv(mx, my) = hit_sv_w(mx, my, PANEL_W_PX)
-
 implement hit_reset_w(mx, my, sw) = in_rect(mx, my, reset_irect(0, sw))
-
-implement hit_reset(mx, my) = hit_reset_w(mx, my, PANEL_W_PX)
 
 implement hit_swatch(mx, my) = let
     fun loop{i:nat | i <= 12} .<12-i>. (
@@ -377,8 +367,6 @@ in
     loop(0)
 end
 
-implement hit_slider(mx, my) = hit_slider_w(mx, my, PANEL_W_PX)
-
 implement hit_hex_w(mx, my, sw) = in_rect(mx, my, hex_irect(0))
 
 implement hit_tab_w(mx, my, sw) = let
@@ -393,8 +381,6 @@ implement hit_tab_w(mx, my, sw) = let
 in
     loop(0)
 end
-
-implement hit_tab(mx, my) = hit_tab_w(mx, my, PANEL_W_PX)
 
 // Karo aramasi float->int donusumu yapmaz: tamsayi bolme ve mod ile sutun/satir bulunur; karonun icindeki (50 x 50) nokta
 // isabet eder, 4 piksellik aralik bos. Yuva = satir * sutun + sutun (ix_try ile tipli, yuva sayisinin icinde),
@@ -423,8 +409,6 @@ in
     end
 end
 
-implement hit_brush_row(mx, my, ph, scroll, n) = hit_brush_row_w(mx, my, PANEL_W_PX, ph, scroll, n)
-
 // Liste penceresi (tekerlek): cizilen pencerenin 4 piksel solu/sagi, ustten pencere kenari, alttan panel sonu.
 implement hit_brush_window_w(mx, my, sw, sh) = let
     val p = brush_panel_irect(0, sw, sh)
@@ -452,8 +436,6 @@ in
     else
         0.0f
 end
-
-implement track_ratio(mx) = track_ratio_w(mx, PANEL_W_PX)
 
 implement track_frac_w(mx, sw) = f_clamp(track_ratio_w(mx, sw), 0.0f, 1.0f)
 
