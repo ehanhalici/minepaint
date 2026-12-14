@@ -427,10 +427,11 @@ in
     if pos < 0.0f then f_sub(256.0f, v) else v
 end
 
-// Opaklik: negatif 0'a, carpan (> 0 ise) uygulanir, sonuc [0, 1] araligina oturtulur.
+// Opaklik (libmypaint ile ayni): negatif 0'a, carpan uygulanir, sonuc [0, 1] araligina oturtulur
+// (carpan <= 0 ise opaklik 0: dab gorunmez).
 fn opaque_clamped(opaque_raw: float, opaque_fac: float):<> UnitF = let
     val opaque_pos = nonneg_f(opaque_raw)
-    val opaque_mult = f_mul(opaque_pos, if opaque_fac > 0.0f then opaque_fac else 1.0f)
+    val opaque_mult = f_mul(opaque_pos, opaque_fac)
 in
     // [0, 1]'e oturtma (eski sira `> 1` sonra `< 0`; bir deger ikisini birden saglamaz, NaN ikisinde de yanlis: ayni sonuc)
     unitf_clamp(opaque_mult)

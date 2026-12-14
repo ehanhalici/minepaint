@@ -1018,9 +1018,9 @@ büyümesi yalnız PX42 ile görünür, engellemez); `src/` altında C olmaması
   `sscanf` biçim dizeleri G18f dışındadır.
 - **Float sonuçlarının libmypaint'e denkliği (ilkesel: float değerleri ATS statiğinde yok):** kanıtlı değildir;
   altın izlerle (`tests/engine`, `tests/canvas`, `tests/ui`) sabitlenir ve `tests/refdiff` ile gerçek libmypaint
-  1.6.1'e karşı ölçülür. Sapmalar `tests/refdiff/expected.txt`'te sebep koduyla belgelidir; çoğu kesinlik ya da
-  uygulanmamış ayar farkıdır, biri **gerçek davranış farkıdır** (M: `draw_engine/brush.dats` `opaque_clamped`
-  `opaque_multiply <= 0` iken çarpanı 1 alır, libmypaint 0; kullanıcı kararı bekliyor). Fırça tablolarındaki float
+  1.6.1'e karşı ölçülür. Sapmalar `tests/refdiff/expected.txt`'te sebep koduyla belgelidir; kalanlar kesinlik,
+  üreteç, geçersiz girdi ya da uygulanmamış ayar farkıdır (kodların tanımı dosyanın başında). Bulunan tek gerçek davranış farkı
+  (`opaque_clamped`, `opaque_multiply <= 0` iken çarpanı 1 alıyordu) libmypaint ile eşitlendi (2026-12-14). Fırça tablolarındaki float
   değerler veridir.
 - **Kapanmayan matematik ispatları (Faz 14'e ertelendi):** `fm_expf`, `fm_logf`, `fm_powf`, `fm_hypotf` ve sin/cos
   tablolarının doğru yuvarlaması yalnız MPFR'a karşı test edilir; `fm_fmodf` kesinliği (r = x − n·y tam, 0 ≤ r < y) ve
