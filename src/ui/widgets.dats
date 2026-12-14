@@ -294,39 +294,18 @@ in
     u.active_drag := drag_none()
 end
 
+// Gecerli dock durumunda (genislik, taraf, panel yuksekligi, kaydirma, gruptaki firca sayisi) basmanin hedefi.
+fn click_at(mx: LocalPx, my: ScreenPos, u: &UiState):<> SidebarClick =
+    classify_click(mx, my, u.dock_w, widgets_dock_left(u), u.panel_h, u.brush_scroll, brush_count(u.active_group))
+
 implement widgets_on_mouse_down(mx, my, btn, canvas_ptr, ca, u) =
-    if btn != 1 then
-        ()
-    else
-        apply_click(
-            canvas_ptr,
-            classify_click(
-                mx,
-                my,
-                u.dock_w,
-                widgets_dock_left(u),
-                u.panel_h,
-                u.brush_scroll,
-                brush_count(u.active_group)
-            ),
-            ca,
-            u
-        )
+    if btn != 1 then () else apply_click(canvas_ptr, click_at(mx, my, u), ca, u)
 
 implement widgets_on_mouse_down_consumed(mx, my, btn, canvas_ptr, ca, u) =
     if btn != 1 then
         0
     else let
-        val c =
-            classify_click(
-                mx,
-                my,
-                u.dock_w,
-                widgets_dock_left(u),
-                u.panel_h,
-                u.brush_scroll,
-                brush_count(u.active_group)
-            )
+        val c = click_at(mx, my, u)
         val () = apply_click(canvas_ptr, c, ca, u)
     in
         flag(click_consumed(c.kind))
@@ -588,34 +567,30 @@ implement widgets_settings_press(mx, my, win_w, win_h, u) = let
     val @(ok_w, w) = screen_extent_try(win_w)
     val @(ok_h, h) = screen_extent_try(win_h)
 in
-    if ok_w * ok_h then let
-        val hit = settings_hit(mx, my, w, h, u.set_page)
-        val () =
-            case+ hit of
-            | SetHitHex() => hex_begin(false, u)
-            | SetHitNone() => u.hex_edit := false
-            | SetHitPanel() => u.hex_edit := false
-            | SetHitClose() => widgets_settings_close(u)
-            | SetHitNav0() => (u.hex_edit := false; u.set_page := 0)
-            | SetHitNav1() => (u.hex_edit := false; u.set_page := 1)
-            | SetHitDockL() => (u.hex_edit := false; u.dock := DockLeft())
-            | SetHitDockR() => (u.hex_edit := false; u.dock := DockRight())
-            | SetHitHue() =>
-                (
-                    u.hex_edit := false;
-                    u.active_drag := drag_bg_hue();
-                    set_bg_hsv(set_hue_frac(mx, w), u.bg_s, u.bg_v, u)
-                )
-            | SetHitSv() =>
-                (
-                    u.hex_edit := false;
-                    u.active_drag := drag_bg_sv();
-                    set_bg_hsv(u.bg_h, set_sv_s(mx, w), set_sv_v(my, h), u)
-                )
-    in
-        1
-    end else
-        1
+    if ok_w * ok_h then
+        case+ settings_hit(mx, my, w, h, u.set_page) of
+        | SetHitHex() => hex_begin(false, u)
+        | SetHitNone() => u.hex_edit := false
+        | SetHitPanel() => u.hex_edit := false
+        | SetHitClose() => widgets_settings_close(u)
+        | SetHitNav0() => (u.hex_edit := false; u.set_page := 0)
+        | SetHitNav1() => (u.hex_edit := false; u.set_page := 1)
+        | SetHitDockL() => (u.hex_edit := false; u.dock := DockLeft())
+        | SetHitDockR() => (u.hex_edit := false; u.dock := DockRight())
+        | SetHitHue() =>
+            (
+                u.hex_edit := false;
+                u.active_drag := drag_bg_hue();
+                set_bg_hsv(set_hue_frac(mx, w), u.bg_s, u.bg_v, u)
+            )
+        | SetHitSv() =>
+            (
+                u.hex_edit := false;
+                u.active_drag := drag_bg_sv();
+                set_bg_hsv(u.bg_h, set_sv_s(mx, w), set_sv_v(my, h), u)
+            )
+    else
+        ()
 end
 
 implement widgets_settings_drag(mx, my, win_w, win_h, u) = let

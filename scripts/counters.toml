@@ -91,7 +91,7 @@ olamaz_dali = 0
 bool_bayrak = 19
 yakit = 0
 if_derinligi = 8
-kopya_pencere = 86
+kopya_pencere = 58
 
 [sayac.window]
 etki_cagrisi = 177

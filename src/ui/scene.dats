@@ -32,49 +32,21 @@ staload "sys/nzfloat.sats"
 
 // ===================== Komut kuruculari =====================
 
-fn blank(t: CmdTag):<> DrawCmd =
-    @{
-        tag = t,
-        prim = PrimPoints(),
-        x0 = 0.0f,
-        y0 = 0.0f,
-        x1 = 0.0f,
-        y1 = 0.0f,
-        r = 0.0f,
-        g = 0.0f,
-        b = 0.0f,
-        a = 0.0f
-    }
+// Konum komutu (renk alanlari 0) ve renk komutu (konum alanlari 0); kullanilmayan alan hep 0.
+fn cmd_at(t: CmdTag, p: Prim, x0: float, y0: float):<> DrawCmd =
+    @{tag = t, prim = p, x0 = x0, y0 = y0, x1 = 0.0f, y1 = 0.0f, r = 0.0f, g = 0.0f, b = 0.0f, a = 0.0f}
 
-implement cmd_state2d() = blank(CmdState2D())
+fn cmd_rgba(t: CmdTag, r: float, g: float, b: float, a: float):<> DrawCmd =
+    @{tag = t, prim = PrimPoints(), x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f, r = r, g = g, b = b, a = a}
 
-implement cmd_point_size(s) =
-    @{
-        tag = CmdPointSize(),
-        prim = PrimPoints(),
-        x0 = s,
-        y0 = 0.0f,
-        x1 = 0.0f,
-        y1 = 0.0f,
-        r = 0.0f,
-        g = 0.0f,
-        b = 0.0f,
-        a = 0.0f
-    }
+implement cmd_state2d() = cmd_at(CmdState2D(), PrimPoints(), 0.0f, 0.0f)
 
-fn quad(t: CmdTag, rc: Rect, r: float, g: float, b: float, a: float):<> DrawCmd =
-    @{
-        tag = t,
-        prim = PrimPoints(),
-        x0 = rc.x,
-        y0 = rc.y,
-        x1 = g0float_add_float(rc.x, rc.w),
-        y1 = g0float_add_float(rc.y, rc.h),
-        r = r,
-        g = g,
-        b = b,
-        a = a
-    }
+implement cmd_point_size(s) = cmd_at(CmdPointSize(), PrimPoints(), s, 0.0f)
+
+fn quad(t: CmdTag, rc: Rect, r: float, g: float, b: float, a: float):<> DrawCmd = @{
+    tag = t, prim = PrimPoints(), x0 = rc.x, y0 = rc.y,
+    x1 = g0float_add_float(rc.x, rc.w), y1 = g0float_add_float(rc.y, rc.h), r = r, g = g, b = b, a = a
+}
 
 implement cmd_fill(rc, r, g, b, a) = quad(CmdFill(), rc, r, g, b, a)
 
@@ -82,77 +54,17 @@ implement cmd_frame(rc, r, g, b, a) = quad(CmdFrame(), rc, r, g, b, a)
 
 // Nokta ilkeli (metin): nokta boyu x0'da tasinir (yorumlayici glBegin'den once glPointSize'a verir); boyut glif
 // olcegine esittir, boylece 1 piksel olcekte tam kare noktalar bitisik durur.
-fn begin_points(size: float):<> DrawCmd =
-    @{
-        tag = CmdBegin(),
-        prim = PrimPoints(),
-        x0 = size,
-        y0 = 0.0f,
-        x1 = 0.0f,
-        y1 = 0.0f,
-        r = 0.0f,
-        g = 0.0f,
-        b = 0.0f,
-        a = 0.0f
-    }
+fn begin_points(size: float):<> DrawCmd = cmd_at(CmdBegin(), PrimPoints(), size, 0.0f)
 
-implement cmd_begin(p) =
-    @{
-        tag = CmdBegin(),
-        prim = p,
-        x0 = 0.0f,
-        y0 = 0.0f,
-        x1 = 0.0f,
-        y1 = 0.0f,
-        r = 0.0f,
-        g = 0.0f,
-        b = 0.0f,
-        a = 0.0f
-    }
+implement cmd_begin(p) = cmd_at(CmdBegin(), p, 0.0f, 0.0f)
 
-implement cmd_color3(r, g, b) =
-    @{
-        tag = CmdColor3(),
-        prim = PrimPoints(),
-        x0 = 0.0f,
-        y0 = 0.0f,
-        x1 = 0.0f,
-        y1 = 0.0f,
-        r = r,
-        g = g,
-        b = b,
-        a = 0.0f
-    }
+implement cmd_color3(r, g, b) = cmd_rgba(CmdColor3(), r, g, b, 0.0f)
 
-implement cmd_color4(r, g, b, a) =
-    @{
-        tag = CmdColor4(),
-        prim = PrimPoints(),
-        x0 = 0.0f,
-        y0 = 0.0f,
-        x1 = 0.0f,
-        y1 = 0.0f,
-        r = r,
-        g = g,
-        b = b,
-        a = a
-    }
+implement cmd_color4(r, g, b, a) = cmd_rgba(CmdColor4(), r, g, b, a)
 
-implement cmd_vertex(x, y) =
-    @{
-        tag = CmdVertex(),
-        prim = PrimPoints(),
-        x0 = x,
-        y0 = y,
-        x1 = 0.0f,
-        y1 = 0.0f,
-        r = 0.0f,
-        g = 0.0f,
-        b = 0.0f,
-        a = 0.0f
-    }
+implement cmd_vertex(x, y) = cmd_at(CmdVertex(), PrimPoints(), x, y)
 
-implement cmd_end() = blank(CmdEnd())
+implement cmd_end() = cmd_at(CmdEnd(), PrimPoints(), 0.0f, 0.0f)
 
 // ===================== Blok kuruculari =====================
 

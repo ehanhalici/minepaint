@@ -341,7 +341,7 @@ end
 // (kanvas ve dock bu kare olay almaz).
 fn settings_modal_press(m: &AppModel, btn: MouseBtn, ev: XInput, u: &UiState):<!wrt> void =
     if btn_is_left(btn) then
-        (if widgets_settings_press(ev.x, ev.y, m.win_w, m.win_h, u) > 0 then () else ())
+        widgets_settings_press(ev.x, ev.y, m.win_w, m.win_h, u)
     else
         ()
 

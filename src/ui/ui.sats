@@ -207,15 +207,15 @@ fun widgets_settings_open(u: &UiState):<> bool = "ext#widgets_settings_open"
 // Kanvas arkaplan rengi (ayarlar penceresinden secilir; varsayilan 0.07 gri).
 typedef BgColor = @{r = float, g = float, b = float}
 fun widgets_bg_color(u: &UiState):<> BgColor = "ext#widgets_bg_color"
-// Ayarlar penceresi (modal, pencere ortasinda): pencere koordinatinda basma / surukleme / kapatma. Donus 1 = olay
-// pencerede tuketildi. win_w/win_h burada BIR kez ScreenExtent'e ayristirilir.
+// Ayarlar penceresi (modal, pencere ortasinda): pencere koordinatinda basma / surukleme / kapatma; basma her zaman
+// pencerede tuketilir. win_w/win_h burada BIR kez ScreenExtent'e ayristirilir.
 fun widgets_settings_press(
     mx: ScreenPos,
     my: ScreenPos,
     win_w: int,
     win_h: int,
     u: &UiState
-):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_settings_press"
+):<!wrt> void = "ext#widgets_settings_press"
 fun widgets_settings_drag(
     mx: ScreenPos,
     my: ScreenPos,
