@@ -11,4 +11,12 @@ typedef struct { unsigned fbo, tex; int xo, yo, x, y, w, h; } gl_copy_t;
 extern gl_copy_t gl_copy_log[GL_COPY_LOG_CAP];
 extern long gl_copy_n;
 void gl_copy_reset(void);
+
+/* Doku dortgeni gunlugu (dikis denetimi): glBegin(GL_QUADS) .. glEnd arasindaki 4 kose (glVertex2f) ve her koseden
+   onceki son glTexCoord2f, cagri aninda bagli dokuyla. Izi DEGISTIRMEZ; ilk GL_QUAD_LOG_CAP dortgen yazilir. */
+#define GL_QUAD_LOG_CAP 8192 /* > MAX_TILES (4096) */
+typedef struct { unsigned tex; float x[4], y[4], s[4], t[4]; } gl_quad_t;
+extern gl_quad_t gl_quad_log[GL_QUAD_LOG_CAP];
+extern long gl_quad_n;
+void gl_quad_reset(void);
 #endif

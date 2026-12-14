@@ -11,7 +11,6 @@
 #include "sys/arena.hats"
 staload "canvas/layer_box.sats"
 staload "canvas/tile_pure.sats"
-staload "sys/nzfloat.sats"
 
 // --- Tipli indeks hesaplari (carpan sabit: dogrusal, cozucu kanitlar) ---
 implement tile_idx(l, i) = l * MAX_TILES + i
@@ -94,7 +93,7 @@ implement tile_create_plan(table, l, n, tx, ty) =
 
 implement tile_commit_slot(table, l, s, e) = arrayptr_set_at(table, table_idx(l, s), e)
 
-// --- Cizim geometrisi (ifadeler eski layer.dats tile_ortho / tile_bleed_rect / render_tile_quad ile ayni) ---
+// --- Cizim geometrisi (tile_ortho_of ifadeleri eski layer.dats tile_ortho ile ayni) ---
 implement tile_ortho_of(tx, ty) = let
     val tx_f = int2float_exact(tx) * 1024.0f
     val ty_f = int2float_exact(ty) * 1024.0f
@@ -107,37 +106,19 @@ in
     }
 end
 
-// Tile'in dunya dikdortgeni, yarim ekran pikseli (bleed) tasirilmis; du = bleed'in doku payi.
-typedef TileRect = @{
-    x0 = float,
-    y0 = float,
-    x1 = float,
-    y1 = float,
-    du = float
-}
-
-fn tile_bleed_rect(tx: TileCoord, ty: TileCoord, zoom: PosF):<> TileRect = let
+// Tile'in tam dunya dikdortgeni (tasirma yok: tile_pure.sats TileQuad).
+fn tile_rect(tx: TileCoord, ty: TileCoord):<> TileQuad = let
     val x0 = int2float_exact(tx) * 1024.0f
     val y0 = int2float_exact(ty) * 1024.0f
-    val bleed = nzf_div(0.5f, zoom)
 in
-    @{
-        x0 = g0float_sub_float(x0, bleed),
-        y0 = g0float_sub_float(y0, bleed),
-        x1 = g0float_add_float(x0 + 1024.0f, bleed),
-        y1 = g0float_add_float(y0 + 1024.0f, bleed),
-        du = nzf_div(bleed, posf_lit(FL_1024()))
-    }
+    @{x0 = x0, y0 = y0, x1 = x0 + 1024.0f, y1 = y0 + 1024.0f}
 end
 
-fn rect_visible(r: TileRect, v: ViewRect):<> bool =
+fn rect_visible(r: TileQuad, v: ViewRect):<> bool =
     (r.x1 >= v.l) && (r.x0 <= v.r) && (r.y1 >= v.t) && (r.y0 <= v.b)
 
-implement tile_draw_plan(tx, ty, zoom, view) = let
-    val r = tile_bleed_rect(tx, ty, zoom)
+implement tile_draw_plan(tx, ty, view) = let
+    val r = tile_rect(tx, ty)
 in
-    @(
-        rect_visible(r, view),
-        @{x0 = r.x0, y0 = r.y0, x1 = r.x1, y1 = r.y1, u0 = ~(r.du), u1 = 1.0f + r.du}
-    )
+    @(rect_visible(r, view), r)
 end

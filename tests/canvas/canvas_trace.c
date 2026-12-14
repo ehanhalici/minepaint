@@ -59,7 +59,8 @@ float cv_get_brush_setting(int raw, int id, void *ca);
 
 /* setting_id.dats setting_ix */
 enum { S_OPAQUE = 0, S_RADIUS_LOG = 3, S_HARDNESS = 4, S_DABS_BASIC = 7, S_DABS_ACTUAL = 8, S_DABS_SECOND = 9, S_SLOW_TRACKING = 31,
-       S_ELLIPSE_RATIO = 56, S_ELLIPSE_ANGLE = 57 };
+       S_ELLIPSE_RATIO = 56, S_ELLIPSE_ANGLE = 57,
+       S_OFFSET_BY_RANDOM = 18, S_PAINT_MODE = 44, S_PRESSURE_GAIN_LOG = 64 };
 
 static int g_raw;
 static void *g_ca;
@@ -492,6 +493,75 @@ static void tick_scenarios(void) {
   render(800, 600);
 }
 
+/* --- Karo dikisi (izin SONUNA eklenir) ---
+   Kullanici bildirimi (2026-12-15): yari saydam firca (kaerhon 17 Airbrush_a, opaque 0.5) ile karo sinirinda tam boy
+   1 piksellik dikis. Neden ekrana bileskede: karo dortgenleri 0.5 / zoom tasiriliyordu, komsu dortgenler ortak kenarda 1
+   ekran pikseli ortusuyor ve o serit iki kez karistiriliyordu (veri dokuda sureklidir). Iddia: cizilen her karo
+   dortgeni tam karo dikdortgenidir ([k*1024, k*1024 + 1024], doku [0, 1]) ve hicbir iki dortgen pozitif alanla
+   ortusmez; komsu dortgenler ortak kenari paylasir (en az bir komsu cift: iddia bos degil). */
+static int g_seam_fail;
+#define SCHECK(c, a) do { if (!(c)) { g_seam_fail++; printf("# seam FAIL %s (%ld)\n", #c, (long)(a)); \
+                                       fprintf(stderr, "seam FAIL %s (%ld)\n", #c, (long)(a)); } } while (0)
+
+static int seam_rect_ok(const gl_quad_t *q) {
+  float x0 = q->x[0], y0 = q->y[0], x1 = q->x[1], y1 = q->y[2];
+  return q->x[2] == x1 && q->x[3] == x0 && q->y[1] == y0 && q->y[3] == y1 &&
+         x1 - x0 == 1024.0f && y1 - y0 == 1024.0f && fmodf(x0, 1024.0f) == 0.0f && fmodf(y0, 1024.0f) == 0.0f &&
+         q->s[0] == 0.0f && q->t[0] == 1.0f && q->s[1] == 1.0f && q->t[1] == 1.0f &&
+         q->s[2] == 1.0f && q->t[2] == 0.0f && q->s[3] == 0.0f && q->t[3] == 0.0f;
+}
+
+static void seam_render(const char *what, int w, int h) {
+  long n, i, j, bad = 0, overlap = 0, adjacent = 0;
+  gl_quad_reset();
+  render(w, h);
+  n = gl_quad_n;
+  SCHECK(n <= GL_QUAD_LOG_CAP, n);
+  if (n > GL_QUAD_LOG_CAP) n = GL_QUAD_LOG_CAP;
+  for (i = 0; i < n; i++) {
+    const gl_quad_t *a = &gl_quad_log[i];
+    if (!seam_rect_ok(a)) bad++;
+    for (j = i + 1; j < n; j++) {
+      const gl_quad_t *b = &gl_quad_log[j];
+      float ox = fminf(a->x[1], b->x[1]) - fmaxf(a->x[0], b->x[0]);
+      float oy = fminf(a->y[2], b->y[2]) - fmaxf(a->y[0], b->y[0]);
+      if (ox > 0.0f && oy > 0.0f) overlap++;
+      if ((ox == 0.0f && oy > 0.0f) || (oy == 0.0f && ox > 0.0f)) adjacent++;
+    }
+  }
+  printf("# seam %s: quads=%ld adjacent=%ld overlap=%ld bad_rect=%ld\n", what, n, adjacent, overlap, bad);
+  SCHECK(n > 1, n);
+  SCHECK(adjacent > 0, adjacent);
+  SCHECK(overlap == 0, overlap);
+  SCHECK(bad == 0, bad);
+}
+
+static void seam_scenarios(void) {
+  int i;
+  printf("# seam\n");
+  /* kullanicinin oturumu: group 7 brush 17, size 4.7, opaque 0.5, sharp 0.36, grain 0, pigment 1, smooth 0,
+     pressure 0, twist 1, renk 0.729 */
+  printf("# catalog 7 17\n");
+  cv_apply_catalog_brush(g_raw, (void *)(intptr_t)7, 17, g_ca);
+  setting(S_RADIUS_LOG, 4.7f);
+  setting(S_OPAQUE, 0.5f);
+  setting(S_HARDNESS, 0.36f);
+  setting(S_OFFSET_BY_RANDOM, 0.0f);
+  setting(S_PAINT_MODE, 1.0f);
+  setting(S_SLOW_TRACKING, 0.0f);
+  setting(S_PRESSURE_GAIN_LOG, 0.0f);
+  setting(S_ELLIPSE_RATIO, 1.0f);
+  cv_set_brush_color(g_raw, 0.729f, 0.729f, 0.729f, g_ca);
+  stroke(1, 12, 100.0f, 300.0f, 50.0f, 1.5f, 0.008);
+  seam_render("zoom_a", 800, 600);
+  for (i = 0; i < 5; i++) wheel(410, 290, 1);
+  seam_render("zoom_b", 800, 600);
+  for (i = 0; i < 6; i++) wheel(397, 311, 1);
+  seam_render("zoom_c", 1280, 800);
+  for (i = 0; i < 30; i++) wheel(400, 300, 1); /* alt kirpma 0.02: katmanin tum karolari */
+  seam_render("zoom_min", 1400, 1400);
+}
+
 int main(void) {
   void *ba;
   int b, brush, c, g, i;
@@ -579,9 +649,10 @@ int main(void) {
   fill_layer();
   history_scenarios();
   tick_scenarios();
+  seam_scenarios();
 
   canvas_arena_free(g_ca);
   fflush(stdout);
   fprintf(stderr, "canvas_trace gl_calls=%ld\n", gl_record_calls);
-  return g_tick_fail ? 1 : 0;
+  return (g_tick_fail || g_seam_fail) ? 1 : 0;
 }

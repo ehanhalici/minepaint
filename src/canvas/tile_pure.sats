@@ -1,11 +1,10 @@
 // src/canvas/tile_pure.sats
 // SAF (etki kaniti yok, GL yok; M008): katman tile tablosunun indeks/karma/yoklama aritmetigi, tile olusturma
-// karari ve tile cizim geometrisi (ortografi, gorunurluk, tasirilmis dortgen). GL kabugu (canvas/layer.dats) bu
+// karari ve tile cizim geometrisi (ortografi, gorunurluk, tile dortgeni). GL kabugu (canvas/layer.dats) bu
 // fonksiyonlarin urettigi duz kayitlari GL cagrilarina cevirir; kendisi hesap yapmaz. Arena dizileri (karma tablosu,
 // tile koordinatlari) cagirandan `!` ile odunc gelir: saf fonksiyonlar diziyi okur ya da tek yuvaya yazar, etki
 // yapmaz. Gerceklemesi canvas/tile_pure.dats.
 staload "canvas/layer_box.sats"
-staload "sys/nzfloat.sats"
 
 // Acik adreslemeli karma tablosu: katman basina TABLE_SIZE yuva (> MAX_TILES: bos yuva her zaman bulunur).
 #define TABLE_SIZE 8192
@@ -75,16 +74,16 @@ typedef ViewRect = @{
     b = float
 }
 
-// Tile'in ekrana cizilen dortgeni: dikis olmamasi icin yarim ekran pikseli (bleed) tasirilmis dunya dikdortgeni
-// ve doku koordinatlari [-du, 1+du]. Kabuk (render_tile_quad) yalniz bu degerleri GL'e verir.
+// Tile'in ekrana cizilen dortgeni: tile'in tam dunya dikdortgeni [tx*1024, tx*1024 + 1024] (doku koordinatlari
+// [0, 1], kabuk render_tile_quad). Komsu tile'larin ortak kenari bit bit aynidir (|t| * 1024 <= 2^30 float'ta kesin),
+// yani GL tarama kurali her ekran pikselini tam bir tile'a verir: bosluk ve cift karisim yoktur. Tasirma (eski
+// 0.5 / zoom "bleed") ortak kenarda 1 ekran piksellik seridi iki kez karistiriyordu (yari saydam boyada dikis).
 typedef TileQuad = @{
     x0 = float,
     y0 = float,
     x1 = float,
-    y1 = float,
-    u0 = float,
-    u1 = float
+    y1 = float
 }
 
 // @(gorunur_mu, dortgen): gorunmeyen tile cizilmez.
-fun tile_draw_plan(tx: TileCoord, ty: TileCoord, zoom: PosF, view: ViewRect):<> @(bool, TileQuad)
+fun tile_draw_plan(tx: TileCoord, ty: TileCoord, view: ViewRect):<> @(bool, TileQuad)

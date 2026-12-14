@@ -28,8 +28,8 @@
 # al/yinele yama takaslari, render tile dortgenleri), 67 blok eski - silme (hepsi fill_layer icinde; katman MAX_TILES'a daha
 # erken dolar; glGenTextures toplami 4101 ayni); aciklanamayan blok yok. Bosaltmada kalan kayit 3 -> 2: izden vurus basina
 # talep sayilariyla defter yeniden oynatildi, kalanlar iki izde de tam tutar ([2752, 3700, 7353] ve [5064, 7800]).
-lines 6651523
-sha256 789496c96e8542ecbcca9cd5e2987f232d6edd1afff24619da7887b6b2852cee
+lines 6685345
+sha256 227846f2c93301bfb82ec32e6c989287a3983b29cfb96c23ca45b0326f138b27
 # 2026-12-13 (kullanici onayli): libm yerine dogru yuvarlanmis sys/fmath (CORE-MATH expf/logf/powf, MPFR ile denetli) ve
 # gercek sin/cos degerinin dogru yuvarlamasi olan aci tablolari; her degisen deger MPFR ile yeni degere esit (eskisi glibc).
 # 2026-12-13: stroke durumu artik ilerler (libmypaint update_states: stroke += norm_dist*exp(-stroke_duration_log), 1+holdtime'da sarar). Onceden 1.0'da donuyordu; opaklik/yaricap stroke girdili fircalar (spray, hard_sting, sewing, leaves, spaced-blot, Dirty_Noise, 4H_pencil) hic cizmiyordu. Vurus stroke=0'dan baslar (hold'lu fircalar 0->1 incelir). Degisen her iz bu fircalarin duzelmesi.
@@ -46,3 +46,10 @@ sha256 789496c96e8542ecbcca9cd5e2987f232d6edd1afff24619da7887b6b2852cee
 # acisi her Dab icin sonlu, (-360, 360)). Denetim: satir sayisi ayni; yalniz glRotatef'in ilk argumani degisti (53439 satirin
 # 53416'si; diger argumanlar ve baska hicbir satir degismedi). Her degisen deger eskisinden 360 k (k -14..42) ve en cok
 # 0.0016 derece farkli (eski buyuk derecenin yuvarlamasi): ornek 5156.62 -> 116.62, 2578.31 -> 58.31, -5156.62 -> -116.62.
+# 2026-12-15 (karo dikisi): karo dortgeni tasirmasiz (tile_draw_plan: tam [k*1024, k*1024 + 1024], doku [0, 1]; eski
+# 0.5 / zoom tasirma komsu dortgenlerde 1 ekran piksellik seridi iki kez karistiriyordu). Denetim (onceki altin iz ile):
+# render karo dortgeni bloklari (glBindTexture + 2 glTexParameteri + glBegin 7 .. glEnd, 13 satir) cikarilinca 6603462
+# satir bayt bayt ayni (dab, on-goruntu, geri al: degismedi). 29 render'da ortak 3587 karo cizimi ayni sirada, yalniz
+# glTexCoord2f (artik 0/1) ve glVertex2f degerleri degisti; 110 karo cizimi artik yok (tam dikdortgeni gorunum disinda,
+# eskiden yalniz tasirma seridi gorunuyordu); yeni karo cizimi yok. Sona `# seam` bolumu eklendi (canvas_trace.c
+# seam_scenarios: kaerhon 17 kullanici ayarlariyla vurus, 4 zoom'da dortgen ortusme/komsuluk iddialari).

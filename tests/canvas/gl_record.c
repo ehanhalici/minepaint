@@ -27,11 +27,23 @@ gl_copy_t gl_copy_log[GL_COPY_LOG_CAP];
 long gl_copy_n;
 static GLuint g_bound_fbo, g_bound_tex;
 void gl_copy_reset(void) { gl_copy_n = 0; }
+gl_quad_t gl_quad_log[GL_QUAD_LOG_CAP];
+long gl_quad_n;
+static GLenum g_mode;
+static int g_quad_k; /* glBegin(GL_QUADS)'tan beri kose sayisi */
+static gl_quad_t g_quad;
+static GLfloat g_s, g_t;
+void gl_quad_reset(void) { gl_quad_n = 0; }
 
 #define REC(...) (gl_record_calls++, gl_record_mute ? (void)0 : (void)printf(__VA_ARGS__))
 #define OUT(...) (gl_record_mute ? (void)0 : (void)printf(__VA_ARGS__))
 
-void glBegin(GLenum mode) { REC("glBegin %u\n", mode); }
+void glBegin(GLenum mode) {
+  g_mode = mode;
+  g_quad_k = 0;
+  g_quad.tex = g_bound_tex;
+  REC("glBegin %u\n", mode);
+}
 void glBindFramebuffer(GLenum target, GLuint fb) {
   g_bound_fbo = fb;
   REC("glBindFramebuffer %u %u\n", target, fb);
@@ -56,7 +68,13 @@ void glCopyTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffse
 }
 void glDisable(GLenum cap) { REC("glDisable %u\n", cap); }
 void glEnable(GLenum cap) { REC("glEnable %u\n", cap); }
-void glEnd(void) { REC("glEnd\n"); }
+void glEnd(void) {
+  if (g_mode == GL_QUADS && g_quad_k == 4) {
+    if (gl_quad_n < GL_QUAD_LOG_CAP) gl_quad_log[gl_quad_n] = g_quad;
+    gl_quad_n++;
+  }
+  REC("glEnd\n");
+}
 void glFramebufferTexture2D(GLenum target, GLenum att, GLenum textarget, GLuint tex, GLint level) {
   REC("glFramebufferTexture2D %u %u %u %u %d\n", target, att, textarget, tex, level);
 }
@@ -88,7 +106,11 @@ void glPopMatrix(void) { REC("glPopMatrix\n"); }
 void glPushMatrix(void) { REC("glPushMatrix\n"); }
 void glRotatef(GLfloat a, GLfloat x, GLfloat y, GLfloat z) { REC("glRotatef %a %a %a %a\n", a, x, y, z); }
 void glScalef(GLfloat x, GLfloat y, GLfloat z) { REC("glScalef %a %a %a\n", x, y, z); }
-void glTexCoord2f(GLfloat s, GLfloat t) { REC("glTexCoord2f %a %a\n", s, t); }
+void glTexCoord2f(GLfloat s, GLfloat t) {
+  g_s = s;
+  g_t = t;
+  REC("glTexCoord2f %a %a\n", s, t);
+}
 void glTexImage2D(GLenum target, GLint level, GLint ifmt, GLsizei w, GLsizei h, GLint border, GLenum fmt,
                   GLenum type, const void *pixels) {
   REC("glTexImage2D %u %d %d %d %d %d %u %u %s\n", target, level, ifmt, w, h, border, fmt, type,
@@ -102,5 +124,11 @@ void glTranslatef(GLfloat x, GLfloat y, GLfloat z) {
   if (!isfinite(x) || !isfinite(y) || !isfinite(z)) gl_record_bad_translates++;
   REC("glTranslatef %a %a %a\n", x, y, z);
 }
-void glVertex2f(GLfloat x, GLfloat y) { REC("glVertex2f %a %a\n", x, y); }
+void glVertex2f(GLfloat x, GLfloat y) {
+  if (g_mode == GL_QUADS && g_quad_k < 4) {
+    g_quad.x[g_quad_k] = x; g_quad.y[g_quad_k] = y; g_quad.s[g_quad_k] = g_s; g_quad.t[g_quad_k] = g_t;
+  }
+  if (g_mode == GL_QUADS) g_quad_k++;
+  REC("glVertex2f %a %a\n", x, y);
+}
 void glViewport(GLint x, GLint y, GLsizei w, GLsizei h) { REC("glViewport %d %d %d %d\n", x, y, w, h); }

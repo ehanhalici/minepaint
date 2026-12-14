@@ -208,7 +208,6 @@ in
     layer_draw_tiles(
         gio | layer_of(h),
         view_rect(s.cam_x, s.cam_y, s.zoom, canvas_w, canvas_h),
-        s.zoom,
         cs.g_layers
     )
 end

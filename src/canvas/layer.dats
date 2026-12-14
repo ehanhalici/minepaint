@@ -15,7 +15,6 @@ staload "canvas/tile_pure.sats"
 staload "canvas/layer_view.sats"
 staload "canvas/canvas_id.sats"
 staload "canvas/canvas_view.sats"
-staload "sys/nzfloat.sats"
 
 typedef GLuint = uint
 
@@ -226,10 +225,10 @@ fn render_tile_quad(gio: !GL_IO | tex: GLuint, q: TileQuad):<!exn,!ref,!wrt> voi
     val () = glTexParameteri(gio | GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
     val () = glTexParameteri(gio | GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
     val () = glBegin(gio | GL_QUADS)
-    val () = (glTexCoord2f(gio | q.u0, q.u1); glVertex2f(gio | q.x0, q.y0))
-    val () = (glTexCoord2f(gio | q.u1, q.u1); glVertex2f(gio | q.x1, q.y0))
-    val () = (glTexCoord2f(gio | q.u1, q.u0); glVertex2f(gio | q.x1, q.y1))
-    val () = (glTexCoord2f(gio | q.u0, q.u0); glVertex2f(gio | q.x0, q.y1))
+    val () = (glTexCoord2f(gio | 0.0f, 1.0f); glVertex2f(gio | q.x0, q.y0))
+    val () = (glTexCoord2f(gio | 1.0f, 1.0f); glVertex2f(gio | q.x1, q.y0))
+    val () = (glTexCoord2f(gio | 1.0f, 0.0f); glVertex2f(gio | q.x1, q.y1))
+    val () = (glTexCoord2f(gio | 0.0f, 0.0f); glVertex2f(gio | q.x0, q.y1))
 in
     glEnd(gio | )
 end
@@ -237,11 +236,9 @@ end
 fn draw_one_tile(
     gio: !GL_IO | e: TileIx,
     view: ViewRect,
-    zoom: PosF,
     ls: &LayerRec
 ):<!exn,!ref,!wrt> void = let
-    val @(visible, q) =
-        tile_draw_plan(arrayptr_get_at(ls.g_tx, e), arrayptr_get_at(ls.g_ty, e), zoom, view)
+    val @(visible, q) = tile_draw_plan(arrayptr_get_at(ls.g_tx, e), arrayptr_get_at(ls.g_ty, e), view)
 in
     if visible then render_tile_quad(gio | arrayptr_get_at(ls.g_tex, e), q)
 end
@@ -252,17 +249,16 @@ fun draw_tiles_from{n:nat | n <= MAX_TILES}{i:nat | i <= n} .<n-i>. (
     i: int(i),
     n: int(n),
     view: ViewRect,
-    zoom: PosF,
     ls: &LayerRec
 ):<!exn,!ref,!wrt> void =
     if i < n then let
-        val () = draw_one_tile(gio | tile_newest(l, n, i), view, zoom, ls)
+        val () = draw_one_tile(gio | tile_newest(l, n, i), view, ls)
     in
-        draw_tiles_from(gio | l, i + 1, n, view, zoom, ls)
+        draw_tiles_from(gio | l, i + 1, n, view, ls)
     end else
         ()
 
-implement layer_draw_tiles(gio | c, view, zoom, la) = let
+implement layer_draw_tiles(gio | c, view, la) = let
     val l = canvas_index(c)
     val+ @LAYER_BOX(ls) = la
     val n = arrayptr_get_at(ls.g_lcount, l)
@@ -272,7 +268,7 @@ implement layer_draw_tiles(gio | c, view, zoom, la) = let
             val () = glEnable(gio | GL_BLEND)
             val () = glBlendFunc(gio | GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
             val () = glColor4f(gio | 1.0f, 1.0f, 1.0f, 1.0f)
-            val () = draw_tiles_from(gio | l, 0, n, view, zoom, ls)
+            val () = draw_tiles_from(gio | l, 0, n, view, ls)
         in
             glDisable(gio | GL_TEXTURE_2D)
         end else

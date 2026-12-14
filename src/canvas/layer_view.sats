@@ -7,7 +7,6 @@
 staload "gl/gl_io.sats"
 staload "canvas/layer_box.sats"
 staload "canvas/tile_pure.sats"
-staload "sys/nzfloat.sats"
 staload "canvas/canvas_id.sats"
 
 // Katman arenasi (katman kayitlari + tile tablolari): dogrusal sahip (G25: surec omurlu global yok); canvas arenasi
@@ -33,7 +32,6 @@ fun layer_get_or_create_tile{l:nat | l < LAYER_CAP}(
 fun layer_draw_tiles{l:nat | l < LAYER_CAP}(
     gio: !GL_IO | l: CanvasId(l),
     view: ViewRect,
-    zoom: PosF,
     la: !LayerArena
 ):<!exn,!ref,!wrt> void = "ext#layer_draw_tiles"
 
