@@ -216,15 +216,15 @@ in
 end
 
 // Kanvasin pencere icindeki sol kenari: yalniz sol ve acik dock'ta dock genisligi kadar kayar.
-fn canvas_x_of(m: &AppModel, u: &UiState):<> ScreenExtent =
+fn canvas_x_of(u: &UiState):<> ScreenExtent =
     if widgets_sidebar_shown(u) && widgets_dock_left(u) then
         widgets_dock_w(u)
     else
         0
 
 // Imlecin kanvas yerel konumu (ScreenPos - kanvas sol kenari), ScreenPos araligina oturtulur.
-fn canvas_local(m: &AppModel, u: &UiState, bx: ScreenPos):<> ScreenPos = let
-    val d = bx - canvas_x_of(m, u)
+fn canvas_local(u: &UiState, bx: ScreenPos):<> ScreenPos = let
+    val d = bx - canvas_x_of(u)
 in
     (* clamp: kanvas yerel konumu ScreenPos araligina oturtulur (kanvas kenari cikarilinca alt sinira inebilir) *)
     if d < ~SCREEN_PX_MAX then ~SCREEN_PX_MAX else d
@@ -334,11 +334,11 @@ fn on_wheel{n,nb:int}(
     u: &UiState
 ):<!wrt> void =
     if not(in_sidebar(m, bx, u)) then
-        cv_on_wheel(canvas, canvas_local(m, u, bx), by, dy, ca)
+        cv_on_wheel(canvas, canvas_local(u, bx), by, dy, ca)
     else if widgets_on_wheel(sidebar_local_x(m, u, bx), ui_pos(u, by), dy, u) > 0 then
         ()
     else
-        cv_on_wheel(canvas, canvas_local(m, u, bx), by, dy, ca)
+        cv_on_wheel(canvas, canvas_local(u, bx), by, dy, ca)
 
 // --- Tus basma ---
 fn press_in_sidebar{n,nb:int}(
@@ -388,7 +388,7 @@ fn press_on_canvas(
     in
         @{
             act = CanvasDown(),
-            x = i2f(canvas_local(m, u, bx)),
+            x = i2f(canvas_local(u, bx)),
             y = i2f(by),
             gesture = g,
             pressure = input_get_pressure(now, inp),
@@ -478,7 +478,7 @@ fn release_plain(m: &AppModel, ev: XInput, raw: MouseBtn, u: &UiState):<!wrt> Ca
         widgets_on_mouse_up(u);
         canvas_idle()
     ) else
-        release_gesture(m, raw, i2f(canvas_local(m, u, ev.x)), i2f(ev.y), ev.xtime)
+        release_gesture(m, raw, i2f(canvas_local(u, ev.x)), i2f(ev.y), ev.xtime)
 
 fn on_button_release(m: &AppModel, ev: XInput, u: &UiState):<!wrt> CanvasCmd = let
     val raw = mouse_btn_of_code(ev.button)
@@ -513,7 +513,7 @@ in
     if gesture_live(h.gesture) then
         @{
             act = CanvasMove(),
-            x = i2f(canvas_local(m, u, ev.x)),
+            x = i2f(canvas_local(u, ev.x)),
             y = i2f(ev.y),
             gesture = h.gesture,
             pressure = input_get_pressure(ev.now, inp),
@@ -753,7 +753,7 @@ in
         win_wf = i2f((ui_extent(u, m.win_w)).lext),
         now = r.body,
         sleep_usec = FRAME_SLEEP_USEC,
-        canvas_x = canvas_x_of(m, u),
+        canvas_x = canvas_x_of(u),
         gear_x = sx + i2f(gear_rel_x(u)),
         ui_scale = i2f(widgets_ui_scale(u)) * 0.25f,
         ui_w = (ui_extent(u, m.win_w)).lext,
