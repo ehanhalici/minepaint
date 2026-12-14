@@ -59,9 +59,12 @@ while IFS= read -r f; do check_hats "$f"; done < <(find src -name '*.hats' | sor
 
 # Kural kapisi (.agents/skills/ats2-safety-guarantees/SKILL.md G01..G30 + eski R1..R19): yasakli simgeler,
 # assume sahipleri, praxi yeri, metriksiz ozyineleme, kacis yapilari, sinir listeleri. Rapor kipindeki kurallar
-# `[rapor]` ile yazilir ve sonucu etkilemez; VERIFY_STRICT=1 her kapiyi --strict ile kosar.
-STRICT_FLAG=()
-if [ "${VERIFY_STRICT:-0}" = "1" ]; then STRICT_FLAG=(--strict); fi
+# `[rapor]` ile yazilir. G28 strict varsayilan: her kapi --strict ile kosar (tablo/ratchet HEAD'e gore buyumesi commit'ten
+# once engeller). Mesru buyume icin VERIFY_ALLOW_GROWTH=1 eski rapor kipine doner (gorunur satir; gerekce commit mesajinda).
+STRICT_FLAG=(--strict)
+if [ "${VERIFY_ALLOW_GROWTH:-0}" = "1" ]; then
+  STRICT_FLAG=(); echo "UYARI VERIFY_ALLOW_GROWTH=1: kapilar --strict olmadan (G28 buyume yalniz [rapor])"
+fi
 run_gate() {
   local name="$1"; shift
   total=$((total + 1))
@@ -86,6 +89,7 @@ if command -v clang > /dev/null 2>&1; then
 fi
 
 # G27 negatif tip testleri + G13/G20 calisma zamani durma testleri.
+run_gate "sayac tablosu (scripts/check_counters.py; sayac yalniz iner)" python3 scripts/check_counters.py "${STRICT_FLAG[@]}"
 run_gate "negatif testler (scripts/negative_tests.sh)" bash scripts/negative_tests.sh
 # Bellek testleri: uygulama ile ayni bayraklar (ATS libc ayiricisi) + ASan/LeakSanitizer: dengeli program temiz, sizinti
 # raporlanir, cift/gecersiz serbest birakma ASan'da, tasan calloc arac zincirinin libc ayiricisinda durur.
@@ -136,6 +140,7 @@ run_gate "modul kapisi oz-sinamasi" python3 scripts/check_modules.py --selftest
 run_gate "AST kapisi oz-sinamasi" python3 scripts/check_ast.py --selftest
 run_gate "kuyruk-cagri kapisi oz-sinamasi" python3 scripts/check_tailcall.py --selftest
 run_gate "C baglama kapisi oz-sinamasi" python3 scripts/check_c_bindings.py --selftest
+run_gate "sayac tablosu oz-sinamasi" python3 scripts/check_counters.py --selftest
 run_gate "paranoyak denetci oz-sinamasi" python3 scripts/check_paranoid.py --selftest
 run_gate "paranoyak kabul tablosu (bayat satir yok)" python3 scripts/check_paranoid.py --kabul-ozet
 

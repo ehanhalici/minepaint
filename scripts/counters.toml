@@ -1,0 +1,92 @@
+# scripts/counters.toml: modul sayac tabani (scripts/check_counters.py okur ve yazar; elle BUYUTMEYIN).
+# Sayac yalniz iner: gercek > taban -> C001 (engelleyici); gercek < taban -> C002 bayat taban (engelleyici;
+# `python3 scripts/check_counters.py --freeze` indirir). Elle yukseltme HEAD'e gore C003 (--strict ile engelleyici).
+# Sayaclarin tanimi check_counters.py ust aciklamasindadir.
+
+[sayac.app]
+etki_cagrisi = 0
+kanitsiz_aritmetik = 0
+cast_airlock = 0
+olamaz_dali = 0
+bool_bayrak = 0
+yakit = 0
+
+[sayac.brushes]
+etki_cagrisi = 0
+kanitsiz_aritmetik = 0
+cast_airlock = 1
+olamaz_dali = 234
+bool_bayrak = 0
+yakit = 0
+
+[sayac.canvas]
+etki_cagrisi = 169
+kanitsiz_aritmetik = 0
+cast_airlock = 17
+olamaz_dali = 0
+bool_bayrak = 14
+yakit = 0
+
+[sayac.draw_engine]
+etki_cagrisi = 0
+kanitsiz_aritmetik = 0
+cast_airlock = 16
+olamaz_dali = 0
+bool_bayrak = 0
+yakit = 0
+
+[sayac.effect]
+etki_cagrisi = 0
+kanitsiz_aritmetik = 0
+cast_airlock = 1
+olamaz_dali = 0
+bool_bayrak = 0
+yakit = 0
+
+[sayac.gl]
+etki_cagrisi = 2
+kanitsiz_aritmetik = 0
+cast_airlock = 0
+olamaz_dali = 0
+bool_bayrak = 0
+yakit = 0
+
+[sayac.main]
+etki_cagrisi = 0
+kanitsiz_aritmetik = 0
+cast_airlock = 0
+olamaz_dali = 0
+bool_bayrak = 0
+yakit = 0
+
+[sayac.sys]
+etki_cagrisi = 1
+kanitsiz_aritmetik = 0
+cast_airlock = 72
+olamaz_dali = 2
+bool_bayrak = 4
+yakit = 0
+
+[sayac.ui]
+etki_cagrisi = 30
+kanitsiz_aritmetik = 0
+cast_airlock = 11
+olamaz_dali = 0
+bool_bayrak = 20
+yakit = 0
+
+[sayac.window]
+etki_cagrisi = 177
+kanitsiz_aritmetik = 0
+cast_airlock = 5
+olamaz_dali = 0
+bool_bayrak = 3
+yakit = 0
+
+[sayac.x11]
+etki_cagrisi = 47
+kanitsiz_aritmetik = 0
+cast_airlock = 8
+olamaz_dali = 1
+bool_bayrak = 8
+yakit = 0

@@ -430,6 +430,7 @@ def parse_su(path, own_file):
     """clang -fstack-usage satiri `dosya:satir:islev<TAB>bayt<TAB>nitelik` -> [(bizim_mi, islev, bayt, nitelik)].
     bizim_mi: tanim derlenen C dosyasinin kendisinde (baslik/prelude degil)."""
     out = []
+    own = os.path.basename(own_file)
     with open(path, errors="replace") as fh:
         for line in fh:
             parts = line.rstrip("\n").split("\t")
@@ -437,7 +438,9 @@ def parse_su(path, own_file):
                 continue
             loc, name = parts[0].rsplit(":", 1)
             f = loc.rsplit(":", 1)[0]
-            out.append((f == own_file, name, int(parts[1]), parts[2]))
+            # clang .su yolu goreli yazabilir (calisma dizinine gore kisaltilmis): ad karsilastirilir; ad birim basina
+            # tekildir (work1: dosya:yol -> `src_x_y_dats.c`), baslik/prelude adlari .c ile bitmez
+            out.append((os.path.basename(f) == own, name, int(parts[1]), parts[2]))
     return out
 
 

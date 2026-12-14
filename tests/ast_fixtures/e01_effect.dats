@@ -8,7 +8,7 @@ extern fun e01_ext_pure(x: int):<> int
 extern fun e01_ext_io(x: int):<!exn,!ref,!wrt> int // beklenen: E01@MISSED
 extern fun{} e01_tmpl_none(x: int): int // beklenen: E01@MISSED
 extern fun{} e01_tmpl_pure(x: int):<> int
-extern fun e01_c_bind(x: float):<> float = "mac#expf"
+extern fun e01_c_bind(x: float):<> float = "mac#expf" // beklenen: G16@seen
 
 implement e01_ext_pure(x) = x
 

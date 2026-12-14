@@ -51,6 +51,28 @@ Kurallar (konum yalniz depo icindeki dosyalar icin raporlanir; $PATSHOME prelude
        D2Eann_seff bos): konum AST'den, annotasyon o konumdaki baslik metninden okunur. Cagri uyumunu (saf fonksiyon etkili olani
        cagiramaz) patsopt -tc denetler; E01 annotasyonun unutulmadigini (varsayilan = tum etkiler) denetler.
 
+Ikiz kurallar (Faz 9 madde 2; TWIN_RULES, yalniz src/ = TWIN_SCOPE, oz-sinamada tests/ast_fixtures/ de): check_rules'un
+regex kurallarinin AST karsiligi; kimlik ve anlam ayni, kapsam regex'inkine esit ya da genis (satir bolme, tip ek acisi,
+`(_)` / demet kaliplari regex'ten kacmaz). Ad kurallari D2Ecst/D2Evar/D2Esym/D2Etmpid kullanimlarina ve bildirim adlarina
+(D2Cdcstdecs, D2Cfundecs) uygulanir; dosya kosullari check_rules'tan kopyalanir:
+  R1  `%{` blogu (D2Cextcode)                    R3  `extern prfun/prfn` (konum oncesi metin `extern`) .dats'ta
+  R4  mp_id_ptr kullanimi .sats disinda           R7  Some/None kurucusu (D2Econ; ad "ignored" uyarisindan)
+  R8  airlock_*_n / airlock_alloc adlari          R9  gl* bildirimi gl_io.sats, glX* bildirimi glx.sats disinda
+  R10 malloc/free/memset/realloc libc.dats disinda
+  R11 stderr/stdout yazim adlari libc.dats disinda; X*/mp_x_/c_xi2_ bildirimi x_io.sats, dosya/ortam bildirimi
+      fs_io.sats, gettimeofday/usleep bildirimi libc.dats disinda
+  R13 odunc gorunum adlari (text_of, dpy_of, ...) R14 yasam dongusu adlari window.dats disinda
+  R15 tek P2Tany kolu (.dats/.hats)               R18 EFF_* kurucusu (D2Econ) cr.CAP_SITES disinda; cap_mint/cap_burn/CAP_*
+  G05b joker kol: P2Tvar (true/false degil) ya da >=2 degisken/joker alanli demet/kayit/coklu kalip, diger kollar sabit degilse
+  G08 yuklu kurucu iceren `datatype` (D2Cdatdecs knd 0, kurucu tipinde arguman)
+  G13 airlock_* calisma zamani cagrisi src/sys disinda (yalniz kullanim)
+  G15 acik .sats'ta mac# olmayan baglamanin ciplak `int` donusu (S2Ecst int)
+  G16 mac#/ext#/sta# baglamasi agacta implement edilmeyen ve cr.BIND_BOUNDARY disinda
+  G26 `val _ =` (VK_val*, P2Tany ya da `_` ile baslayan P2Tvar; P2Tann acilir)
+  G31 memcpy baglamasi / c_memcpy kullanimi cr.MEMCPY_OWNER disinda
+check_rules'ta kalan "metin kurallari" (AST'de ya da uretilen C'de karsiligi olmayanlar) check_rules.py ust
+aciklamasindaki kapsam tablosundadir; her kural kimligi scripts/gate_mutation.py ile mutasyonla sinanir.
+
 Her bulgu `gate=seen|MISSED` etiketi tasir: regex kapisi (check_rules.py, yalniz src/) ayni dosyanin bulgu
 araligindaki bir satirinda karsilik gelen kurali raporladiysa `seen`, raporlamadiysa `MISSED` (tests/ altindaki
 ve kapsam disi dosyalardaki her bulgu MISSED'tir, cunku regex kapisi oralari hic taramaz). Her iki etiket de
@@ -72,7 +94,12 @@ Sinirlar (AST'nin goremedikleri; durust liste):
     `assume` yalniz D2Cignored olarak gorunur; ad kaynak metinden okunur.
   * Makro acilimi: `macdef` govdesi AST'de acilmis haliyle durur ama konumu cagri yerine degil tanima isaret
     edebilir; `#define` metin makrolari jsonize'a gelmeden acilir (konum kaybolabilir).
-  * Duz `case` / joker kol (G05b, R15) kapsamini AST ayirt etmez; joker kollar regex kapisinda kalir.
+  * Duz `case` (G05) AST'de CK_case olarak gorunur; joker kol (G05b, R15) kalibin bicimine bakar (P2Tany /
+    P2Tvar / demet alanlari), kapsamlilik (`case+` her kurucuyu karsiliyor mu) patsopt -tc'nin isidir.
+  * Etki kumeleri AST'de YOKTUR (Faz 9 madde 4): `patsopt --jsonize-2` S2Efun'un etki alanini ve D2Eann_seff'i bos
+    yazar. E01 bu yuzden annotasyonu AST'nin verdigi konumdaki BASLIK METNINDEN okur. Etkinin asil zorlayicisi tip
+    denetleyicidir (patsopt -tc: `:<>` fonksiyon etkili olani cagiramaz); E01 yalniz "annotasyonu unutma"
+    kapisidir ve baslik metni disinda bir etki kanitini (ornek: makroyla gizlenmis annotasyon) dogrulamaz.
   * Cagri grafi ad bazindadir: farkli dosyalarda ayni adla `implement` edilen iki fonksiyon tek dugum kumesine
     baglanir (fazla rapor olabilir). Sablon orneklemesi ve kapanislar (`lam`) uzerinden ozyineleme gorulmez.
   * Metrikli iki ayri grup arasindaki cevrim (ornek: metrikli `fun f` icindeki metrikli yerel `loop`'un `f`'yi
@@ -111,7 +138,13 @@ AST_RULE_MODE = {
     "G11x": "block",
     "G19": "block",
     "E01": "block",
+    # check_rules regex kurallarinin AST ikizleri (Faz 9 madde 2; kapsam src/, regex ile ayni): engelleyici
+    "R1": "block", "R3": "block", "R4": "block", "R7": "block", "R8": "block", "R9": "block", "R10": "block",
+    "R11": "block", "R13": "block", "R14": "block", "R15": "block", "R18": "block", "G05b": "block", "G08": "block",
+    "G13": "block", "G15": "block", "G16": "block", "G26": "block", "G31": "block",
 }
+TWIN_RULES = ("R1", "R3", "R4", "R7", "R8", "R9", "R10", "R11", "R13", "R14", "R15", "R18", "G05b", "G08", "G13",
+              "G15", "G16", "G26", "G31")
 # AST kurali -> ayni yapiyi yakalayan regex kapisi kurallari (gate=seen karsilastirmasi)
 GATE_RULES = {
     "G01": {"G01", "R1"},
@@ -126,6 +159,7 @@ GATE_RULES = {
     "G19": set(),
     "E01": set(),
 }
+GATE_RULES.update({r: {r} for r in TWIN_RULES})
 G06_IGNORED = ("D2Ewhile", "D2Efor", "D2Etrywith", "D2Eraise", "D2Eeffmask", "D2Evcopyenv", "D2Etempenver")
 G06_NODES = ("D2Eextfcall", "D2Eextmcall")
 G04_RE = re.compile(r"^(g1ofg0|g0ofg1)")
@@ -261,6 +295,12 @@ class Unit:
         self.refs = []             # (kaynak_anahtar, "var"|"cst", deger)
         self.var_def = {}          # d2var damgasi -> tanim anahtari
         self.effdecls = []         # (tur, loc, ad, isim_konumunda_mi): E01 adaylari
+        # Regex ikizleri (check_rules kurallarinin AST karsiligi): bildirim tablolari ve agac capi baglama listesi.
+        self.dcst = {c["d2cst_stamp"]: c for c in data.get("d2cstmap", [])}
+        self.s2cst = {c["s2cst_stamp"]: c for c in data.get("s2cstmap", [])}
+        self.d2con = {c["d2con_stamp"]: c for c in data.get("d2conmap", [])}
+        self.bindings = []         # (ats_adi, c_adi, tur, loc): ATS'te gerceklenmeyen C baglama adaylari (G16)
+        self.impl_names = set()    # `implement` edilen adlar (G16 muafiyeti; primplement haric)
         self.data = data
 
 
@@ -314,6 +354,7 @@ def walk(u, x, loc, cur):
                 if key and in_repo(floc[0]):
                     u.defs[key] = dict(name=u.var.get(stamp, "?"), kind=fk, group=gkey, metric=has_metric(f.get("f2undec_def")), loc=floc)
                     u.var_def[stamp] = key
+                    twin_decl_name(u, u.var.get(stamp, "?"), floc)
                 walk(u, f.get("f2undec_def"), floc or loc, key if key in u.defs else cur)
             continue
         if k == "D2Cimpdec":
@@ -323,6 +364,8 @@ def walk(u, x, loc, cur):
             key = def_key(iloc) if iloc else None
             if knd == -1:
                 u.prf_impls.add(name)
+            else:
+                u.impl_names.add(name)
             if key and in_repo(iloc[0]):
                 u.defs[key] = dict(name=name, kind="prim" if knd == -1 else "impl", group=None, metric=has_metric(imp.get("i2mpdec_def")), loc=iloc)
             walk(u, imp.get("i2mpdec_def"), iloc or loc, key if key in u.defs else cur)
@@ -336,6 +379,222 @@ def finding(u, rule, loc, msg, via="ast"):
         return   # airlock_int'in govdesi (prelude g1ofg0): check_rules.G04_ALLOWED
     if loc and in_repo(loc[0]):
         u.findings.append((rule, loc, msg, via))
+
+
+# --- check_rules regex kurallarinin AST ikizleri (Faz 9 madde 2) -------------------------------------------------
+# Regex kapisi metni satir satir okur: cok satirli yazim, parantezli desen `| (_) =>`, tip ekli `val _: T =`, makro/
+# include ile gelen kod ve satir basinda olmayan kol gorunmez. Asagidaki dedektorler AYNI kurali seviye-2 AST
+# dugumunden okur (ad, desen, bildirim turu, baglama dizesi); regex kurali yerinde kalir (kapsam yalniz buyur).
+# Kapsam regex kapisininkiyle aynidir (src/; selftest'te tests/ast_fixtures/ eklenir): tests/ suruculeri bu
+# kurallarin konusu degildir (malloc, fprint, joker kol testte serbesttir). Politika tablolari check_rules'tan.
+TWIN_SCOPE = ["src" + os.sep]
+
+
+def twin_scope(loc):
+    return bool(loc) and in_repo(loc[0]) and relp(loc[0]).startswith(tuple(TWIN_SCOPE))
+
+
+def _ats_impl(r):
+    return r.endswith((".dats", ".hats"))
+
+
+# Ad kurallari: (kural, tam ad kalibi, ihlal kosulu(goreli_yol), aciklama). Hem kullanim (D2Ecst/D2Evar/D2Esym,
+# sablon basligi D2Etmpid) hem bildirim/tanim adi (D2Cdcstdecs, D2Cfundecs) icin; regex karsiligi ayni satirdadir.
+TWIN_NAME_RULES = (
+    ("R4", re.compile(r"mp_id_ptr"), _ats_impl, "mp_id_ptr yalniz .sats"),
+    ("R8", re.compile(r"airlock_[a-z0-9]*_n|airlock_alloc"), lambda r: True, "ptr tamponu hava kilidi yasak"),
+    ("R10", re.compile(r"malloc|free|memset|realloc"), lambda r: not r.endswith("sys/libc.dats"),
+     "ham bellek cagrisi yalniz libc.dats"),
+    ("R11", re.compile(r"stderr_ref|stdout_ref|fprint\w*!?|println!?|prerr\w*"),
+     lambda r: _ats_impl(r) and not r.endswith("sys/libc.dats"), "stderr/stdout yazimi yalniz libc.dats (LOG_IO)"),
+    ("R13", re.compile(r"text_of|xev_of|swa_of|hints_of|buf_ptr|dpy_of|text_str"), lambda r: True,
+     "odunc gorunum erisicisi yasak"),
+    ("R14", re.compile(r"XOpenDisplay|XCloseDisplay|glXCreateContext|glXDestroyContext"),
+     lambda r: _ats_impl(r) and not r.endswith("window/window.dats"), "yasam dongusu cagrisi yalniz window.dats"),
+    ("R18", re.compile(r"cap_mint|cap_burn|CAP_AUTH_\w+|CAP_OWNER"), lambda r: True, "kaldirilan etki kaniti adi"),
+    ("G13", re.compile(r"airlock_(?:below|span|word|cstr_at)"), lambda r: not r.startswith("src/sys/"),
+     "calisma zamani airlock cagrisi src/sys disinda"),
+    ("G31", re.compile(r"c_memcpy"), lambda r: r != cr.MEMCPY_OWNER and not r.startswith("tests/rule_fixtures/g31_owner"),
+     "memcpy okuma baglamasi yalniz %s" % cr.MEMCPY_OWNER),
+)
+# Yalniz bildirim/tanim adi (fun/fn/fnx/extern fun; regex `\bfun\s+AD\s*[({]`): etki yuzlerinin tek yeri.
+TWIN_DECL_RULES = (
+    ("R9", re.compile(r"gl(?!X)[A-Z]\w*"), lambda r: not r.endswith("gl/gl_io.sats"), "GL bildirimi yalniz gl_io.sats"),
+    ("R9", re.compile(r"glX\w*"), lambda r: not r.endswith("gl/glx.sats"), "glX bildirimi yalniz glx.sats"),
+    ("R11", re.compile(r"X[A-Z]\w*|mp_x_\w+|mp_XCreateWindow|c_xi2_\w+"), lambda r: not r.endswith("x11/x_io.sats"),
+     "X11 bildirimi yalniz x_io.sats"),
+    ("R11", re.compile(r"fopen|fclose|fgets|fputs|fflush|fileno|fsync|rename|perror|fseek|ftell|rewind|getenv|mkdir"),
+     lambda r: not r.endswith("sys/fs_io.sats"), "dosya/ortam bildirimi yalniz fs_io.sats"),
+    ("R11", re.compile(r"gettimeofday|usleep"), lambda r: not r.endswith("sys/libc.dats"), "zaman bildirimi yalniz libc.dats"),
+)
+TWIN_FUN_DCK = ("DCKfun", "DCKfn", "DCKfnx")
+CON_RULES = (   # D2Econ (jsonize: ignored; ad uyari satirindan): kurucu kurallari
+    ("R7", re.compile(r"Some|None"), lambda r: True, "kutulu Option/Some/None yasak (bellek sizintisi)"),
+    ("R18", re.compile(r"EFF_(?:X|GL|LOG|CLOCK|FS)"), lambda r: _ats_impl(r) and not r.endswith(cr.CAP_SITES),
+     "etki kaniti kurucusu (EFF_*) yalniz kaynagi acan sahip modulde (CAP_SITES)"),
+)
+
+
+def twin_name(u, name, loc, rules, what):
+    if not twin_scope(loc):
+        return
+    r = relp(loc[0])
+    for rule, rx, bad, msg in rules:
+        if rx.fullmatch(name or "") and bad(r):
+            finding(u, rule, loc, "%s (%s %s)" % (msg, what, name))
+
+
+REF_ONLY = ("G13",)   # regex G13 yalniz CAGRIYI sayar (`fun airlock_below(` bildirimi muaf)
+
+
+def twin_decl_name(u, name, loc):
+    twin_name(u, name, loc, [x for x in TWIN_NAME_RULES if x[0] not in REF_ONLY], "tanim")
+    twin_name(u, name, loc, TWIN_DECL_RULES, "tanim")
+
+
+def twin_dcst(u, v, loc):
+    """D2Cdcstdecs: ad kurallari, R3 extern prfun, G15 ciplak int donus, G16/G31 baglama dizesi adaylari."""
+    if not twin_scope(loc):
+        return
+    r = relp(loc[0])
+    dk = v[1]
+    # D2Cdcstdecs konumu anahtar sozcukte (fun/prfun) baslar; `extern` ondan once ayni satirdadir.
+    before = source(loc[0])[1][loc[1] - 1][:loc[2] - 1] if loc[1] <= len(source(loc[0])[1]) else ""
+    for c in v[2]:
+        info = u.dcst.get(c.get("d2cst_stamp"), {})
+        name = info.get("d2cst_sym", "?")
+        if dk in TWIN_FUN_DCK or dk in ("DCKprfun", "DCKprfn", "DCKval"):
+            twin_name(u, name, loc, [x for x in TWIN_NAME_RULES if x[0] not in REF_ONLY], "bildirim")
+        if dk in TWIN_FUN_DCK:
+            twin_name(u, name, loc, TWIN_DECL_RULES, "bildirim")
+        if dk in ("DCKprfun", "DCKprfn") and re.search(r"\bextern\s*$", before):
+            finding(u, "R3", loc, "extern %s %s yasak" % (dk[3:], name))
+        ext = info.get("d2cst_extdef", {})
+        kind = next(iter(ext), "")
+        if kind in ("DCSTEXTDEFsome_mac", "DCSTEXTDEFsome_ext", "DCSTEXTDEFsome_sta"):
+            cname = (ext[kind] or [name])[0] or name
+            u.bindings.append((name, cname, kind[len("DCSTEXTDEFsome_"):], loc))
+        elif dk in TWIN_FUN_DCK and r.endswith(".sats") and "/private/" not in r and "_internal." not in r:
+            if twin_bare_int(u, info.get("d2cst_type")):
+                finding(u, "G15", loc, "acik yuzde ciplak int donus: %s" % name)
+
+
+def twin_bare_int(u, t):
+    """d2cst_type: S2Euni/S2Eexi sarmalari icindeki S2Efun'un donus tipi tam olarak `int` (S2Ecst) mi."""
+    while isinstance(t, dict):
+        node = t.get("s2exp_node", {})
+        if "S2Euni" in node or "S2Eexi" in node:
+            t = (node.get("S2Euni") or node.get("S2Eexi"))[-1]
+            continue
+        if "S2Efun" in node:
+            res = node["S2Efun"][-1].get("s2exp_node", {})
+            st = res.get("S2Ecst", [{}])[0].get("s2cst_stamp") if "S2Ecst" in res else None
+            return st is not None and u.s2cst.get(st, {}).get("s2cst_sym") == "int"
+        return False
+    return False
+
+
+def twin_datdecs(u, v, loc):
+    """G08: yuklu kurucusu olan `datatype` (knd 0; datavtype/dataviewtype serbest). Kurucu tipinin S2Efun
+    arguman listesi bos degilse yukludur (`of ()` bos liste)."""
+    if not twin_scope(loc) or v[0] != 0:
+        return
+    for c in v[1]:
+        s2 = u.s2cst.get(c.get("s2cst_stamp"), {})
+        for group in s2.get("s2cst_dconlst", []):
+            for dc in group:
+                t = u.d2con.get(dc.get("d2con_stamp"), {}).get("d2con_type")
+                while isinstance(t, dict) and ("S2Euni" in t.get("s2exp_node", {}) or "S2Eexi" in t.get("s2exp_node", {})):
+                    n = t["s2exp_node"]
+                    t = (n.get("S2Euni") or n.get("S2Eexi"))[-1]
+                fn = t.get("s2exp_node", {}).get("S2Efun") if isinstance(t, dict) else None
+                if fn and fn[1]:
+                    finding(u, "G08", loc, "yuklu kurucu iceren datatype %s (kurucu %s; datavtype kullanin)" % (
+                        s2.get("s2cst_sym", "?"), u.d2con[dc["d2con_stamp"]].get("d2con_sym", "?")))
+                    return
+
+
+def _pat(p):
+    """P2Tann (tip ekli desen) sarmalini ac; (dugum_adi, deger, desen) doner."""
+    while isinstance(p, dict):
+        node = p.get("p2at_node", {})
+        k = next(iter(node), "")
+        if k == "P2Tann":
+            p = node[k][0]
+            continue
+        return k, node.get(k), p
+    return "", None, p
+
+
+def _pat_var_name(u, val):
+    st = val[0].get("d2var_stamp") if val and isinstance(val[0], dict) else None
+    return u.var.get(st, "")
+
+
+def twin_valdecs(u, v, loc):
+    """G26: `val _ = ...` ve `val _ad = ...` (desen tip ekli olsa da); prval/var serbest."""
+    if not twin_scope(loc) or v[0] not in ("VK_val", "VK_val_pos", "VK_val_neg"):
+        return
+    for d in v[1]:
+        k, val, p = _pat(d.get("v2aldec_pat"))
+        name = _pat_var_name(u, val) if k == "P2Tvar" else ""
+        if k == "P2Tany" or (k == "P2Tvar" and name.startswith("_")):
+            finding(u, "G26", parse_loc(d.get("v2aldec_loc")) or loc,
+                    "atilan sonuc (val %s =): tipli tuket ya da void C adaptoru kullan" % (name or "_"))
+
+
+LIT_PAT_NODES = ("P2Ti0nt", "P2Tint", "P2Tintrep", "P2Tchar", "P2Tbool", "P2Tstring", "P2Tf0loat", "P2Tfloat")
+
+
+def _fields(p):
+    """Kol desen listesi (cok desenli kol `| (a, b) =>`) ya da tek demet deseni `@(a, b)` -> alan dugum adlari;
+    tek ve demet olmayan desen -> None."""
+    if len(p) >= 2:
+        return [_pat(q)[0] for q in p]
+    k, val, _ = _pat(p[0])
+    if k == "P2Trec" and isinstance(val, list) and val and isinstance(val[-1], list):
+        out = []
+        for lp in val[-1]:
+            sub = next((x for x in (lp.values() if isinstance(lp, dict) else []) if isinstance(x, list)), None)
+            q = next((y for y in (sub or []) if isinstance(y, dict) and "p2at_node" in y), None)
+            out.append(_pat(q)[0] if q else "?")
+        return out
+    return None
+
+
+def _is_joker(u, p):
+    if len(p) == 1:
+        k, val, _ = _pat(p[0])
+        if k == "P2Tvar":
+            return _pat_var_name(u, val) not in ("true", "false")
+    f = _fields(p)
+    return f is not None and len(f) >= 2 and all(x in ("P2Tvar", "P2Tany") for x in f)
+
+
+def _is_literal(u, p):
+    if len(p) == 1 and _pat(p[0])[0] in LIT_PAT_NODES:
+        return True
+    f = _fields(p)
+    return f is not None and all(x in LIT_PAT_NODES + ("P2Tany",) for x in f) and any(x in LIT_PAT_NODES for x in f)
+
+
+def twin_case(u, v, loc):
+    """R15: kolun deseni `_` (parantezli `(_)` ve tip ekli dahil); G05b: kol deseni ciplak degisken ya da >= 2
+    degiskenli demet ve ayni eslesmenin diger kollarindan biri sabit (ya da sabit demeti) degil."""
+    clauses = v[3] if len(v) > 3 else []
+    pats = []
+    for c in clauses:
+        cl = parse_loc(c.get("c2lau_loc")) or loc
+        pats.append((cl, c.get("c2lau_pat") or None))
+    for i, (cl, p) in enumerate(pats):
+        if p is None or not twin_scope(cl) or not _ats_impl(relp(cl[0])):
+            continue
+        if len(p) == 1 and _pat(p[0])[0] == "P2Tany":
+            finding(u, "R15", cl, "joker kolu yasak (`| _ =>`)")
+        elif _is_joker(u, p):
+            others = [q for j, (_, q) in enumerate(pats) if j != i]
+            if not (others and all(q is not None and _is_literal(u, q) for q in others)):
+                finding(u, "G05b", cl, "joker kolu (degisken/demet) yalniz sabit eslesmesinde")
 
 
 def visit_node(u, k, v, loc, cur):
@@ -367,6 +626,12 @@ def visit_node(u, k, v, loc, cur):
                 u.prf_decls.append((name, loc))
         if dk in EFFECT_DCST_KINDS and rl:
             u.effdecls.append((dk, loc, ",".join(u.cst.get(c.get("d2cst_stamp"), "?") for c in v[2]), False))
+        twin_dcst(u, v, loc)
+    elif k == "D2Cextcode":
+        if twin_scope(loc):
+            finding(u, "R1", loc, "%{ ... %} C blogu yasak (D2Cextcode)")
+    elif k == "D2Cdatdecs":
+        twin_datdecs(u, v, loc)
     elif k == "D2Cignored" and rl:
         t = span_text(loc).lstrip()
         m = re.match(r"assume\s+(\w+)", t)
@@ -374,10 +639,14 @@ def visit_node(u, k, v, loc, cur):
             u.assumes.append((m.group(1), loc))
     elif k == "D2Cexndecs":
         finding(u, "G06", loc, "exception bildirimi (D2Cexndecs)")
-    elif k == "D2Cvaldecs" and v and v[0] == "VK_val_neg":
-        finding(u, "G05", loc, "val- (VK_val_neg)")
-    elif k == "D2Ecasehead" and v and v[0] in ("CK_case_neg", "CK_case"):
-        finding(u, "G05", loc, "%s (%s)" % ("case-" if v[0] == "CK_case_neg" else "duz case", v[0]))
+    elif k == "D2Cvaldecs":
+        if v and v[0] == "VK_val_neg":
+            finding(u, "G05", loc, "val- (VK_val_neg)")
+        twin_valdecs(u, v, loc)
+    elif k == "D2Ecasehead":
+        if v and v[0] in ("CK_case_neg", "CK_case"):
+            finding(u, "G05", loc, "%s (%s)" % ("case-" if v[0] == "CK_case_neg" else "duz case", v[0]))
+        twin_case(u, v, loc)
     elif k in G06_NODES:
         finding(u, "G06", loc, k)
     elif k == "D2Eextval":
@@ -387,6 +656,7 @@ def visit_node(u, k, v, loc, cur):
         sym = v[0].get("d2sym_sym", "")
         if G04_RE.match(sym):
             finding(u, "G04", loc, "D2Esym %s" % sym)
+        twin_name(u, sym, loc, TWIN_NAME_RULES, "kullanim")
     elif k in ("D2Ecst", "D2Evar"):
         if k == "D2Ecst":
             name = u.cst.get(v[0].get("d2cst_stamp"), "")
@@ -394,8 +664,11 @@ def visit_node(u, k, v, loc, cur):
                 finding(u, "G04", loc, "D2Ecst %s" % name)
             if cur is not None:
                 u.refs.append((cur, "cst", name))
-        elif cur is not None:
-            u.refs.append((cur, "var", v[0].get("d2var_stamp")))
+        else:
+            name = u.var.get(v[0].get("d2var_stamp"), "")
+            if cur is not None:
+                u.refs.append((cur, "var", v[0].get("d2var_stamp")))
+        twin_name(u, name, loc, TWIN_NAME_RULES, "kullanim")
         if rl and u.unsafe_alias:
             m = re.match(r"\s*\$(\w+)\s*\.", span_text(loc))
             if m and m.group(1) in u.unsafe_alias:
@@ -424,6 +697,13 @@ def classify_ignored(u):
                 finding(u, "G04", loc, "D2Etmpid %s" % head, "ast-ignored")
             if cur is not None and head:
                 u.refs.append((cur, "cst", head))
+            twin_name(u, head, loc, TWIN_NAME_RULES, "sablon basligi")
+        if kind == "D2Eshowtype" and twin_scope(loc):
+            finding(u, "G05", loc, "$showtype (D2Eshowtype)", "ast-ignored")
+        if kind == "D2Econ":
+            m = re.match(r"\(([\w$]+);", rest) if paired else re.match(r"\s*([\w$]+)", text)
+            if m:
+                twin_name(u, m.group(1), loc, CON_RULES, "kurucu")
         if text and kind not in ("D2Econ",):
             for rule, rx in OPAQUE_PATTERNS:
                 for line_off, ln in enumerate(text.split("\n")):
@@ -612,6 +892,22 @@ def tree_checks(us, unit_paths):
         if len(locs) > 1:
             for loc in locs:
                 out.append(("G03", loc, "assume %s agacta %d kez" % (name, len(locs)), "ast"))
+    # G16 / G31 (regex ikizi): C'ye baglanan (mac#/ext#/sta#, d2cst_extdef) ve agacta `implement` edilmeyen bildirim
+    # yalniz BIND_BOUNDARY dosyalarinda; memcpy baglamasi yalniz MEMCPY_OWNER'da.
+    impl = set().union(*(u.impl_names for u in us)) if us else set()
+    seen_b = set()
+    for u in us:
+        for name, cname, kind, loc in u.bindings:
+            if (name, loc[:3]) in seen_b:
+                continue
+            seen_b.add((name, loc[:3]))
+            r = relp(loc[0])
+            if cname == "memcpy" and r != cr.MEMCPY_OWNER and not r.startswith("tests/rule_fixtures/g31_owner"):
+                out.append(("G31", loc, "mac#memcpy baglamasi (%s) yalniz %s" % (name, cr.MEMCPY_OWNER), "ast"))
+            if name in impl or cname in impl:
+                continue
+            if r not in cr.BIND_BOUNDARY:
+                out.append(("G16", loc, "%s#%s baglamasi (%s) sinir dosyasi disinda" % (kind, cname, name), "ast"))
     # G19: kapsam disi depo dosyasi okunuyor
     scope = set(unit_paths)
     for u in us:
@@ -758,10 +1054,13 @@ def selftest(jobs):
     cm.SHELL_EFFECT_FILES = saved[3] + ("tests/ast_fixtures/e01_shell.dats",
                              "tests/ast_fixtures/e01_ntm.dats")
     cm.NTM_CHAIN = saved[4] + ("tests/ast_fixtures/e01_ntm.dats:e01n_chain",)
+    # regex ikizleri: fikstur dizini src/ gibi kapsamdadir (regex kapisi da --src gibi oraya yoneltilir)
+    TWIN_SCOPE.append(os.path.join("tests", "ast_fixtures") + os.sep)
     try:
         rows, nunits, unpaired = run([FIXTURES], jobs, gate_src=FIXTURES)
     finally:
         cr.NONTERM_ALLOWED, cr.G04_ALLOWED, cm.PURE_SYS_FILES, cm.SHELL_EFFECT_FILES, cm.NTM_CHAIN = saved
+        TWIN_SCOPE.pop()
     got = {(r, p, n): tag for r, p, n, tag, _, _, _ in rows}
     ok = True
     for k in sorted(set(want) - set(got)):

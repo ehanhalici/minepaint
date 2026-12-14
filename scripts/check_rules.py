@@ -109,6 +109,57 @@ Kurallar (garanti adli; .agents/skills/ats2-safety-guarantees/SKILL.md G01..G30)
        NONTERM_ALLOWED, G04_ALLOWED, BOUNDED_RECURSION) bir satiri artik hicbir ihlali muaf tutmuyor. ASSUME_OWNERS / ASSUME_ALLOWED zaten tam
        sayi esitligiyle denetlenir (G03, R2). Bayat denetimi yalniz tam agacta (`--src` yokken) kosar.
 
+Kapsam tablosu (Faz 9 madde 2): bu dosyanin her kurali metin taramasidir; ayni kurali metin disinda goren ikinci
+zorlayici varsa yazilidir. "AST" = scripts/check_ast.py ayni kimlikli dedektor (patsopt --jsonize-2 seviye-2 dugumu;
+regex kurali yerinde kalir, kapsam yalniz buyur: cok satirli yazim, `| (_) =>`, `val _: T =`, `@(p, q)` joker demeti,
+include/makro ile gelen kod); "C" = scripts/check_tailcall.py uretilen C taramasi. "metin kurali" = bilgi AST'de ve
+uretilen C'de yok (yorum, dize icerigi, statik tip ifadesi, dosya uzantisi, kapi tablosu); yalniz bu dosya zorlar.
+  kural  ikinci zorlayici                                         etiket
+  R1     AST R1 (%{: D2Cextcode), G01 ($UNSAFE), G02 (castfn), G06 ($extfcall)       AST
+  R2     AST G03 (assume adi/sahibi/tek), C T005 (ATSassume tek birimde)             AST + C
+  R3     AST G02 (praxi, primplementsiz prfun), AST R3 (extern prfun)                 AST
+  R4     AST R4                                                                       AST
+  R5     AST G11/G11x, C T001                                                         AST + C
+  R6     AST G05 (CK_case_neg)                                                        AST
+  R7     AST R7 (Some/None kurucusu); `Option(` tip adi statik                        AST + metin kurali (tip adi)
+  R8     AST R8                                                                       AST
+  R9     AST R9 (bildirim adi)                                                        AST
+  R10    AST R10                                                                      AST
+  R11    AST R11 (bildirim adlari; stderr/fprint kullanim adlari)                     AST
+  R13    AST R13 (erisici adlari); MpText/... tip adlari statik                       AST + metin kurali (tip adi)
+  R14    AST R14                                                                      AST
+  R15    AST R15 (kol deseni P2Tany)                                                  AST
+  R16    -- (C dosyasi; zaten G17 her C dosyasini reddeder)                           metin kurali
+  R18    AST R18 (EFF_* kurucu kullanimi, kaldirilan adlar); dataprop tanimi metin    AST + metin kurali (tanim)
+  R19    -- (Text/TextAt baglama imzasi: statik tip ifadesi)                          metin kurali
+  G01    AST G01                                                                      AST
+  G02    AST G02; castvwtp* unsafe.sats'siz cozulmez (AST G01), $solver_assert statik  AST + metin kurali
+  G03    AST G03, C T005                                                              AST + C
+  G03f   -- (D2Efloat jsonize'da ignored; literal metni <-> FLit tablosu)             metin kurali
+  G03d   C T004 (her kayan bolme atspre_g0float_div_*; kesin ikiz)                    C
+  G04    AST G04                                                                      AST
+  G05    AST G05 (CK_case, VK_val_neg, D2Eshowtype)                                   AST
+  G05b   AST G05b (kol deseni P2Tvar / degisken demeti, kardes kollar sabit mi)       AST
+  G06    AST G06; ptr0_get/set unsafe.sats'siz cozulmez (AST G01)                     AST
+  G06b   AST G06b ($extval); $extype/$extype_struct/$extkind/extern val statik        AST + metin kurali
+  G08    AST G08 (D2Cdatdecs + kurucu tipi)                                           AST
+  G11    AST G11/G11x, C T001                                                         AST + C
+  G12    C T001 (BOUNDED_RECURSION bos: uretilen C cagri grafinda hic cevrim yok)     C
+  G13    AST G13 (cagri adi)                                                          AST
+  G14b   -- (gerekce yorumu; yorumlar AST'de yok)                                     metin kurali
+  G14c   -- (log dizesinin icerigi)                                                   metin kurali
+  G15    AST G15 (d2cst_type donusu S2Ecst int)                                       AST
+  G16    AST G16 (d2cst_extdef mac/ext/sta)                                           AST
+  G17    -- (dosya uzantisi)                                                          metin kurali (dosya)
+  G18f   -- (bicim dizesi icerigi <-> adaptor; bicim C'de parametre, -Wformat goremez) metin kurali
+  G26    AST G26 (D2Cvaldecs deseni P2Tany / `_ad`)                                   AST
+  G31    AST G31 (c_memcpy adi, mac#memcpy); sahibin tam imzasi metin                 AST + metin kurali (imza)
+  G28    -- (kapi tablolarinin git HEAD'e gore buyumesi)                              metin kurali (tablo)
+  G28r   -- (rules.toml ratchet)                                                      metin kurali (tablo)
+  G28s   -- (bayat tablo satiri)                                                      metin kurali (tablo)
+scripts/gate_mutation.py her kural kimligine (bu tablo dahil) gercek kaynak kopyasinda ihlal enjekte edip ates ettigini
+sinar; yeni kural kimligi mutasyon vakasi olmadan eklenirse tarama basarisiz olur.
+
 Ratchet: rules.toml'da `[ratchet.KURAL]` tablosu olan kuralin ihlalleri tek tek engellemez (rapor olarak
 yazilir); engelleme G28r/G28s'tedir. `--freeze KURAL` tabloyu bugunku sayilardan yeniden uretir (kod
 duzeltildikce kucultmek icin; yeni bir kurali dondurmak da buyume sayilmaz, cunku onceden tavan yoktu).
