@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sayac tablosu (Faz 9 madde 6): modul basina yedi sayac; sayac yalniz iner. Taban scripts/counters.toml'dadir.
+"""Sayac tablosu (Faz 9 madde 6): modul basina sekiz sayac; sayac yalniz iner. Taban scripts/counters.toml'dadir.
 
 Kullanim:
   python3 scripts/check_counters.py [--strict]   tabana karsi denetle (C sayaclari icin nix-shell: PATSHOME)
@@ -27,6 +27,10 @@ Modul = src/<dizin> (src/main.dats -> main). Sayaclar:
   yakit               kaynak: adi `fuel`/`yakit` iceren tanimlayici (yorum/dize disinda). Bugun 0; yalniz 0 kalabilir.
   if_derinligi        kaynak: check_paranoid PX46 bulgulari (`if` ic ice derinligi > 2; `else if` zinciri derinlestirmez;
                       girintiye dayali sezgisel). Faz 10: kalanlar libm algoritmalari ve sahne yuruyucusu (sicak yol).
+  kopya_pencere       kaynak: COPY_W ardisik normallestirilmis satirlik pencerenin (yorum atilir, bosluk tek, bos ve
+                      staload/#include satiri atlanir) src'de birden cok yerde gecmesi; her gecis kendi modulune bir
+                      sayilir (moduller arasi kopya iki module de). COPY_SKIP_MODULES sayilmaz: brushes veri tablolari
+                      (art_* uretilmis, digerleri ayar tablosu; kopya orada veridir, kod degil).
 
 Hile yok (belge 6. madde): cast saran yardimci, literali makroda gizleme, isi baska dizine tasima, yalniz cozucuye sinir
 veren calisma zamani dali sayaci dusurmez. Sayaclar kaynak yerini olcer (sarmalayicinin govdesi de src/ altindadir;
@@ -53,7 +57,8 @@ from check_rules import mask_source  # noqa: E402
 import check_paranoid  # noqa: E402
 
 BASE = os.path.join(HERE, "counters.toml")
-KEYS = ("etki_cagrisi", "kanitsiz_aritmetik", "cast_airlock", "olamaz_dali", "bool_bayrak", "yakit", "if_derinligi")
+KEYS = ("etki_cagrisi", "kanitsiz_aritmetik", "cast_airlock", "olamaz_dali", "bool_bayrak", "yakit", "if_derinligi",
+        "kopya_pencere")
 C_KEYS = ("kanitsiz_aritmetik", "cast_airlock")
 BOUNDED_INT_HATS = "src/sys/bounded_int.hats"
 PROVED_INT32 = frozenset("atspre_g0int_%s_int32" % o for o in ("add", "sub", "mul", "neg", "div", "nmod"))
@@ -80,6 +85,9 @@ EFF_PARAM_RE = re.compile(r"!\s*[A-Z][A-Z0-9]*_IO\b")
 BOOL_PARAM_RE = re.compile(r"\b\w+\s*:\s*bool\b")   # bool(b) indisli bool da bayraktir
 FUEL_RE = re.compile(r"\b\w*(?:fuel|yakit)\w*\b", re.I)
 SRC_EXT = (".dats", ".sats", ".hats")
+COPY_W = 6
+COPY_SKIP_MODULES = frozenset(["brushes"])
+COPY_SKIP_LINE_RE = re.compile(r"^(?:staload|dynload|#include)\b")
 
 
 def module_of(rel):
@@ -128,6 +136,18 @@ def source_counts(files):
                 eff_names.add(name)
     eff_call = re.compile(r"\b(%s)\s*(?:<[^<>]*>\s*)?\(" % "|".join(sorted(map(re.escape, eff_names)))) if eff_names else None
     res = defaultdict(lambda: dict.fromkeys(KEYS, 0))
+    windows = defaultdict(list)
+    for rel, (code, _) in sorted(masked.items()):
+        mod = module_of(rel)
+        if mod is None or mod in COPY_SKIP_MODULES:
+            continue
+        norm = [n for n in (" ".join(l.split()) for l in code) if n and not COPY_SKIP_LINE_RE.match(n)]
+        for k in range(len(norm) - COPY_W + 1):
+            windows["\n".join(norm[k:k + COPY_W])].append(mod)
+    for mods in windows.values():
+        if len(mods) > 1:
+            for mod in mods:
+                res[mod]["kopya_pencere"] += 1
     for rel, (code, bare) in sorted(masked.items()):
         mod = module_of(rel)
         if mod is None:
@@ -354,6 +374,9 @@ def selftest():
                            "fn zz_k(x: k): int = case+ x of\n  | K0() => 0\n  | _ => 0\n"
                            "fn zz_fuel(yakit_n: int): int = yakit_n\n",
         "src/main.dats": "fn main0(): void = ()\n",
+        "src/cp/a.dats": "staload \"x.sats\"\n" + "".join("val c%d = %d\n" % (i, i) for i in range(7)),
+        "src/cp/b.dats": "// yorum\n" + "".join("val  c%d = %d  // %d\n" % (i, i, i) for i in range(6)),
+        "src/brushes/t.dats": "".join("val c%d = %d\n" % (i, i) for i in range(6)),
     }
     cur = source_counts(files)
     eq("etki_cagrisi", cur["zz"]["etki_cagrisi"], 2)
@@ -362,6 +385,7 @@ def selftest():
     eq("olamaz_dali", cur["zz"]["olamaz_dali"], 2)   # else 0, | _ => 0 (kurucu kolu ve bool kodlamasi haric)
     eq("yakit", cur["zz"]["yakit"], 3)               # zz_fuel, yakit_n x2 (dize/yorum haric)
     eq("main modulu", "main" in cur, True)
+    eq("kopya_pencere", cur["cp"]["kopya_pencere"], 2)   # a ve b ayni 6 satir (yorum/bosluk/staload atilir); brushes sayilmaz
     ctext = ("/* emit_instr: loc0 = /r/src/zz/use.dats: 10(line=4, offs=1) */\n"
              "tmp1 = atspre_g0float_add_float(a, b) ; tmp2 = atspre_g0float_add_float(c, d) ;\n"
              "tmp3 = atspre_g0int2float_int_float(n) ;\n"

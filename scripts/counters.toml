@@ -11,6 +11,7 @@ olamaz_dali = 0
 bool_bayrak = 0
 yakit = 0
 if_derinligi = 0
+kopya_pencere = 0
 
 [sayac.brushes]
 etki_cagrisi = 0
@@ -20,6 +21,7 @@ olamaz_dali = 234
 bool_bayrak = 0
 yakit = 0
 if_derinligi = 0
+kopya_pencere = 0
 
 [sayac.canvas]
 etki_cagrisi = 169
@@ -29,6 +31,7 @@ olamaz_dali = 0
 bool_bayrak = 14
 yakit = 0
 if_derinligi = 1
+kopya_pencere = 142
 
 [sayac.draw_engine]
 etki_cagrisi = 0
@@ -38,6 +41,7 @@ olamaz_dali = 0
 bool_bayrak = 0
 yakit = 0
 if_derinligi = 0
+kopya_pencere = 10
 
 [sayac.effect]
 etki_cagrisi = 0
@@ -47,6 +51,7 @@ olamaz_dali = 0
 bool_bayrak = 0
 yakit = 0
 if_derinligi = 0
+kopya_pencere = 0
 
 [sayac.gl]
 etki_cagrisi = 2
@@ -56,6 +61,7 @@ olamaz_dali = 0
 bool_bayrak = 0
 yakit = 0
 if_derinligi = 0
+kopya_pencere = 0
 
 [sayac.main]
 etki_cagrisi = 0
@@ -65,6 +71,7 @@ olamaz_dali = 0
 bool_bayrak = 0
 yakit = 0
 if_derinligi = 0
+kopya_pencere = 0
 
 [sayac.sys]
 etki_cagrisi = 1
@@ -74,6 +81,7 @@ olamaz_dali = 2
 bool_bayrak = 4
 yakit = 0
 if_derinligi = 5
+kopya_pencere = 18
 
 [sayac.ui]
 etki_cagrisi = 30
@@ -83,6 +91,7 @@ olamaz_dali = 0
 bool_bayrak = 20
 yakit = 0
 if_derinligi = 8
+kopya_pencere = 86
 
 [sayac.window]
 etki_cagrisi = 177
@@ -92,6 +101,7 @@ olamaz_dali = 0
 bool_bayrak = 3
 yakit = 0
 if_derinligi = 0
+kopya_pencere = 5
 
 [sayac.x11]
 etki_cagrisi = 47
@@ -101,3 +111,4 @@ olamaz_dali = 1
 bool_bayrak = 8
 yakit = 0
 if_derinligi = 0
+kopya_pencere = 4
