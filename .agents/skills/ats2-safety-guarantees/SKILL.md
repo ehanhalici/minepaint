@@ -1028,7 +1028,7 @@ büyümesi yalnız PX42 ile görünür, engellemez); `src/` altında C olmaması
   `fm_hypotf` doğru yuvarlaması ve `powf_unit`'in genel kolu (sadık, < 1 ulp; CORE-MATH hızlı yol sınırlarına dayanan el
   argümanı) yalnız MPFR testiyle sınanır: CBMC'de double çarpımı + tam denetim 1200–3000 sn'de bitmedi. `fm_fmodf`
   kesinliği adım lemmalarıyla kanıtlı, lemmaları zincirleyen tümevarım el argümanıdır (`tests/proofs/fmath_fmod.c`). `tests/proofs/ASSUMPTIONS.md` "Kanıtlanmayanlar" bölümündekiler de açıktır (`eval_segment` aralık sınırı,
-  `catmull(1)` ulp sınırı, XI2 aygıt taraması ve etiket tamponu, `xi2_raw` yalnız `mask_len` 0 ve 1).
+  `catmull(1)` ulp sınırı, XI2 aygıt taraması ve etiket tamponu, `xi2_raw` yalnız `mask_len` 0 ve 1). Float → tamsayı / GL zincirlerinin envanteri ve koruyan ispat/tip tablosu `ASSUMPTIONS.md` sonundadır.
 - **Çalışma zamanı özellikleri (ilkesel: canlılık ATS2 tipinde ifade edilemez):** `app_drive`'ın canlılığı ve
   kullanıcı çıkınca sonlanması yalnız duman testleriyle sınanır. Yığın sınırı (T008) araç çıktısıdır: dış kütüphane
   yığını, ThinLTO birimler arası satır içi açma ve süreç başlangıcı sayılmaz. T006/T009/T010/T011 ada dayalı çağrı

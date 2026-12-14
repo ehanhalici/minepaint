@@ -33,3 +33,25 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
 - `fm_hypotf` sonlu kolun dogru yuvarlamasi ve `powf_unit` genel kolu (NaN'sizlik, sadiklik < 1 ulp): CBMC'de bitmedi
   (double carpimi + tam tamsayi denetimi 1200-3000 sn); MPFR testiyle sinanan (tests/fmath). `fm_fmodf`: adim lemmalari
   kanitli (fmath.fmod_*), lemmalari zincirleyen tumevarim el argumanidir.
+
+## Tamsayiya ya da GL'ye giden float zincirleri (Faz 15 madde 8b, 2026-12-14)
+Float sonucu tamsayiya (`float_trunc_*`/`float_floor_*` tek sahip, sys/nzfloat) ya da bir `gl*` cagrisina giden her zincir ve
+araligi garanti eden ispat ya da tip. GL float argumani NaN/sonsuz olsa da C tanimsiz davranisi yoktur (yalniz cizim yanlis
+olur); asagidaki "testle sinanan" satirlar aralik iddiasi icindir.
+
+| Zincir | Koruyan ispat / tip |
+|---|---|
+| `ui/state` `byte_of`: renk * 255 + 0.5 -> `float_trunc_sat(., 255)` | `nzf.float_trunc_sat` (her float, sonuc [0, 255]); tip `natLte(255)` |
+| `canvas/stroke_pure` `step_candidate` -> `float_trunc_sat(., 101)` | `nzf.float_trunc_sat`; `k.step_count` (adim [1, 100]) |
+| `canvas/history_pure` dab blok sinirlari -> `float_floor_sat(., BLOCK_PX_LIM)` | `nzf.float_floor_sat` (NaN -> ret, doyma) |
+| `canvas/dab_pure` `tile_of` -> `float_floor_try(., TILE_PX_LIM)` | `k.tile_coord_of`, `k.calc_tile_bounds`; tip `TileCoord` |
+| `sys/fmath` `exp_fast` / `log_fast` tablo indeksi -> `float_trunc_try` | `nzf.float_trunc_try`; `fm_expf`/`fm_logf` tam sayim (tests/fmath/exhaustive.txt) |
+| dab rengi `glColor4f` (`dab_rgba`: r, g, b * opaklik) | renk: `k.hsv_to_rgb` ([0, 1], NaN yok); opaklik (`d.opaque`) ve sertlik: testle sinanan (engine/canvas altin izleri, refdiff) |
+| dab yelpazesi `glVertex2f` (yaricap * aci tablosu) | `k.clamp_radius` ([0.2, 1000] ya da NaN girdi); tablolar tam sayim (MPFR, 76 giris) |
+| dab donusumu `glTranslatef`/`glRotatef`/`glScalef` (`dab_xform`) | sx, sy: `posf_gt_test` (PosF) ve `nzf_div` tipte; konum ve `angle_deg` sonlulugu testle sinanan |
+| karo `glOrtho` (`tile_ortho_of`) ve karo dortgeni `glTexCoord2f`/`glVertex2f` (`tile_draw_plan`) | tip `TileCoord` (tamsayi, `int2float_exact`); bleed = 0.5 / zoom: `k.wheel_zoom` (zoom [0.02, 50]) |
+| tuval `glTranslatef(cam)`/`glScalef(zoom)` | `k.wheel_zoom`, `k.view_finite` (kamera sonlu; [SINIR: 1e30]) |
+| `glViewport` (tuval ve pencere) | `p3.screen_extent_try_*`, `p3.screen_pos_try_*` (tamsayi araligi) |
+| pencere `glOrtho(ortho_w, ortho_h)` | tip: pencere boyutu tamsayi (`i2d`, kesin) |
+| tuval arka plani `glClearColor` | testle sinanan (ui altin izi; bayt / 255) |
+| UI `glColor*`/`glVertex2f`/`glPointSize` (`render_gl`, sahne komutlari) | konumlar `LocalPx`/`ScreenPos` tamsayi (kesin donusum); renkler tema literalleri ve `k.hsv_to_rgb`; `k.track_sv`; geri kalan testle sinanan (tests/ui altin izi) |
