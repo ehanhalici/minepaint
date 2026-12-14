@@ -64,16 +64,22 @@ fun stroke_elapsed(now: double, start: double):<> double
 // Fare dugmesinden kip: sag dugme (3) silgi, digerleri boya.
 fun mode_of_button(btn: ButtonCode):<> DrawMode
 
-// Fare olayinin yonu: pan (pan bayragi ya da orta dugme 2), vurus ya da yok sayma. Pan bayragi cv_* sinirinda
-// `is_pan > 0` ile bool'a cevrilir.
+// Pan dugmesi (modifiye tusu) tutuluyor mu; cv_* sinirinda `is_pan > 0` ile pan_key_of'tan gelir.
+datatype PanKey =
+    | PanHeld
+    | PanFree
+
+fun pan_key_of(is_pan: int):<> PanKey
+
+// Fare olayinin yonu: pan (pan tusu tutuluyor ya da orta dugme 2), vurus ya da yok sayma.
 datatype PointerRoute =
     | RoutePan
     | RouteStroke
     | RouteIgnore
 
 // Basma: pan ya da vurus baslangici.
-fun route_down(btn: ButtonCode, pan: bool):<> PointerRoute
+fun route_down(btn: ButtonCode, pan: PanKey):<> PointerRoute
 // Hareket: pan, vurus (dugme 1 ya da 3) ya da yok sayma.
-fun route_move(btn: ButtonCode, pan: bool):<> PointerRoute
+fun route_move(btn: ButtonCode, pan: PanKey):<> PointerRoute
 // Birakma: pan (islem yok) ya da vurus sonu.
-fun route_up(btn: ButtonCode, pan: bool):<> PointerRoute
+fun route_up(btn: ButtonCode, pan: PanKey):<> PointerRoute

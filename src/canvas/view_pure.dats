@@ -86,18 +86,22 @@ implement stroke_elapsed(now, start) = now - start
 
 implement mode_of_button(btn) = if btn = 3 then DrawErase() else DrawPaint()
 
+implement pan_key_of(is_pan) = if is_pan > 0 then PanHeld() else PanFree()
+
 implement route_down(btn, pan) =
-    if pan || btn = 2 then
-        RoutePan()
-    else
-        RouteStroke()
+    case+ pan of
+    | PanHeld() => RoutePan()
+    | PanFree() => if btn = 2 then RoutePan() else RouteStroke()
 
 implement route_move(btn, pan) =
-    if pan || btn = 2 then
-        RoutePan()
-    else if btn = 1 || btn = 3 then
-        RouteStroke()
-    else
-        RouteIgnore()
+    case+ pan of
+    | PanHeld() => RoutePan()
+    | PanFree() =>
+        if btn = 2 then
+            RoutePan()
+        else if btn = 1 || btn = 3 then
+            RouteStroke()
+        else
+            RouteIgnore()
 
 implement route_up(btn, pan) = route_down(btn, pan)

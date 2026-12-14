@@ -345,14 +345,14 @@ in
     }, cs)
 end
 
-// Fare dugmesi cv_* sinirinda BIR kez ButtonCode'a ayristirilir (aralik disi: olay islenmez, tipli ret); pan bayragi
-// `ret_pos(is_pan)` ile bool olur.
+// Fare dugmesi cv_* sinirinda BIR kez ButtonCode'a ayristirilir (aralik disi: olay islenmez, tipli ret); pan tusu
+// `pan_key_of(is_pan)` ile PanKey olur.
 fn mouse_down_at{n,nb:int}(
     gio: !GL_IO | h: CIx,
     mx: float,
     my: float,
     btn: ButtonCode,
-    pan: bool,
+    pan: PanKey,
     pressure: float,
     now: double,
     cs: &CanvasRec(n, nb)
@@ -367,7 +367,7 @@ implement cv_on_mouse_down(gio | h, mx, my, btn, is_pan, pressure, now, ca) = le
     val @(ok, b) = button_code_try(btn)
     val r =
         if ok then
-            mouse_down_at(gio | h, mx, my, b, ret_pos(is_pan), pressure, now, cs)
+            mouse_down_at(gio | h, mx, my, b, pan_key_of(is_pan), pressure, now, cs)
         else
             note_input_reject(cs)
     prval () = fold@(ca)
@@ -484,7 +484,7 @@ fn mouse_move_at{n,nb:int}(
     mx: float,
     my: float,
     btn: ButtonCode,
-    pan: bool,
+    pan: PanKey,
     pressure: float,
     now: double,
     cs: &CanvasRec(n, nb)
@@ -499,7 +499,7 @@ implement cv_on_mouse_move(gio | h, mx, my, btn, is_pan, pressure, now, ca) = le
     val @(ok, b) = button_code_try(btn)
     val r =
         if ok then
-            mouse_move_at(gio | h, mx, my, b, ret_pos(is_pan), pressure, now, cs)
+            mouse_move_at(gio | h, mx, my, b, pan_key_of(is_pan), pressure, now, cs)
         else
             note_input_reject(cs)
     prval () = fold@(ca)
@@ -560,7 +560,7 @@ fn mouse_up_at{n,nb:int}(
     mx: float,
     my: float,
     btn: ButtonCode,
-    pan: bool,
+    pan: PanKey,
     now: double,
     cs: &CanvasRec(n, nb)
 ):<!exn,!ref,!wrt> void =
@@ -574,7 +574,7 @@ implement cv_on_mouse_up(gio | h, mx, my, btn, is_pan, now, ca) = let
     val @(ok, b) = button_code_try(btn)
     val r =
         if ok then
-            mouse_up_at(gio | h, mx, my, b, ret_pos(is_pan), now, cs)
+            mouse_up_at(gio | h, mx, my, b, pan_key_of(is_pan), now, cs)
         else
             note_input_reject(cs)
     prval () = fold@(ca)
