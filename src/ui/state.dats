@@ -101,7 +101,6 @@ implement ui_rejects_none() = @{panel_size = false, wheel_input = false, text_cl
 // Oturumdan hicbir kaydirici satiri okunmadi (F4).
 fn slider_loads_none():<> SliderLoads = uchar_of_byte(0)
 
-// Baslangic degerleri eski ui_state_new (ui_defaults_color/sliders/selection + init_palette_colors) ile aynidir.
 // Oturumun yazdigi alanlarin baslangic degerleri (ui.sats ui_session_defaults): tek kaynak.
 implement ui_session_defaults(u) = let
     val () = init_palette_colors(u.pal)
@@ -161,8 +160,8 @@ fn dock_key0(f: float, i: int):<> DockKey =
 // 36 kanallik bos palet (12 renk x 3); UiState.pal ve dock onbelleginin kopyasi (dock_pal).
 fn pal_new():<!wrt> arrayptr(float, 36) = arrayptr_make_elt<float>(i2sz(36), 0.0f)
 
-// Oturum alanlari once sifir/bos kurulur, sonra ui_session_defaults ile baslangic degerlerine getirilir (eski
-// ui_state_new ile ayni sonuc; okuma hatasinin geri alinmasiyla ayni kaynak).
+// Oturum alanlari once sifir/bos kurulur, sonra ui_session_defaults ile baslangic degerlerine getirilir (okuma
+// hatasinin geri alinmasiyla ayni kaynak).
 implement ui_state_new() = let
     var u: UiState = @{
         edge_hover_time = 0.0,

@@ -64,8 +64,8 @@ fn click_of(
     b: float
 ):<> SidebarClick = @{kind = k, swatch = si, slider = sid, group = g, brush = bi, a = a, b = b}
 
-// Bolgeler ayriktir; sira eski dagiticiyla aynidir (daralt, ornek, ton, SV, kaydirici, sifirla, sekme, liste). Kayan
-// yuk (track_frac_w/sv_value_at/track_ratio) eskisi gibi yalniz secilen kolda hesaplanir.
+// Bolgeler ayriktir; sira: daralt, ornek, ton, SV, kaydirici, hex, sifirla, sekme, liste. Kayan yuk (track_frac_w,
+// sv_value_at, track_ratio_w) yalniz secilen kolda hesaplanir.
 fn classify_click{n:nat}(
     mx: LocalPx,
     my: ScreenPos,
@@ -174,8 +174,8 @@ in
     u.brush_scroll := 0
 end
 
-// Liste satirinin indeksi (hit_brush_row: kaydirma + satir < firca sayisi) grubun sayisiyla BIR kez karsilastirilir ve
-// tipli indekse (natLt(m)) donusur; katalog yuklemesi toplamdir. Karsilastirma yanlissa (siniflandirma ile ayni grup
+// Liste satirinin indeksi (hit_brush_row_w: kaydirma + satir < firca sayisi) grubun sayisiyla BIR kez karsilastirilir
+// ve tipli indekse (natLt(m)) donusur; katalog yuklemesi toplamdir. Karsilastirma yanlissa (siniflandirma ile ayni grup
 // okundugu icin olmaz) hicbir sey degismez.
 fn select_brush{n,nb:int}{k:nat}(
     k: int(k),
@@ -218,7 +218,7 @@ fn hex_kept(k: ClickKind):<> bool =
     | ClickTab() => false
     | ClickBrush() => false
 
-// Siniflandirilmis tiklamayi uygular; true = tiklama kenar cubugunda tuketildi.
+// Siniflandirilmis tiklamayi uygular (tuketilme bilgisi: click_consumed).
 fn apply_click{n,nb:int}(
     canvas_ptr: CanvasIn(n),
     c: SidebarClick,
