@@ -266,7 +266,10 @@ implement layer_draw_tiles(gio | c, view, la) = let
         if ret_pos(n) then let
             val () = glEnable(gio | GL_TEXTURE_2D)
             val () = glEnable(gio | GL_BLEND)
-            val () = glBlendFunc(gio | GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+            // Tile dokusu on-carpilmis renk tutar (dab'lar gl_surface.dats'ta GL_ONE, 1 - src_a ile yazilir: rgb <= a):
+            // ekrana da ayni formulle biner (ekran = doku + arka plan * (1 - a)); GL_SRC_ALPHA rengi ikinci kez a ile
+            // carpip yari saydam boyayi koyulastiriyordu.
+            val () = glBlendFunc(gio | GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
             val () = glColor4f(gio | 1.0f, 1.0f, 1.0f, 1.0f)
             val () = draw_tiles_from(gio | l, 0, n, view, ls)
         in

@@ -29,7 +29,7 @@
 # erken dolar; glGenTextures toplami 4101 ayni); aciklanamayan blok yok. Bosaltmada kalan kayit 3 -> 2: izden vurus basina
 # talep sayilariyla defter yeniden oynatildi, kalanlar iki izde de tam tutar ([2752, 3700, 7353] ve [5064, 7800]).
 lines 6685345
-sha256 4f1d11424c9b88e33455e8c067aa91ccacb0f3f33fd6a2300d1fbb92964c7ef9
+sha256 23270e94beb82fcb66a71c55506cecd4d161a3108899e02a223c527b04aa9580
 # 2026-12-13 (kullanici onayli): libm yerine dogru yuvarlanmis sys/fmath (CORE-MATH expf/logf/powf, MPFR ile denetli) ve
 # gercek sin/cos degerinin dogru yuvarlamasi olan aci tablolari; her degisen deger MPFR ile yeni degere esit (eskisi glibc).
 # 2026-12-13: stroke durumu artik ilerler (libmypaint update_states: stroke += norm_dist*exp(-stroke_duration_log), 1+holdtime'da sarar). Onceden 1.0'da donuyordu; opaklik/yaricap stroke girdili fircalar (spray, hard_sting, sewing, leaves, spaced-blot, Dirty_Noise, 4H_pencil) hic cizmiyordu. Vurus stroke=0'dan baslar (hold'lu fircalar 0->1 incelir). Degisen her iz bu fircalarin duzelmesi.
@@ -59,3 +59,9 @@ sha256 4f1d11424c9b88e33455e8c067aa91ccacb0f3f33fd6a2300d1fbb92964c7ef9
 # hepsi, 1069 ayri (eski, yeni) cifti; diger argumanlar ve baska hicbir satir degismedi, glRotatef'li dab kumesi ayni).
 # Her cift icin eski = fmod(|yeni| / pi, 2) * 180 (isaretli): ornek 116.62 -> 90 (48231 satir, varsayilan aci 90),
 # 58.31 -> 45 (2230), -116.62 -> -90 (1289), 123.80 -> 178.09 (624).
+# 2026-12-15 (kullanici onayli, on-carpilmis bileske): karo dokusu ekrana glBlendFunc(GL_ONE, 1 - src_a) ile biner
+# (eskiden GL_SRC_ALPHA: on-carpilmis renk ikinci kez alfa ile carpiliyor, yari saydam boya koyu gorunuyordu). Denetim
+# (onceki altin iz 227846f2... ile): satir sayisi ayni (6685345); farkli 32 satir, hepsi layer_draw_tiles'in
+# `glBlendFunc 770 771` -> `glBlendFunc 1 771` satiri (oncesi `glEnable 3042`, sonrasi `glColor4f 1 1 1 1`; 33
+# render'dan karosuz ilki bu satiri yazmaz). Baska fark yok. seam_render artik karo dortgeninin karisim durumunu da
+# iddia eder (GL_BLEND acik, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); iz cikti satiri eklemez.

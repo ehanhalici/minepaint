@@ -32,6 +32,8 @@ long gl_quad_n;
 static GLenum g_mode;
 static int g_quad_k; /* glBegin(GL_QUADS)'tan beri kose sayisi */
 static gl_quad_t g_quad;
+static GLenum g_blend_s = GL_ONE, g_blend_d = GL_ZERO; /* GL baslangic degerleri */
+static int g_blend_on;
 static GLfloat g_s, g_t;
 void gl_quad_reset(void) { gl_quad_n = 0; }
 
@@ -42,6 +44,9 @@ void glBegin(GLenum mode) {
   g_mode = mode;
   g_quad_k = 0;
   g_quad.tex = g_bound_tex;
+  g_quad.blend_s = g_blend_s;
+  g_quad.blend_d = g_blend_d;
+  g_quad.blend_on = g_blend_on;
   REC("glBegin %u\n", mode);
 }
 void glBindFramebuffer(GLenum target, GLuint fb) {
@@ -52,7 +57,11 @@ void glBindTexture(GLenum target, GLuint tex) {
   g_bound_tex = tex;
   REC("glBindTexture %u %u\n", target, tex);
 }
-void glBlendFunc(GLenum s, GLenum d) { REC("glBlendFunc %u %u\n", s, d); }
+void glBlendFunc(GLenum s, GLenum d) {
+  g_blend_s = s;
+  g_blend_d = d;
+  REC("glBlendFunc %u %u\n", s, d);
+}
 void glClear(GLbitfield mask) { REC("glClear %u\n", mask); }
 void glClearColor(GLfloat r, GLfloat g, GLfloat b, GLfloat a) { REC("glClearColor %a %a %a %a\n", r, g, b, a); }
 void glColor3f(GLfloat r, GLfloat g, GLfloat b) { REC("glColor3f %a %a %a\n", r, g, b); }
@@ -66,8 +75,14 @@ void glCopyTexSubImage2D(GLenum target, GLint level, GLint xoffset, GLint yoffse
   gl_copy_n++;
   REC("glCopyTexSubImage2D %u %d %d %d %d %d %d %d\n", target, level, xoffset, yoffset, x, y, w, h);
 }
-void glDisable(GLenum cap) { REC("glDisable %u\n", cap); }
-void glEnable(GLenum cap) { REC("glEnable %u\n", cap); }
+void glDisable(GLenum cap) {
+  if (cap == GL_BLEND) g_blend_on = 0;
+  REC("glDisable %u\n", cap);
+}
+void glEnable(GLenum cap) {
+  if (cap == GL_BLEND) g_blend_on = 1;
+  REC("glEnable %u\n", cap);
+}
 void glEnd(void) {
   if (g_mode == GL_QUADS && g_quad_k == 4) {
     if (gl_quad_n < GL_QUAD_LOG_CAP) gl_quad_log[gl_quad_n] = g_quad;

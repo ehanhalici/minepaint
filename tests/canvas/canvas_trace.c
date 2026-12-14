@@ -19,6 +19,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <GL/gl.h> /* GL_ONE, GL_ONE_MINUS_SRC_ALPHA (dikis/karisim iddiasi) */
 
 #include "gl_record.h"
 
@@ -512,7 +513,7 @@ static int seam_rect_ok(const gl_quad_t *q) {
 }
 
 static void seam_render(const char *what, int w, int h) {
-  long n, i, j, bad = 0, overlap = 0, adjacent = 0;
+  long n, i, j, bad = 0, overlap = 0, adjacent = 0, blend_bad = 0;
   gl_quad_reset();
   render(w, h);
   n = gl_quad_n;
@@ -521,6 +522,8 @@ static void seam_render(const char *what, int w, int h) {
   for (i = 0; i < n; i++) {
     const gl_quad_t *a = &gl_quad_log[i];
     if (!seam_rect_ok(a)) bad++;
+    /* Karo dokusu on-carpilmis renk tutar (dab: GL_ONE, 1 - src_a): ekrana da GL_ONE, 1 - src_a ile biner. */
+    if (!(a->blend_on && a->blend_s == GL_ONE && a->blend_d == GL_ONE_MINUS_SRC_ALPHA)) blend_bad++;
     for (j = i + 1; j < n; j++) {
       const gl_quad_t *b = &gl_quad_log[j];
       float ox = fminf(a->x[1], b->x[1]) - fmaxf(a->x[0], b->x[0]);
@@ -534,6 +537,7 @@ static void seam_render(const char *what, int w, int h) {
   SCHECK(adjacent > 0, adjacent);
   SCHECK(overlap == 0, overlap);
   SCHECK(bad == 0, bad);
+  SCHECK(blend_bad == 0, blend_bad);
 }
 
 static void seam_scenarios(void) {
