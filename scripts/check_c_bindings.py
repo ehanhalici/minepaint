@@ -42,7 +42,7 @@ Kurallar:
        disina cikan) satir bayat satirdir (B009). Etki eki olmayan (tum etkiler) ve `:<!exn,!ref,!wrt>` (projenin G/C
        baglamalari icin tum-etki yazimi; `!ntm` ATS'in C govdesi icin denetlemedigi etkidir) kapsam disidir.
   B010 bilinen tekil guvenler (Faz 6 madde 3; kapatilamaz, tabloya yazilir): KNOWN_TRUST'taki C hedefine (memcpy,
-       XGetEventData, atspre_add_ptr_bsz, atspre_ptr_is_null/isnot_null, sabit donuslu Xlib islevleri) baglama yalniz
+       XGetEventData, atspre_add_ptr_bsz, atspre_ptr_is_null/isnot_null, sabit donuslu Xlib islevleri, XDefaultScreen/XRootWindow) baglama yalniz
        satirin izinli dosyalarinda olabilir ve her satirin en az bir baglamasi olmalidir (bayat satir B010). Satir notu
        C tarafinin saglamasi gereken sozlesmedir (tip sisteminin disinda kalan anlam).
 Ayni genislikte isaret farki yalniz not olarak sayilir (`--notlar` ile yazilir).
@@ -148,6 +148,10 @@ KNOWN_TRUST = {
     "XMapWindow": (("src/x11/x_io.sats",), "1 " + _XRET),
     "XDefineCursor": (("src/x11/x_io.sats",), "1 " + _XRET),
     "XDestroyWindow": (("src/x11/x_io.sats",), "1 " + _XRET),
+    "XDefaultScreen": (("src/x11/x_io.sats",),
+                       "libX11 Macros.c: Display'in default_screen alanini dondurur, 0 <= s < ScreenCount (sunucuya gitmez)"),
+    "XRootWindow": (("src/x11/x_io.sats",),
+                    "libX11 Macros.c: gecerli s icin o ekranin kok penceresi; tek cagiran s'yi XDefaultScreen'den alir"),
 }
 
 

@@ -13,6 +13,7 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
 | X-KEYSYM | `XLookupKeysym` yalniz sonuc dondurur, olayi degistirmez | `x11.event_readers` |
 | X-VALUATOR | `mask` `mask_len` bayt; `values`/`raw_values` NULL ya da popcount(maske) double | `x11.xi2_raw` |
 | X-WINDOW | Xlib/GLX pencere kurulum islevleri belgelenmis sozlesmeleriyle (`x11_window.c` modelleri) | `x11.event_adapters` |
+| X-SCREEN | `XDefaultScreen` gecerli ekran no, `XRootWindow` onun kok penceresi (libX11 Macros.c; B010 `KNOWN_TRUST`) | `window/window.dats` (CBMC kapsami yok) |
 | XI2-SETUP | Uzanti ve surum sorgusu basarili, `XIQueryDevice` NULL (`x11.c` modelleri) | `x11.xi2_setup` |
 
 `session.c`'deki `n < k` / `n == k` varsayimlari dis sozlesme degil alan bolmesidir (bes parca birlikte butun alani orter).
@@ -23,7 +24,6 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
 - `x11.xi2_devices`, `x11.xi2_label`: XI2 aygit taramasi, etiket tamponu NUL'u, listenin tek kez birakilmasi (CBMC bellek asimi).
 - `x11.xi2_raw` yalniz `mask_len = 1`; 0 ve [2, 262140] kanitsiz.
 - `x11.driver`: `app_step` govdesi ve dongunun sonlanmasi.
-- Eski `DefaultScreen` ozelligi: `XDefaultScreen`/`XRootWindow` ciplak Xlib baglamasi.
 - `fm_hypotf` sonlu kolun dogru yuvarlamasi ve `powf_unit` genel kolu (NaN'sizlik, sadiklik < 1 ulp): CBMC'de bitmedi
   (double carpimi + tam tamsayi denetimi 1200-3000 sn); MPFR testiyle sinanan (tests/fmath). `fm_fmodf`: adim lemmalari
   kanitli (fmath.fmod_*), lemmalari zincirleyen tumevarim el argumanidir.
