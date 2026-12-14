@@ -868,6 +868,9 @@ fn open_panel{g:nat | 43 <= g; g < 47}(
     else
         label_mid(g, TaSifirla(), reset_rect(fr.sx, fr.sw), @(0.90f, 0.90f, 0.95f), d, u)
 
+fn tab_block{g:nat | g < SCENE_NB}(g: int(g), rc: Rect, on: bool, d: &SceneData):<!wrt> Opened(g) =
+    cur_fixed(g, 2, bk_make(BkTabHead(), rc, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, on), d)
+
 // Sekme t'nin iki blogu: dolgu/cerceve ve ortalanmis etiket.
 fn open_tab{g:nat | g < SCENE_NB}{q:nat | q < 16}(
     fr: SceneFrame,
@@ -882,7 +885,7 @@ fn open_tab{g:nat | g < SCENE_NB}{q:nat | q < 16}(
     val on = brush_group_to_int(u.active_group) = t
 in
     if k = 0 then
-        cur_fixed(g, 2, bk_make(BkTabHead(), rc, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, on), d)
+        tab_block(g, rc, on, d)
     else
         label_mid(g, tab_label(brush_group_at(t)), rc, tab_ink(emphasis(on)), d, u)
 end
@@ -975,9 +978,6 @@ fn open_hex{g:nat | g < SCENE_NB}(
 in
     open_buf(g, UI_TEXT_CAP, n, x, rc.y + rc.h * 0.5f, @(1.0f, 1.0f, 1.0f), d, u)
 end
-
-fn tab_block{g:nat | g < SCENE_NB}(g: int(g), rc: Rect, on: bool, d: &SceneData):<!wrt> Opened(g) =
-    cur_fixed(g, 2, bk_make(BkTabHead(), rc, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, on), d)
 
 // Kenar cubugu programi: blok g (g < SCENE_ROW0 sabit bolumler, sonrasi firca listesi).
 fn open_sidebar{g:nat | g < SCENE_NB}(
