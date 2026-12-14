@@ -22,6 +22,8 @@ pkgs.mkShell {
     # tests/fmath: dogru yuvarlanmis referans (fm_fmodf, fm_hypotf, fm_powf MPFR'a karsi)
     mpfr
     gmp
+    # tests/refdiff: referans fark testi (gercek libmypaint 1.6.1; run.sh baska surumu reddeder)
+    libmypaint
   ];
 
   shellHook = ''

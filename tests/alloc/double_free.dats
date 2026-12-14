@@ -4,8 +4,9 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 
-extern fun heap_new(sz: size_t): ptr = "ext#heap_new"
-extern fun heap_free(p: ptr): void = "ext#heap_free"
+// uygulamanin ayiricisi (ATS libc ayiricisi; src'de ham tahsis yuzeyi yoktur, test dogrudan baglanir)
+extern fun heap_new(sz: size_t): ptr = "mac#atsruntime_malloc_libc_exn"
+extern fun heap_free(p: ptr): void = "mac#atsruntime_mfree_libc"
 
 implement main0() = let
     val keep = heap_new(i2sz(24))

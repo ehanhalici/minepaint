@@ -12,6 +12,9 @@ nzf.posf_span|nzfloat.c|p_posf_span|src/sys/fmath.dats|| posf_span(lo<hi tam deg
 nzf.geone_affine|nzfloat.c|p_geone_affine|src/sys/fmath.dats|| geone_affine(a: NzF(>=1), x: NzF(>=2)): NzF(2)
 nzf.unitf_clamp|nzfloat.c|p_unitf_clamp|src/sys/fmath.dats|| unitf_clamp(x: her float): UnitF ([0,1] ya da NaN)
 nzf.nnf_floor0|nzfloat.c|p_nnf_floor0|src/sys/fmath.dats|| nnf_floor0(x: her float): NnF (>=0 ya da NaN)
+nzf.nnf_abs|nzfloat.c|p_nnf_abs|src/sys/fmath.dats|| nnf_abs(x: her float): NnF (>=0 ya da NaN)
+nzf.posf_lit_plus|nzfloat.c|p_posf_lit_plus|src/sys/fmath.dats|| posf_lit_plus(l: n,d>0, x: NnF): NzF(1)
+nzf.posf_ratio|nzfloat.c|p_posf_ratio|src/sys/fmath.dats|| posf_ratio(a, b: NzF(>=1)): NnF; bolen sifir degil
 nzf.posf_aa_opt|nzfloat.c|p_posf_aa_opt|src/sys/fmath.dats|| posf_aa_opt(r: NzF(>=1), h: UnitF): NzF(1); ic bolme sifira degil
 nzf.posf_plus_half|nzfloat.c|p_posf_plus_half|src/sys/fmath.dats|| posf_plus_half(a, m: NzF(>=1)): ikinci bilesen NzF(1); ic bolme sifira degil
 nzf.posf_gt_test|nzfloat.c|p_posf_gt_test|src/sys/fmath.dats|| posf_gt_test(x, k>=0): iki kolda NzF(1), bool == (x > k), dogru kolda x

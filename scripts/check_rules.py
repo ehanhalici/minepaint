@@ -22,7 +22,7 @@ Kurallar (eski, hepsi engelleyici):
   R6 fonksiyon govdesi icinde `case-` yok (duz `case` icin G05)
   R8 ptr tabanli sinir hava kilidi ailesi (airlock_*_n, airlock_alloc) yok: tamponlar tipli arrayref + Ix(n)
   R9 `gl*` (GL) bildirimleri yalniz src/gl/gl_io.sats icinde (GL_IO efekt kaniti); glX* yalniz src/gl/glx.sats
-  R10 malloc/free/memset/realloc cagrilari yalniz src/sys/libc.dats (heap_new/heap_free; ayirici arac zincirinin
+  R10 malloc/free/memset/realloc cagrilari yalniz src/sys/libc.dats (bugun hic yok: tek tahsis prelude array_ptr_alloc; ayirici arac zincirinin
       ATS libc ayiricisidir, src/ altinda elle yazilmis ayirici yoktur: G17)
   R11 etki bildirimleri tek yerde: X11 sunucu cagrilari (X*, mp_x_*, c_xi2_query_*/cookie_get|free_data...; salt veri okuyucular serbest) x11/x_io.sats; dosya/ortam (fopen..getenv) sys/fs_io.sats; zaman (gettimeofday, usleep) sys/libc.dats + clock_io.sats
   R13 odunc "gorunum" tipi yok: MpText/MpXEvent/MpSwa/MpHints/MpDisplay/MpVisual/MpXVisual/MpGlCtx yasak (sahipli Text/XEvent degeri/Display + `!`)

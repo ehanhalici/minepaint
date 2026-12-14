@@ -76,27 +76,12 @@ in
         SleepInterrupted()
 end
 
-// --- Bellek sinirinin tek yeri (kural R10): ham tahsis/serbest birakma yalniz bu dosyada cagrilir. ---
-// Ayirici ATS calisma zamaninin libc ayiricisidir (cmake/c_sysflags.txt -DATS_MEMALLOC_LIBC ->
-// $PATSHOME/ccomp/runtime/pats_ccomp_memalloc_libc.h): ATS_MALLOC/ATS_CALLOC/ATS_REALLOC bu baslikta tanimli
-// atsruntime_*_libc_exn islevleridir ve heap_new/heap_free AYNI ayiriciya baglanir. Elle yazilmis ayirici YOKTUR.
-// GUVENILEN ARAC ZINCIRI SOZLESMESI (agz): *_libc_exn islevleri NULL dondurmez; malloc/calloc/realloc NULL
+// --- Bellek: ham tahsis cagrisi YOK (kural R10). Tek tahsis yolu prelude'dur (asagida text_new: array_ptr_alloc ->
+// ATS_MALLOC). Ayirici ATS calisma zamaninin libc ayiricisidir (cmake/c_sysflags.txt -DATS_MEMALLOC_LIBC ->
+// $PATSHOME/ccomp/runtime/pats_ccomp_memalloc_libc.h); elle yazilmis ayirici YOKTUR.
+// GUVENILEN ARAC ZINCIRI SOZLESMESI: atsruntime_*_libc_exn islevleri NULL dondurmez; malloc/calloc/realloc NULL
 // dondururse stderr'e `exit(ATS): atsruntime_<op>_libc_exn: [<op>] failed.` yazar ve exit(1) cagirir (bizim kodumuz
 // degil, arac zinciri: pats_ccomp_memalloc_libc.h). Sizinti denetimi LeakSanitizer'dir (tests/lsan.supp, tests/alloc).
-extern fun c_mem_calloc(
-    n: size_t,
-    sz: size_t
-):<!wrt> [l:agz] ptr(l) = "mac#atsruntime_calloc_libc_exn"
-extern fun c_mem_free(p: ptr):<!wrt> void = "mac#atsruntime_mfree_libc"
-
-// heap_new sifirlanmis bellek dondurur (calloc). NULL olmamasi tiptedir (`agz`), dayanagi c_mem_calloc sozlesmesi.
-extern fun heap_new(sz: size_t):<!wrt> [l:agz] ptr(l) = "ext#heap_new"
-
-implement heap_new(sz) = c_mem_calloc(i2sz(1), sz)
-
-extern fun heap_free(p: ptr):<!wrt> void = "ext#heap_free"
-
-implement heap_free(p) = c_mem_free(p)
 
 // --- Dosya sahipligi (sys/fs_io.sats FileP(l); assume YOK) ---
 // FileP(l) soyut, adres indeksli C tutamacidir: kurucu fopen(3) baglamasi `[l:agez]` verir (fs_io.sats file_open),

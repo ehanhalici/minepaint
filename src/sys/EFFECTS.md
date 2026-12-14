@@ -53,9 +53,6 @@ Bir `mac#`/`ext#` C baglamasinin annotasyonu denetlenmez; C govdesi hakkinda bir
 - `sys/libc.sats` `sscanf_i`, `sscanf_f`, `sscanf_fff`, `sscanf_ifff`: `!Text(n)` okur, `&` hedeflere yazar.
 - `sys/text_io.dats` `c_snprintf_d`, `c_snprintf_i`, `c_snprintf_ddd`, `c_snprintf_iddd`, `c_snprintf_ss`
   (`snprintf`): `!TextRawAt(l, n)` tamponuna en cok n bayt yazar.
-- `sys/libc.dats` `c_mem_calloc` (`atsruntime_calloc_libc_exn`), `c_mem_free` (`atsruntime_mfree_libc`):
-  prelude `array_ptr_alloc`/`free` ile ayni sinif (prelude onlari `:<!wrt>` bildirir); tahsis hatasinda arac
-  zincirinin `exit(1)`'i ATS etkisi degildir.
 
 `:<!exn,!ref,!wrt>` (G/C; kanit tutar ya da kanitli bir G/C govdesinin icindedir): `sys/fs_io.sats` `file_open`
 (`fopen`), `c_fgets_raw`, `fputs`, `fflush`, `fileno`, `fsync`, `rename`, `mkdir`; `sys/libc.dats` `c_gettimeofday`,

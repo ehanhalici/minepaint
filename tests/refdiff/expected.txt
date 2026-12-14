@@ -1,0 +1,459 @@
+# tests/refdiff/expected.txt: libmypaint 1.6.1 referans fark testinin BELGELI sapma listesi (tests/refdiff/run.sh).
+# Satir: <kip>:<firca>/<bolum> <status> <maxulp siniri> <ilk fark ornek:dab:alan> <sebep kodlari>
+# Kapi ilk dort alani denetler: listede olmayan exact-disi bolum, durum/ilk fark degisimi, siniri asan ulp farki ve
+# bayat satir (artik exact ya da raporda yok) basarisizdir. Listede olmayan bolumler bit bit esittir (exact).
+# Uretim: `bash tests/refdiff/run.sh --print` (sebep kodlari ayni komutun notrleme kosularindan; 2026-12-14,
+# nixpkgs libmypaint 1.6.1, glibc 2.42, x86-64 FMA'li islemci: glibc libm ifunc secimi X satirlarini etkileyebilir).
+# Degistirmek gerekce ister (motor davranisi ya da referans ortami degisti).
+#
+# Kipler: ref = fircalar oldugu gibi, gercek libmypaint (glibc libm); neu = bizim uygulamadigimiz ayar/girdiler ve
+# uretec kullanan ayarlar IKI motorda notrlenmis; ncr = neu + libmypaint'in expf/logf/powf'u bizim dogru yuvarlanmis
+# islevlerimize yonlendirilmis. Bolumler: s60/s70 vurus, s200raw capasiz vurus, e0 kenar durumlari (uzun/hizli
+# sicrama, sifir/negatif dtime ve basinc, zoom 0.01/50, yavas), e1 1e6 koordinat, e1n NaN koordinat/basinc,
+# e2 kisa hareket, e2i sonsuz koordinat, e3 NaN zoom, e4 hizli uzun capraz.
+#
+# Sebep kodlari (ncr kodlari notrleme kosusuyla atanir: etken yalniz birakilip digerleri notrlenince bolum exact
+# degilse o etken tek basina sapma uretir; bes etken birden notrlenince kalan ncr bolumleri exact'tir):
+#  S  capasiz yeniden baslatma (yalniz startup/s200raw): (1) libmypaint yeniden baslatmadan ONCE konumu slow_tracking
+#     ile eski konumdan yumusatir (mypaint-brush.c stroke_to_internal), bizim restart_stroke girdinin kendisini alir;
+#     (2) libmypaint brush_reset DABS_PER_* durumlarini sifirlar ve state_based_dab_count ilk harekette dabs_per_second
+#     icin 0 kullanir (yalniz NaN tabana duser); bizim restart_stroke durumlari taban degerlerden kurar (seed_dab_rates).
+#     Capali bolumlerde ikisi de kapatilir (refdiff.c anchor()).
+#  I  gecersiz girdi (e1n, e2i): libmypaint sonlu olmayan ya da |x|,|y| > 1e10 koordinati (0, 0), basinc 0, zoom 0
+#     yapar ve oraya cizer; bizim motor NaN/sonsuzu duruma yayar (ilk gecersiz ornekte dab sayilari ayrilir).
+#  U  bizim motorun uygulamadigi, fircada etkin ayar/girdi (rapor feat alani): offset_* (offset_by_random haric),
+#     smudge*, change_color_*, restore_color, eraser, lock_alpha, colorize, posterize*, snap_to_pixel, custom_input*,
+#     direction_filter, stroke_threshold, elliptical_dab_ratio > 1 (libmypaint dab sayimini elips uzakligiyla yapar),
+#     girdiler direction/direction_angle/attack_angle/tilt_*/custom/barrel_rotation (bizde hep 0; libmypaint egimsiz
+#     kalemde tilt_declination 90).
+#  R  uretec: bizim tohum 1 (draw_engine/rng.dats RNG_SEED), libmypaint 1000 (rng_double_new(1000)); cekme sirasi da
+#     farkli (bizde random girdisi her update_states'te, libmypaint'te dab basina ve yeniden baslatmada bir).
+#     offset_by_random, radius_by_random ve tracking_noise (bizde yok), in:random.
+#  A  anti-alias: libmypaint ifadeleri double sabitlerle (1.0, 2.0) double'da hesaplanip float'a yuvarlanir; bizim
+#     compute_anti_aliased_dab binary32'dir (birkac ulp). hardness_new < 0 iken libmypaint negatif sertlik ve
+#     min_fadeout / (1 - h) yaricap verir; bizim nnf_floor0 sertligi 0'a oturtur (yaricap = min_fadeout): buyuk fark.
+#  L  opaque_linearize: libmypaint `1.0 + lin * (dpp - 1.0)` ve powf ussu `1.0 / dpp` double'da; bizim geone_affine ve
+#     unitf_recip binary32 (kucuk opaklikta 1 - beta iptali farki ulp olarak buyutur).
+#  M  opaque_multiply <= 0: bizim opaque_clamped carpan > 0 degilse 1 kullanir (opaklik = opaque); libmypaint
+#     CLAMP(opaque * fac, 0, 1) = 0. Sifir/negatif basincli orneklerde bizim dab gorunur, libmypaint'inki seffaftir.
+#     GERCEK DAVRANIS FARKI (karar motor sahibinin; bu test yalniz belgeler).
+#  T  zaman aritmetigi: libmypaint step_dtime = frac * (dtime_left - 0.0) double carpimdan float'a; bizim motion_step
+#     frac * double2float_round(dtime_left) (once float'a yuvarlar). Fark dabs_per_second terimiyle dab araligina ve
+#     basinca yayilir (dabs_per_second = 0 ile kaybolur).
+#  P  hiz girdisi: libmypaint log(gamma + hiz) * m + q double'da (log, double carpim/toplam), bizim speed_input fm_logf
+#     ve binary32 carpim/toplam.
+#  X  libm (yalniz neu/ref): glibc 2.42 expf/logf/powf dogru yuvarlanmis degildir (bu makinede tum binary32 taramasi:
+#     expf 170648, logf (x >= 0) 416908 farkli girdi; powf ornekleminde ~%0.08); bizim sys/fmath dogru yuvarlanmistir
+#     (tests/fmath, MPFR). ncr'de kaybolur.
+# Tablo satirlari: `missing <cname>` bizim ayar 1.6.1'de yok; `defaults <cname>` libmypaint varsayilani farkli.
+#
+missing softness
+ncr:startup/s200raw diverge 0 1:7:count S
+ncr:startup/e0 ulp 1029043794 5:5:radius A
+ncr:startup/e1n diverge 0 3:0:count I
+ncr:startup/e2i diverge 0 3:0:count I
+ncr:0.0.8B_Pencil#1/e0 ulp 1065353216 6:0:opaque M
+ncr:0.0.8B_Pencil#1/e1n diverge 0 3:0:count I
+ncr:0.0.8B_Pencil#1/e2i diverge 0 3:0:count I
+ncr:0.1.Flat2#1/s70 diverge 0 3:2:x P
+ncr:0.1.Flat2#1/e0 diverge 0 3:0:x P
+ncr:0.1.Flat2#1/e1 diverge 0 3:38:count P
+ncr:0.1.Flat2#1/e1n diverge 0 3:0:count I
+ncr:0.1.Flat2#1/e2 ulp 949 3:0:x P
+ncr:0.1.Flat2#1/e2i diverge 0 3:0:count I
+ncr:0.1.Flat2#1/e3 diverge 0 3:2:count P
+ncr:0.1.Flat2#1/e4 diverge 0 4:2:x P
+ncr:0.2.HalfToneCMY#1/e1n diverge 0 3:0:count I
+ncr:0.2.HalfToneCMY#1/e2i diverge 0 3:0:count I
+ncr:0.3.Round#1/s70 ulp 2 3:0:radius A
+ncr:0.3.Round#1/e0 ulp 2 3:0:radius A
+ncr:0.3.Round#1/e1 ulp 2 3:0:radius A
+ncr:0.3.Round#1/e1n diverge 0 3:0:count I
+ncr:0.3.Round#1/e2 ulp 2 3:0:radius A
+ncr:0.3.Round#1/e2i diverge 0 3:0:count I
+ncr:0.3.Round#1/e3 ulp 2 3:0:radius A
+ncr:0.3.Round#1/e4 ulp 2 4:0:radius A
+ncr:1.0.pencil/e1n diverge 0 3:0:count I
+ncr:1.0.pencil/e2i diverge 0 3:0:count I
+ncr:1.1.charcoal/e1n diverge 0 3:0:count I
+ncr:1.1.charcoal/e2i diverge 0 3:0:count I
+ncr:1.2.dry_brush/s70 ulp 3 3:2:radius P
+ncr:1.2.dry_brush/e0 ulp 4 3:1:radius P
+ncr:1.2.dry_brush/e1n diverge 0 3:0:count I
+ncr:1.2.dry_brush/e2 ulp 1 3:5:radius P
+ncr:1.2.dry_brush/e2i diverge 0 3:1:count I
+ncr:1.2.dry_brush/e4 ulp 16536 4:3:radius P
+ncr:1.3.rounded/e1n diverge 0 3:0:count I
+ncr:1.3.rounded/e2i diverge 0 3:0:count I
+ncr:2.0.rough/e1n diverge 0 3:0:count I
+ncr:2.0.rough/e2i diverge 0 3:0:count I
+ncr:2.1.4H_pencil/e1n diverge 0 3:0:count I
+ncr:2.1.4H_pencil/e2i diverge 0 3:0:count I
+ncr:2.2.2B_pencil/e1n diverge 0 3:0:count I
+ncr:2.2.2B_pencil/e2i diverge 0 3:0:count I
+ncr:2.3.pen/e1n diverge 0 3:0:count I
+ncr:2.3.pen/e2i diverge 0 3:0:count I
+ncr:4.0.B-pencil/e0 ulp 1042474444 5:36:opaque M
+ncr:4.0.B-pencil/e1n diverge 0 3:0:count I
+ncr:4.0.B-pencil/e2i diverge 0 3:1:count I
+ncr:4.1.2B_pencil/e1n diverge 0 3:0:count I
+ncr:4.1.2B_pencil/e2i diverge 0 3:0:count I
+ncr:4.2.P._Shade/e1n diverge 0 3:0:count I
+ncr:4.2.P._Shade/e2i diverge 0 3:1:count I
+ncr:4.3.Sketch_1/e0 ulp 1065353216 5:39:opaque M
+ncr:4.3.Sketch_1/e1n diverge 0 3:0:count I
+ncr:4.3.Sketch_1/e2i diverge 0 3:1:count I
+ncr:5.0.1pixel/e1n diverge 0 3:0:count I
+ncr:5.0.1pixel/e2i diverge 0 3:0:count I
+ncr:5.1.pixel_hardink/s70 ulp 2 29:1:radius T
+ncr:5.1.pixel_hardink/e1n diverge 0 3:0:count I
+ncr:5.1.pixel_hardink/e2i diverge 0 3:0:count I
+ncr:5.2.pixelblocking/e1n diverge 0 3:0:count I
+ncr:5.2.pixelblocking/e2i diverge 0 3:0:count I
+ncr:5.2.pixelblocking/e4 ulp 1 6:0:x T
+ncr:5.3.basic/e1n diverge 0 3:0:count I
+ncr:5.3.basic/e2i diverge 0 3:0:count I
+ncr:6.0.acrylic-03-only-water/s70 ulp 14 4:0:opaque T
+ncr:6.0.acrylic-03-only-water/e1n diverge 0 3:0:count I
+ncr:6.0.acrylic-03-only-water/e2i diverge 0 3:0:count I
+ncr:6.1.acrylic-03-paint/s70 ulp 23 3:0:radius A
+ncr:6.1.acrylic-03-paint/e0 ulp 32 3:1:radius A
+ncr:6.1.acrylic-03-paint/e1n diverge 0 3:0:count I
+ncr:6.1.acrylic-03-paint/e2i diverge 0 3:1:count I
+ncr:6.1.acrylic-03-paint/e4 ulp 14 4:0:radius A
+ncr:6.2.acrylic-03-with-water/s70 ulp 23 3:1:radius A
+ncr:6.2.acrylic-03-with-water/e0 ulp 21 3:0:radius A
+ncr:6.2.acrylic-03-with-water/e1n diverge 0 3:0:count I
+ncr:6.2.acrylic-03-with-water/e2 ulp 11 3:0:radius A
+ncr:6.2.acrylic-03-with-water/e2i diverge 0 3:1:count I
+ncr:6.2.acrylic-03-with-water/e3 ulp 11 3:0:radius A
+ncr:6.3.acrylic-04-only-water/e1n diverge 0 3:0:count I
+ncr:6.3.acrylic-04-only-water/e2i diverge 0 3:1:count I
+ncr:7.0.flat_bar_l/s70 ulp 1057891090 3:0:radius AT
+ncr:7.0.flat_bar_l/e0 ulp 1058200290 3:0:radius AMT
+ncr:7.0.flat_bar_l/e1n diverge 0 3:0:count I
+ncr:7.0.flat_bar_l/e2i diverge 0 3:1:count I
+ncr:7.0.flat_bar_l/e3 ulp 2 3:1:x T
+ncr:7.0.flat_bar_l/e4 ulp 18 4:98:y T
+ncr:7.1.inkster_l/s70 ulp 6 3:0:radius A
+ncr:7.1.inkster_l/e0 ulp 4 3:0:radius A
+ncr:7.1.inkster_l/e1n diverge 0 3:0:count I
+ncr:7.1.inkster_l/e2 ulp 3 3:0:radius A
+ncr:7.1.inkster_l/e2i diverge 0 3:1:count I
+ncr:7.1.inkster_l/e3 ulp 3 3:0:radius A
+ncr:7.1.inkster_l/e4 ulp 2 4:0:radius A
+ncr:7.2.extreme_round_l/s70 ulp 7 3:0:radius A
+ncr:7.2.extreme_round_l/e0 ulp 1020300288 3:0:radius AM
+ncr:7.2.extreme_round_l/e1n diverge 0 3:0:count I
+ncr:7.2.extreme_round_l/e2i diverge 0 3:1:count I
+ncr:7.3.ink_slow_s/s70 ulp 1 3:0:radius A
+ncr:7.3.ink_slow_s/e0 ulp 1065353216 6:0:radius AM
+ncr:7.3.ink_slow_s/e1n diverge 0 3:0:count I
+ncr:7.3.ink_slow_s/e2i diverge 0 3:0:count I
+neu:startup/s200raw diverge 0 1:7:count S
+neu:startup/e0 ulp 1029043794 5:5:radius AX
+neu:startup/e1n diverge 0 3:0:count I
+neu:startup/e2i diverge 0 3:0:count I
+neu:0.0.8B_Pencil#1/e0 ulp 1065353216 3:982:opaque MX
+neu:0.0.8B_Pencil#1/e1n diverge 0 3:0:count I
+neu:0.0.8B_Pencil#1/e2i diverge 0 3:0:count I
+neu:0.1.Flat2#1/s70 diverge 0 3:2:x P
+neu:0.1.Flat2#1/e0 diverge 0 3:0:x P
+neu:0.1.Flat2#1/e1 diverge 0 3:38:count P
+neu:0.1.Flat2#1/e1n diverge 0 3:0:count I
+neu:0.1.Flat2#1/e2 ulp 949 3:0:x P
+neu:0.1.Flat2#1/e2i diverge 0 3:0:count I
+neu:0.1.Flat2#1/e3 diverge 0 3:2:count P
+neu:0.1.Flat2#1/e4 diverge 0 4:2:x P
+neu:0.2.HalfToneCMY#1/e1n diverge 0 3:0:count I
+neu:0.2.HalfToneCMY#1/e2i diverge 0 3:0:count I
+neu:0.3.Round#1/s70 ulp 2 3:0:radius A
+neu:0.3.Round#1/e0 ulp 2 3:0:radius A
+neu:0.3.Round#1/e1 ulp 2 3:0:radius A
+neu:0.3.Round#1/e1n diverge 0 3:0:count I
+neu:0.3.Round#1/e2 ulp 2 3:0:radius A
+neu:0.3.Round#1/e2i diverge 0 3:0:count I
+neu:0.3.Round#1/e3 ulp 2 3:0:radius A
+neu:0.3.Round#1/e4 ulp 2 4:0:radius A
+neu:1.0.pencil/e0 ulp 128 6:6:opaque X
+neu:1.0.pencil/e1n diverge 0 3:0:count I
+neu:1.0.pencil/e2i diverge 0 3:0:count I
+neu:1.1.charcoal/e1n diverge 0 3:0:count I
+neu:1.1.charcoal/e2i diverge 0 3:0:count I
+neu:1.2.dry_brush/s70 ulp 3 3:2:radius PX
+neu:1.2.dry_brush/e0 ulp 4 3:1:radius PX
+neu:1.2.dry_brush/e1n diverge 0 3:0:count I
+neu:1.2.dry_brush/e2 ulp 1 3:5:radius P
+neu:1.2.dry_brush/e2i diverge 0 3:1:count I
+neu:1.2.dry_brush/e4 ulp 16536 4:3:radius P
+neu:1.3.rounded/e1n diverge 0 3:0:count I
+neu:1.3.rounded/e2i diverge 0 3:0:count I
+neu:2.0.rough/e0 ulp 1 7:513:radius X
+neu:2.0.rough/e1n diverge 0 3:0:count I
+neu:2.0.rough/e2i diverge 0 3:0:count I
+neu:2.1.4H_pencil/s70 ulp 1 58:10:radius X
+neu:2.1.4H_pencil/e0 ulp 1 4:629:radius X
+neu:2.1.4H_pencil/e1n diverge 0 3:0:count I
+neu:2.1.4H_pencil/e2i diverge 0 3:0:count I
+neu:2.2.2B_pencil/e0 ulp 1 7:647:radius X
+neu:2.2.2B_pencil/e1n diverge 0 3:0:count I
+neu:2.2.2B_pencil/e2i diverge 0 3:0:count I
+neu:2.3.pen/e1n diverge 0 3:0:count I
+neu:2.3.pen/e2i diverge 0 3:0:count I
+neu:4.0.B-pencil/s70 ulp 32 4:17:opaque X
+neu:4.0.B-pencil/e0 ulp 1042474444 3:28:opaque MX
+neu:4.0.B-pencil/e1n diverge 0 3:0:count I
+neu:4.0.B-pencil/e2i diverge 0 3:1:count I
+neu:4.1.2B_pencil/e1n diverge 0 3:0:count I
+neu:4.1.2B_pencil/e2i diverge 0 3:0:count I
+neu:4.2.P._Shade/e1n diverge 0 3:0:count I
+neu:4.2.P._Shade/e2i diverge 0 3:1:count I
+neu:4.3.Sketch_1/s70 ulp 16 16:12:opaque X
+neu:4.3.Sketch_1/e0 ulp 1065353216 3:864:opaque MX
+neu:4.3.Sketch_1/e1n diverge 0 3:0:count I
+neu:4.3.Sketch_1/e2i diverge 0 3:1:count I
+neu:5.0.1pixel/e1n diverge 0 3:0:count I
+neu:5.0.1pixel/e2i diverge 0 3:0:count I
+neu:5.1.pixel_hardink/s70 ulp 2 29:1:radius T
+neu:5.1.pixel_hardink/e1n diverge 0 3:0:count I
+neu:5.1.pixel_hardink/e2i diverge 0 3:0:count I
+neu:5.2.pixelblocking/e1n diverge 0 3:0:count I
+neu:5.2.pixelblocking/e2i diverge 0 3:0:count I
+neu:5.2.pixelblocking/e4 ulp 1 6:0:x T
+neu:5.3.basic/e0 ulp 2 4:26:opaque X
+neu:5.3.basic/e1n diverge 0 3:0:count I
+neu:5.3.basic/e2i diverge 0 3:0:count I
+neu:6.0.acrylic-03-only-water/s70 ulp 14 4:0:opaque T
+neu:6.0.acrylic-03-only-water/e1n diverge 0 3:0:count I
+neu:6.0.acrylic-03-only-water/e2i diverge 0 3:0:count I
+neu:6.1.acrylic-03-paint/s70 ulp 23 3:0:radius A
+neu:6.1.acrylic-03-paint/e0 ulp 32 3:1:radius A
+neu:6.1.acrylic-03-paint/e1n diverge 0 3:0:count I
+neu:6.1.acrylic-03-paint/e2i diverge 0 3:1:count I
+neu:6.1.acrylic-03-paint/e4 ulp 14 4:0:radius A
+neu:6.2.acrylic-03-with-water/s70 ulp 23 3:1:radius A
+neu:6.2.acrylic-03-with-water/e0 ulp 21 3:0:radius AX
+neu:6.2.acrylic-03-with-water/e1n diverge 0 3:0:count I
+neu:6.2.acrylic-03-with-water/e2 ulp 11 3:0:radius A
+neu:6.2.acrylic-03-with-water/e2i diverge 0 3:1:count I
+neu:6.2.acrylic-03-with-water/e3 ulp 11 3:0:radius A
+neu:6.3.acrylic-04-only-water/e0 ulp 1 3:148:radius X
+neu:6.3.acrylic-04-only-water/e1n diverge 0 3:0:count I
+neu:6.3.acrylic-04-only-water/e2i diverge 0 3:1:count I
+neu:7.0.flat_bar_l/s70 ulp 1057891090 3:0:radius AT
+neu:7.0.flat_bar_l/e0 ulp 1058200290 3:0:radius AMT
+neu:7.0.flat_bar_l/e1n diverge 0 3:0:count I
+neu:7.0.flat_bar_l/e2i diverge 0 3:1:count I
+neu:7.0.flat_bar_l/e3 ulp 2 3:1:x T
+neu:7.0.flat_bar_l/e4 ulp 18 4:98:y T
+neu:7.1.inkster_l/s70 ulp 6 3:0:radius A
+neu:7.1.inkster_l/e0 ulp 4 3:0:radius A
+neu:7.1.inkster_l/e1n diverge 0 3:0:count I
+neu:7.1.inkster_l/e2 ulp 3 3:0:radius A
+neu:7.1.inkster_l/e2i diverge 0 3:1:count I
+neu:7.1.inkster_l/e3 ulp 3 3:0:radius A
+neu:7.1.inkster_l/e4 ulp 2 4:0:radius A
+neu:7.2.extreme_round_l/s70 ulp 7 3:0:radius A
+neu:7.2.extreme_round_l/e0 ulp 1020300288 3:0:radius AM
+neu:7.2.extreme_round_l/e1n diverge 0 3:0:count I
+neu:7.2.extreme_round_l/e2i diverge 0 3:1:count I
+neu:7.3.ink_slow_s/s70 ulp 1 3:0:radius A
+neu:7.3.ink_slow_s/e0 ulp 1065353216 6:0:radius AMX
+neu:7.3.ink_slow_s/e1n diverge 0 3:0:count I
+neu:7.3.ink_slow_s/e2i diverge 0 3:0:count I
+ref:startup/s200raw diverge 0 1:7:count S
+ref:startup/e0 ulp 1029043794 5:5:radius AX
+ref:startup/e1n diverge 0 3:0:count I
+ref:startup/e2i diverge 0 3:0:count I
+ref:0.0.8B_Pencil#1/s70 diverge 0 3:17:count UR
+ref:0.0.8B_Pencil#1/e0 diverge 0 3:1615:count MXUR
+ref:0.0.8B_Pencil#1/e1 diverge 0 3:1:count UR
+ref:0.0.8B_Pencil#1/e1n diverge 0 3:0:count IUR
+ref:0.0.8B_Pencil#1/e2 diverge 0 3:37:count UR
+ref:0.0.8B_Pencil#1/e2i diverge 0 3:0:count IUR
+ref:0.0.8B_Pencil#1/e3 diverge 0 3:23:count UR
+ref:0.0.8B_Pencil#1/e4 diverge 0 4:581:count UR
+ref:0.1.Flat2#1/s70 diverge 0 3:0:x PUR
+ref:0.1.Flat2#1/e0 diverge 0 3:10439:count PUR
+ref:0.1.Flat2#1/e1 diverge 0 3:8:count PUR
+ref:0.1.Flat2#1/e1n diverge 0 3:0:count IUR
+ref:0.1.Flat2#1/e2 diverge 0 3:276:count PUR
+ref:0.1.Flat2#1/e2i diverge 0 3:0:count IUR
+ref:0.1.Flat2#1/e3 diverge 0 3:2:count PUR
+ref:0.1.Flat2#1/e4 diverge 0 4:3791:count PUR
+ref:0.2.HalfToneCMY#1/s70 ulp 1060806590 3:0:x UR
+ref:0.2.HalfToneCMY#1/e0 ulp 2194830836 3:0:x UR
+ref:0.2.HalfToneCMY#1/e1n diverge 0 3:0:count IUR
+ref:0.2.HalfToneCMY#1/e2 ulp 5436954 3:0:x UR
+ref:0.2.HalfToneCMY#1/e2i diverge 0 3:0:count IUR
+ref:0.2.HalfToneCMY#1/e3 ulp 2292748 3:0:x UR
+ref:0.2.HalfToneCMY#1/e4 ulp 2194182080 4:0:x UR
+ref:0.3.Round#1/s70 diverge 0 3:44:count AUR
+ref:0.3.Round#1/e0 diverge 0 3:4371:count AUR
+ref:0.3.Round#1/e1 ulp 22802678 3:0:x AUR
+ref:0.3.Round#1/e1n diverge 0 3:0:count IUR
+ref:0.3.Round#1/e2 diverge 0 3:99:count AUR
+ref:0.3.Round#1/e2i diverge 0 3:0:count IUR
+ref:0.3.Round#1/e3 diverge 0 3:61:count AUR
+ref:0.3.Round#1/e4 diverge 0 4:1584:count AUR
+ref:1.0.pencil/s70 ulp 560345 3:0:x R
+ref:1.0.pencil/e0 ulp 2105017026 3:0:x XR
+ref:1.0.pencil/e1 ulp 13 3:0:x R
+ref:1.0.pencil/e1n diverge 0 3:0:count IR
+ref:1.0.pencil/e2 ulp 178855 3:0:x R
+ref:1.0.pencil/e2i diverge 0 3:0:count IR
+ref:1.0.pencil/e3 ulp 233248 3:0:x R
+ref:1.0.pencil/e4 ulp 2114124861 4:0:x R
+ref:1.1.charcoal/s70 ulp 2597345 3:0:x R
+ref:1.1.charcoal/e0 ulp 2161962462 3:0:x R
+ref:1.1.charcoal/e1n diverge 0 3:0:count IR
+ref:1.1.charcoal/e2 ulp 552202 3:0:x R
+ref:1.1.charcoal/e2i diverge 0 3:0:count IR
+ref:1.1.charcoal/e3 ulp 682611 3:0:x R
+ref:1.1.charcoal/e4 ulp 2134950551 4:0:x R
+ref:1.2.dry_brush/s70 ulp 7045426 3:0:x PXR
+ref:1.2.dry_brush/e0 ulp 2131246891 3:0:x PXR
+ref:1.2.dry_brush/e1 ulp 1529125 3:0:x R
+ref:1.2.dry_brush/e1n diverge 0 3:0:count IR
+ref:1.2.dry_brush/e2 ulp 4763708 3:0:x PR
+ref:1.2.dry_brush/e2i diverge 0 3:1:count IR
+ref:1.2.dry_brush/e3 ulp 289183 3:0:x R
+ref:1.2.dry_brush/e4 ulp 2157804544 4:0:x PR
+ref:1.3.rounded/e1n diverge 0 3:0:count IU
+ref:1.3.rounded/e2i diverge 0 3:0:count IU
+ref:2.0.rough/e0 ulp 1 7:513:radius X
+ref:2.0.rough/e1n diverge 0 3:0:count I
+ref:2.0.rough/e2i diverge 0 3:0:count I
+ref:2.1.4H_pencil/s70 ulp 973556 3:0:x XR
+ref:2.1.4H_pencil/e0 ulp 2056812340 3:0:x XR
+ref:2.1.4H_pencil/e1 ulp 16 3:0:x R
+ref:2.1.4H_pencil/e1n diverge 0 3:0:count IR
+ref:2.1.4H_pencil/e2 ulp 384844 3:0:x R
+ref:2.1.4H_pencil/e2i diverge 0 3:0:count IR
+ref:2.1.4H_pencil/e3 ulp 311584 3:0:x R
+ref:2.1.4H_pencil/e4 ulp 2050073694 4:0:x R
+ref:2.2.2B_pencil/s70 ulp 483219 3:0:x R
+ref:2.2.2B_pencil/e0 ulp 2131610344 3:0:x XR
+ref:2.2.2B_pencil/e1n diverge 0 3:0:count IR
+ref:2.2.2B_pencil/e2 ulp 340699 3:0:x R
+ref:2.2.2B_pencil/e2i diverge 0 3:0:count IR
+ref:2.2.2B_pencil/e3 ulp 359327 3:0:x R
+ref:2.2.2B_pencil/e4 ulp 2100248106 4:0:x R
+ref:2.3.pen/e1n diverge 0 3:0:count I
+ref:2.3.pen/e2i diverge 0 3:0:count I
+ref:4.0.B-pencil/s70 ulp 21414149 3:0:x XUR
+ref:4.0.B-pencil/e0 ulp 1042474444 3:0:radius MXUR
+ref:4.0.B-pencil/e1 ulp 5515397 3:0:radius UR
+ref:4.0.B-pencil/e1n diverge 0 3:0:count IUR
+ref:4.0.B-pencil/e2 ulp 18220726 3:0:radius UR
+ref:4.0.B-pencil/e2i diverge 0 3:1:count IUR
+ref:4.0.B-pencil/e3 ulp 15506229 3:0:radius UR
+ref:4.0.B-pencil/e4 ulp 24408727 4:0:radius UR
+ref:4.1.2B_pencil/s70 ulp 1470993 3:0:x R
+ref:4.1.2B_pencil/e0 ulp 2121392544 3:0:x R
+ref:4.1.2B_pencil/e1 ulp 36 3:0:x R
+ref:4.1.2B_pencil/e1n diverge 0 3:0:count IR
+ref:4.1.2B_pencil/e2 ulp 312839 3:0:x R
+ref:4.1.2B_pencil/e2i diverge 0 3:0:count IR
+ref:4.1.2B_pencil/e3 ulp 294556 3:0:x R
+ref:4.1.2B_pencil/e4 ulp 2125656048 4:0:x R
+ref:4.2.P._Shade/s70 ulp 1283485 3:0:x UR
+ref:4.2.P._Shade/e0 ulp 2192005302 3:0:x UR
+ref:4.2.P._Shade/e1 ulp 3 3:0:x UR
+ref:4.2.P._Shade/e1n diverge 0 3:0:count IUR
+ref:4.2.P._Shade/e2 ulp 428098 3:0:x UR
+ref:4.2.P._Shade/e2i diverge 0 3:1:count IUR
+ref:4.2.P._Shade/e3 ulp 4294967295 3:0:x UR
+ref:4.2.P._Shade/e4 ulp 2180285705 4:16:x UR
+ref:4.3.Sketch_1/s70 ulp 2111376592 3:0:x XUR
+ref:4.3.Sketch_1/e0 ulp 2111376592 3:0:radius MXUR
+ref:4.3.Sketch_1/e1 ulp 11118026 3:0:radius UR
+ref:4.3.Sketch_1/e1n diverge 0 3:0:count IUR
+ref:4.3.Sketch_1/e2 ulp 2110997291 3:0:radius UR
+ref:4.3.Sketch_1/e2i diverge 0 3:1:count IUR
+ref:4.3.Sketch_1/e3 ulp 2106698959 3:0:radius UR
+ref:4.3.Sketch_1/e4 ulp 2111376592 4:0:radius UR
+ref:5.0.1pixel/s70 diverge 0 3:0:x U
+ref:5.0.1pixel/e0 diverge 0 3:141:count U
+ref:5.0.1pixel/e1 ulp 1008283 3:0:x U
+ref:5.0.1pixel/e1n diverge 0 3:0:count IU
+ref:5.0.1pixel/e2 ulp 3163076 3:0:x U
+ref:5.0.1pixel/e2i diverge 0 3:0:count IU
+ref:5.0.1pixel/e3 ulp 4294967295 3:0:x U
+ref:5.0.1pixel/e4 diverge 0 4:0:x U
+ref:5.1.pixel_hardink/s70 diverge 0 3:6:count TU
+ref:5.1.pixel_hardink/e0 diverge 0 3:89:count U
+ref:5.1.pixel_hardink/e1 ulp 2575652 3:0:x U
+ref:5.1.pixel_hardink/e1n diverge 0 3:0:count IU
+ref:5.1.pixel_hardink/e2 ulp 3162968 3:0:x U
+ref:5.1.pixel_hardink/e2i diverge 0 3:0:count IU
+ref:5.1.pixel_hardink/e3 ulp 4294967295 3:0:x U
+ref:5.1.pixel_hardink/e4 diverge 0 4:0:x U
+ref:5.2.pixelblocking/s70 diverge 0 3:0:x U
+ref:5.2.pixelblocking/e0 diverge 0 3:0:x U
+ref:5.2.pixelblocking/e1 ulp 232456 3:0:x U
+ref:5.2.pixelblocking/e1n diverge 0 3:0:count IU
+ref:5.2.pixelblocking/e2 ulp 232456 3:0:x U
+ref:5.2.pixelblocking/e2i diverge 0 3:0:count IU
+ref:5.2.pixelblocking/e3 ulp 232456 3:0:x U
+ref:5.2.pixelblocking/e4 diverge 0 4:0:x TU
+ref:5.3.basic/e0 ulp 2 4:26:opaque X
+ref:5.3.basic/e1n diverge 0 3:0:count I
+ref:5.3.basic/e2i diverge 0 3:0:count I
+ref:6.0.acrylic-03-only-water/s70 diverge 0 3:0:x TUR
+ref:6.0.acrylic-03-only-water/e0 diverge 0 3:11:count UR
+ref:6.0.acrylic-03-only-water/e1 ulp 1060806590 3:0:x UR
+ref:6.0.acrylic-03-only-water/e1n diverge 0 3:0:count IUR
+ref:6.0.acrylic-03-only-water/e2 ulp 1060806590 3:0:x UR
+ref:6.0.acrylic-03-only-water/e2i diverge 0 3:0:count IUR
+ref:6.0.acrylic-03-only-water/e3 diverge 0 3:1:count UR
+ref:6.0.acrylic-03-only-water/e4 diverge 0 4:0:x UR
+ref:6.1.acrylic-03-paint/s70 diverge 0 3:13:count AUR
+ref:6.1.acrylic-03-paint/e0 diverge 0 3:547:count AUR
+ref:6.1.acrylic-03-paint/e1n diverge 0 3:0:count IUR
+ref:6.1.acrylic-03-paint/e2 diverge 0 3:17:count UR
+ref:6.1.acrylic-03-paint/e2i diverge 0 3:1:count IUR
+ref:6.1.acrylic-03-paint/e3 diverge 0 3:11:count UR
+ref:6.1.acrylic-03-paint/e4 diverge 0 4:161:count AUR
+ref:6.2.acrylic-03-with-water/s70 diverge 0 3:11:count AUR
+ref:6.2.acrylic-03-with-water/e0 diverge 0 3:435:count AXUR
+ref:6.2.acrylic-03-with-water/e1 diverge 0 3:0:count UR
+ref:6.2.acrylic-03-with-water/e1n diverge 0 3:0:count IUR
+ref:6.2.acrylic-03-with-water/e2 diverge 0 3:14:count AUR
+ref:6.2.acrylic-03-with-water/e2i diverge 0 3:1:count IUR
+ref:6.2.acrylic-03-with-water/e3 diverge 0 3:9:count AUR
+ref:6.2.acrylic-03-with-water/e4 diverge 0 4:126:count UR
+ref:6.3.acrylic-04-only-water/s70 diverge 0 3:0:x UR
+ref:6.3.acrylic-04-only-water/e0 diverge 0 3:209:count XUR
+ref:6.3.acrylic-04-only-water/e1n diverge 0 3:0:count IUR
+ref:6.3.acrylic-04-only-water/e2 diverge 0 3:4:count UR
+ref:6.3.acrylic-04-only-water/e2i diverge 0 3:1:count IUR
+ref:6.3.acrylic-04-only-water/e3 ulp 1060806590 3:0:x UR
+ref:6.3.acrylic-04-only-water/e4 diverge 0 4:73:count UR
+ref:7.0.flat_bar_l/s70 diverge 0 3:72:count ATU
+ref:7.0.flat_bar_l/e0 diverge 0 3:953:count AMTU
+ref:7.0.flat_bar_l/e1 diverge 0 3:2:count U
+ref:7.0.flat_bar_l/e1n diverge 0 3:0:count IU
+ref:7.0.flat_bar_l/e2 diverge 0 3:35:count U
+ref:7.0.flat_bar_l/e2i diverge 0 3:1:count IU
+ref:7.0.flat_bar_l/e3 diverge 0 3:2:count TU
+ref:7.0.flat_bar_l/e4 diverge 0 4:290:count TU
+ref:7.1.inkster_l/s70 ulp 6 3:0:radius AU
+ref:7.1.inkster_l/e0 ulp 4 3:0:radius AU
+ref:7.1.inkster_l/e1n diverge 0 3:0:count IU
+ref:7.1.inkster_l/e2 ulp 3 3:0:radius AU
+ref:7.1.inkster_l/e2i diverge 0 3:1:count IU
+ref:7.1.inkster_l/e3 ulp 3 3:0:radius AU
+ref:7.1.inkster_l/e4 ulp 2 4:0:radius AU
+ref:7.2.extreme_round_l/s70 ulp 7 3:0:radius AU
+ref:7.2.extreme_round_l/e0 ulp 1020300288 3:0:radius AMU
+ref:7.2.extreme_round_l/e1n diverge 0 3:0:count IU
+ref:7.2.extreme_round_l/e2i diverge 0 3:1:count IU
+ref:7.3.ink_slow_s/s70 ulp 10952240 3:0:radius AU
+ref:7.3.ink_slow_s/e0 ulp 1065353216 3:1:angle AMXU
+ref:7.3.ink_slow_s/e1n diverge 0 3:0:count IU
+ref:7.3.ink_slow_s/e2 ulp 3556000 3:1:angle U
+ref:7.3.ink_slow_s/e2i diverge 0 3:0:count IU
+ref:7.3.ink_slow_s/e3 ulp 4294967295 3:1:angle U
+ref:7.3.ink_slow_s/e4 ulp 4058552 4:1:angle U
+# total ours=1231242 ref=1467762 same=413963 segs=699 truncated=0 ref_overflow=0

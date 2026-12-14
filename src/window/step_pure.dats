@@ -187,6 +187,9 @@ fn key_is_escape(k: KeyName):<> bool =
     | KeyRedo() => false
     | KeyOtherName() => false
 
+// Hex alanina giden kod: Esc 27, diger tuslar yazilan karakter.
+fn hex_key_code(ev: XInput):<> int = if key_is_escape(ev.key) then 27 else ev.ch
+
 // Ayarlar penceresi aciksa yazilan karakter hex alanina gider (Esc once duzenlemeyi, sonra pencereyi kapatir).
 fn key_press{n,nb:int}(
     m: &AppModel,
@@ -195,22 +198,13 @@ fn key_press{n,nb:int}(
     ca: !CanvasArena(n, nb),
     u: &UiState
 ):<!wrt> CanvasCmd =
-    if widgets_settings_open(u) then (
-        if key_is_escape(ev.key) then
-            (if widgets_settings_key(27, u) > 0 then canvas_idle(ev.now) else on_key_press(m, ev.key, ev.now, u))
-        else if ev.ch > 0 then
-            (if widgets_settings_key(ev.ch, u) > 0 then canvas_idle(ev.now) else canvas_idle(ev.now))
-        else
-            on_key_press(m, ev.key, ev.now, u)
-    ) else if widgets_dock_hex_editing(u) then (
+    // Ayarlar: yazilan karakter hex alanina; Esc yalniz alan duzenlenirken (aksi halde Esc pencereyi kapatir).
+    if widgets_settings_open(u) * ((if key_is_escape(ev.key) then widgets_hex_editing(u) else ev.ch > 0): bool) then
+        (widgets_settings_key(hex_key_code(ev), u); canvas_idle(ev.now))
+    else if widgets_dock_hex_editing(u) * (key_is_escape(ev.key) || ev.ch > 0) then
         // Docktaki ana renk alani duzenleniyor: Esc ve yazilan karakter ona gider (Enter rengi uygular).
-        if key_is_escape(ev.key) then
-            (if widgets_dock_hex_key(27, canvas, ca, u) > 0 then canvas_idle(ev.now) else canvas_idle(ev.now))
-        else if ev.ch > 0 then
-            (if widgets_dock_hex_key(ev.ch, canvas, ca, u) > 0 then canvas_idle(ev.now) else canvas_idle(ev.now))
-        else
-            on_key_press(m, ev.key, ev.now, u)
-    ) else
+        (widgets_dock_hex_key(hex_key_code(ev), canvas, ca, u); canvas_idle(ev.now))
+    else
         on_key_press(m, ev.key, ev.now, u)
 
 // Bosluk birakildi: X basili tutulan tus icin ayni zaman damgali KeyRelease + KeyPress cifti uretir; karar kuyruga

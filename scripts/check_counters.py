@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sayac tablosu (Faz 9 madde 6): modul basina alti sayac; sayac yalniz iner. Taban scripts/counters.toml'dadir.
+"""Sayac tablosu (Faz 9 madde 6): modul basina yedi sayac; sayac yalniz iner. Taban scripts/counters.toml'dadir.
 
 Kullanim:
   python3 scripts/check_counters.py [--strict]   tabana karsi denetle (C sayaclari icin nix-shell: PATSHOME)
@@ -25,6 +25,8 @@ Modul = src/<dizin> (src/main.dats -> main). Sayaclar:
   bool_bayrak         kaynak: fun/fn/fnx/prfun basliklarindaki `ad: bool` parametreleri (S7). .sats bildirimi ve
                       .dats tanimi ayri yerlerdir; implement basligi tip tasimadigindan sayilmaz.
   yakit               kaynak: adi `fuel`/`yakit` iceren tanimlayici (yorum/dize disinda). Bugun 0; yalniz 0 kalabilir.
+  if_derinligi        kaynak: check_paranoid PX46 bulgulari (`if` ic ice derinligi > 2; `else if` zinciri derinlestirmez;
+                      girintiye dayali sezgisel). Faz 10: kalanlar libm algoritmalari ve sahne yuruyucusu (sicak yol).
 
 Hile yok (belge 6. madde): cast saran yardimci, literali makroda gizleme, isi baska dizine tasima, yalniz cozucuye sinir
 veren calisma zamani dali sayaci dusurmez. Sayaclar kaynak yerini olcer (sarmalayicinin govdesi de src/ altindadir;
@@ -48,9 +50,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
 sys.path.insert(0, HERE)
 from check_rules import mask_source  # noqa: E402
+import check_paranoid  # noqa: E402
 
 BASE = os.path.join(HERE, "counters.toml")
-KEYS = ("etki_cagrisi", "kanitsiz_aritmetik", "cast_airlock", "olamaz_dali", "bool_bayrak", "yakit")
+KEYS = ("etki_cagrisi", "kanitsiz_aritmetik", "cast_airlock", "olamaz_dali", "bool_bayrak", "yakit", "if_derinligi")
 C_KEYS = ("kanitsiz_aritmetik", "cast_airlock")
 BOUNDED_INT_HATS = "src/sys/bounded_int.hats"
 PROVED_INT32 = frozenset("atspre_g0int_%s_int32" % o for o in ("add", "sub", "mul", "neg", "div", "nmod"))
@@ -134,6 +137,8 @@ def source_counts(files):
         for i, name, hdr in headers(bare):
             hdr_lines[i] = name
             c["bool_bayrak"] += len(BOOL_PARAM_RE.findall(hdr))
+        if rel.endswith(".dats"):
+            c["if_derinligi"] += len(check_paranoid.rule_if_depth(check_paranoid.Src(rel, files[rel])))
         for i, b in enumerate(bare):
             if eff_call:
                 for m in eff_call.finditer(b):
@@ -290,6 +295,10 @@ def compare(cur, base, keys=KEYS):
         for k in keys:
             c = cur.get(m, {}).get(k, 0)
             b = base.get(m, {}).get(k, 0)
+            if m in base and k not in base[m]:
+                if c:   # tabanda henuz olmayan yeni sayac: buyume degil, --freeze ile tabana yazilir
+                    out.append(("C002", "%s.%s: yeni sayac tabanda yok (%d; --freeze)" % (m, k, c)))
+                continue
             if c > b:
                 out.append(("C001", "%s.%s: %d > taban %d (sayac yalniz iner; artisi geri alin)" % (m, k, c, b)))
             elif c < b:
@@ -303,6 +312,8 @@ def growth_vs_head(base, head, keys=KEYS):
         return out
     for m in sorted(base):
         for k in keys:
+            if m in head and k not in head[m]:
+                continue   # HEAD'de olmayan yeni sayac
             b, h = base[m].get(k, 0), head.get(m, {}).get(k, 0)
             if b > h:
                 out.append(("C003", "scripts/counters.toml %s.%s: taban HEAD'e gore buyudu %d -> %d" % (m, k, h, b)))

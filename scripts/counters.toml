@@ -10,6 +10,7 @@ cast_airlock = 0
 olamaz_dali = 0
 bool_bayrak = 0
 yakit = 0
+if_derinligi = 0
 
 [sayac.brushes]
 etki_cagrisi = 0
@@ -18,6 +19,7 @@ cast_airlock = 1
 olamaz_dali = 234
 bool_bayrak = 0
 yakit = 0
+if_derinligi = 0
 
 [sayac.canvas]
 etki_cagrisi = 169
@@ -26,6 +28,7 @@ cast_airlock = 17
 olamaz_dali = 0
 bool_bayrak = 14
 yakit = 0
+if_derinligi = 1
 
 [sayac.draw_engine]
 etki_cagrisi = 0
@@ -34,6 +37,7 @@ cast_airlock = 16
 olamaz_dali = 0
 bool_bayrak = 0
 yakit = 0
+if_derinligi = 0
 
 [sayac.effect]
 etki_cagrisi = 0
@@ -42,6 +46,7 @@ cast_airlock = 1
 olamaz_dali = 0
 bool_bayrak = 0
 yakit = 0
+if_derinligi = 0
 
 [sayac.gl]
 etki_cagrisi = 2
@@ -50,6 +55,7 @@ cast_airlock = 0
 olamaz_dali = 0
 bool_bayrak = 0
 yakit = 0
+if_derinligi = 0
 
 [sayac.main]
 etki_cagrisi = 0
@@ -58,14 +64,16 @@ cast_airlock = 0
 olamaz_dali = 0
 bool_bayrak = 0
 yakit = 0
+if_derinligi = 0
 
 [sayac.sys]
 etki_cagrisi = 1
 kanitsiz_aritmetik = 0
-cast_airlock = 72
+cast_airlock = 71
 olamaz_dali = 2
 bool_bayrak = 4
 yakit = 0
+if_derinligi = 5
 
 [sayac.ui]
 etki_cagrisi = 30
@@ -74,6 +82,7 @@ cast_airlock = 11
 olamaz_dali = 0
 bool_bayrak = 20
 yakit = 0
+if_derinligi = 8
 
 [sayac.window]
 etki_cagrisi = 177
@@ -82,6 +91,7 @@ cast_airlock = 5
 olamaz_dali = 0
 bool_bayrak = 3
 yakit = 0
+if_derinligi = 0
 
 [sayac.x11]
 etki_cagrisi = 47
@@ -90,3 +100,4 @@ cast_airlock = 8
 olamaz_dali = 1
 bool_bayrak = 8
 yakit = 0
+if_derinligi = 0

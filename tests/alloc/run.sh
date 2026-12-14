@@ -3,7 +3,8 @@
 # -DATS_MEMALLOC_LIBC) ve ASan + LeakSanitizer ile derlenir. src/ altinda elle yazilmis ayirici YOKTUR; sizinti ve
 # gecersiz/cift serbest birakma sanitizer'in isidir, her test bunun bir yonunu sinar (sizinti raporlanir, dengeli
 # program temiz, cift/gecersiz serbest birakma ASan'da, tasan calloc arac zincirinin libc ayiricisinda durur).
-# Her test sys/libc.dats + sys/effect_root.dats ile baglanir (heap_new/heap_free, env_open/env_close).
+# Her test sys/libc.dats + sys/effect_root.dats ile baglanir (env_open/env_close); ham tahsis testleri ATS libc
+# ayiricisina (atsruntime_*_libc) dogrudan baglanir.
 # Dosya basi yonergeler:
 #   // beklenen-rc: N      (cikis kodu; `!0` = sifirdan farkli)
 #   // beklenen: <regex>   (stderr'de aranir; grep -Pzo, cok satirli)

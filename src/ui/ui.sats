@@ -187,18 +187,20 @@ fun widgets_try_dock_edge(
 ):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_try_dock_edge"
 fun widgets_dock_drag(mx: ScreenPos, win_w: ScreenExtent, u: &UiState):<!wrt> void = "ext#widgets_dock_drag"
 fun widgets_dock_fit(win_w: ScreenExtent, u: &UiState):<!wrt> void = "ext#widgets_dock_fit"
-// Ayarlar penceresi klavye: ch = ASCII (0-9, a-f, 8 geri, 13 enter); donus 1 = tuketildi.
-fun widgets_settings_key(ch: int, u: &UiState):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_settings_key"
+// Ayarlar penceresi klavye (yalniz hex alani duzenlenirken etkili): ch = ASCII (0-9, a-f, 8 geri, 13 enter, 27 birak).
+fun widgets_settings_key(ch: int, u: &UiState):<!wrt> void = "ext#widgets_settings_key"
+// Hex alani (ayarlar ya da dock) duzenleniyor mu.
+fun widgets_hex_editing(u: &UiState):<> bool = "ext#widgets_hex_editing"
 // Docktaki ana renk alani duzenleniyor mu (klavye olaylari ona gider).
 fun widgets_dock_hex_editing(u: &UiState):<> bool = "ext#widgets_dock_hex_editing"
 // Duzenlenen ana renk alanina karakter (widgets_settings_key ile ayni kodlar); Enter rengi uygular (firca rengi, ton
-// cubugu ve SV imleci tam o renge gelir). Donus 1 = tuketildi.
+// cubugu ve SV imleci tam o renge gelir).
 fun widgets_dock_hex_key{n,nb:int}(
     ch: int,
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
-):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_dock_hex_key"
+):<!wrt> void = "ext#widgets_dock_hex_key"
 // Duzenlemeyi birakir (baska yere tiklama).
 fun widgets_hex_cancel(u: &UiState):<!wrt> void = "ext#widgets_hex_cancel"
 fun widgets_settings_open(u: &UiState):<> bool = "ext#widgets_settings_open"

@@ -77,7 +77,7 @@ SHELL_MODULES = ("app", "window")           # kok kabuk (src/main.dats) ayrica R
 TEST_SKIP_DIRS = ("tests/ast_fixtures",)
 # M004: modul adi olmayan test alani dizini -> sinadigi modul (dosya basligi yoksa kullanilir).
 TEST_AREAS = {
-    "alloc": "sys",     # bellek testleri (ASan + LeakSanitizer; heap_new/heap_free)
+    "alloc": "sys",     # bellek testleri (ASan + LeakSanitizer; ATS libc ayiricisi)
 }
 
 # Moduller arasi ice alinabilen .hats dosyalari (tip/makro on ekleri). Liste yalniz kuculur.

@@ -691,14 +691,8 @@ fn hex_key_core(ch: int, u: &UiState):<!wrt> [r:nat | r <= 2] int(r) =
             val n = u.hex_len
             val v = u.hex_val
             val () =
-                if dg >= 0 then
-                    if n < 6 then
-                        if v <= 1048575 then
-                            (u.hex_len := n + 1; u.hex_val := v * 16 + dg)
-                        else
-                            ()
-                    else
-                        ()
+                if (dg >= 0) * (n < 6) * (v <= 1048575) then
+                    (u.hex_len := n + 1; u.hex_val := v * 16 + dg)
                 else
                     ()
         in
@@ -706,16 +700,10 @@ fn hex_key_core(ch: int, u: &UiState):<!wrt> [r:nat | r <= 2] int(r) =
         end
     end
 
-implement widgets_settings_key(ch, u) = let
-    val r = hex_key_core(ch, u)
-in
-    if r = 2 then
-        (set_bg_hex(u.hex_val, u); 1)
-    else if r = 1 then
-        1
-    else
-        0
-end
+implement widgets_settings_key(ch, u) =
+    if hex_key_core(ch, u) = 2 then set_bg_hex(u.hex_val, u) else ()
+
+implement widgets_hex_editing(u) = u.hex_edit
 
 implement widgets_dock_hex_editing(u) = u.hex_edit && u.hex_dock
 
@@ -739,15 +727,5 @@ in
     commit_swatch(u)
 end
 
-implement widgets_dock_hex_key(ch, canvas_ptr, ca, u) = let
-    val r = hex_key_core(ch, u)
-in
-    if r = 2 then let
-        val () = set_color_hex(u.hex_val, canvas_ptr, ca, u)
-    in
-        1
-    end else if r = 1 then
-        1
-    else
-        0
-end
+implement widgets_dock_hex_key(ch, canvas_ptr, ca, u) =
+    if hex_key_core(ch, u) = 2 then set_color_hex(u.hex_val, canvas_ptr, ca, u) else ()

@@ -18,6 +18,11 @@ INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/sha
 TC_LOG="$(mktemp)"
 trap 'rm -f "$TC_LOG"' EXIT
 
+# Arac surumleri (Faz 12.1): gunlugun basinda; nixpkgs pinlenmez (kullanici karari), surumler kayitta kalir.
+echo "araclar: $(patsopt --version 2>&1 | head -n 1)"
+echo "araclar: $(clang --version | head -n 1); $(gcc --version | head -n 1); $(python3 --version 2>&1)"
+echo "araclar: $(cmake --version | head -n 1); cbmc $(cbmc --version 2>/dev/null || echo yok)"
+
 fail=0
 total=0
 
@@ -90,6 +95,8 @@ fi
 
 # G27 negatif tip testleri + G13/G20 calisma zamani durma testleri.
 run_gate "log satiri envanteri (scripts/check_log_inventory.py)" python3 scripts/check_log_inventory.py
+run_gate "ispat kapsami (scripts/check_proof_coverage.py)" python3 scripts/check_proof_coverage.py
+run_gate "ispat kapsami oz-sinamasi" python3 scripts/check_proof_coverage.py --selftest
 run_gate "sayac tablosu (scripts/check_counters.py; sayac yalniz iner)" python3 scripts/check_counters.py "${STRICT_FLAG[@]}"
 run_gate "negatif testler (scripts/negative_tests.sh)" bash scripts/negative_tests.sh
 # Bellek testleri: uygulama ile ayni bayraklar (ATS libc ayiricisi) + ASan/LeakSanitizer: dengeli program temiz, sizinti
@@ -98,6 +105,7 @@ run_gate "bellek testleri (tests/alloc/run.sh)" bash tests/alloc/run.sh
 # Firca motoru altin testi: saf motor + katalog + sys, GL/X11 kutuphanesiz kaydedici surucu; dab izi altin SHA-256
 # ile bayt bayt ayni; ASan + LeakSanitizer ile derlenir ve sizinti bulunursa basarisiz olur.
 run_gate "motor altin testi (tests/engine/run.sh)" bash tests/engine/run.sh
+run_gate "libmypaint 1.6.1 referans fark testi (tests/refdiff/run.sh)" bash tests/refdiff/run.sh
 # Canvas GL iz testi: gercek canvas (saf dosyalar + GL kabugu) + motor, kaydedici GL (libGL yok); GL izi altin SHA-256
 # ile bayt bayt ayni, LeakSanitizer temiz; hareket basina dab tavani (MAX_DABS_PER_MOTION) kesme spesifikasyonu.
 run_gate "canvas GL iz testi (tests/canvas/run.sh)" bash tests/canvas/run.sh
@@ -179,4 +187,6 @@ bash scripts/app_smoke.sh "$BUILD_DIR/minepaint" "$ASAN_DIR/minepaint" || exit 1
 # Oturum G/C hata enjeksiyonu (LD_PRELOAD shim, gercek ikili; Xvfb/xdotool yoksa atlar). Normal (ASan'siz) ikili: shim libc
 # islevlerini araya girer.
 bash scripts/fault_tests.sh "$BUILD_DIR/minepaint" || exit 1
+# Yeniden uretilebilir derleme (iki temiz Release dizini, strip edilmis ikililer ayni; ardisik derleme).
+bash scripts/repro_check.sh || exit 1
 echo "verify: OK"

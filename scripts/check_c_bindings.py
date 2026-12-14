@@ -113,8 +113,6 @@ EFFECT_CLAIMS = {
     "strcasestr_buf": (":<>", "yalniz okur; yerel ayara bagli; Text(n) son bayti tipte NUL (sys/buf.sats text_v), okuma tamponu asmaz"),
     "c_memcpy": (":<!wrt>", "yalniz dst'ye n bayt yazar; src/dst ortusmez (G31 denetler)"),
     # ayirici
-    "c_mem_calloc": (":<!wrt>", "sifirlanmis blok dondurur; basarisizlikta C degil ATS calisma zamani cikar (ATS_MEMALLOC_LIBC politikasi: exit(1)), NULL donmez"),
-    "c_mem_free": (":<!wrt>", "yalniz c_mem_calloc'tan gelen blogu serbest birakir (sahiplik tipte); baska bellege dokunmaz"),
     "XIFreeDeviceInfo": (":<!wrt>", "istemci tarafi serbest birakma (sunucuya gitmez); DevListAt tuketilir"),
     # prelude makrolari / isaretci yardimcilari
     "file_is_open": _NULLCMP, "c_file_drop_null": _NULLCMP, "display_isnot_null": _NULLCMP, "display_drop_null": _NULLCMP,

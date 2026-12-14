@@ -97,6 +97,10 @@ Kural:
   T011 sinyal yok: bizim islevlerden SIGNAL_CALLS'a (signal, sigaction, sigprocmask, pthread_sigmask, sigaltstack,
        raise, kill, alarm, setitimer, timer_create ...) giden yol yoktur; uygulama sinyal isleyicisi kurmaz ve
        sinyal uretmez.
+  T012 kayan nokta ortami sabit: bizim islevlerden FENV_CALLS'a (fesetround, fesetenv, feupdateenv, _mm_setcsr ...)
+       giden yol yoktur; derleme duzeninde deger degistiren kayan nokta bayragi (FLOAT_FLAG_BAD: -ffast-math, -Ofast,
+       -ffinite-math-only, -ffp-contract=fast ...) yoktur; cmake/c_sysflags.txt -ffp-contract=off ve -fno-math-errno
+       icerir. Calisma zamaninda FPU kipi okunmaz (yeni log satiri gerekirdi); iddia statiktir.
 
 Kullanim: python3 scripts/check_tailcall.py [--selftest] [--ozet] [--tahsis-ozet] [--yigin-ozet] [-j N]   (nix-shell icinde: PATSHOME)
 Cikis kodu: ihlal varsa 1.
@@ -259,7 +263,6 @@ ALLOC_SITES = {
     "src/ui/state.dats:ui_state_new": "UiState kutusu ve dizileri; run_window, bir kez",
     "src/sys/libc.dats:text_new": "Text(n) tamponu (array_ptr_alloc); cagiranlar yalniz ui_state_new, xi2_state_new, "
                                   "session_bufs_new (bu tablodaki kuruculardan ya da run_app'ten bir kez)",
-    "src/sys/libc.dats:heap_new": "ham calloc yuzeyi; src'de cagirani YOK (main'den erisilmez), tests/alloc kullanir",
     "src/effect/need.dats:reject_buf_new": "oturum ret tamponu; yalniz session_bufs_new (run_app basinda bir kez)",
     "src/window/window.dats:display_open": "Some_vt(Display) kutusu; app_create, bir kez",
     "src/window/window.dats:vis_choose": "Some_vt(Vis) kutusu; app_with_display, bir kez",

@@ -167,6 +167,26 @@ void p_nnf_floor0(void) {
   MP_END();
 }
 
+void p_nnf_abs(void) { /* x: her float -> NnF */
+  float x = nondet_float();
+  MP_CHECK(inv_nn(S_nnf_abs(x)), "nnf_abs: NnF");
+  MP_END();
+}
+
+void p_posf_lit_plus(void) { /* l: {n,d:pos}, x: NnF -> NzF(1) */
+  unsigned i = lit_pos();
+  float x = nondet_float();
+  MP_ASSUME_TYPE(inv_nn(x));
+  MP_CHECK(inv_pos(S_posf_lit_plus(TAG(i), x)), "posf_lit_plus: NzF(1)");
+  MP_END();
+}
+
+void p_posf_ratio(void) { /* a, b: NzF(s>=1) -> NnF; bolen sifir degil (--float-div-by-zero-check) */
+  float a = nzf_pos(), b = nzf_pos();
+  MP_CHECK(inv_nn(S_posf_ratio(a, b)), "posf_ratio: NnF");
+  MP_END();
+}
+
 void p_posf_aa_opt(void) { /* r: NzF(s>=1), h: UnitF -> NzF(1); ic bolen 2.0f */
   float r = nzf_pos();
   float h = nondet_float();
