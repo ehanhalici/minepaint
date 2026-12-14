@@ -57,9 +57,6 @@ fn d_gt(a: double, b: double):<> bool = g0float_gt_double(a, b)
 
 fn rect(x: float, y: float, w: float, h: float):<> Rect = @{x = x, y = y, w = w, h = h}
 
-// Panel genisligi (kayan).
-fn panel_w():<> float = int2float_exact(DOCK_W)
-
 fn track_inner(sw: float):<> float = f_sub(sw, int2float_exact(TRACK_MARGIN_PX))
 
 // ===================== Dikdortgenler =====================
@@ -429,7 +426,7 @@ implement sv_value_at(my) =
     f_clamp(
         f_sub(
             1.0f,
-            nzf_div(f_sub(int2float_exact(my), (sv_rect(0.0f, panel_w())).y), posf_of_pos(SV_H_PX))
+            nzf_div(f_sub(int2float_exact(my), (sv_rect(0.0f, int2float_exact(DOCK_W))).y), posf_of_pos(SV_H_PX))
         ),
         0.0f,
         1.0f
