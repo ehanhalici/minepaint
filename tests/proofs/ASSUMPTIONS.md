@@ -24,4 +24,5 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
 - `x11.xi2_raw` yalniz `mask_len = 1`; 0 ve [2, 262140] kanitsiz.
 - `x11.driver`: `app_step` govdesi ve dongunun sonlanmasi.
 - Eski `DefaultScreen` ozelligi: `XDefaultScreen`/`XRootWindow` ciplak Xlib baglamasi.
-- `powf_unit` genel kolu (NaN'sizlik, sadiklik < 1 ulp): CBMC'de bitmedi (3000 sn); MPFR testiyle sinanan (tests/fmath).
+- `fm_hypotf` sonlu kolun dogru yuvarlamasi ve `powf_unit` genel kolu (NaN'sizlik, sadiklik < 1 ulp): CBMC'de bitmedi
+  (double carpimi + tam tamsayi denetimi 1200-3000 sn); MPFR testiyle sinanan (tests/fmath).

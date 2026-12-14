@@ -10,12 +10,16 @@
      b = +-0 -> +0) ve sinif (sonuc [0, 1] ya da NaN). Genel kolun (0 < b < 1, 0 < e < 1: log/exp cekirdekleri) NaN'sizligi
      ve b <= r <= 1 iddiasi CBMC'de 3000 sn'de bitmedi; sadiklik (< 1 ulp) CBMC'de ifade edilemez (gercek log/exp yok):
      el argumani sys/fmath.dats powf_unit yorumunda, olcum tests/fmath (MPFR RNDD/RNDU).
-   proofs.list satirlari: fmath.floorf_exact, fmath.fabsf_exact, fmath.powf_unit. */
+   fm_hypotf ozel kollari: bir arguman +-inf -> +inf (digeri NaN olsa da), degilse NaN -> NaN. Sonlu kolun dogru
+     yuvarlamasi CBMC'de bitmedi (uctan uca tamsayi denetleyicisiyle 3000 sn, us bantlari ve tek kare lemmasi 1200 sn;
+     double carpimi + 128 bit tam denetim cozucuye agir): MPFR testiyle sinanan (2e9 zor + 1e9 rastgele cift).
+   proofs.list satirlari: fmath.floorf_exact, fmath.fabsf_exact, fmath.powf_unit, fmath.hypotf_special. */
 #include "proof.h"
 
 float S_fm_floorf(float);
 float S_fm_fabsf(float);
 float S_powf_unit(float, float);
+float S_fm_hypotf(float, float);
 
 static uint32_t fb(float f) { uint32_t u; memcpy(&u, &f, 4); return u; }
 
@@ -71,3 +75,18 @@ void p_powf_unit(void) {
   MP_END();
 }
 
+/* p_hypotf_special yalniz sonsuz/NaN kollarini iddia eder; sonlu kolun __builtin_sqrt'i (mp_sqrt) burada her double
+   olabilir (en kotu durum; kollarin iddiasi sqrt sonucuna bagli degil). */
+double __builtin_sqrt(double x) { (void)x; return nondet_double(); }
+
+void p_hypotf_special(void) {
+  float x = nondet_float(), y = nondet_float();
+  uint32_t ux = f_bits(x) & 0x7fffffffu, uy = f_bits(y) & 0x7fffffffu;
+  MP_ASSUME_TYPE(ux >= 0x7f800000u || uy >= 0x7f800000u);
+  float r = S_fm_hypotf(x, y);
+  if (ux == 0x7f800000u || uy == 0x7f800000u)
+    MP_CHECK(f_bits(r) == 0x7f800000u, "bir arguman +-inf -> +inf (digeri NaN olsa da)");
+  else
+    MP_CHECK(r != r, "NaN girdi (sonsuz yok) -> NaN");
+  MP_END();
+}
