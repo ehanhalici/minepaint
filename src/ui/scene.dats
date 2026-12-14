@@ -841,8 +841,7 @@ in
     end
 end
 
-// Firca karosu (q / 2 = yuva) iki blok: zemin + cerceve, onizleme dikdortgenleri. Yuva sutun/satira dock genisliginden
-// (tile_cols = 4) bolunur; firca indeksi = kaydirma + yuva (< firca sayisi, degilse sahne biter).
+// Firca karosu (q / 2 = yuva) iki blok: zemin + cerceve, onizleme dikdortgenleri. Yuva -> hucre bolmesi layout'ta (tek sarma kurali); firca indeksi = kaydirma + yuva (< firca sayisi, degilse sahne biter).
 fn open_row{g:nat | g < SCENE_NB}{q:nat | q < SCENE_NB}(
     fr: SceneFrame,
     g: int(g),
@@ -860,10 +859,7 @@ in
         val i = u.brush_scroll + slot
     in
         if i < nbrush then let
-            val cols = tile_cols()
-            val @(ok_c, col) = ix_try(slot mod cols, 16)
-            val @(ok_r, row) = ix_try(slot / cols, 3610)
-            val rc = brush_tile_rect(fr.sx, col, row)
+            val rc = brush_tile_rect(fr.sx, slot)
             val on = selection_is_at(u.active_brush, i)
             val bg = art_bg_at(grp, i)
         in

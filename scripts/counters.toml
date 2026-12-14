@@ -86,7 +86,7 @@ kopya_pencere = 8
 [sayac.ui]
 etki_cagrisi = 30
 kanitsiz_aritmetik = 0
-cast_airlock = 11
+cast_airlock = 9
 olamaz_dali = 0
 bool_bayrak = 19
 yakit = 0

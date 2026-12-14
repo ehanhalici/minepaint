@@ -27,6 +27,7 @@ staload "sys/nzfloat.sats"
 #define TILE_PX 50
 #define TILE_X0_PX 16
 #define TILE_Y0_PX 624
+#define TILE_COLS 4
 // Liste alti boslugu (list_visible: (sh - (LIST_TOP_PX + LIST_BOTTOM_PX)) / ROW_PITCH_PX; satir = karo satiri).
 #define LIST_BOTTOM_PX 10
 
@@ -83,8 +84,14 @@ fn fx(a: float, o: LPx):<> float = f_add(a, int2float_exact(o))
 
 fn fy(o: LPx):<> float = int2float_exact(o)
 
-fn swatch_irect{i:nat | i < 12}(ox: Anchor, i: int(i)):<> IRect =
-    irect(ox + (75 + (i % 6) * 27), 55 + (i / 6) * 25, 22, 22)
+// Satir-oncelikli izgara hucresi (TEK sarma kurali): i. hucre sutun i % cols, satir i / cols; sol ust kose
+// (ox + x0 + sutun * px, y0 + satir * py), boyut w x h. Sutun sayisi ve adimlar sabit literal olmalidir (cozucu
+// dogrusal olmayan carpimi cozmez), bu yuzden islev degil makrodur: her kullanimda literallerle acilir.
+macdef grid_irect(ox, x0, y0, px, py, w, h, cols, i) =
+    irect(,(ox) + (,(x0) + (,(i) % ,(cols)) * ,(px)), ,(y0) + (,(i) / ,(cols)) * ,(py), ,(w), ,(h))
+
+#define SWATCH_COLS 6
+fn swatch_irect{i:nat | i < 12}(ox: Anchor, i: int(i)):<> IRect = grid_irect(ox, 75, 55, 27, 25, 22, 22, SWATCH_COLS, i)
 
 fn collapse_irect(right: Anchor):<> IRect = irect(right - 38, 10, 28, 24)
 
@@ -108,19 +115,17 @@ fn reset_irect(ox: Anchor, sw: Anchor):<> IRect = irect(ox + (sw - 96), 542, 80,
 // Sekmeler dock genisligi DOCK_W'de esit dagilir: 4 sutun, adim (DOCK_W - 28) / 4 = 55, sekme adim - 4 genislikte.
 #define TAB_PITCH_PX 55
 
-fn tab_irect{t:nat | t < 8}(ox: Anchor, t: int(t)):<> IRect = let
-    val c = t % 4
-    val off = (if c = 0 then 0 else if c = 1 then TAB_PITCH_PX else if c = 2 then 2 * TAB_PITCH_PX else 3 * TAB_PITCH_PX): [o:int | 0 <= o; o <= 165] int(o)
-in
-    irect(ox + (16 + off), 568 + (t / 4) * 26, TAB_PITCH_PX - 4, 24)
-end
+#define TAB_COLS 4
+
+fn tab_irect{t:nat | t < 8}(ox: Anchor, t: int(t)):<> IRect =
+    grid_irect(ox, 16, 568, TAB_PITCH_PX, 26, TAB_PITCH_PX - 4, 24, TAB_COLS, t)
 
 // Ana renk onaltilik alani (SV kutusunun altinda).
 fn hex_irect(ox: Anchor):<> IRect = irect(ox + 20, 226, 120, 24)
 
-// Karo (sutun c < 16, satir r <= LIST_VISIBLE_MAX): ayni kok ve genislikten tamsayi yerlesim.
-fn tile_irect{c:nat | c < 16}{r:nat | r <= 3609}(ox: Anchor, c: int(c), r: int(r)):<> IRect =
-    irect(ox + (TILE_X0_PX + c * ROW_PITCH_PX), TILE_Y0_PX + r * ROW_PITCH_PX, TILE_PX, TILE_PX)
+// Karo (yuva i <= LIST_VISIBLE_MAX; sutun i % TILE_COLS, satir i / TILE_COLS): ayni kok ve genislikten tamsayi yerlesim.
+fn tile_irect{i:nat | i <= LIST_VISIBLE_MAX}(ox: Anchor, i: int(i)):<> IRect =
+    grid_irect(ox, TILE_X0_PX, TILE_Y0_PX, ROW_PITCH_PX, ROW_PITCH_PX, TILE_PX, TILE_PX, TILE_COLS, i)
 
 fn toggle_irect(win_w: Anchor):<> IRect = irect(win_w - 36, 10, 28, 24)
 
@@ -194,8 +199,8 @@ in
     rect(fx(ox, r.x), fy(r.y), fy(r.w), fy(r.h))
 end
 
-implement brush_tile_rect{c}{r}(ox, c, r) = let
-    val q = tile_irect(0, c, r)
+implement brush_tile_rect{i}(ox, i) = let
+    val q = tile_irect(0, i)
 in
     rect(fx(ox, q.x), fy(q.y), fy(q.w), fy(q.h))
 end
@@ -266,7 +271,7 @@ implement circle_vertex{i}(cx, cy, radius, i) =
 // altinda yine bir satir ayrilir. Bolunen dalda dogal, bolen sabit: bolum tipte [1, LIST_VISIBLE_MAX].
 // Karo sutun sayisi sabit 4: yukseltilen sonuc tipi 28 + 54 c <= DOCK_W < 28 + 54 (c + 1) esitsizliklerinden
 // c = 4'u cozucuye kanitlatir (4 sutun dock'a tam sigar, 5. sutun sigmaz).
-implement tile_cols() = 4
+implement tile_cols() = TILE_COLS
 
 implement list_visible(sh) =
     if sh >= LIST_TOP_PX + LIST_BOTTOM_PX + ROW_PITCH_PX then

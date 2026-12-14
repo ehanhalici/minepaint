@@ -206,6 +206,44 @@ static void hit_vs_render(void) {
   check(lt_probe(100, 548, sh, 0, n) == 0, "FIRCALAR basligi", 0, 0);
 }
 
+/* Izgara ozellikleri (tek sarma kurali, layout.dats grid_irect): n hucre, cols sutun; kok 0.
+ * (a) hucre x'te [0, 250) icinde ve y'de top'tan asagida, (b) farkli iki hucre ortusmez, (c) satir-oncelikli sira:
+ * i < j ise satir_i < satir_j ya da ayni satir ve x_i < x_j (ayni y <-> ayni i / cols), (d) cols'tan az hucreli
+ * satir yalniz sonuncudur (satir r dolu degilse r = (n - 1) / cols). Hit/cizim uyumu: hit_vs_render. */
+static void grid_props(Rect (*cell)(int), int n, int cols, float top, const char *what) {
+  int i, j;
+  for (i = 0; i < n; i++) {
+    Rect a = cell(i);
+    int r = i / cols, in_row = 0;
+    check(a.x >= 0.0f && a.x + a.w <= 250.0f, what, i, 1);
+    check(a.y >= top && a.w > 0.0f && a.h > 0.0f, what, i, 2);
+    for (j = 0; j < n; j++) {
+      Rect b = cell(j);
+      if (j / cols == r) in_row++;
+      if (i == j) continue;
+      check(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, what, i, 100 + j);
+    }
+    for (j = i + 1; j < n; j++) {
+      Rect b = cell(j);
+      check(a.y < b.y || (a.y == b.y && a.x < b.x), what, i, 200 + j);
+      check((a.y == b.y) == (r == j / cols), what, i, 300 + j);
+    }
+    check(in_row == cols || r == (n - 1) / cols, what, i, 400);
+  }
+}
+
+static Rect cell_tile(int i) { return lt_rect_row(0.0f, i); }
+static Rect cell_tab(int i) { return lt_rect_tab(0.0f, i); }
+static Rect cell_swatch(int i) { return lt_rect_swatch(0.0f, i); }
+
+static void grid_all(void) {
+  int n;
+  /* en buyuk grup 36 karo; kesilmis her n icin de (son satir dolu olmayabilir); karolar LIST_TOP (620) altinda */
+  for (n = 1; n <= 36; n++) grid_props(cell_tile, n, 4, 620.0f, "karo izgarasi");
+  for (n = 1; n <= 8; n++) grid_props(cell_tab, n, 4, 0.0f, "sekme izgarasi");
+  for (n = 1; n <= 12; n++) grid_props(cell_swatch, n, 6, 0.0f, "renk ornegi izgarasi");
+}
+
 static void toggle_vs_render(void) {
   static const float ws[] = {300.0f, 1024.0f, 1920.0f};
   size_t j;
@@ -371,6 +409,7 @@ int main(void) {
 #include "ui_dl.h"
 #undef DL
   hit_vs_render();
+  grid_all();
   toggle_vs_render();
   settings_vs_render();
   glyphs();

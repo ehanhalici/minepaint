@@ -94,6 +94,11 @@ k.catmull_t1_coarse|kern_canvas.c|p_catmull_t1_coarse|src/sys/nzfloat.dats,src/s
 k.pressure_normalize|kern_xi2.c|p_pressure_normalize|src/sys/nzfloat.dats,src/sys/fmath.dats|| xi2_pure pressure_normalize: her double, [0,1] ya da NaN; sonlu girdi/farklarda NaN yok
 k.hit_swatch|kern_layout.c|p_hit_swatch|src/sys/nzfloat.dats,src/sys/fmath.dats|--unwind 14| layout hit_swatch <-> swatch_rect: her LocalPx x ScreenPos tamsayi imlec, isabet == ilk kapsayan cizim kutusu
 k.track_sv|kern_layout.c|p_track_sv|src/sys/nzfloat.dats,src/sys/fmath.dats|| layout track_frac/sv_value_at: LocalPx / ScreenPos tamsayi imlec -> [0,1] (NaN yok)
+k.grid_tile|kern_layout.c|p_grid_tile|src/sys/nzfloat.dats,src/sys/fmath.dats|--unwind 14| layout karo izgarasi (grid_irect): her sh icin her i, j < list_slots(sh): dock [0, DOCK_W) icinde ve LIST_TOP altinda, i != j ortusmez, i < j satir-oncelikli sira
+k.grid_tile_rows|kern_layout.c|p_grid_tile_rows|src/sys/nzfloat.dats,src/sys/fmath.dats|--unwind 14| layout karo izgarasi: her sh, her i < list_slots(sh): sutun 0..3 (adim 54), satir basi hucre var ve ayni satirda; satir dolu degilse (base + 3 >= n) son hucre ayni satirda (4'ten az hucreli satir yalniz son satir)
+k.grid_tile_hit|kern_layout.c|p_grid_tile_hit|src/sys/nzfloat.dats,src/sys/fmath.dats|--unwind 14| layout karo izgarasi: her sh, her i < list_slots(sh): hit_brush_row_w(hucre i merkezi, kaydirma 0, n = 3609) == (true, i) (hit/cizim ayni hucre)
+k.grid_tab|kern_layout.c|p_grid_tab|src/sys/nzfloat.dats,src/sys/fmath.dats|| layout sekme izgarasi (grid_irect): her t, u < 8 (t, u: iki sekme): dock icinde, ortusmez, satir-oncelikli sira, sutun t % 4 (adim 55), satir t / 4 (adim 26)
+k.grid_swatch|kern_layout.c|p_grid_swatch|src/sys/nzfloat.dats,src/sys/fmath.dats|| layout renk ornegi izgarasi (grid_irect, 6 sutun): her i, j < 12: dock icinde, ortusmez, satir-oncelikli sira, sutun i % 6 (adim 27), satir i / 6 (adim 25)
 # --- P3 sinir ayristiricilari (dis int -> aralik tipi; uretilen C): her girdide UB yok, kabul <-> aralik, deger = girdi, ret 0 ---
 p3.ix_try|parsers.c|p_ix_try||| arena.hats ix_try{n:pos}(i, n): her i ve her n > 0 icin kabul <-> 0 <= i < n, kabulde i, retde 0 (birim ui/layout)
 p3.nat_try|parsers.c|p_nat_try||| arena.hats nat_try(i): her i icin kabul <-> i >= 0, kabulde i, retde 0

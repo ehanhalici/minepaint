@@ -262,11 +262,10 @@ implement lt_rect_hex(ox) = hex_rect(ox)
 extern fun lt_rect_row(ox: float, row: int): Rect = "ext#lt_rect_row"
 
 implement lt_rect_row(ox, row) = let
-    val @(ok_c, c) = ix_try(row mod 4, 16)
-    val @(ok_r, r) = ix_try(row / 4, 3610)
+    val @(ok, k) = ix_try(row, 3610)
 in
-    if ok_c * ok_r then
-        brush_tile_rect(ox, c, r)
+    if ok then
+        brush_tile_rect(ox, k)
     else
         @{x = 0.0f, y = 0.0f, w = ~1.0f, h = ~1.0f}
 end

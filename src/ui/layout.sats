@@ -40,7 +40,7 @@ fun brush_panel_rect(ox: float, sw: float, sh: float):<> Rect = "ext#ui_brush_pa
 fun reset_rect(ox: float, sw: float):<> Rect = "ext#ui_reset_rect"
 fun tab_rect{t:nat | t < 8}(ox: float, t: int(t)):<> Rect = "ext#ui_tab_rect"
 fun hex_rect(ox: float):<> Rect = "ext#ui_hex_rect"
-fun brush_tile_rect{c:nat | c < 16}{r:nat | r <= 3609}(ox: float, c: int(c), r: int(r)):<> Rect = "ext#ui_brush_tile_rect"
+fun brush_tile_rect{i:nat | i <= 3609}(ox: float, i: int(i)):<> Rect = "ext#ui_brush_tile_rect"
 fun toggle_rect(win_w: float):<> Rect = "ext#ui_toggle_rect"
 // Daire dilimi i'nin kose noktasi (20 dilim, 21 kose: i = 20 ilk koseyi kapatir).
 fun circle_vertex{i:nat | i <= 20}(
