@@ -1,6 +1,7 @@
 // src/canvas/dab_pure.dats
 // SAF (M008): dab cizim karari ve komutu (canvas/dab_pure.sats). Etki kaniti ve GL yoktur; float islem sirasi eski
-// gl_surface.dats ifadeleriyle aynidir (tests/canvas altin GL izi bayt bayt ayni).
+// gl_surface.dats ifadeleriyle aynidir, tek istisna glRotatef acisi (dab_angle_deg: 360 derece moduna indirgeme,
+// 2026-12-15 kullanici karari).
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
@@ -10,9 +11,12 @@ staload "canvas/layer_box.sats"
 staload "canvas/surface_target.sats"
 staload "draw_engine/brush_view.sats"
 staload "sys/nzfloat.sats"
+staload "sys/fmath.sats"
 staload "canvas/dab_pure.sats"
 
 fn f_add(a: float, b: float):<> float = g0float_add_float(a, b)
+
+fn f_sub(a: float, b: float):<> float = g0float_sub_float(a, b)
 
 fn f_mul(a: float, b: float):<> float = g0float_mul_float(a, b)
 
@@ -39,9 +43,26 @@ fn dab_fan(mode: DrawMode, d: Dab, radius: float, a_inner: float, a_outer: float
         outer = dab_rgba(mode, d.r, d.g, d.b, a_outer)
     }
 
+// glRotatef acisi: angle (radyan) 360 derece moduna KESIN indirgenmis derece; her angle icin sonlu ve (-360, 360) icinde.
+// q = angle / pi: sonlu angle icin sonlu (bolen > 1). h = |q| yarim tur sayisi, r = h - 2 floor(h / 2) = fmod(h, 2) KESIN:
+// h < 2 ise h * 0.5 <= 1 - 2^-24 (alt normalde yuvarlansa da) taban 0, r = h; h >= 2 ise h * 0.5 ve 2 k kesin
+// (k = floor(h / 2)), 2 k in [h / 2, h] (h in [2, 4): 2 k = 2; h >= 4: 2 k > h - 2 >= h / 2), h - 2 k Sterbenz ile kesin.
+// r <= 2 - 2^-23 -> r * 180 <= 360 - 2.2e-5, en yakin float 359.99997 < 360. Isaret q'nunkidir. angle NaN ya da +-inf:
+// r NaN (inf - inf), aci 0 (donme yok). CBMC: tests/proofs/kern_canvas.c p_dab_plan_gl.
+fn dab_angle_deg(angle: float):<> float = let
+    val q = nzf_div(angle, posf_lit(FL_3_14159265()))
+    val h = nzf_val(nnf_abs(q))
+    val r = f_sub(h, f_mul(2.0f, fm_floorf(f_mul(h, 0.5f))))
+    val deg = f_mul(r, 180.0f)
+in
+    if not(f_lt(deg, 360.0f)) then 0.0f
+    else if f_lt(q, 0.0f) then f_sub(0.0f, deg)
+    else deg
+end
+
 // Elips: aspect > 1 dikey eksen 1/aspect; (0.001, 1) araligi yatay eksen aspect; digerlerinde olcek yok.
 fn dab_xform(d: Dab):<> DabXform = let
-    val angle_deg = nzf_div(f_mul(d.angle, 180.0f), posf_lit(FL_3_14159265()))
+    val angle_deg = dab_angle_deg(d.angle)
     val rotate = angle_deg != 0.0f
     val aspect = d.aspect
     val @(tall, tall_aspect) = posf_gt_test(aspect, FL_1())

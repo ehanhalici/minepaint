@@ -26,6 +26,7 @@ typedef DabFan = @{
 }
 
 // Dab donusumu: glTranslatef(x, y, 0); rotate ise glRotatef(angle_deg, 0, 0, 1); scale ise glScalef(sx, sy, 1).
+// angle_deg her Dab icin sonlu ve (-360, 360) icinde (360 derece moduna kesin indirgeme; NaN / +-inf aci -> 0).
 typedef DabXform = @{
     x = float,
     y = float,

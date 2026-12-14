@@ -43,9 +43,9 @@ void p_calc_tile_bounds(void) {
    kern_dab.c), hedef her MpTarget. Kurucu etiketleri (bildirim sirasi): DabExtent DabFinite 0 / DabUnbounded 1;
    DrawMode DrawPaint 0 / DrawErase 1; DabVerdict DabRejected 0 / DabNoop 1 / DabDraw 2.
    (1) DabDraw -> glTranslatef(x, y) sonlu, |x|, |y| <= 2^32 (her Dab: tile siniri NaN/sonsuz konumu reddeder);
-   (2) DabDraw ve |angle| <= 1e36 -> glRotatef aci (derece) sonlu [SINIR: aci 1e36; tipte degil. Sinirsiz sonlu aci
-       YANLIS: angle = 3e38 -> angle * 180 = +inf (angle_deg +inf); motor acisi hesaplanmis ayar ciktisidir
-       (elliptical_dab_angle egrisi), aralik siniri mapping'te BEKLIYOR];
+   (2) her Dab (sinirsiz: her float aci, +-inf ve NaN dahil) -> glRotatef aci (derece) sonlu ve -360 < angle_deg < 360
+       (dab_angle_deg: 360 derece moduna kesin indirgeme); aci NaN ya da +-inf ise angle_deg = 0 ve rotate yanlis
+       (glRotatef cagrilmaz); sonlu acida angle_deg = 0 <-> rotate yanlis;
    (3) r, g, b, opaque in [0, 1] (NaN degil) -> iki yelpazenin ic/dis glColor4f bilesenleri [0, 1], NaN degil (iki kip). */
 typedef R_canvas_dab_pure__x__extent dab_t;          /* Dab */
 typedef R_canvas_dab_pure__layer__mode target_t;     /* MpTarget */
@@ -72,9 +72,11 @@ void p_dab_plan_gl(void) {
     MP_CHECK(f_finite(x) && f_finite(y), "DabDraw: glTranslatef konumu sonlu");
     MP_CHECK(x >= -4294967296.0f && x <= 4294967296.0f && y >= -4294967296.0f && y <= 4294967296.0f,
              "DabDraw: |x|, |y| <= 2^32");
-    if (d.atslab__angle >= -1e36f && d.atslab__angle <= 1e36f)
-      MP_CHECK(f_finite(p.atslab__cmd.atslab__xform.atslab__angle_deg), "DabDraw, |angle| <= 1e36: angle_deg sonlu");
   }
+  float deg = p.atslab__cmd.atslab__xform.atslab__angle_deg;
+  MP_CHECK(deg > -360.0f && deg < 360.0f, "angle_deg sonlu, (-360, 360)");
+  MP_CHECK(p.atslab__cmd.atslab__xform.atslab__rotate == (deg != 0.0f), "rotate <-> angle_deg != 0");
+  if (!f_finite(d.atslab__angle)) MP_CHECK(deg == 0.0f, "NaN / +-inf aci -> angle_deg 0 (donme yok)");
   if (UNIT01(d.atslab__r) && UNIT01(d.atslab__g) && UNIT01(d.atslab__b) && UNIT01(d.atslab__opaque)) {
     MP_CHECK(rgba01(p.atslab__cmd.atslab__hard_fan.atslab__inner) && rgba01(p.atslab__cmd.atslab__hard_fan.atslab__outer),
              "sert yelpaze glColor4f [0, 1]");

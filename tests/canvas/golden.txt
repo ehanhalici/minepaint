@@ -29,7 +29,7 @@
 # erken dolar; glGenTextures toplami 4101 ayni); aciklanamayan blok yok. Bosaltmada kalan kayit 3 -> 2: izden vurus basina
 # talep sayilariyla defter yeniden oynatildi, kalanlar iki izde de tam tutar ([2752, 3700, 7353] ve [5064, 7800]).
 lines 6651523
-sha256 a6696c60272f788d34364fe9543d8ef6315363a32777b0eac425a08b0cad7e1c
+sha256 789496c96e8542ecbcca9cd5e2987f232d6edd1afff24619da7887b6b2852cee
 # 2026-12-13 (kullanici onayli): libm yerine dogru yuvarlanmis sys/fmath (CORE-MATH expf/logf/powf, MPFR ile denetli) ve
 # gercek sin/cos degerinin dogru yuvarlamasi olan aci tablolari; her degisen deger MPFR ile yeni degere esit (eskisi glibc).
 # 2026-12-13: stroke durumu artik ilerler (libmypaint update_states: stroke += norm_dist*exp(-stroke_duration_log), 1+holdtime'da sarar). Onceden 1.0'da donuyordu; opaklik/yaricap stroke girdili fircalar (spray, hard_sting, sewing, leaves, spaced-blot, Dirty_Noise, 4H_pencil) hic cizmiyordu. Vurus stroke=0'dan baslar (hold'lu fircalar 0->1 incelir). Degisen her iz bu fircalarin duzelmesi.
@@ -42,3 +42,7 @@ sha256 a6696c60272f788d34364fe9543d8ef6315363a32777b0eac425a08b0cad7e1c
 # isaret dizisi ayni, her blokta GL cagri ADI dizisi ayni (cagri sayisi degismedi); 2337 blokta yalniz arguman farki:
 # glVertex2f 362378 (en cok 0.251), glColor4f 51589 (en cok 2.2e-5), glTranslatef 1812 (1.44), glScalef 350 (0.027),
 # glRotatef 345 (0.0029). Doku/FBO/blend cagrilari ayni.
+# 2026-12-15 (kullanici karari): dab acisi 360 derece moduna kesin indirgenir (canvas/dab_pure.dats dab_angle_deg; glRotatef
+# acisi her Dab icin sonlu, (-360, 360)). Denetim: satir sayisi ayni; yalniz glRotatef'in ilk argumani degisti (53439 satirin
+# 53416'si; diger argumanlar ve baska hicbir satir degismedi). Her degisen deger eskisinden 360 k (k -14..42) ve en cok
+# 0.0016 derece farkli (eski buyuk derecenin yuvarlamasi): ornek 5156.62 -> 116.62, 2578.31 -> 58.31, -5156.62 -> -116.62.
