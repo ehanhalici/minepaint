@@ -24,7 +24,8 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
   `eval_segment`'i ispatlanabilir t-bicimine (t = (x - x0) / (x1 - x0) kirpilmis, y0 + t (y1 - y0)) cevirmek denendi
   (2026-12-14): libmypaint'e esit deger 414314 -> 378870, ncr exact-disi bolum 99 -> 131; mevcut formul libmypaint'in
   formuluyle ayni oldugu icin birakildi (catmull madde 2 kullanici karariyla yapilmiyor).
-- `x11.xi2_devices`, `x11.xi2_label`: XI2 aygit taramasi, etiket tamponu NUL'u, listenin tek kez birakilmasi (CBMC bellek asimi).
+- `x11.xi2_devices`: XI2 aygit taramasi ve listenin tek kez birakilmasi (CBMC bellek asimi; adim lemmalari da bitmedi); testle
+  sinanan (scripts/xi2_tests.sh, 70 iddia). Etiket tamponu (strncpy + NUL) kanitli: `x11.xi2_label`, `x11.xi2_label_long`.
 - `x11.xi2_raw` uctan uca yalniz `mask_len` 0 ve 1 (maske NULL dahil); genel `mask_len` (2 .. 262140) adim lemmalariyla
   (`x11.xi2_mask_*`), lemmalari zincirleyen tumevarim el argumanidir (tests/proofs/x11_axis_step.c).
 - `app_drive`'in canliligi ve kullanici cikinca durmasi: ilkesel olarak tipte ifade edilemez (SKILL.md "Hala guvenilen",

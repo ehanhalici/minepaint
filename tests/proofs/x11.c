@@ -224,10 +224,7 @@ static void *new_display(void) {
    tablosu; 32 kayitli ret raporu; rej_n = rej_prev_n = 0). Tablo ve rapor icerigi belirlenimsizdir (yalniz tarama
    kimligi 127'nin yuvasi okunmadan once yazilir). 128 yinelemeli temizleme dongusu burada
    atlanir. BEKLIYOR: bu giris ISPATLANMADI ve kosulmaz (proofs.list x11.xi2_devices). */
-void p_xi2_devices(void) {
-  g_force_ok = 1;
-  g_nodev = 0;
-  void *d = new_display();
+static void init_state(postiats_tyrec_4 *stp) {
   postiats_tyrec_4 st;
   char *label = malloc(128);
   __CPROVER_assume(label != NULL);
@@ -243,10 +240,36 @@ void p_xi2_devices(void) {
   st.atslab__rej_prev_n = 0;
   st.atslab__rej_prev_over = 0;
   st.atslab__rej_same = 1;
+  *stp = st;
+}
+
+void p_xi2_devices(void) {
+  g_force_ok = 1;
+  g_nodev = 0;
+  void *d = new_display();
+  postiats_tyrec_4 st;
+  init_state(&st);
   int n = 0;
   XIDeviceInfo *raw = XIQueryDevice(d, XIAllDevices, &n);
   if (raw != NULL) L_x11_xi2__xi2_inspect_device_list(d, &st, raw, n);
   MP_CHECK(g_live == NULL && g_frees == (raw != NULL), "XIQueryDevice listesi tam bir kez birakildi (sizinti ve cift birakma yok)");
+  MP_END();
+}
+
+/* Etiket kopyalama (xi2_label_is_pressure; aygit taramasindan ayri, x11.xi2_label / x11.xi2_label_long): atom adi
+   (XGetAtomName modeli: ATOM_MAX baytlik nesne, ilk NUL herhangi bir yerde) 128 baytlik etiket tamponuna strncpy ile
+   kopyalanir (en cok 128 bayt: tampon icinde), text_seal son bayta NUL koyar (ATOM_MAX >= 129: ad tampondan uzun,
+   strncpy NUL koymaz), strcasestr NUL'a kadar tampon icinde okur (modelin MP_CHECK'leri), ad XFree ile tam bir kez
+   birakilir (CBMC --memory-leak-check / cift birakma). */
+void p_xi2_label(void) {
+  void *d = new_display();
+  postiats_tyrec_4 st;
+  init_state(&st);
+  unsigned long atom = nondet_ulong();
+  int did = nondet_int();
+  (void)L_x11_xi2__xi2_label_is_pressure(d, &st, atom, did);
+  MP_CHECK(((char *)st.atslab__label)[127] == 0, "etiket tamponu muhurlu: son bayt NUL");
+  free(st.atslab__label); free(st.atslab__devs); free(st.atslab__rejs); free(d);
   MP_END();
 }
 
