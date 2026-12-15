@@ -538,50 +538,58 @@ in
     dabs_needed(fm_hypotf(dx, dy), actual_rad, base_radius, dt, calc_dab_rates(b, bs))
 end
 
-fn in_set(arr: &(@[float][MAPPING_INPUTS]), id: InputId, v: float):<!wrt> void = let
-    val j = input_ix(id)
-in
-    arr[j] := v
-end
+// Notr girdi tablosu (toplam): aygitin ya da motorun sinyal vermedigi girdinin libmypaint anlamindaki degeri. Egim yok =
+// kalem dik: tilt_declination 90, declination x/y 90, ascension 0 (libmypaint stroke_to, xtilt = ytilt = 0); govde donmesi
+// yok: barrel_rotation 0. Yon girdileri (direction, direction_angle, attack_angle) motorun hesaplamadigi girdilerdir
+// (kabul edilmis eksik E4; scripts/check_settings.py INPUT_GAPS): 0. Cercevede hesaplanan girdiler (basinc, rastgele,
+// vurus, hiz, custom, izgara, zoom, yaricap) bu tabloyu kullanmaz; degerleri vurus baslangicindaki (durum 0) degerdir.
+fn input_neutral(id: InputId):<> float =
+    case+ id of
+    | InPressure() => 0.0f
+    | InRandom() => 0.0f
+    | InStroke() => 0.0f
+    | InDirection() => 0.0f
+    | InTiltDeclination() => 90.0f
+    | InTiltAscension() => 0.0f
+    | InSpeed1() => 0.0f
+    | InSpeed2() => 0.0f
+    | InCustom() => 0.0f
+    | InDirectionAngle() => 0.0f
+    | InAttackAngle() => 0.0f
+    | InTiltDeclinationX() => 90.0f
+    | InTiltDeclinationY() => 90.0f
+    | InGridmapX() => 0.0f
+    | InGridmapY() => 0.0f
+    | InViewzoom() => 0.0f
+    | InBrushRadius() => 0.0f
+    | InBarrelRotation() => 0.0f
 
-fn populate_input_buffer(
-    b: BIx,
-    in_p: &(@[float][MAPPING_INPUTS]),
-    cur_p: float,
-    viewzoom: float,
-    base_radius_log: float,
-    bs: &BrushRec
-):<!wrt> void = let
+fn input_frame(b: BIx, cur_p: float, viewzoom: float, base_radius_log: float, bs: &BrushRec):<!wrt> InputFrame = let
     val gain = fm_expf(base_of(b, SetPressureGainLog(), bs))
     val gscale = fm_expf(val_of(b, SetGridmapScale(), bs))
-    val () = in_set(in_p, InPressure(), f_mul(cur_p, gain))
-    val () =
-        in_set(in_p, InRandom(), double2float_round(rng_double_next(rng_of(b), bs.g_rngs)))
-    val () = in_set(in_p, InStroke(), st_get(b, StStroke(), bs))
-    val () = in_set(
-        in_p,
-        InSpeed1(),
-        speed_input(base_of(b, SetSpeed1Gamma(), bs), st_get(b, StNormSpeed1Slow(), bs))
-    )
-    val () = in_set(
-        in_p,
-        InSpeed2(),
-        speed_input(base_of(b, SetSpeed2Gamma(), bs), st_get(b, StNormSpeed2Slow(), bs))
-    )
-    val () = in_set(
-        in_p,
-        InGridmapX(),
-        grid_coord(st_get(b, StActualX(), bs), gscale, val_of(b, SetGridmapScaleX(), bs))
-    )
-    val () = in_set(
-        in_p,
-        InGridmapY(),
-        grid_coord(st_get(b, StActualY(), bs), gscale, val_of(b, SetGridmapScaleY(), bs))
-    )
-    // viewzoom_input zoom'u kendisi 0.01'e oturtur (eskiden burada da yapilan ayni kirpma idempotentti).
-    val () = in_set(in_p, InViewzoom(), viewzoom_input(base_radius_log, viewzoom))
+    val rnd = double2float_round(rng_double_next(rng_of(b), bs.g_rngs))
 in
-    in_set(in_p, InBrushRadius(), base_radius_log)
+    @{
+        pressure = f_mul(cur_p, gain),
+        random = rnd,
+        stroke = st_get(b, StStroke(), bs),
+        direction = input_neutral(InDirection()),
+        tiltdeclination = input_neutral(InTiltDeclination()),
+        tiltascension = input_neutral(InTiltAscension()),
+        speed1 = speed_input(base_of(b, SetSpeed1Gamma(), bs), st_get(b, StNormSpeed1Slow(), bs)),
+        speed2 = speed_input(base_of(b, SetSpeed2Gamma(), bs), st_get(b, StNormSpeed2Slow(), bs)),
+        custom = st_get(b, StCustomInput(), bs),
+        directionangle = input_neutral(InDirectionAngle()),
+        attackangle = input_neutral(InAttackAngle()),
+        tiltdeclinationx = input_neutral(InTiltDeclinationX()),
+        tiltdeclinationy = input_neutral(InTiltDeclinationY()),
+        gridmapx = grid_coord(st_get(b, StActualX(), bs), gscale, val_of(b, SetGridmapScaleX(), bs)),
+        gridmapy = grid_coord(st_get(b, StActualY(), bs), gscale, val_of(b, SetGridmapScaleY(), bs)),
+        // viewzoom_input zoom'u kendisi 0.01'e oturtur.
+        viewzoom = viewzoom_input(base_radius_log, viewzoom),
+        brushradius = base_radius_log,
+        barrelrotation = input_neutral(InBarrelRotation())
+    }
 end
 
 fun eval_mapping_slot
@@ -661,12 +669,26 @@ in
     @(cur_x, cur_y, cur_p)
 end
 
-fn eval_step_inputs(b: BIx, cur_p: float, viewzoom: float, bs: &BrushRec):<!wrt> void = let
-    val base_radius_log = base_of(b, SetRadiusLogarithmic(), bs)
-    var inbuf = @[float][MAPPING_INPUTS] (0.0f)
-    val () = populate_input_buffer(b, inbuf, cur_p, viewzoom, base_radius_log, bs)
+// libmypaint: STATE(CUSTOM_INPUT) += (SETTING(CUSTOM_INPUT) - STATE(CUSTOM_INPUT)) * (1 - exp_decay(
+// SETTING(CUSTOM_INPUT_SLOWNESS), 0.1)); hesaplanmis ayarlardan SONRA (custom girdisi bir sonraki adimda okunur). Durum
+// vurus baslangicinda 0'dir (restart_stroke clear_states).
+fn custom_input_follow(b: BIx, bs: &BrushRec):<!wrt> void = let
+    val fac = f_sub(1.0f, engine_exp_decay(val_of(b, SetCustomInputSlowness(), bs), 0.1f))
 in
-    eval_mappings(b, inbuf, bs)
+    st_set(b, StCustomInput(), follow(st_get(b, StCustomInput(), bs), val_of(b, SetCustomInput(), bs), fac), bs)
+end
+
+fn eval_step_inputs(b: BIx, cur_p: float, viewzoom: float, bs: &BrushRec):<!wrt> void = let
+    val f = input_frame(b, cur_p, viewzoom, base_of(b, SetRadiusLogarithmic(), bs), bs)
+    // Dizi sirasi input_id.sats kurucu sirasidir (input_ix; scripts/check_settings.py S006).
+    var inbuf = @[float][MAPPING_INPUTS](
+        f.pressure, f.random, f.stroke, f.direction, f.tiltdeclination, f.tiltascension, f.speed1, f.speed2, f.custom,
+        f.directionangle, f.attackangle, f.tiltdeclinationx, f.tiltdeclinationy, f.gridmapx, f.gridmapy, f.viewzoom,
+        f.brushradius, f.barrelrotation
+    )
+    val () = eval_mappings(b, inbuf, bs)
+in
+    custom_input_follow(b, bs)
 end
 
 // Dab oranlarini durum alanlarina kopyalar; kaynak: hesaplanmis degerler (mirror) ya da taban degerler (seed).

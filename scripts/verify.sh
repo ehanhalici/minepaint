@@ -96,6 +96,10 @@ fi
 # G27 negatif tip testleri + G13/G20 calisma zamani durma testleri.
 run_gate "log satiri envanteri (scripts/check_log_inventory.py)" python3 scripts/check_log_inventory.py
 run_gate "ispat kapsami (scripts/check_proof_coverage.py)" python3 scripts/check_proof_coverage.py
+# Ayar/girdi destek tablosu (T8): katalogun kurdugu her ayar motorca okunur ya da gerekceli kabul edilmis eksiktir,
+# kaydiricilarin ayari okunur (PİGMENT bekleyen karar), girdi cercevesi input_id.sats ile ayni sirada.
+run_gate "ayar destek kapisi (scripts/check_settings.py)" python3 scripts/check_settings.py
+run_gate "ayar destek kapisi oz-sinamasi" python3 scripts/check_settings.py --selftest
 run_gate "ispat kapsami oz-sinamasi" python3 scripts/check_proof_coverage.py --selftest
 run_gate "sayac tablosu (scripts/check_counters.py; sayac yalniz iner)" python3 scripts/check_counters.py "${STRICT_FLAG[@]}"
 run_gate "negatif testler (scripts/negative_tests.sh)" bash scripts/negative_tests.sh

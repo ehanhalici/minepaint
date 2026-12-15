@@ -25,10 +25,10 @@
 #  I  gecersiz girdi (e1n, e2i): libmypaint sonlu olmayan ya da |x|,|y| > 1e10 koordinati (0, 0), basinc 0, zoom 0
 #     yapar ve oraya cizer; bizim motor NaN/sonsuzu duruma yayar (ilk gecersiz ornekte dab sayilari ayrilir).
 #  U  bizim motorun uygulamadigi, fircada etkin ayar/girdi (rapor feat alani): offset_* (offset_by_random haric),
-#     smudge*, change_color_*, restore_color, eraser, lock_alpha, colorize, posterize*, snap_to_pixel, custom_input*,
+#     smudge*, change_color_*, restore_color, eraser, lock_alpha, colorize, posterize*, snap_to_pixel,
 #     direction_filter, stroke_threshold, elliptical_dab_ratio > 1 (libmypaint dab sayimini elips uzakligiyla yapar),
-#     girdiler direction/direction_angle/attack_angle/tilt_*/custom/barrel_rotation (bizde hep 0; libmypaint egimsiz
-#     kalemde tilt_declination 90).
+#     girdiler direction/direction_angle/attack_angle (bizde 0; kabul edilmis eksik E4, scripts/check_settings.py).
+#     Egim (tilt_*), barrel_rotation ve custom girdisi 2026-12-15'ten beri uygulanir (asagidaki not).
 #  R  uretec: bizim tohum 1 (draw_engine/rng.dats RNG_SEED), libmypaint 1000 (rng_double_new(1000)); cekme sirasi da
 #     farkli (bizde random girdisi her update_states'te, libmypaint'te dab basina ve yeniden baslatmada bir).
 #     offset_by_random, radius_by_random ve tracking_noise (bizde yok), in:random.
@@ -55,6 +55,14 @@
 #     sinanmadi (notrleme kosusu C'yi kaldiramaz).
 # Tablo satirlari: `missing <cname>` bizim ayar 1.6.1'de yok; `defaults <cname>` libmypaint varsayilani farkli.
 #
+# Yeniden uretim 2026-12-15 (T8, girdi cercevesi): egimsiz kalemin notr girdileri (tilt_declination/x/y 90, ascension 0,
+# barrel_rotation 0; eskiden 0) ve custom girdisi (custom_input / custom_input_slowness durumu; eskiden hep 0) motorda;
+# refdiff.c bunlari uygulanmis sayar (inp_impl, impl). Denetim: neu/ncr satirlarinin HICBIRI degismedi (bu girdiler artik
+# notrlenmeden iki motor ayni: anchor sonrasi libmypaint egim durumu 90'a oturur); satir kumesi ayni (495). Degisen yalniz
+# ref satirlari: 0.0.8B_Pencil#1 alti bolumde ilk fark konumu ileri kaydi (s70 3:17 -> 3:21 ...; firca tilt_declination ile
+# yaricap/opaklik okur, smudge/offset U ile zaten diverge), 0.3.Round#1 s70 ilk fark 3:44 -> 3:26 ve e1 ulp -> diverge
+# (custom/tilt egrili elips orani); sebep kodunda U dusenler (1.3.rounded e1n/e2i, 4.2.P._Shade 8 bolum) custom_input
+# ayarlari artik uygulandigi icin. `?` satirlar (--print) once oldugu gibi elle C.
 missing softness
 ncr:startup/s200raw diverge 0 1:7:count S
 ncr:startup/s60 ulp 228 3:0:radius C
@@ -352,14 +360,14 @@ ref:startup/e1n diverge 0 3:0:count I
 ref:startup/e2 ulp 2 3:0:radius C
 ref:startup/e2i diverge 0 3:0:count I
 ref:startup/e3 ulp 1 3:0:radius C
-ref:0.0.8B_Pencil#1/s70 diverge 0 3:17:count CUR
-ref:0.0.8B_Pencil#1/e0 diverge 0 3:1615:count CUR
-ref:0.0.8B_Pencil#1/e1 diverge 0 3:1:count CUR
+ref:0.0.8B_Pencil#1/s70 diverge 0 3:21:count CUR
+ref:0.0.8B_Pencil#1/e0 diverge 0 3:1953:count CUR
+ref:0.0.8B_Pencil#1/e1 diverge 0 3:2:count CUR
 ref:0.0.8B_Pencil#1/e1n diverge 0 3:0:count IUR
-ref:0.0.8B_Pencil#1/e2 diverge 0 3:37:count CUR
+ref:0.0.8B_Pencil#1/e2 diverge 0 3:44:count CUR
 ref:0.0.8B_Pencil#1/e2i diverge 0 3:0:count IUR
-ref:0.0.8B_Pencil#1/e3 diverge 0 3:23:count CUR
-ref:0.0.8B_Pencil#1/e4 diverge 0 4:581:count CUR
+ref:0.0.8B_Pencil#1/e3 diverge 0 3:28:count CUR
+ref:0.0.8B_Pencil#1/e4 diverge 0 4:703:count CUR
 ref:0.1.Flat2#1/s70 diverge 0 3:0:x MPUR
 ref:0.1.Flat2#1/e0 diverge 0 3:10439:count MPUR
 ref:0.1.Flat2#1/e1 diverge 0 3:8:count PUR
@@ -375,9 +383,9 @@ ref:0.2.HalfToneCMY#1/e2 ulp 5436954 3:0:x UR
 ref:0.2.HalfToneCMY#1/e2i diverge 0 3:0:count IUR
 ref:0.2.HalfToneCMY#1/e3 ulp 2292748 3:0:x UR
 ref:0.2.HalfToneCMY#1/e4 ulp 2194182080 4:0:x UR
-ref:0.3.Round#1/s70 diverge 0 3:44:count CUR
+ref:0.3.Round#1/s70 diverge 0 3:26:count CUR
 ref:0.3.Round#1/e0 diverge 0 3:4371:count CUR
-ref:0.3.Round#1/e1 ulp 22802678 3:0:x CUR
+ref:0.3.Round#1/e1 diverge 0 3:3:count CUR
 ref:0.3.Round#1/e1n diverge 0 3:0:count IUR
 ref:0.3.Round#1/e2 diverge 0 3:99:count CUR
 ref:0.3.Round#1/e2i diverge 0 3:0:count IUR
@@ -406,8 +414,8 @@ ref:1.2.dry_brush/e2 ulp 4763708 3:0:x PR
 ref:1.2.dry_brush/e2i diverge 0 3:1:count IR
 ref:1.2.dry_brush/e3 ulp 495163 3:0:x PR
 ref:1.2.dry_brush/e4 diverge 0 4:106:count PR
-ref:1.3.rounded/e1n diverge 0 3:0:count IU
-ref:1.3.rounded/e2i diverge 0 3:0:count IU
+ref:1.3.rounded/e1n diverge 0 3:0:count I
+ref:1.3.rounded/e2i diverge 0 3:0:count I
 ref:2.0.rough/s70 ulp 92 3:0:opaque C
 ref:2.0.rough/e0 ulp 3 3:0:radius CX
 ref:2.0.rough/e1n diverge 0 3:0:count I
@@ -452,14 +460,14 @@ ref:4.1.2B_pencil/e2 ulp 312839 3:0:x R
 ref:4.1.2B_pencil/e2i diverge 0 3:0:count IR
 ref:4.1.2B_pencil/e3 ulp 294556 3:0:x R
 ref:4.1.2B_pencil/e4 ulp 2125656048 4:0:x R
-ref:4.2.P._Shade/s70 ulp 1283485 3:0:x CUR
-ref:4.2.P._Shade/e0 ulp 2188209586 3:0:x CUR
-ref:4.2.P._Shade/e1 ulp 6 3:0:x UR
-ref:4.2.P._Shade/e1n diverge 0 3:0:count IUR
-ref:4.2.P._Shade/e2 ulp 463585 3:0:x UR
-ref:4.2.P._Shade/e2i diverge 0 3:1:count IUR
-ref:4.2.P._Shade/e3 ulp 4294967295 3:0:x UR
-ref:4.2.P._Shade/e4 ulp 2178572483 4:0:opaque CUR
+ref:4.2.P._Shade/s70 ulp 1283485 3:0:x CR
+ref:4.2.P._Shade/e0 ulp 2188209586 3:0:x CR
+ref:4.2.P._Shade/e1 ulp 6 3:0:x R
+ref:4.2.P._Shade/e1n diverge 0 3:0:count IR
+ref:4.2.P._Shade/e2 ulp 463585 3:0:x R
+ref:4.2.P._Shade/e2i diverge 0 3:1:count IR
+ref:4.2.P._Shade/e3 ulp 4294967295 3:0:x R
+ref:4.2.P._Shade/e4 ulp 2178572483 4:0:opaque CR
 ref:4.3.Sketch_1/s70 ulp 2111376592 3:0:x MUR
 ref:4.3.Sketch_1/e0 ulp 2111376592 3:0:radius MXUR
 ref:4.3.Sketch_1/e1 ulp 11118026 3:0:radius UR
@@ -550,4 +558,4 @@ ref:7.3.ink_slow_s/e2 ulp 3556000 3:1:angle U
 ref:7.3.ink_slow_s/e2i diverge 0 3:0:count IU
 ref:7.3.ink_slow_s/e3 ulp 4294967295 3:1:angle U
 ref:7.3.ink_slow_s/e4 ulp 4058552 4:1:angle U
-# total ours=1229386 ref=1467762 same=359846 segs=699 truncated=0 ref_overflow=0
+# total ours=1233000 ref=1467762 same=359846 segs=699 truncated=0 ref_overflow=0

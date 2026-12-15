@@ -2,8 +2,8 @@
 # Uretim: refactor oncesi agac (HEAD 1aa5340; motor dab'i kendisi cizerken, draw_dab_on saplamasiyla) ayni senaryo;
 # saf adim arayuzu + kaydedici surucu ile bayt bayt aynidir (405765 dab). Degistirmek motorun float davranisini
 # degistirmek demektir: gerekce ister.
-lines 390245
-sha256 4538d9d253535e018c495a0ad07b652e4edbfce256768ee7d4cfe4b058e0667d
+lines 393822
+sha256 59d4ed2b462a257055a464ec43448a1171a69c3ce7dcf1542d60f6ee7eec6b75
 # 2026-12-13 (kullanici onayli): libm yerine dogru yuvarlanmis sys/fmath (CORE-MATH expf/logf/powf, MPFR ile denetli) ve
 # gercek sin/cos degerinin dogru yuvarlamasi olan aci tablolari; her degisen deger MPFR ile yeni degere esit (eskisi glibc).
 # 2026-12-13: stroke durumu artik ilerler (libmypaint update_states: stroke += norm_dist*exp(-stroke_duration_log), 1+holdtime'da sarar). Onceden 1.0'da donuyordu; opaklik/yaricap stroke girdili fircalar (spray, hard_sting, sewing, leaves, spaced-blot, Dirty_Noise, 4H_pencil) hic cizmiyordu. Vurus stroke=0'dan baslar (hold'lu fircalar 0->1 incelir). Degisen her iz bu fircalarin duzelmesi.
@@ -19,3 +19,15 @@ sha256 4538d9d253535e018c495a0ad07b652e4edbfce256768ee7d4cfe4b058e0667d
 # farki (aralik ici, en cok 1.53e-5 mutlak) ve 48450'sinde egri ucu disi (uzatma yerine uc deger, en cok 30.5 mutlak; cogu
 # hiz egrileri [0, 4] disinda). Dab 387095 -> 386497 (161 blokta sayi farkli, hepsi uc kirpmasindan; yalniz yuvarlama farki
 # dab sayisini degistirmez). Alan farki x, y, radius, opaque, hardness, aspect, angle; renk (r, g, b) hic degismedi.
+# 2026-12-15 (T8, girdi cercevesi): egimsiz kalemin notr girdileri (tilt_declination/x/y 90, ascension 0, barrel 0;
+# eskiden tampon 0'la doluyordu) ve custom girdisi (StCustomInput durumu, libmypaint custom_input/custom_input_slowness
+# izleme; eskiden hep 0). Denetim (onceki altin 4538d9d2.., `apply g i` bolumleri karsilastirildi): baslangic fircasi
+# ve egim/custom egrisi okumayan, uretec kullanmayan her firca (2.0 rough, 2.3 pen, 5.0-5.3, 7.0-7.3) bit bit ayni.
+# Degisen: egim/custom egrili 0.0 8B_Pencil#1 (dab 16785 -> 20297; radius, opaque, hardness, x, y, kip), 0.1 Flat2#1
+# (108593 -> 108638), 0.3 Round#1 (46906 -> 46926); egrisi olup izi ayni kalanlar 0.2 HalfToneCMY#1 ve 1.3 rounded
+# (egri bu senaryoda notr degerde ayni sonucu verir). Geri kalan degisen bolumler (1.0 pencil, 1.1 charcoal,
+# 1.2 dry_brush, 2.1 4H_pencil, 2.2 2B_pencil, 4.0-4.3, 6.0-6.3) uretec akisi kaymasidir: firca yuvasinin uretec akisi
+# fircalar arasinda surer ve 8B_Pencil#1'in fazladan dab'lari sonraki cekimleri kaydirir; bu bolumlerde dab sayisi ayni,
+# degisen alanlar yalniz x, y (offset_by_random) ya da angle (elliptical_dab_angle <- random), hepsi uretec okuyan
+# fircalar (4.2 P._Shade'in custom_input_slowness'i custom_input taban 0 iken etkisizdir; fark x, y). Satir 390245 ->
+# 393822, dab 386497 -> 390074.

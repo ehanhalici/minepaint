@@ -28,8 +28,8 @@
 # al/yinele yama takaslari, render tile dortgenleri), 67 blok eski - silme (hepsi fill_layer icinde; katman MAX_TILES'a daha
 # erken dolar; glGenTextures toplami 4101 ayni); aciklanamayan blok yok. Bosaltmada kalan kayit 3 -> 2: izden vurus basina
 # talep sayilariyla defter yeniden oynatildi, kalanlar iki izde de tam tutar ([2752, 3700, 7353] ve [5064, 7800]).
-lines 6685345
-sha256 23270e94beb82fcb66a71c55506cecd4d161a3108899e02a223c527b04aa9580
+lines 6706360
+sha256 d926a7e958470f1fa35e6bdb381b84fbc3360e1759f1129b3ca82183897c4d9d
 # 2026-12-13 (kullanici onayli): libm yerine dogru yuvarlanmis sys/fmath (CORE-MATH expf/logf/powf, MPFR ile denetli) ve
 # gercek sin/cos degerinin dogru yuvarlamasi olan aci tablolari; her degisen deger MPFR ile yeni degere esit (eskisi glibc).
 # 2026-12-13: stroke durumu artik ilerler (libmypaint update_states: stroke += norm_dist*exp(-stroke_duration_log), 1+holdtime'da sarar). Onceden 1.0'da donuyordu; opaklik/yaricap stroke girdili fircalar (spray, hard_sting, sewing, leaves, spaced-blot, Dirty_Noise, 4H_pencil) hic cizmiyordu. Vurus stroke=0'dan baslar (hold'lu fircalar 0->1 incelir). Degisen her iz bu fircalarin duzelmesi.
@@ -65,3 +65,12 @@ sha256 23270e94beb82fcb66a71c55506cecd4d161a3108899e02a223c527b04aa9580
 # `glBlendFunc 770 771` -> `glBlendFunc 1 771` satiri (oncesi `glEnable 3042`, sonrasi `glColor4f 1 1 1 1`; 33
 # render'dan karosuz ilki bu satiri yazmaz). Baska fark yok. seam_render artik karo dortgeninin karisim durumunu da
 # iddia eder (GL_BLEND acik, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); iz cikti satiri eklemez.
+# 2026-12-15 (T8, girdi cercevesi: egim notr degerleri 90 ve custom girdisi; tests/engine/golden.txt notu). Denetim
+# (onceki altin 23270e94.., `# catalog`, `# edge`, `# fill`, `# seam`, `# tick` bolumleri karsilastirildi; 285 bolum,
+# anahtarlar ayni): dab cizimi degisen bolumler yalniz egim/custom egrili fircalar (catalog 0 0 8B_Pencil#1: 1421 -> 1720
+# dab-karo cizimi; 0 1 Flat2#1: 9432 -> 9451; 7 17 Airbrush_a (custom -> yaricap): dab sayisi ayni, yelpaze koseleri
+# farkli) ve uretec akisi kayan fircalar (1 0 pencil, 1 1 charcoal, 2 1 4H_pencil: titresimle bir iki dab baska karoya
+# duser; 4 0, 4 1: glTranslatef; 6 0, 6 1: glRotatef). Diger her bolumde (2 0, 5 0, 5 1, 7 0, 7 1, edge, fill, tum
+# tick'ler) farkli satirlar YALNIZ gecmis atlasi yuvalaridir: glCopyTexSubImage2D'nin atlas tarafindaki konum cifti
+# (hedef x/y ya da geri yuklemede kaynak x/y) ve fill'de atlas dokusu/FBO baglamalari; onceki vuruslar farkli sayida
+# blok ayirdigi icin yuva sayaci kayar. Satir 6685345 -> 6706360.

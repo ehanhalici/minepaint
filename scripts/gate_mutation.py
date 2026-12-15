@@ -40,7 +40,7 @@ from collections import Counter
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 COPY_ITEMS = ("src", "scripts", "tests", "cmake", "CMakeLists.txt")
-ID_RE = re.compile(r"^(?:PX\d+|[RGMBTECK]\d+[a-z]?)$")
+ID_RE = re.compile(r"^(?:PX\d+|[RGMBTECKS]\d+[a-z]?)$")
 
 # kapi -> (komut, PATSHOME/clang gerekir mi, engelleyici mi)
 GATES = {
@@ -52,6 +52,7 @@ GATES = {
     "check_paranoid": (["python3", "scripts/check_paranoid.py", "--all"], True, False),
     "check_counters": (["python3", "scripts/check_counters.py", "--strict"], True, True),
     "check_proof_coverage": (["python3", "scripts/check_proof_coverage.py"], False, True),
+    "check_settings": (["python3", "scripts/check_settings.py"], False, True),
 }
 
 # Vaka: (kapi, kural, duzenlemeler, capa). Duzenleme: ("a", yol, metin) dosya sonuna satir(lar) ekler; ("r", yol, eski,
@@ -235,6 +236,21 @@ CASES = [
     ("check_counters", "C003", [("r", "scripts/counters.toml", "[sayac.main]\netki_cagrisi = 0\nkanitsiz_aritmetik = 0\ncast_airlock = 0\nolamaz_dali = 0\nbool_bayrak = 0\nyakit = 0", "[sayac.main]\netki_cagrisi = 0\nkanitsiz_aritmetik = 0\ncast_airlock = 0\nolamaz_dali = 0\nbool_bayrak = 0\nyakit = 2")],
      "main.yakit: taban HEAD'e gore buyudu 0 -> 2"),
     ("check_counters", "C004", [("a", U + "palette.dats", 'val zz_c004: int = "x"')], "C004 src/ui/palette.dats: patsopt"),
+    # ---------------------------------------------------------------- check_settings (ayar/girdi destek tablosu)
+    ("check_settings", "S001", [("r", "scripts/check_settings.py", '    "opaque": ("okunur", ""),',
+                                 '    "zz_s001": ("okunur", ""),\n    "opaque": ("okunur", ""),')],
+     "re:S001 scripts/check_settings.py:\\d+: tablo satiri zz_s001"),
+    ("check_settings", "S002", [("r", D + "brush.dats", "unitf_clamp(val_of(b, SetHardness(), bs))", "unitf_clamp(0.5f)")],
+     "re:S002 .*hardness tabloda okunur"),
+    ("check_settings", "S003", [("a", D + "brush.dats", "val zz_s003 = SetLockAlpha()")], None),
+    ("check_settings", "S004", [("r", "scripts/check_settings.py", '    "tracking_noise": ("eksik", "E8: izleme gurultusu yok"),',
+                                 '    "tracking_noise": ("yok", ""),')], "re:S004 src/brushes/.*tracking_noise"),
+    ("check_settings", "S005", [("r", U + "sidebar_state.dats", "SetSlowTracking(), @(FL_0(), FL_10())",
+                                 "SetLockAlpha(), @(FL_0(), FL_10())")], None),
+    ("check_settings", "S006", [("r", D + "brush.dats", "f.speed1, f.speed2,", "f.speed2, f.speed1,")],
+     "re:S006 src/draw_engine/brush.dats:\\d+: girdi dizisi"),
+    ("check_settings", "S007", [("r", "scripts/check_settings.py", '    "attackangle": "E4: vurus yonune bagli",\n', "")],
+     "re:S007 src/draw_engine/brush.dats:\\d+: notr girdi attackangle"),
     # ---------------------------------------------------------------- check_proof_coverage (tip/ispat koprusu)
     ("check_proof_coverage", "K001", [("r", "tests/proofs/proofs.list", "|g_posf_lit|", "|g_posf_lit_yok|")],
      "K001 tests/proofs/proofs.list: posf_lit"),

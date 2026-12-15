@@ -62,3 +62,21 @@ olur); asagidaki "testle sinanan" satirlar aralik iddiasi icindir.
 | tuval arka plani `glClearColor` | alti bg_* alani [0, 1] tumevarimi, yazicilar: ilk deger literal; `hsv_to_rgb` (`k.hsv_to_rgb`; girdiler unit_range denetimli, `k.bg_hsv_drag` ya da mevcut alan); `rgb_of_hex` (`k.bg_rgb_of_hex`); `rgb_to_hsv` (`k.rgb_to_hsv`). Yazici listesi kod okumasi (tests/proofs/ui_bg.c basligi) |
 | UI `glColor*`/`glVertex2f` (`render_gl`, sahne komutlari; yazi parcalari `ui/text_art` uretilmis tablolarindan) | konumlar `LocalPx`/`ScreenPos` tamsayi (kesin donusum); renkler tema literalleri ve `k.hsv_to_rgb`; `k.track_sv`; geri kalan testle sinanan (tests/ui altin izi) |
 
+## Kabul edilmis eksikler (anlam denetimi, 2026-12-15)
+Motorun bilerek uygulamadigi ve kendi fazini bekleyen davranislar. Ayar ve girdi duzeyindekiler `scripts/check_settings.py`
+tablolarindadir (SUPPORT "eksik", INPUT_GAPS); kapi, katalogun kurdugu ama motorun okumadigi her ayarin ve hesaplanmayan her
+girdinin bu listede gerekceyle durmasini zorlar.
+- E2 silgi ayari (`eraser`): okunmuyor; silme yalniz 3. dugmeyle (`DrawErase`). Silgi fircalari sol dugmede renk boyar.
+  Gereken: `Dab.erase: UnitF`, kismi silme icin sabit alfali karisim.
+- E3 leke (`smudge*`, `paint_mode`): tuvalden geri okuma yolu yok; leke fircalari opak kullanici rengi boyar. PİGMENT
+  kaydiricisi `paint_mode`'a bagli ve olu (E7, kullanici karari bekliyor; check_settings SLIDER_ACCEPTED).
+- E4 yon (`direction`, `direction_angle`, `attack_angle` girdileri; `direction_filter`, `offset_angle*`,
+  `offset_multiplier`): vurus yonu hesaplanmiyor (bit-kesin atan2f portu gerekir); girdiler 0 (notr), aci egrileri sabit.
+- E6 elips araligi: dab sayimi duz uzaklikla (`count_dabs_to` hypot); elips oran/aciyla daralmaz, elips fircalar boncuklanir
+  (sinf/cosf gerekir).
+- E8 digerleri: `radius_by_random`, `tracking_noise`, `offset_x/y`, `offset_by_speed*`, `change_color_*`, `restore_color`,
+  `lock_alpha`, `colorize`, `posterize*`, `snap_to_pixel`, `stroke_threshold`.
+- C1 dab cokgeni: dab 16 kenarli ic cokgen (FAN_SEGMENTS); en buyuk yaricap hatasi 0.0192 R (R = 100'de 1.9 px). Ozellik
+  yok; yaricapa gore kenar sayisi (N >= pi / acos(1 - 0.5/R)) ayri faz.
+- C2 tile hassasiyeti: tile dokusu 8 bit/kanal on-carpilmis (GL_RGBA, GL_UNSIGNED_BYTE); kucuk opaklikli ust uste binmede nicemleme. 16 bit
+  tile bicimi ayri faz (CPU/GPU/bellek olcumu gerekir).

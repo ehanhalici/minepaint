@@ -505,7 +505,12 @@ static void seg_end(void) {
 static int inp_impl(int j) {
   return j == MYPAINT_BRUSH_INPUT_PRESSURE || j == MYPAINT_BRUSH_INPUT_SPEED1 || j == MYPAINT_BRUSH_INPUT_SPEED2 ||
          j == MYPAINT_BRUSH_INPUT_STROKE || j == MYPAINT_BRUSH_INPUT_GRIDMAP_X || j == MYPAINT_BRUSH_INPUT_GRIDMAP_Y ||
-         j == MYPAINT_BRUSH_INPUT_VIEWZOOM || j == MYPAINT_BRUSH_INPUT_BRUSH_RADIUS;
+         j == MYPAINT_BRUSH_INPUT_VIEWZOOM || j == MYPAINT_BRUSH_INPUT_BRUSH_RADIUS ||
+         /* T8 (2026-12-15): egimsiz kalemin notr degerleri (tilt_declination/x/y 90, ascension 0, barrel 0) ve custom
+            girdisinin durumu (custom_input / custom_input_slowness) motorda uygulanir */
+         j == MYPAINT_BRUSH_INPUT_TILT_DECLINATION || j == MYPAINT_BRUSH_INPUT_TILT_ASCENSION ||
+         j == MYPAINT_BRUSH_INPUT_TILT_DECLINATIONX || j == MYPAINT_BRUSH_INPUT_TILT_DECLINATIONY ||
+         j == MYPAINT_BRUSH_INPUT_BARREL_ROTATION || j == MYPAINT_BRUSH_INPUT_CUSTOM;
 }
 
 /* Fircada etkin olup bizim motorun uygulamadigi ayarlar (offset_by_random/radius_by_random/tracking_noise: uretec;
@@ -518,6 +523,7 @@ static void compute_features(void) {
                                "speed2_slowness", "speed1_gamma", "speed2_gamma", "slow_tracking",
                                "slow_tracking_per_dab", "color_h", "color_s", "color_v", "stroke_duration_logarithmic",
                                "stroke_holdtime", "elliptical_dab_ratio", "elliptical_dab_angle", "pressure_gain_log",
+                               "custom_input", "custom_input_slowness",
                                "tracking_noise", "paint_mode"};
   int i, j, k;
   int used_in[MYPAINT_BRUSH_INPUTS_COUNT] = {0};

@@ -22,7 +22,7 @@ datatype BrushState =
     | StNormSpeed2Slow
     | StStroke
     | StStrokeStarted
-    | StN22
+    | StCustomInput (* libmypaint STATE_CUSTOM_INPUT: custom girdisinin yavaslatilmis degeri (brush.dats custom_input_follow) *)
     | StN23
     | StActualEllipticalDabRatio
     | StActualEllipticalDabAngle

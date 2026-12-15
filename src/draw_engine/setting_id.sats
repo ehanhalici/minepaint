@@ -54,8 +54,8 @@ datatype SettingId =
     | SetStrokeThreshold
     | SetStrokeDurationLog
     | SetStrokeHoldtime
-    | SetN54
-    | SetN55
+    | SetCustomInput
+    | SetCustomInputSlowness
     | SetEllipticalDabRatio
     | SetEllipticalDabAngle
     | SetDirectionFilter
