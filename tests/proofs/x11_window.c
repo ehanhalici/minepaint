@@ -1,8 +1,9 @@
 /* tests/proofs/x11_window.c: window/window.dats pencere kurulumunun Xlib'e gecirdigi ISARETCILI argumanlar (eski event.cats
    adaptorlerinin mp_x_create_window / mp_x_create_colormap / mp_swa_set / mp_hints_set_min karsiliklari), patsopt'un
    URETTIGI C uzerinde (window_window_dats.c; x11/xlib_copy.dats, sys/ret.dats ayri birimler). Hedefler window.dats'in yerel
-   islevleridir: create_window_with_hints (XCreateColormap, XCreateWindow, XSetWMNormalHints, XMapWindow, XStoreName),
-   setup_wm_protocols (XInternAtom, XSetWMProtocols), vis_choose (glXChooseVisual), init_cursor.
+   islevleridir: create_window_with_hints (XCreateColormap, XCreateWindow, XMapWindow, XStoreName; boyut ipucu YOK),
+   app_set_min_width (XSetWMNormalHints; olcek okununca, S9), setup_wm_protocols (XInternAtom, XSetWMProtocols),
+   vis_choose (glXChooseVisual), init_cursor.
    GUVENILEN TABAN: Xlib/GLX, C sembol duzeyinde BELGELENMIS sozlesmeleriyle modellenir. Ornegin XCreateWindow yalniz
    valuemask'taki alanlari okur (burada: maske yalniz CWColormap | CWEventMask iken swa'nin o iki alani okunur); atoms dizisi
    n eleman okunabilir; glXChooseVisual attrib listesi 0 ile biter ve her anahtar belgelenmis bir GLX anahtaridir.
@@ -23,6 +24,7 @@ static Atom g_atom;
 static int g_protocols, g_map, g_store, g_hints, g_cursor_made;
 static Cursor g_cursor;
 static int g_choose_screen = -1;
+static int g_minw; /* app_set_min_width'e verilen en kucuk genislik */
 
 Colormap XCreateColormap(Display *d, Window w, Visual *v, int alloc) {
   DPY_OK(d);
@@ -54,7 +56,7 @@ void XSetWMNormalHints(Display *d, Window w, XSizeHints *h) {
   DPY_OK(d);
   MP_CHECK(w == g_created, "XSetWMNormalHints: yeni pencere");
   MP_CHECK(__CPROVER_r_ok(h, sizeof *h), "XSetWMNormalHints: ipuclari okunabilir");
-  MP_CHECK(h->flags == PMinSize && h->min_width == 450 && h->min_height == 350, "ipucu: yalniz PMinSize, 450x350");
+  MP_CHECK(h->flags == PMinSize && h->min_width == g_minw && h->min_height == 350, "ipucu: yalniz PMinSize, verilen genislik x 350");
   MP_CHECK(h->x == 0 && h->y == 0 && h->width == 0 && h->height == 0 && h->max_width == 0 && h->max_height == 0 &&
                h->width_inc == 0 && h->height_inc == 0 && h->min_aspect.x == 0 && h->min_aspect.y == 0 &&
                h->max_aspect.x == 0 && h->max_aspect.y == 0 && h->base_width == 0 && h->base_height == 0 &&
@@ -146,7 +148,14 @@ void p_window_adapters(void) {
   MP_ASSUME_TYPE(w > 0 && h > 0); /* create_window_with_hints{w,h:pos} */
   g_win = L_window_window__create_window_with_hints(d, g_root, vi, w, h, "MinePaint");
   MP_CHECK(g_win == g_created, "pencere = XCreateWindow sonucu");
-  MP_CHECK(g_hints == 1 && g_map == 1 && g_store == 1, "ipuclari, esleme, ad: her biri bir kez");
+  MP_CHECK(g_hints == 0 && g_map == 1 && g_store == 1, "kurulum: esleme ve ad bir kez, boyut ipucu yok (olcekle yazilir)");
+  /* app_set_min_width(xio | app, minw): APP_BOX alanlari (window/app_box.sats sirasi: dpy, win, glc, cursor, wm_delete,
+     xi2); uretilen C yalniz dpy ve win'i okur. Ayni yerlesimli yerel yapi kutu isaretcisi olarak verilir. */
+  struct { void *dpy; unsigned long win; void *glc; unsigned long cursor, wm_delete; void *xi2; } box =
+      {d, g_win, NULL, 0, 0, NULL};
+  g_minw = nondet_int();
+  app_set_min_width(&box, g_minw);
+  MP_CHECK(g_hints == 1, "app_set_min_width: XSetWMNormalHints bir kez");
   unsigned long wm = L_window_window__setup_wm_protocols(d, g_win);
   MP_CHECK(wm == g_atom && g_protocols == 1, "setup_wm_protocols: atom doner, XSetWMProtocols bir kez");
   unsigned long cur = L_window_window__init_cursor(d, g_win);
