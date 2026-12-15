@@ -518,10 +518,17 @@ fn hue_cmd{p:nat}(rc: Rect, p: int(p), hue: float):<> DrawCmd =
         )
     end
 
-// SV kutusu: sol ust beyaz, sag ust saf ton (bk.r/g/b), alt kenar siyah; imlec (bk.px, bk.py) konumunda iki daire;
-// alt cizgi.
+// SV kutusu (F2): HSV -> RGB sabit tonda s ve v'de CARPIMSALDIR: rgb(s, v) = v * (beyaz + s * (saf ton - beyaz)). Iki
+// katman bunu ucgen bolunmesinden bagimsiz verir: (1) yatay beyaz -> saf ton (bk.r/g/b) dortgeni (renk yalniz x'e bagli:
+// hangi kosegenden bolunurse bolunsun her ucgende dogrusal aradeger ayni), (2) ustune siyah, alfasi ustte 0 altta 1
+// dortgen (alfa yalniz y'ye bagli; GL_SRC_ALPHA, 1 - SRC_ALPHA karisimi rengi (1 - a) = v ile carpar). Tek dortgenli
+// dort renkli eski cizim ucgen bolunmesinde ikidogrusal degildi: gosterilen renk secilenden 32/255'e kadar sapiyordu.
+// Ozellik testi: tests/ui/layout_main.c sv_colour (yazilim tarayicisi, iki kosegen). Sonra cerceve, imlec (bk.px, bk.py)
+// konumunda iki daire, alt cizgi.
 fn sv_cmd{p:nat}(fr: &SceneFrame, bk: &SceneBlock, p: int(p)):<> DrawCmd = let
     val rc = bk.rc
+    val x1 = rc.x + rc.w
+    val y1 = rc.y + rc.h
 in
     if p = 0 then
         cmd_begin(PrimQuads())
@@ -532,23 +539,37 @@ in
     else if p = 3 then
         cmd_color3(bk.r, bk.g, bk.b)
     else if p = 4 then
-        cmd_vertex(rc.x + rc.w, rc.y)
+        cmd_vertex(x1, rc.y)
     else if p = 5 then
-        cmd_color3(0.0f, 0.0f, 0.0f)
+        cmd_vertex(x1, y1)
     else if p = 6 then
-        cmd_vertex(rc.x + rc.w, rc.y + rc.h)
+        cmd_color3(1.0f, 1.0f, 1.0f)
     else if p = 7 then
-        cmd_color3(0.0f, 0.0f, 0.0f)
+        cmd_vertex(rc.x, y1)
     else if p = 8 then
-        cmd_vertex(rc.x, rc.y + rc.h)
-    else if p = 9 then
         cmd_end()
+    else if p = 9 then
+        cmd_begin(PrimQuads())
     else if p = 10 then
+        cmd_color4(0.0f, 0.0f, 0.0f, 0.0f)
+    else if p = 11 then
+        cmd_vertex(rc.x, rc.y)
+    else if p = 12 then
+        cmd_vertex(x1, rc.y)
+    else if p = 13 then
+        cmd_color4(0.0f, 0.0f, 0.0f, 1.0f)
+    else if p = 14 then
+        cmd_vertex(x1, y1)
+    else if p = 15 then
+        cmd_vertex(rc.x, y1)
+    else if p = 16 then
+        cmd_end()
+    else if p = 17 then
         cmd_frame(rc, 0.4f, 0.4f, 0.45f, 1.0f)
-    else if p < 36 then
-        circle_cmd(p - 11, bk.px, bk.py, 4.0f, 1.0f, 1.0f, 1.0f, 1.0f)
-    else if p < 61 then
-        circle_cmd(p - 36, bk.px, bk.py, 3.0f, 0.0f, 0.0f, 0.0f, 1.0f)
+    else if p < 43 then
+        circle_cmd(p - 18, bk.px, bk.py, 4.0f, 1.0f, 1.0f, 1.0f, 1.0f)
+    else if p < 68 then
+        circle_cmd(p - 43, bk.px, bk.py, 3.0f, 0.0f, 0.0f, 0.0f, 1.0f)
     else
         cmd_fill(sv_rule_rect(fr.sx, fr.sw), 0.2f, 0.2f, 0.22f, 1.0f)
 end
@@ -778,11 +799,11 @@ fn open_swatch{g:nat | g < SCENE_NB}{i:nat | i < 12}(
     u: &UiState
 ):<!wrt> Opened(g) = let
     val rc = swatch_rect(fr.sx, i)
-    val @(pr, pg, pb) = pal_get_color(i, u)
+    val pc = pal_get_color(i, u)
     val on = selection_is_at(u.active_swatch, i)
     val l = (if on then 5 else 2): [l:nat | l <= 5] int(l)
 in
-    cur_fixed(g, l, bk_make(BkSwatch(), rc, pr, pg, pb, 0.0f, 0.0f, on), d)
+    cur_fixed(g, l, bk_make(BkSwatch(), rc, pc.r, pc.g, pc.b, 0.0f, 0.0f, on), d)
 end
 
 fn open_sv{g:nat | g < SCENE_NB}(
@@ -796,7 +817,7 @@ fn open_sv{g:nat | g < SCENE_NB}(
     val cx = rc.x + u.cur_s * rc.w
     val cy = rc.y + (1.0f - u.cur_v) * rc.h
 in
-    cur_fixed(g, 62, bk_make(BkSv(), rc, pure_r, pure_g, pure_b, cx, cy, false), d)
+    cur_fixed(g, 69, bk_make(BkSv(), rc, pure_r, pure_g, pure_b, cx, cy, false), d)
 end
 
 // Kaydirici s'nin uc blogu: etiket, deger metni, iz + basparmak.
@@ -944,7 +965,9 @@ fn open_hex{g:nat | g < SCENE_NB}(
 ):<!wrt> Opened(g) = let
     // Duzenlenen alan bu alansa yazilan basamaklar, degilse ilgili rengin (dock: firca rengi, ayarlar: arkaplan) hex'i.
     val editing = u.hex_edit && (u.hex_dock = dock)
-    val col = (if dock then hex_of_rgb(u.cur_r, u.cur_g, u.cur_b) else hex_of_rgb(u.bg_r, u.bg_g, u.bg_b)): HexVal
+    val col = (
+        if dock then hex_of_rgb(@{r = u.cur_r, g = u.cur_g, b = u.cur_b}) else hex_of_rgb(@{r = u.bg_r, g = u.bg_g, b = u.bg_b})
+    ): HexVal
     val v = (if editing then u.hex_val else col): HexVal
     val w = hex_print(u, u.hex_len, editing, v)
     val () = if w >= UI_TEXT_CAP then note_text_clip(u)
@@ -1109,7 +1132,7 @@ in
         val cx = rc.x + u.bg_s * rc.w
         val cy = rc.y + (1.0f - u.bg_v) * rc.h
     in
-        cur_fixed(g, 61, bk_make(BkSv(), rc, pure_r, pure_g, pure_b, cx, cy, false), d)
+        cur_fixed(g, 68, bk_make(BkSv(), rc, pure_r, pure_g, pure_b, cx, cy, false), d)
     end else if g = 13 then
         cur_fixed(
             g,

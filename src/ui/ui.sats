@@ -31,6 +31,16 @@ typedef SwatchSel = [b:bool][k:nat | k < 12; b || k == 0] @{
 typedef Rgb = @{r = float, g = float, b = float}
 typedef Hsv = @{h = float, s = float, v = float}
 
+// --- Arayuz piksel cerceveleri (T6, F6/S8/S9) ---
+// X olaylarinin konumlari FIZIKSEL pikseldir; arayuz (bu modul) yalniz MANTIKSAL piksel (fiziksel * 4 / q, ScaleQ q)
+// alir. Mantiksal degerler etiketli tek alanli kayittir: fiziksel bir tamsayi (ScreenPos/LocalPx/ScreenExtent) arayuz
+// girisine verilemez (etiket/tip uyusmazligi; tests/negative/ui_phys_pos_to_hit.dats). Ureticileri yalniz kabugun
+// olcek donusturuculeridir (window/step_pure.dats ui_pos, ui_extent, sidebar_local_x, gear_local_x; scale_log_* ve
+// scale_cover_extent). C'de tek alanli duz yapi, degerle gecer (maliyetsiz).
+typedef LogLocal = @{lloc = LocalPx}        // dock'un sol kenarina gore mantiksal x
+typedef LogPos = @{lpos = ScreenPos}        // mantiksal pencere konumu (y; ayarlar penceresi / yuzen dugme icin x)
+typedef LogExtent = @{lext = ScreenExtent}  // mantiksal pencere boyutu (fiziksel boyutu ORTEN tavan: F6)
+
 // Secili firca GRUBUYLA birlikte (F1): indeks grubun firca sayisi n'nin altindadir (bulunduysa k < n). Firca yalniz
 // `sel.grp` ile uygulanir (cv_apply_catalog_brush(c, sel.grp, sel.at, ca)); baska bir grupla (ornegin gorunen sekme
 // u.active_group) uygulamak derlenmez: indeksin siniri o grubun sayisini kanitlamaz (tests/negative/
@@ -146,21 +156,13 @@ datatype DockCache =
 // Doku yuksekligi tavani (fiziksel piksel; llvmpipe ve yaygin suruculerde GL_MAX_TEXTURE_SIZE >= 8192).
 #define DOCK_TEX_MAX 8192
 
-// Dock'un yerlesimi: sx kenar cubugunun MANTIKSAL sol kenari, sw genisligi (DOCK_W), sh yuksekligi (widgets_render
-// argumanlari); fiziksel dikdortgen [px0, px1) x [0, ph) (px1 - px0 = pw, dock'un fiziksel genisligi), pencere
-// genisligi win_w; ayni dikdortgenin mantiksal sag ve alt kenari lx1 = px1 * 4 / q, ly1 = ph * 4 / q (sol kenar sx).
-typedef DockGeom = @{
-    sx = float,
-    sw = float,
-    lx1 = float,
-    ly1 = float,
-    sh = ScreenExtent,
-    px0 = int,
-    px1 = int,
-    pw = int,
-    ph = int,
-    win_w = int
-}
+// Dock'un yerlesimi, iki cercevede ayri kayitlarda (T6): `log` MANTIKSAL (sx kenar cubugunun sol kenari, sw genisligi
+// DOCK_W, sh yuksekligi: widgets_render argumanlari; dock dikdortgeninin sag ve alt kenari lx1 = px1 * 4 / q,
+// ly1 = ph * 4 / q), `phys` FIZIKSEL (dikdortgen [px0, px1) x [0, ph), px1 - px0 = pw; pencere genisligi win_w; GL
+// doku/kopya boyutlari). Bir cercevenin alani digerinin yerine yazilamaz (alan yolu g.log.* / g.phys.*).
+typedef DockLog = @{sx = float, sw = float, lx1 = float, ly1 = float, sh = ScreenExtent}
+typedef DockPhys = @{px0 = int, px1 = int, pw = int, ph = int, win_w = int}
+typedef DockGeom = @{log = DockLog, phys = DockPhys}
 
 typedef DockPlan = @{cache = DockCache, g = DockGeom}
 
@@ -270,31 +272,31 @@ fun widgets_render(
 // yuzu (*_consumed: ayni etki, ek olarak 1 = olay bir arayuz ogesine dustu / surukleme suruyordu; tests/ui ui_trace).
 // Tuketilme bilgisi etkiden bagimsiz saf bir yuklemdir (tiklama turu / surukleme turu), iki yuz ayni etkiyi yapar.
 fun widgets_on_mouse_down{n,nb:int}(
-    mx: LocalPx,
-    my: ScreenPos,
+    mx: LogLocal,
+    my: LogPos,
     btn: int,
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
 ):<!wrt> void = "ext#widgets_on_mouse_down"
 fun widgets_on_mouse_down_consumed{n,nb:int}(
-    mx: LocalPx,
-    my: ScreenPos,
+    mx: LogLocal,
+    my: LogPos,
     btn: int,
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
 ):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_on_mouse_down_consumed"
 fun widgets_on_mouse_move{n,nb:int}(
-    mx: LocalPx,
-    my: ScreenPos,
+    mx: LogLocal,
+    my: LogPos,
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
 ):<!wrt> void = "ext#widgets_on_mouse_move"
 fun widgets_on_mouse_move_consumed{n,nb:int}(
-    mx: LocalPx,
-    my: ScreenPos,
+    mx: LogLocal,
+    my: LogPos,
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
@@ -306,8 +308,8 @@ fun widgets_on_mouse_up{n,nb:int}(
 ):<!wrt> void = "ext#widgets_on_mouse_up"
 fun widgets_is_dragging(u: &UiState):<> [b:nat | b <= 1] int(b) = "ext#widgets_is_dragging"
 fun widgets_on_wheel(
-    mx: LocalPx,
-    my: ScreenPos,
+    mx: LogLocal,
+    my: LogPos,
     dy: int,
     u: &UiState
 ):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_on_wheel"
@@ -339,27 +341,27 @@ fun widgets_settings_open(u: &UiState):<> bool = "ext#widgets_settings_open"
 typedef BgColor = Rgb
 fun widgets_bg_color(u: &UiState):<> BgColor = "ext#widgets_bg_color"
 // Ayarlar penceresi (modal, pencere ortasinda): pencere koordinatinda basma / surukleme / kapatma; basma her zaman
-// pencerede tuketilir. win_w/win_h burada BIR kez ScreenExtent'e ayristirilir.
+// pencerede tuketilir. Konum ve pencere boyutu mantiksal.
 fun widgets_settings_press(
-    mx: ScreenPos,
-    my: ScreenPos,
-    win_w: int,
-    win_h: int,
+    mx: LogPos,
+    my: LogPos,
+    win_w: LogExtent,
+    win_h: LogExtent,
     u: &UiState
 ):<!wrt> void = "ext#widgets_settings_press"
 fun widgets_settings_drag(
-    mx: ScreenPos,
-    my: ScreenPos,
-    win_w: int,
-    win_h: int,
+    mx: LogPos,
+    my: LogPos,
+    win_w: LogExtent,
+    win_h: LogExtent,
     u: &UiState
 ):<!wrt> void = "ext#widgets_settings_drag"
 fun widgets_settings_close(u: &UiState):<!wrt> void = "ext#widgets_settings_close"
 // Dis ayar dugmesi (disli): gx dugmenin sol kenari; mx, my ve gx ayni koordinatta (kabuk dock'un sol kenarina gore
 // mantiksal konum verir: window/step_pure.dats gear_local_x).
 fun widgets_try_click_gear(
-    mx: LocalPx,
-    my: ScreenPos,
+    mx: LogLocal,
+    my: LogPos,
     gx: ScreenPos,
     u: &UiState
 ):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_try_click_gear"
@@ -370,16 +372,16 @@ fun widgets_render_settings(
     u: &UiState
 ):<!exn,!ref,!wrt> void = "ext#widgets_render_settings"
 fun widgets_on_edge_hover(
-    mx: ScreenPos,
-    my: ScreenPos,
-    win_w: ScreenExtent,
+    mx: LogPos,
+    my: LogPos,
+    win_w: LogExtent,
     cur_time: double,
     u: &UiState
 ):<!wrt> void = "ext#widgets_on_edge_hover"
 fun widgets_try_click_floating_toggle(
-    mx: ScreenPos,
-    my: ScreenPos,
-    win_w: ScreenExtent,
+    mx: LogPos,
+    my: LogPos,
+    win_w: LogExtent,
     cur_time: double,
     u: &UiState
 ):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_try_click_floating_toggle"

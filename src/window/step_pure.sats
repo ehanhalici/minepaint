@@ -226,7 +226,7 @@ datatype RenderMode =
 // Cizim duzeni (piksel/izdusum degerleri hesaplanmis): canvas canvas_w x canvas_h'a cizilir (canvas_x, canvas_w,
 // canvas_h, win_w, win_h, ortho_w, ortho_h FIZIKSEL piksel); izdusum glViewport(0, 0, win_w, win_h) + glOrtho(0, ortho_w,
 // ortho_h, 0, -1, 1), ardindan arayuz gecisi icin glScalef(ui_scale, ui_scale, 1) (ui_scale = q / 4; q = 4'te 1).
-// Arayuz degerleri MANTIKSAL pikseldir (fiziksel = mantiksal * ui_scale): kenar cubugu dock.g.sx'te dock.g.sw (= DOCK_W)
+// Arayuz degerleri MANTIKSAL pikseldir (fiziksel = mantiksal * ui_scale): kenar cubugu dock.g.log.sx'te dock.g.log.sw (= DOCK_W)
 // genisliginde ve ui_h yuksekliginde (dock: onbellek plani ve yerlesim, ui.sats DockPlan; karar saf,
 // widgets_dock_plan), ayar dugmesi gear_x'te, ayarlar penceresi ui_w x ui_h'ye gore, yuzen dugme win_wf'ye gore.
 // sleep_usec: kare sonu uyku (kare hizi).
@@ -318,6 +318,8 @@ fun ui_scale_reject_line{k:int | k > 0}(v: ScaleVerdict(k)):<> string = "ext#app
 fun scale_log_pos(x: ScreenPos, q: ScaleQ):<> ScreenPos = "ext#app_scale_log_pos"
 fun scale_log_local(x: LocalPx, q: ScaleQ):<> LocalPx = "ext#app_scale_log_local"
 fun scale_log_extent(e: ScreenExtent, q: ScaleQ):<> ScreenExtent = "ext#app_scale_log_extent"
+// Pencere boyutu icin tavan: ceil(e * 4 / q) (mantiksal boyut fiziksel boyutu orter; F6). Arayuz boyutlari bununla.
+fun scale_cover_extent(e: ScreenExtent, q: ScaleQ):<> ScreenExtent = "ext#app_scale_cover_extent"
 // Dock'un sol kenari mantiksal birimde (cizim; glScalef ile carpilinca fiziksel kenar): fiziksel x * 4 / q, tek
 // yuvarlamali kayan bolme (x * 4 tipte |.| <= 2^24, kesin float).
 fun scale_log_xf(x: [x:int | ~SCREEN_PX_MAX <= x; x <= SCREEN_PX_MAX] int(x), q: ScaleQ):<> float = "ext#app_scale_log_xf"

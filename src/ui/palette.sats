@@ -7,7 +7,7 @@ fun pal_get{i,c:nat | i < 12; c < 3}(i: int(i), c: int(c), u: &UiState):<> float
 fun pal_get_color{i:nat | i < 12}(
     i: int(i),
     u: &UiState
-):<> @(float, float, float) = "ext#pal_get_color"
+):<> Rgb = "ext#pal_get_color"
 
 fun pal_set{i,c:nat | i < 12; c < 3}(
     i: int(i),

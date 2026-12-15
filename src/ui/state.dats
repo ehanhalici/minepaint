@@ -273,8 +273,8 @@ end
 // Bayt basina en yakin tamsayi: x * 255 + 0.5 (negatif/NaN 0, 255 ustu 255).
 fn byte_of(x: float):<> natLte(255) = float_trunc_sat(x * 255.0f + 0.5f, 255)
 
-implement hex_of_rgb(r, g, b) = byte_of(r) * 65536 + byte_of(g) * 256 + byte_of(b)
+implement hex_of_rgb(c) = byte_of(c.r) * 65536 + byte_of(c.g) * 256 + byte_of(c.b)
 
 fn unit_of_byte(b: natLte(255)):<> float = nzf_div(int2float_exact(b), posf_of_pos(255))
 
-implement rgb_of_hex(v) = @(unit_of_byte(v / 65536), unit_of_byte((v / 256) mod 256), unit_of_byte(v mod 256))
+implement rgb_of_hex(v) = @{r = unit_of_byte(v / 65536), g = unit_of_byte((v / 256) mod 256), b = unit_of_byte(v mod 256)}

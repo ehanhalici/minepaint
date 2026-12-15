@@ -236,11 +236,11 @@ fun scene_gear_begin(
     d: &SceneData,
     u: &UiState
 ):<!wrt> [m:nat] SceneCur(m) = "ext#ui_scene_gear_begin"
-// Dock kopyasi (ui.sats DockReuse): onbellek dokusu mantiksal [g.sx, g.lx1) x [0, g.ly1) dikdortgenine (fiziksel
+// Dock kopyasi (ui.sats DockReuse): onbellek dokusu mantiksal [g.sx, g.lx1) x [0, g.ly1) dikdortgenine (yalniz mantiksal cerceve: DockLog; fiziksel
 // [px0, px1) x [0, ph)) tek dokulu dortgen olarak: beyaz renk, TexOn, dortgen (ust kenar t = 1: doku satiri 0 pencerenin
 // alt satiridir), State2D (doku kapanir).
 fun scene_dock_copy_begin(
-    g: DockGeom,
+    g: DockLog,
     d: &SceneData,
     u: &UiState
 ):<!wrt> [m:nat] SceneCur(m) = "ext#ui_scene_dock_copy_begin"

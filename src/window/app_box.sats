@@ -48,6 +48,8 @@ fun app_resource_copy{lb:addr}{n:pos}(app: !MpApp, b: !TextAt(lb, n), n: int(n))
 typedef PendingRead = [b:bool][n:nat | b || n == 0] @(bool(b), int(n))
 
 fun app_pending(xio: !X_IO | app: !MpApp):<!exn,!ref,!wrt> PendingRead = "ext#app_pending"
+// Pencerenin en kucuk boyut ipucu: genislik minw (fiziksel piksel), yukseklik 350 (S9: olcekle birlikte yazilir).
+fun app_set_min_width(xio: !X_IO | app: !MpApp, minw: int):<!exn,!ref,!wrt> void = "ext#app_set_min_width"
 // Siradaki olay cagiranin XEvent degiskenine okunur (XNextEvent; dunya kutusundaki alan: tahsis yok). XNextEvent'in
 // bilgi tasimayan donusu (0) XlibRet olarak doner: beklenmeyen deger kabukta (events.dats) tek satir loglanir.
 fun app_next_event(

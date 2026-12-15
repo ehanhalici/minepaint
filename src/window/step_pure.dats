@@ -159,10 +159,30 @@ implement scale_log_extent(e, q) = quarter_div(e, q)
 
 implement scale_log_xf(x, q) = nzf_div(i2f(x * 4), posf_of_pos(q))
 
-// Arayuz koordinati: fiziksel imlec konumu -> mantiksal (UiState olcegiyle).
-fn ui_pos(u: &UiState, p: ScreenPos):<> ScreenPos = scale_log_pos(p, widgets_ui_scale(u))
+// Tavan: ceil(v * 4 / q) = (v * 4 + q - 1) / q, her q icin sabit bolen (quarter_div gibi). v >= 0 ve q >= 4 iken
+// sonuc <= v. Pencere boyutunu ORTER: mantiksal boyut * q / 4 >= fiziksel boyut (F6; taban bolme dock'un ve ayarlar
+// golgesinin altinda q / 4 pikselden ince boyanmamis serit birakiyordu).
+fn quarter_ceil{v:nat | v <= 131070}(v: int(v), q: ScaleQ):<> [r:nat | r <= v] int(r) = let
+    val v4 = v * 4
+in
+    if q <= 4 then v4 / 4
+    else if q <= 5 then (v4 + 4) / 5
+    else if q <= 6 then (v4 + 5) / 6
+    else if q <= 7 then (v4 + 6) / 7
+    else if q <= 8 then (v4 + 7) / 8
+    else if q <= 9 then (v4 + 8) / 9
+    else if q <= 10 then (v4 + 9) / 10
+    else if q <= 11 then (v4 + 10) / 11
+    else (v4 + 11) / 12
+end
 
-fn ui_extent(u: &UiState, e: ScreenExtent):<> ScreenExtent = scale_log_extent(e, widgets_ui_scale(u))
+implement scale_cover_extent(e, q) = quarter_ceil(e, q)
+
+// Arayuz koordinati: fiziksel imlec konumu -> mantiksal (UiState olcegiyle). Arayuz girisleri yalniz bu etiketli
+// mantiksal degerleri alir (ui.sats LogPos / LogLocal / LogExtent).
+fn ui_pos(u: &UiState, p: ScreenPos):<> LogPos = @{lpos = scale_log_pos(p, widgets_ui_scale(u))}
+
+fn ui_extent(u: &UiState, e: ScreenExtent):<> LogExtent = @{lext = scale_cover_extent(e, widgets_ui_scale(u))}
 
 // Kenar cubugunun sol kenari: [-SCREEN_PX_MAX, SCREEN_PX_MAX] (iki ScreenExtent farki; tasmasiz).
 typedef SidebarX = [s:int | ~SCREEN_PX_MAX <= s; s <= SCREEN_PX_MAX] int(s)
@@ -176,8 +196,8 @@ fn sidebar_x_of(m: &AppModel, u: &UiState):<> SidebarX =
         m.win_w - widgets_dock_w(u)
 
 // Imlecin kenar cubuguna gore MANTIKSAL konumu: (ScreenPos - SidebarX) * 4 / q; |deger| <= 2 * SCREEN_PX_MAX, tasmasiz.
-fn sidebar_local_x(m: &AppModel, u: &UiState, bx: ScreenPos):<> LocalPx =
-    scale_log_local(bx - sidebar_x_of(m, u), widgets_ui_scale(u))
+fn sidebar_local_x(m: &AppModel, u: &UiState, bx: ScreenPos):<> LogLocal =
+    @{lloc = scale_log_local(bx - sidebar_x_of(m, u), widgets_ui_scale(u))}
 
 fn in_sidebar(m: &AppModel, x: int, u: &UiState):<> bool =
     if not(widgets_sidebar_shown(u)) then
@@ -216,11 +236,11 @@ end
 fn gear_rel_x(u: &UiState):<> ScreenPos = if widgets_dock_left(u) then 44 else DOCK_W - 72
 
 // Ayar dugmesi isabeti icin imlec: dock'a gore mantiksal konum ScreenPos araligina oturtulur.
-fn gear_local_x(m: &AppModel, u: &UiState, bx: ScreenPos):<> ScreenPos = let
-    val d = sidebar_local_x(m, u, bx)
+fn gear_local_x(m: &AppModel, u: &UiState, bx: ScreenPos):<> LogLocal = let
+    val d = (sidebar_local_x(m, u, bx)).lloc
 in
     (* clamp: |d| > SCREEN_PX_MAX olan konum dugmeden (dock icinde, [0, DOCK_W]) uzaktir; isabet sonucu degismez *)
-    if d < ~SCREEN_PX_MAX then ~SCREEN_PX_MAX else if d > SCREEN_PX_MAX then SCREEN_PX_MAX else d
+    @{lloc = (if d < ~SCREEN_PX_MAX then ~SCREEN_PX_MAX else if d > SCREEN_PX_MAX then SCREEN_PX_MAX else d): LocalPx}
 end
 
 // Isaretci disi eylemlerde basinc alani okunmaz: 0 (UnitF).
@@ -715,16 +735,14 @@ fn dock_geom(m: &AppModel, u: &UiState, sx: float):<> DockGeom = let
     val px1 = (if widgets_dock_left(u) then widgets_dock_w(u) else m.win_w): ScreenExtent
 in
     @{
-        sx = sx,
-        sw = i2f(DOCK_W),
-        lx1 = scale_log_xf(px1, widgets_ui_scale(u)),
-        ly1 = scale_log_xf(m.win_h, widgets_ui_scale(u)),
-        sh = ui_extent(u, m.win_h),
-        px0 = sidebar_x_of(m, u),
-        px1 = px1,
-        pw = widgets_dock_w(u),
-        ph = m.win_h,
-        win_w = m.win_w
+        log = @{
+            sx = sx,
+            sw = i2f(DOCK_W),
+            lx1 = scale_log_xf(px1, widgets_ui_scale(u)),
+            ly1 = scale_log_xf(m.win_h, widgets_ui_scale(u)),
+            sh = (ui_extent(u, m.win_h)).lext
+        },
+        phys = @{px0 = sidebar_x_of(m, u), px1 = px1, pw = widgets_dock_w(u), ph = m.win_h, win_w = m.win_w}
     }
 end
 
@@ -750,14 +768,14 @@ in
         win_h = m.win_h,
         ortho_w = i2d(m.win_w),
         ortho_h = i2d(m.win_h),
-        win_wf = i2f(ui_extent(u, m.win_w)),
+        win_wf = i2f((ui_extent(u, m.win_w)).lext),
         now = r.body,
         sleep_usec = FRAME_SLEEP_USEC,
         canvas_x = canvas_x_of(m, u),
         gear_x = sx + i2f(gear_rel_x(u)),
         ui_scale = i2f(widgets_ui_scale(u)) * 0.25f,
-        ui_w = ui_extent(u, m.win_w),
-        ui_h = ui_extent(u, m.win_h),
+        ui_w = (ui_extent(u, m.win_w)).lext,
+        ui_h = (ui_extent(u, m.win_h)).lext,
         dock = widgets_dock_plan(dock_geom(m, u, sx), u)
     }
 end

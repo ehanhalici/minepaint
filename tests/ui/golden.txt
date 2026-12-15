@@ -3,8 +3,8 @@
 # hesap ile GL cagrisini ayni islevde yaparken), ayni senaryo ve ortak kaydedici GL (tests/canvas/gl_record.c, %a).
 # Ayrimdan sonraki agacin izi bayt bayt aynidir. Degistirmek kenar cubugunun cizimini (piksel/renk/cagri sirasi)
 # degistirmek demektir: gerekce ister.
-lines 13982753
-sha256 8c9cffc1e99b2bb512d15b3d08d447d278b9753ba6e4a3fc4081f74f5d40a042
+lines 13985343
+sha256 2c20b76de20621155090bfab44b539618a28efd2e9ab0074bf7871b414c14bd6
 # 2026-12-13 (kullanici onayli): libm yerine dogru yuvarlanmis sys/fmath (CORE-MATH expf/logf/powf, MPFR ile denetli) ve
 # gercek sin/cos degerinin dogru yuvarlamasi olan aci tablolari; her degisen deger MPFR ile yeni degere esit (eskisi glibc).
 # Dock yenileme (kullanici istegi): tum dugmeler 24 piksel yukseklik / ayni boyut (sekme, RESET, ac/kapa, fircaicon), metin dikey ortali,
@@ -23,3 +23,6 @@ sha256 8c9cffc1e99b2bb512d15b3d08d447d278b9753ba6e4a3fc4081f74f5d40a042
 # artik griye ezilmez (F5: ornek eski rengini korur, secim kalkar, cercevesi cizilmez) ve sifirlanan rengin tonu 1.0
 # yerine 0 (F9: ton isaretcisi sag uctan sol uca, `# state` ilk alani 3f800000 -> 00000000). Isabet satirlari (# hit,
 # # wheelhit) ayni; tarama sirasindaki tek cv_set_brush_color farki, ezilmeyen ornegin rengidir. Baska fark yok.
+# 2026-12-15 (anlam denetimi T6, F2): SV kutusu tek dort renkli dortgen yerine iki dortgen (yatay beyaz -> saf ton,
+# ustune alfasi 0 -> 1 siyah). Onceki izle blok blok: 370 blogun 370'inde fark YALNIZ SV bolgesinde (y 145..220; blok
+# basina +7 satir = +2590), diger cizim, isabet ve canvas satirlari ayni (scratchpad audit_ui.py).

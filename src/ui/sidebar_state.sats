@@ -63,6 +63,13 @@ fun slider_mark_loaded(i: SliderId, u: &UiState):<!wrt> void = "ext#slider_mark_
 // sinirlidir: baska bir grupla (ornegin gorunen sekme) uygulamak derlenmez (tests/negative/brush_sel_other_group.dats).
 fun brush_sel_apply{n,nb:int}(canvas_ptr: CanvasIn(n), s: BrushSel, ca: !CanvasArena(n, nb)):<!wrt> void = "ext#brush_sel_apply"
 fun commit_swatch(u: &UiState):<!wrt> void = "ext#commit_swatch"
+// Gecerli firca rengi (RGB alanlari) ve canvas'in firca rengi birlikte yazilir.
+fun set_current_rgb{n,nb:int}(
+    canvas_ptr: CanvasIn(n),
+    c: Rgb,
+    ca: !CanvasArena(n, nb),
+    u: &UiState
+):<!wrt> void = "ext#ui_set_current_rgb"
 fun do_reset{n,nb:int}(
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),

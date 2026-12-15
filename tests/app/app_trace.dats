@@ -24,6 +24,8 @@ staload "ui/sidebar_state.sats"
 staload "ui/session.sats"
 staload "ui/state.sats"
 staload "ui/slider_id.sats"
+staload "sys/narrow.sats"
+#include "sys/narrow.hats"
 staload "brushes/brush_group.sats"
 staload "sys/buf.sats"
 staload "window/step_pure.sats"
@@ -332,7 +334,7 @@ implement apptest_scale_frame(q) =
         val+ @APPBOX(t) = b
         val () = widgets_set_ui_scale(t.ui, q)
         val f = app_frame_plan(t.model, @{kind = 6, body = @{clk = 1.0}}, t.ui)
-        val () = appscale_frame(f.canvas_w, f.canvas_x, f.dock.g.sx, f.dock.g.sw, f.win_wf, f.gear_x, f.ui_scale, f.ui_w, f.ui_h)
+        val () = appscale_frame(f.canvas_w, f.canvas_x, f.dock.g.log.sx, f.dock.g.log.sw, f.win_wf, f.gear_x, f.ui_scale, f.ui_w, f.ui_h)
         prval () = fold@(b)
     in
         apptest_free(b)
@@ -362,7 +364,7 @@ implement apptest_dock(b, now) = let
     ): int
     val () =
         if shown && code = 1 then let
-            val _fit = panel_layout_try(f.dock.g.sh, t.ui)
+            val _fit = panel_layout_try(f.dock.g.log.sh, t.ui)
             val () = t.ui.dock_tex := 1u
         in
             widgets_dock_mark(f.dock.g, t.ui)
@@ -440,8 +442,8 @@ implement apptest_frame(b, now) = let
         f.win_h,
         f.ortho_w,
         f.ortho_h,
-        f.dock.g.sx,
-        f.dock.g.sw,
+        f.dock.g.log.sx,
+        f.dock.g.log.sw,
         f.win_wf,
         f.now.clk,
         f.sleep_usec,
@@ -648,6 +650,15 @@ in
     && a.bg_h = b.bg_h && a.bg_s = b.bg_s && a.bg_v = b.bg_v
 end
 
+// Gidis-donuste her kaydiricinin satiri okundu mu (sl_load sekiz bit): yazma ve okuma anahtar tablolari
+// (session.dats slider_print_fmt / slider_scan_fmt) ayni adlari kullanir; bir ad kayarsa o kaydirici yuklenmez.
+fn all_sliders_loaded(u: &UiState): bool = let
+    fun go{i:nat | i <= 8} .<8-i>. (i: int(i), l: uchar): bool =
+        if i < 8 then byte_has_bit(l, i) && go(i + 1, l) else true
+in
+    go(0, u.sl_load)
+end
+
 fn load_end{n,nb:int}(rej: int, cr: CanvasIn(n), ca: !CanvasArena(n, nb), u: &UiState, same_to: int): void = let
     val o = session_load_finish(@{kind = 0, body = @{fin = LoadComplete(), close = CloseOk()}}, cr, ca, u)
     val () = trace_ui(u)
@@ -683,7 +694,7 @@ implement apptest_session_roundtrip(b, cr, ca) = let
     val rej = lines(0, 0, line, rb, t.ui, u2)
     val o = session_load_finish(@{kind = 0, body = @{fin = LoadComplete(), close = CloseOk()}}, cr, ca, u2)
     val () = trace_ui(u2)
-    val () = apptrace_load_done(rej, bool_code(o.brush_not_in_group), bool_code(same_saved(t.ui, u2)))
+    val () = apptrace_load_done(rej, bool_code(o.brush_not_in_group), bool_code(same_saved(t.ui, u2) && all_sliders_loaded(u2)))
     val () = text_free(line)
     val () = reject_buf_free(rb)
     val () = ui_state_free(u2)

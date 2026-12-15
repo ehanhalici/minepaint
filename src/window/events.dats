@@ -550,6 +550,8 @@ fn load_ui_scale{n,nb:int}(w: !World(n, nb)):<!exn,!ref,!wrt> void = let
     ): ScaleRead
     val () = text_free(b)
     val () = widgets_set_ui_scale(r.ui, v.q)
+    // S9: en kucuk pencere genisligi olcekli dock'u ve 200 piksel tuvali tasir (q = 4'te 450, q = 8'de 700)
+    val () = app_set_min_width(xio | r.app, ui_dock_px(v.q) + 200)
     val vd = v.verdict
     val () = if ui_scale_rejected(vd) then log_error(logio | ui_scale_reject_line(vd)) else ()
     prval () = fold@(w)

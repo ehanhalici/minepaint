@@ -77,6 +77,9 @@ int lt_hit_gear(int mx, int my, int gx);
 Rect lt_rect_panel(float ox, float sw, float sh);
 int lt_list_visible(int sh);
 int lt_brush_count(int g);
+void lt_sv_scene(float h, float s, float v, int which);
+int lt_hex_roundtrip(void);
+float lt_hsv_rt(int c, int which);
 
 /* --- canvas yuzu: yalniz sayilir (sahne canvas'a dokunmaz; isabet sinamasi uygulamaz) --- */
 static long cv_calls;
@@ -616,6 +619,149 @@ static void settings_cells(void) {
 /* Hex alani klavyesi (widgets_settings_key): Enter 6 basamagi aynen, 3 basamagi #abc -> #aabbcc uygular ve
  * duzenlemeyi bitirir; baska uzunlukta uygulamaz; Esc birakir; geri silme son basamagi atar; 7. basamak, buyuk harf ve
  * onaltilik olmayan karakter yok sayilir; duzenleme bitince tuslar islenmez. */
+/* --- F2: SV kutusunun ekrandaki rengi = secilen HSV rengi (yazilim tarayicisi) ---
+ * Sahnenin SV kutusu icin verdigi GL_QUADS ilkelleri (koseleri SV dikdortgeninin icinde) yazilimda taranir: her dortgen
+ * iki ucgene bolunur (GL'nin yaptigi gibi; iki kosegen secenegi de denenir), renk ve alfa agirlik merkezi koordinatiyla
+ * aradegerlenir, GL_SRC_ALPHA / 1 - SRC_ALPHA ile karistirilir ve her ilkelden sonra 8 bite yuvarlanir (RGB8 cerceve
+ * tamponu). Her piksel merkezindeki sonuc, o merkezin (s, v) degerinin HSV -> RGB'si (cift duyarlikli bagimsiz basvuru)
+ * ile karsilastirilir. Ozellik: kanal basina |fark| <= SV_TOL / 255 (iki 8-bit yuvarlama). Tek dortgenli eski cizim
+ * (beyaz, saf ton, siyah, siyah koseler) bunu bozar: ucgen bolunmesi s ve v'de ikidogrusal olmayan renk verir. */
+#define SV_TOL 1.0
+static double ref_ch(double h, double s, double v, int ch) {
+  /* hsv -> rgb, h in [0, 1): kanal ch (0 r, 1 g, 2 b) */
+  double hh = h * 6.0, f, p, q, t, r, g, b;
+  int i = (int)hh;
+  if (i >= 6) i = 0;
+  f = hh - (double)i;
+  p = v * (1.0 - s), q = v * (1.0 - s * f), t = v * (1.0 - s * (1.0 - f));
+  switch (i) {
+  case 0: r = v, g = t, b = p; break;
+  case 1: r = q, g = v, b = p; break;
+  case 2: r = p, g = v, b = t; break;
+  case 3: r = p, g = q, b = v; break;
+  case 4: r = t, g = p, b = v; break;
+  default: r = v, g = p, b = q; break;
+  }
+  return ch == 0 ? r : ch == 1 ? g : b;
+}
+static double fb8[256 * 128][3];
+typedef struct { float x, y, c[4]; } SvV;
+static int in_rect(Rect r, float x, float y) { return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }
+static double edgef(const SvV *a, const SvV *b, double x, double y) {
+  return ((double)b->x - a->x) * (y - a->y) - ((double)b->y - a->y) * (x - a->x);
+}
+static void sv_tri(Rect r, int W, int H, const SvV *a, const SvV *b, const SvV *c, double out[][4], unsigned char *hit) {
+  double area = edgef(a, b, c->x, c->y);
+  int px, py, k;
+  if (area == 0.0) return;
+  for (py = 0; py < H; py++)
+    for (px = 0; px < W; px++) {
+      double x = r.x + px + 0.5, y = r.y + py + 0.5;
+      double w0 = edgef(b, c, x, y) / area, w1 = edgef(c, a, x, y) / area, w2 = edgef(a, b, x, y) / area;
+      if (w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9) continue;
+      if (hit[py * W + px]) continue; /* ortak kenar: piksel bir kez (GL'nin sol-ust kurali) */
+      hit[py * W + px] = 1;
+      for (k = 0; k < 4; k++) out[py * W + px][k] = w0 * a->c[k] + w1 * b->c[k] + w2 * c->c[k];
+    }
+}
+/* cmds[i0..]: SV dikdortgeni icindeki dortgen ilkellerini tarar; diag: 0 (0,1,2)+(0,2,3), 1 (0,1,3)+(1,2,3). Doner:
+ * en buyuk kanal farki (255 olcegi); ilkel sayisi *nq. */
+static double sv_raster(Rect r, float h, int diag, int *nq) {
+  static double src[256 * 128][4];
+  static unsigned char hit[256 * 128];
+  int W = (int)r.w, H = (int)r.h, i, px, py, k;
+  float cur[4] = {1, 1, 1, 1};
+  double worst = 0.0;
+  SvV q[4];
+  int nv = -1;
+  *nq = 0;
+  for (i = 0; i < W * H; i++) fb8[i][0] = fb8[i][1] = fb8[i][2] = 0.5;
+  for (i = 0; i < ncmd; i++) {
+    Cmd *c = &cmds[i];
+    if (c->tag == T_BEGIN) nv = c->prim == P_QUADS ? 0 : -1;
+    else if (c->tag == T_COLOR3) cur[0] = c->r, cur[1] = c->g, cur[2] = c->b, cur[3] = 1.0f;
+    else if (c->tag == T_COLOR4) cur[0] = c->r, cur[1] = c->g, cur[2] = c->b, cur[3] = c->a;
+    else if (c->tag == T_VERTEX && nv >= 0 && nv < 4) {
+      q[nv].x = c->x0, q[nv].y = c->y0;
+      for (k = 0; k < 4; k++) q[nv].c[k] = cur[k];
+      if (++nv == 4) {
+        int all = 1;
+        for (k = 0; k < 4; k++) all &= in_rect(r, q[k].x, q[k].y);
+        nv = 0;
+        if (!all) continue;
+        ++*nq;
+        memset(hit, 0, sizeof hit);
+        for (k = 0; k < W * H; k++) src[k][3] = -1.0;
+        if (diag == 0) sv_tri(r, W, H, &q[0], &q[1], &q[2], src, hit), sv_tri(r, W, H, &q[0], &q[2], &q[3], src, hit);
+        else sv_tri(r, W, H, &q[0], &q[1], &q[3], src, hit), sv_tri(r, W, H, &q[1], &q[2], &q[3], src, hit);
+        for (k = 0; k < W * H; k++) {
+          int ch;
+          if (src[k][3] < 0.0) continue;
+          for (ch = 0; ch < 3; ch++) {
+            double v = src[k][ch] * src[k][3] + fb8[k][ch] * (1.0 - src[k][3]);
+            fb8[k][ch] = floor(v * 255.0 + 0.5) / 255.0;
+          }
+        }
+      }
+    } else if (c->tag == T_END) nv = -1;
+  }
+  for (py = 0; py < H; py++)
+    for (px = 0; px < W; px++) {
+      double s = (px + 0.5) / r.w, v = 1.0 - (py + 0.5) / r.h;
+      for (k = 0; k < 3; k++) {
+        double d = fabs(fb8[py * W + px][k] - ref_ch(h, s, v, k)) * 255.0;
+        if (d > worst) worst = d;
+      }
+    }
+  return worst;
+}
+static void sv_colour(void) {
+  static const float hs[] = {0.0f, 0.1f, 1.0f / 6.0f, 0.25f, 0.5f, 0.6f, 0.83f, 0.97f};
+  int a, which, diag, nq;
+  double worst_all = 0.0;
+  for (which = 0; which <= 1; which++)
+    for (a = 0; a < (int)(sizeof hs / sizeof hs[0]); a++) {
+      Rect r = which == 0 ? lt_rect_sv(0.0f, 250.0f) : lt_set_rect(8, (float)lt_set_origin(1000, 560), (float)lt_set_origin(600, 300));
+      ncmd = 0;
+      lt_sv_scene(hs[a], 0.3f, 0.6f, which);
+      for (diag = 0; diag <= 1; diag++) {
+        double w = sv_raster(r, hs[a], diag, &nq);
+        check(nq >= 1, "SV kutusu dortgenle cizildi", which, a);
+        check(w <= SV_TOL, "SV pikseli = HSV(merkez) (F2)", which, a * 10 + diag);
+        if (w > worst_all) worst_all = w;
+      }
+    }
+  printf("sv_colour: en buyuk kanal farki %.3f / 255 (sinir %.1f)\n", worst_all, SV_TOL);
+}
+
+/* F3: gosterilen metin = scene.dats hex_print'in duzenlenmeyen bicimi "#%06X" (G18f: bicim sabit dizge). */
+int lt_hex_char(int v, int i) {
+  static int last = -1;
+  static char b[16];
+  if (v != last) snprintf(b, sizeof b, "#%06X", (unsigned)v), last = v;
+  return (unsigned char)b[1 + i];
+}
+static void hex_roundtrip(void) {
+  int bad = lt_hex_roundtrip();
+  check(bad == 0, "hex: gosterilen #%06X geri yazilinca ayni renk (2^24 deger, F3)", bad, 0);
+}
+
+/* HSV <-> RGB: 2^24 bayt rengin hepsinde rgb -> hsv -> rgb kanal farki <= HSV_TOL (2^-20) ve ton [0, 1) (F9). */
+#define HSV_TOL 0x1p-20f /* 2^-20 ~ 9.5e-7: 1 yakininda 8 ulp; olculen en buyuk 7.75e-7 */
+static void hsv_roundtrip(void) {
+  int c, bad = 0, badh = 0;
+  float worst = 0.0f;
+  for (c = 0; c < 16777216; c++) {
+    float e = lt_hsv_rt(c, 0), h = lt_hsv_rt(c, 1);
+    if (!(e <= HSV_TOL)) bad++;
+    if (e > worst) worst = e;
+    if (!(h >= 0.0f && h < 1.0f)) badh++;
+  }
+  check(bad == 0, "hsv <-> rgb gidis-donus farki", bad, (int)(worst * 1e9f));
+  check(badh == 0, "rgb -> hsv tonu [0, 1)", badh, 0);
+  fprintf(stderr, "hsv_roundtrip: en buyuk fark %.3g\n", (double)worst);
+}
+
 static void hex_keys(void) {
   int bg0 = hexk("", 0);
   struct { const char *k; int bg, len, val, edit; } t[] = {
@@ -627,7 +773,8 @@ static void hex_keys(void) {
     {"\b", -1, 0, 0, 1},
     {"12\x1b", -1, 2, 0x12, 0},
     {"\x1b" "5", -1, 0, 0, 0},
-    {"gA-9", -1, 1, 9, 1},
+    {"gA-9", -1, 2, 0xa9, 1}, /* F3: buyuk A-F de basamak (gosterilen "#%06X" geri yazilabilir) */
+    {"Ff\r", -1, 2, 0xff, 0},
     {"\xc8" "7", -1, 1, 7, 1},
     {"0a0b0c\b\b\r", -1, 4, 0x0a0b, 0},
   };
@@ -757,6 +904,9 @@ int main(void) {
   dock_copy();
   texts();
   hex_keys();
+  hex_roundtrip();
+  hsv_roundtrip();
+  sv_colour();
   scale_parse();
   check(cv_calls == 0, "isabet sinamasi canvas'a dokunmaz", (int)cv_calls, 0);
   if (fails) {

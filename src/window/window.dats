@@ -117,14 +117,17 @@ in
 end
 
 // Boyut ipuclari: yalniz en kucuk boyut (PMinSize); XSetWMNormalHints tum alanlari mulke kopyaladigi icin digerleri 0.
-fn set_size_hints(xio: !X_IO | dpy: !Display, win: ulint):<!exn,!ref,!wrt> void = let
+// En kucuk genislik arayuz olcegine baglidir (S9: dock ui_dock_px(q) fiziksel piksel + 200 piksel tuval; q = 4'te 450):
+// olcek pencere kurulduktan sonra okundugu icin ipucu olcekle birlikte yazilir (events.dats load_ui_scale).
+implement app_set_min_width(xio | app, minw) = let
+    val+ @APP_BOX(dpy, win, _, _, _, _) = app
     var hints: XSizeHints
     val () = hints.flags := $extval(lint, "PMinSize")
     val () = hints.x := 0
     val () = hints.y := 0
     val () = hints.width := 0
     val () = hints.height := 0
-    val () = hints.min_width := 450
+    val () = hints.min_width := minw
     val () = hints.min_height := 350
     val () = hints.max_width := 0
     val () = hints.max_height := 0
@@ -137,11 +140,13 @@ fn set_size_hints(xio: !X_IO | dpy: !Display, win: ulint):<!exn,!ref,!wrt> void 
     val () = hints.base_width := 0
     val () = hints.base_height := 0
     val () = hints.win_gravity := 0
+    val () = XSetWMNormalHints(xio | dpy, win, hints)
+    prval () = fold@(app)
 in
-    XSetWMNormalHints(xio | dpy, win, hints)
+    ()
 end
 
-// Pencere kurulumu: olustur, boyut ipuclari, ekrana esle, baslik.
+// Pencere kurulumu: olustur, ekrana esle, baslik (boyut ipucu olcek okununca: app_set_min_width).
 fn create_window_with_hints{w,h:pos}(
     logio: !LOG_IO, xio: !X_IO | dpy: !Display,
     root: ulint,
@@ -151,7 +156,6 @@ fn create_window_with_hints{w,h:pos}(
     title: string
 ):<!exn,!ref,!wrt> ulint = let
     val win = create_window(logio, xio | dpy, root, vi, w, h)
-    val () = set_size_hints(xio | dpy, win)
     val () = report_xlib_ret(
         logio | xlib_ret_one(XMapWindow(xio | dpy, win)),
         "{\"level\":\"warn\",\"event\":\"x_map_window\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"

@@ -82,7 +82,7 @@ implement uibox_mouse_down(b, mx, my, btn, cr, ca) = let
     val @(ok_y, py) = screen_pos_try(my)
     val r = (
         if ok_x * ok_y then
-            widgets_on_mouse_down_consumed(px, py, btn, cr, ca, u)
+            widgets_on_mouse_down_consumed(@{lloc = px}, @{lpos = py}, btn, cr, ca, u)
         else
             ~1
     ): int
@@ -105,7 +105,7 @@ implement uibox_mouse_move(b, mx, my, cr, ca) = let
     val @(ok_y, py) = screen_pos_try(my)
     val r = (
         if ok_x * ok_y then
-            widgets_on_mouse_move_consumed(px, py, cr, ca, u)
+            widgets_on_mouse_move_consumed(@{lloc = px}, @{lpos = py}, cr, ca, u)
         else
             ~1
     ): int
@@ -136,8 +136,8 @@ extern fun uibox_wheel(b: !UiBox, mx: int, my: int, dy: int): int = "ext#uibox_w
 
 fun wheel_steps{k:nat | k <= 64} .<k>. (
     k: int(k),
-    mx: LocalPx,
-    my: ScreenPos,
+    mx: LogLocal,
+    my: LogPos,
     d: int,
     u: &UiState,
     last: int
@@ -160,11 +160,11 @@ implement uibox_wheel(b, mx_i, my_i, dy) = let
         if not(ok_x * ok_y) then
             ~1
         else if dy = 0 then
-            widgets_on_wheel(mx, my, 0, u)
+            widgets_on_wheel(@{lloc = mx}, @{lpos = my}, 0, u)
         else if ok_up then
-            wheel_steps(up, mx, my, 1, u, 0)
+            wheel_steps(up, @{lloc = mx}, @{lpos = my}, 1, u, 0)
         else if ok_dn then
-            wheel_steps(dn, mx, my, ~1, u, 0)
+            wheel_steps(dn, @{lloc = mx}, @{lpos = my}, ~1, u, 0)
         else
             ~1
     ): int
@@ -188,7 +188,7 @@ implement uibox_edge_hover(b, mx, my, win_w, t) = let
     val @(ok_w, w) = screen_extent_try(win_w)
     val () =
         if ok_x * ok_y * ok_w then
-            widgets_on_edge_hover(px, py, w, t, u)
+            widgets_on_edge_hover(@{lpos = px}, @{lpos = py}, @{lext = w}, t, u)
         else
             ()
     prval () = fold@(b)
@@ -211,7 +211,7 @@ implement uibox_click_toggle(b, mx, my, win_w, t) = let
     val @(ok_w, w) = screen_extent_try(win_w)
     val r = (
         if ok_x * ok_y * ok_w then
-            widgets_try_click_floating_toggle(px, py, w, t, u)
+            widgets_try_click_floating_toggle(@{lpos = px}, @{lpos = py}, @{lext = w}, t, u)
         else
             0
     ): int

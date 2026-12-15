@@ -51,5 +51,5 @@ fun hsv_rgb(c: Hsv):<> Rgb = "ext#ui_hsv_rgb"
 fun rgb_hsv(c: Rgb):<> Hsv = "ext#ui_rgb_hsv"
 
 // Arkaplan rengi <-> 24 bitlik hex (0xRRGGBB): bayt = en yakin tamsayi (x * 255 + 0.5, [0, 255]'e doyurulur).
-fun hex_of_rgb(r: float, g: float, b: float):<> HexVal = "ext#ui_hex_of_rgb"
-fun rgb_of_hex(v: HexVal):<> @(float, float, float) = "ext#ui_rgb_of_hex"
+fun hex_of_rgb(c: Rgb):<> HexVal = "ext#ui_hex_of_rgb"
+fun rgb_of_hex(v: HexVal):<> Rgb = "ext#ui_rgb_of_hex"

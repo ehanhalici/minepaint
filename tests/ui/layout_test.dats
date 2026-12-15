@@ -433,9 +433,10 @@ implement lt_dock_copy_scene(sx, lx1, ly1) = let
     var u: UiState = ui_state_new()
     var d: SceneData = scene_data_none()
     val g = @{
-        sx = sx, sw = 250.0f, lx1 = lx1, ly1 = ly1, sh = 600, px0 = 0, px1 = 250, pw = 250, ph = 600, win_w = 1000
+        log = @{sx = sx, sw = 250.0f, lx1 = lx1, ly1 = ly1, sh = 600},
+        phys = @{px0 = 0, px1 = 250, pw = 250, ph = 600, win_w = 1000}
     }: DockGeom
-    val c = scene_dock_copy_begin(g, d, u)
+    val c = scene_dock_copy_begin(g.log, d, u)
     val () = lt_pump(c, d, u)
 in
     ui_state_free(u)
@@ -526,7 +527,7 @@ implement lt_hex_keys(keys, n, which) = let
     val () = lt_hex_feed(keys, n, i2sz(0), u)
     val bg = widgets_bg_color(u)
     val r =
-        if which = 0 then hex_of_rgb(bg.r, bg.g, bg.b)
+        if which = 0 then hex_of_rgb(bg)
         else if which = 1 then u.hex_len
         else if which = 2 then u.hex_val
         else (if u.hex_edit then 1 else 0)
@@ -556,3 +557,82 @@ extern fun lt_dock_px{q:int}(q: int(q)): int = "ext#lt_dock_px"
 
 implement lt_dock_px(q) =
     if (q >= 4) * (q <= 12) then ui_dock_px(q) else ~1
+
+// --- F2: SV kutusu sahnesi (which 0: dock, renk h/s/v; 1: ayarlar penceresi arka plan sayfasi, 1000 x 600) ---
+extern fun lt_sv_scene(h: float, s: float, v: float, which: int): void = "ext#lt_sv_scene"
+
+implement lt_sv_scene(h, s, v, which) = let
+    var u: UiState = ui_state_new()
+    val c = hsv_rgb(@{h = h, s = s, v = v})
+    val () =
+        if which = 0 then let
+            val () = u.cur_h := h
+            val () = u.cur_s := s
+            val () = u.cur_v := v
+            val () = u.cur_r := c.r
+            val () = u.cur_g := c.g
+        in
+            u.cur_b := c.b
+        end else let
+            val () = u.set_page := 1
+            val () = u.bg_h := h
+            val () = u.bg_s := s
+            val () = u.bg_v := v
+            val () = u.bg_r := c.r
+            val () = u.bg_g := c.g
+        in
+            u.bg_b := c.b
+        end
+    var d: SceneData = scene_data_none()
+    val () =
+        if which = 0 then (
+            if panel_layout_try(768, u) then lt_pump(scene_sidebar_begin(0.0f, 0.0f, 250.0f, d, u), d, u)
+        ) else
+            lt_pump(scene_settings_begin(1000, 600, d, u), d, u)
+in
+    ui_state_free(u)
+end
+
+// --- F3: gosterilen hex metni geri yazilabilir (tum 2^24 deger) ---
+// C surucusu v'nin gosterilen metninin ("#%06X", scene.dats hex_print) i. basamagini verir; basamaklar ayarlar
+// penceresinin hex alanina widgets_settings_key ile yazilir, Enter uygulanir ve arka planin hex'i v'ye esit olmali.
+extern fun lt_hex_char(v: int, i: int): int = "ext#lt_hex_char"
+extern fun lt_hex_roundtrip(): int = "ext#lt_hex_roundtrip"
+
+implement lt_hex_roundtrip() = let
+    var u: UiState = ui_state_new()
+    fun feed{i:nat | i <= 6} .<6-i>. (v: int, i: int(i), u: &UiState): void =
+        if i < 6 then (widgets_settings_key(lt_hex_char(v, i), u); feed(v, i + 1, u)) else ()
+    fun loop{v:nat | v <= 16777216} .<16777216-v>. (v: int(v), bad: int, u: &UiState): int =
+        if v < 16777216 then let
+            val () = u.hex_edit := true
+            val () = u.hex_dock := false
+            val () = u.hex_len := 0
+            val () = u.hex_val := 0
+            val () = feed(v, 0, u)
+            val () = widgets_settings_key(13, u)
+            val ok = (hex_of_rgb(widgets_bg_color(u)) = v) && not(u.hex_edit)
+        in
+            loop(v + 1, (if ok then bad else bad + 1), u)
+        end else
+            bad
+    val bad = loop(0, 0, u)
+    val () = ui_state_free(u)
+in
+    bad
+end
+
+// --- HSV <-> RGB (ui/state.dats hsv_rgb, rgb_hsv): c = 0xRRGGBB; which 0: geri donen RGB'nin en buyuk kanal farki,
+// 1: ton (F9: [0, 1)) ---
+extern fun lt_hsv_rt(c: int, which: int): float = "ext#lt_hsv_rt"
+
+implement lt_hsv_rt(c, which) = let
+    val @(ok, k) = ix_try(c, 16777216)
+    val x = rgb_of_hex(if ok then k else 0)
+    val h = rgb_hsv(x)
+    val y = hsv_rgb(h)
+    fn absf(a: float):<> float = if a < 0.0f then ~a else a
+    fn maxf(a: float, b: float):<> float = if a < b then b else a
+in
+    if which = 0 then maxf(absf(y.r - x.r), maxf(absf(y.g - x.g), absf(y.b - x.b))) else h.h
+end

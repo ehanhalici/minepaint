@@ -123,19 +123,11 @@ end
 
 // ===================== 3. Durum eylemleri =====================
 
-fn set_current_rgb{n,nb:int}(
-    canvas_ptr: CanvasIn(n),
-    r: float,
-    g: float,
-    b: float,
-    ca: !CanvasArena(n, nb),
-    u: &UiState
-):<!wrt> void = let
-    val () = u.cur_r := r
-    val () = u.cur_g := g
-    val () = u.cur_b := b
+fn set_current_hsv(c: Hsv, u: &UiState):<!wrt> void = let
+    val () = u.cur_h := c.h
+    val () = u.cur_s := c.s
 in
-    cv_set_brush_color(canvas_ptr, r, g, b, ca)
+    u.cur_v := c.v
 end
 
 fn activate_swatch{n,nb:int}(
@@ -144,14 +136,11 @@ fn activate_swatch{n,nb:int}(
     ca: !CanvasArena(n, nb),
     u: &UiState
 ):<!wrt> void = let
-    val @(pr, pg, pb) = pal_get_color(i, u)
-    val @(ph, ps, pv) = rgb_to_hsv(pr, pg, pb)
+    val pc = pal_get_color(i, u)
     val () = u.active_swatch := swatch_sel_at(i)
-    val () = u.cur_h := ph
-    val () = u.cur_s := ps
-    val () = u.cur_v := pv
+    val () = set_current_hsv(rgb_hsv(pc), u)
 in
-    set_current_rgb(canvas_ptr, pr, pg, pb, ca, u)
+    set_current_rgb(canvas_ptr, pc, ca, u)
 end
 
 fn set_hue{n,nb:int}(
@@ -161,8 +150,7 @@ fn set_hue{n,nb:int}(
     u: &UiState
 ):<!wrt> void = let
     val () = u.cur_h := h
-    val @(nr, ng, nb) = hsv_to_rgb(h, u.cur_s, u.cur_v)
-    val () = set_current_rgb(canvas_ptr, nr, ng, nb, ca, u)
+    val () = set_current_rgb(canvas_ptr, hsv_rgb(@{h = h, s = u.cur_s, v = u.cur_v}), ca, u)
 in
     commit_swatch(u)
 end
@@ -176,8 +164,7 @@ fn set_sv{n,nb:int}(
 ):<!wrt> void = let
     val () = u.cur_s := s
     val () = u.cur_v := v
-    val @(nr, ng, nb) = hsv_to_rgb(u.cur_h, s, v)
-    val () = set_current_rgb(canvas_ptr, nr, ng, nb, ca, u)
+    val () = set_current_rgb(canvas_ptr, hsv_rgb(@{h = u.cur_h, s = s, v = v}), ca, u)
 in
     commit_swatch(u)
 end
@@ -298,20 +285,22 @@ fn click_at(mx: LocalPx, my: ScreenPos, u: &UiState):<> SidebarClick =
     classify_click(mx, my, DOCK_W, widgets_dock_left(u), u.panel_h, u.brush_scroll, brush_count(u.active_group))
 
 implement widgets_on_mouse_down(mx, my, btn, canvas_ptr, ca, u) =
-    if btn != 1 then () else apply_click(canvas_ptr, click_at(mx, my, u), ca, u)
+    if btn != 1 then () else apply_click(canvas_ptr, click_at(mx.lloc, my.lpos, u), ca, u)
 
 implement widgets_on_mouse_down_consumed(mx, my, btn, canvas_ptr, ca, u) =
     if btn != 1 then
         0
     else let
-        val c = click_at(mx, my, u)
+        val c = click_at(mx.lloc, my.lpos, u)
         val () = apply_click(canvas_ptr, c, ca, u)
     in
         flag(click_consumed(c.kind))
     end
 
-implement widgets_on_mouse_move(mx, my, canvas_ptr, ca, u) = let
+implement widgets_on_mouse_move(lx, ly, canvas_ptr, ca, u) = let
     val d = u.active_drag
+    val mx = lx.lloc
+    val my = ly.lpos
 in
     case+ d.kind of
     | DragNone() => ()
@@ -361,7 +350,7 @@ end
 implement widgets_on_wheel(mx, my, dy, u) = let
     val ph = u.panel_h
 in
-    if hit_brush_window_w(mx, my, DOCK_W, ph) then let
+    if hit_brush_window_w(mx.lloc, my.lpos, DOCK_W, ph) then let
         val () = wheel_scroll(dy, u)
     in
         1
@@ -419,7 +408,7 @@ implement widgets_on_edge_hover(mx, my, win_w, cur_time, u) = let
 in
     if sidebar_is_shown(u.sidebar) then
         ()
-    else if hit_edge_zone(mx, my, win_w) then
+    else if hit_edge_zone(mx.lpos, my.lpos, win_w.lext) then
         u.edge_hover_time := cur_time
     else
         ()
@@ -432,7 +421,7 @@ in
         0
     else if not(toggle_window_open(dt)) then
         0
-    else if not(hit_floating_toggle(mx, my, win_w)) then
+    else if not(hit_floating_toggle(mx.lpos, my.lpos, win_w.lext)) then
         0
     else
         (u.sidebar := SidebarShown(); 1)
@@ -468,24 +457,24 @@ in
 end
 
 // Arkaplan ton / doygunluk-deger degisimi: HSV'den RGB turetilir (firca rengine dokunulmaz).
-fn set_bg_hsv(h: float, s: float, v: float, u: &UiState):<!wrt> void = let
-    val () = u.bg_h := h
-    val () = u.bg_s := s
-    val () = u.bg_v := v
-    val @(nr, ng, nb) = hsv_to_rgb(h, s, v)
-    val () = u.bg_r := nr
-    val () = u.bg_g := ng
+fn set_bg_hsv(c: Hsv, u: &UiState):<!wrt> void = let
+    val () = u.bg_h := c.h
+    val () = u.bg_s := c.s
+    val () = u.bg_v := c.v
+    val n = hsv_rgb(c)
+    val () = u.bg_r := n.r
+    val () = u.bg_g := n.g
 in
-    u.bg_b := nb
+    u.bg_b := n.b
 end
 
 // Hex degeri (0xRRGGBB) arkaplana uygulanir: RGB bayttan, HSV ondan turetilir.
 fn set_bg_hex(v: HexVal, u: &UiState):<!wrt> void = let
-    val @(nr, ng, nb) = rgb_of_hex(v)
-    val () = u.bg_r := nr
-    val () = u.bg_g := ng
-    val () = u.bg_b := nb
-    val @(hh, ss, vv) = rgb_to_hsv(nr, ng, nb)
+    val n = rgb_of_hex(v)
+    val () = u.bg_r := n.r
+    val () = u.bg_g := n.g
+    val () = u.bg_b := n.b
+    val @{h = hh, s = ss, v = vv} = rgb_hsv(n)
     // Gri (doygunluk 0) rengin tonu belirsizdir: onceki ton korunur; siyahta (deger 0) doygunluk da korunur.
     val () = u.bg_h := (if g0float_lte(ss, 0.0f) then u.bg_h else hh)
     val () = u.bg_s := (if g0float_lte(vv, 0.0f) then u.bg_s else ss)
@@ -495,7 +484,7 @@ end
 
 implement widgets_try_click_gear(mx, my, gx, u) =
     if widgets_sidebar_shown(u) then
-        if hit_gear(mx, my, gx) then let
+        if hit_gear(mx.lloc, my.lpos, gx) then let
             val () = u.settings := SettingsOpen()
         in
             1
@@ -506,52 +495,49 @@ implement widgets_try_click_gear(mx, my, gx, u) =
 
 // Pencere modal: basma pencerenin icinde ya da disinda olsun tuketilir (kanvasa/dock'a gitmez). Pencere disina
 // basmak pencereyi kapatmaz (yalniz KAPAT dugmesi ve Esc kapatir). Hex alani disindaki her basma duzenlemeyi birakir.
-implement widgets_settings_press(mx, my, win_w, win_h, u) = let
-    val @(ok_w, w) = screen_extent_try(win_w)
-    val @(ok_h, h) = screen_extent_try(win_h)
+implement widgets_settings_press(lx, ly, win_w, win_h, u) = let
+    val mx = lx.lpos
+    val my = ly.lpos
+    val w = win_w.lext
+    val h = win_h.lext
 in
-    if ok_w * ok_h then
-        case+ settings_hit(mx, my, w, h, u.set_page) of
-        | SetHitHex() => hex_begin(false, u)
-        | SetHitNone() => u.hex_edit := false
-        | SetHitPanel() => u.hex_edit := false
-        | SetHitClose() => widgets_settings_close(u)
-        | SetHitNav0() => (u.hex_edit := false; u.set_page := 0)
-        | SetHitNav1() => (u.hex_edit := false; u.set_page := 1)
-        | SetHitDockL() => (u.hex_edit := false; u.dock := DockLeft())
-        | SetHitDockR() => (u.hex_edit := false; u.dock := DockRight())
-        | SetHitHue() =>
-            (
-                u.hex_edit := false;
-                u.active_drag := drag_bg_hue();
-                set_bg_hsv(set_hue_frac(mx, w), u.bg_s, u.bg_v, u)
-            )
-        | SetHitSv() =>
-            (
-                u.hex_edit := false;
-                u.active_drag := drag_bg_sv();
-                set_bg_hsv(u.bg_h, set_sv_s(mx, w), set_sv_v(my, h), u)
-            )
-    else
-        ()
+    case+ settings_hit(mx, my, w, h, u.set_page) of
+    | SetHitHex() => hex_begin(false, u)
+    | SetHitNone() => u.hex_edit := false
+    | SetHitPanel() => u.hex_edit := false
+    | SetHitClose() => widgets_settings_close(u)
+    | SetHitNav0() => (u.hex_edit := false; u.set_page := 0)
+    | SetHitNav1() => (u.hex_edit := false; u.set_page := 1)
+    | SetHitDockL() => (u.hex_edit := false; u.dock := DockLeft())
+    | SetHitDockR() => (u.hex_edit := false; u.dock := DockRight())
+    | SetHitHue() =>
+        (
+            u.hex_edit := false;
+            u.active_drag := drag_bg_hue();
+            set_bg_hsv(@{h = set_hue_frac(mx, w), s = u.bg_s, v = u.bg_v}, u)
+        )
+    | SetHitSv() =>
+        (
+            u.hex_edit := false;
+            u.active_drag := drag_bg_sv();
+            set_bg_hsv(@{h = u.bg_h, s = set_sv_s(mx, w), v = set_sv_v(my, h)}, u)
+        )
 end
 
-implement widgets_settings_drag(mx, my, win_w, win_h, u) = let
-    val @(ok_w, w) = screen_extent_try(win_w)
-    val @(ok_h, h) = screen_extent_try(win_h)
+implement widgets_settings_drag(lx, ly, win_w, win_h, u) = let
+    val mx = lx.lpos
+    val my = ly.lpos
+    val w = win_w.lext
+    val h = win_h.lext
+    val d = u.active_drag
 in
-    if ok_w * ok_h then let
-        val d = u.active_drag
-    in
-        case+ d.kind of
-        | DragBgHue() => set_bg_hsv(set_hue_frac(mx, w), u.bg_s, u.bg_v, u)
-        | DragBgSv() => set_bg_hsv(u.bg_h, set_sv_s(mx, w), set_sv_v(my, h), u)
-        | DragNone() => ()
-        | DragHue() => ()
-        | DragSv() => ()
-        | DragSlider() => ()
-    end else
-        ()
+    case+ d.kind of
+    | DragBgHue() => set_bg_hsv(@{h = set_hue_frac(mx, w), s = u.bg_s, v = u.bg_v}, u)
+    | DragBgSv() => set_bg_hsv(@{h = u.bg_h, s = set_sv_s(mx, w), v = set_sv_v(my, h)}, u)
+    | DragNone() => ()
+    | DragHue() => ()
+    | DragSv() => ()
+    | DragSlider() => ()
 end
 
 // Basamak degeri: 0-9 -> 0..9, a-f -> 10..15; baska kod -1.
@@ -560,6 +546,8 @@ fn hex_digit_of(c: Ix(128)):<> [d:int | ~1 <= d; d <= 15] int(d) =
         c - 48
     else if (c >= 97) * (c <= 102) then
         c - 87
+    else if (c >= 65) * (c <= 70) then
+        c - 55
     else
         ~1
 
@@ -629,12 +617,12 @@ fn set_color_hex{n,nb:int}(
     ca: !CanvasArena(n, nb),
     u: &UiState
 ):<!wrt> void = let
-    val @(nr, ng, nb2) = rgb_of_hex(v)
-    val @(hh, ss, vv) = rgb_to_hsv(nr, ng, nb2)
+    val n = rgb_of_hex(v)
+    val @{h = hh, s = ss, v = vv} = rgb_hsv(n)
     val () = u.cur_h := (if g0float_lte(ss, 0.0f) then u.cur_h else hh)
     val () = u.cur_s := (if g0float_lte(vv, 0.0f) then u.cur_s else ss)
     val () = u.cur_v := vv
-    val () = set_current_rgb(canvas_ptr, nr, ng, nb2, ca, u)
+    val () = set_current_rgb(canvas_ptr, n, ca, u)
 in
     commit_swatch(u)
 end
@@ -646,11 +634,11 @@ implement widgets_dock_hex_key(ch, canvas_ptr, ca, u) =
 // Anahtar: kenar cubugu sahnesinin okudugu durumun tamami (ui.sats DockKey; palet pal_snapshot_*).
 fn dock_key(g: DockGeom, u: &UiState):<> DockKey =
     @{
-        sx = g.sx,
-        sh = g.sh,
-        px0 = g.px0,
-        pw = g.pw,
-        ph = g.ph,
+        sx = g.log.sx,
+        sh = g.log.sh,
+        px0 = g.phys.px0,
+        pw = g.phys.pw,
+        ph = g.phys.ph,
         left = widgets_dock_left(u),
         group = brush_group_to_int(u.active_group),
         // sahne secimi yalniz gorunen grupta vurgular (state.sats brush_sel_shows): anahtar o bilgiyi tutar
@@ -683,7 +671,7 @@ fn dock_key_same(a: DockKey, b: DockKey):<> bool =
 
 // Fiziksel dikdortgen pencerenin icinde ve doku tavaninin altinda (aksi halde onbelleksiz cizim).
 fn dock_fits(g: DockGeom):<> bool =
-    g.px0 >= 0 && g.px1 <= g.win_w && g.pw > 0 && g.ph > 0 && g.ph <= DOCK_TEX_MAX
+    g.phys.px0 >= 0 && g.phys.px1 <= g.phys.win_w && g.phys.pw > 0 && g.phys.ph > 0 && g.phys.ph <= DOCK_TEX_MAX
 
 fn dock_cache_of(g: DockGeom, u: &UiState):<> DockCache =
     if not(dock_fits(g)) then

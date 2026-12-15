@@ -238,7 +238,9 @@ fn slider_scan_fmt(i: SliderId):<> string =
     | SliderTwist() => "twist %f"
 
 // Yazma: %.9g (F11): float -> double -> 9 anlamli basamak; sscanf %f (strtof) geri okumasi her sonlu float'u bit
-// bit geri verir (tests/app oturum gidis-donusu). Eski `%.9g` dosyalari ayni okuma bicimiyle okunur.
+// bit geri verir (tests/app oturum gidis-donusu). Eski `%.6f` dosyalari ayni okuma bicimiyle okunur. Anahtar adlari
+// iki tabloda (G18f: snprintf/sscanf bicimi sabit dizge olmali, birlestirilemez); eslesmeleri tests/app oturum
+// gidis-donusu her kaydirici icin denetler (yazilan satir okununca ayni kaydirici yuklenir).
 fn slider_print_fmt(i: SliderId):<> string =
     case+ i of
     | SliderSize() => "size %.9g\n"

@@ -213,6 +213,11 @@ implement do_reset(canvas_ptr, ca, u) = let
     val () = u.cur_h := 0.0f
     val () = u.cur_s := 0.0f
     val () = u.cur_v := 0.729f
+in
+    set_current_rgb(canvas_ptr, c, ca, u)
+end
+
+implement set_current_rgb(canvas_ptr, c, ca, u) = let
     val () = u.cur_r := c.r
     val () = u.cur_g := c.g
     val () = u.cur_b := c.b
@@ -259,10 +264,10 @@ fn apply_restored_state{n,nb:int}(
     val brush_rejected = apply_saved_brush(canvas_ptr, ca, u)
     val () = push_loaded_sliders(canvas_ptr, ca, u)
     val () = sync_sliders(canvas_ptr, ca, u)
-    val @(h, s, v) = rgb_to_hsv(u.cur_r, u.cur_g, u.cur_b)
-    val () = u.cur_h := h
-    val () = u.cur_s := s
-    val () = u.cur_v := v
+    val c = rgb_hsv(@{r = u.cur_r, g = u.cur_g, b = u.cur_b})
+    val () = u.cur_h := c.h
+    val () = u.cur_s := c.s
+    val () = u.cur_v := c.v
     val () = cv_set_brush_color(canvas_ptr, u.cur_r, u.cur_g, u.cur_b, ca)
 in
     brush_rejected

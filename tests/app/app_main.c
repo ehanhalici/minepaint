@@ -41,6 +41,7 @@ void apptest_scale_frame(int q);
 int app_scale_log_pos(int x, int q);
 int app_scale_log_local(int x, int q);
 int app_scale_log_extent(int e, int q);
+int app_scale_cover_extent(int e, int q);
 float app_scale_log_xf(int x, int q);
 
 #define DL(n) void n(void);
@@ -123,10 +124,11 @@ void appscale_frame(int canvas_w, int canvas_x, float sidebar_x, float sidebar_w
   scheck(canvas_x == 0, "frame canvas_x (sag dock)", q, canvas_x, 0);
   scheck(sidebar_x == sx, "frame sidebar_x (mantiksal)", q, (long)sidebar_x, sx);
   scheck(sidebar_w == 250.0f, "frame sidebar_w (mantiksal DOCK_W)", q, (long)sidebar_w, 250);
-  scheck(win_wf == (float)(4000 / q), "frame win_wf (mantiksal)", q, (long)win_wf, 4000 / q);
+  scheck(win_wf == (float)((4000 + q - 1) / q), "frame win_wf (mantiksal, tavan)", q, (long)win_wf, (4000 + q - 1) / q);
   scheck(gear_x == sx + 178.0f, "frame gear_x (mantiksal)", q, (long)gear_x, sx + 178.0f);
   scheck(ui_scale == (float)q * 0.25f, "frame ui_scale", q, (long)(ui_scale * 4), q);
-  scheck(ui_w == 4000 / q && ui_h == 2400 / q, "frame ui_w x ui_h", q, ui_w * 10000L + ui_h, 0);
+  /* F6: arayuz boyutu fiziksel boyutu orter (tavan): ui_h * q / 4 >= 600 (dock alt satira kadar boyar). */
+  scheck(ui_w == (4000 + q - 1) / q && ui_h == (2400 + q - 1) / q, "frame ui_w x ui_h (tavan)", q, ui_w * 10000L + ui_h, 0);
   /* Cizim: dock'un fiziksel sol kenari = sidebar_x * q / 4 (tek yuvarlama; 1000 - dock'a esit). */
   scheck(sidebar_x * ui_scale == (float)(1000 - dock), "frame sidebar_x * olcek = fiziksel kenar", q,
          (long)(sidebar_x * ui_scale), 1000 - dock);
@@ -138,6 +140,8 @@ static void scale_checks(void) {
     for (x = -65535; x <= 65535; x++) {
       scheck(app_scale_log_pos((int)x, q) == ref_log(x, q), "log_pos", q, x, app_scale_log_pos((int)x, q));
       if (x >= 0) scheck(app_scale_log_extent((int)x, q) == ref_log(x, q), "log_extent", q, x, app_scale_log_extent((int)x, q));
+      if (x >= 0) scheck(app_scale_cover_extent((int)x, q) == (x * 4 + q - 1) / q, "cover_extent (tavan)", q, x,
+                         app_scale_cover_extent((int)x, q));
       scheck(app_scale_log_xf((int)x, q) == (float)(x * 4) / (float)q, "log_xf", q, x, app_scale_log_xf((int)x, q));
     }
     for (x = -131070; x <= 131070; x += 7)

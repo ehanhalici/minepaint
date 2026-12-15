@@ -109,10 +109,10 @@ fn dock_capturing(c: DockCache):<> bool =
 fn dock_capture(gio: !GL_IO | p: DockPlan, u: &UiState):<!exn,!ref,!wrt> void = let
     val () = if dock_create(p.cache) then u.dock_tex := gl_gen_texture(gio | )
     val () = glBindTexture(gio | GL_TEXTURE_2D, u.dock_tex)
-    val () = glTexImage2D(gio | GL_TEXTURE_2D, 0, GL_RGB, p.g.pw, p.g.ph, 0, GL_RGBA, GL_UNSIGNED_BYTE, the_null_ptr)
+    val () = glTexImage2D(gio | GL_TEXTURE_2D, 0, GL_RGB, p.g.phys.pw, p.g.phys.ph, 0, GL_RGBA, GL_UNSIGNED_BYTE, the_null_ptr)
     val () = glTexParameteri(gio | GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST)
     val () = glTexParameteri(gio | GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST)
-    val () = glCopyTexSubImage2D(gio | GL_TEXTURE_2D, 0, 0, 0, p.g.px0, 0, p.g.pw, p.g.ph)
+    val () = glCopyTexSubImage2D(gio | GL_TEXTURE_2D, 0, 0, 0, p.g.phys.px0, 0, p.g.phys.pw, p.g.phys.ph)
 in
     widgets_dock_mark(p.g, u)
 end
@@ -122,11 +122,11 @@ end
 implement widgets_render_dock(gio | p, u) =
     if dock_reuse(p.cache) then let
         var d: SceneData = scene_data_none()
-        val c = scene_dock_copy_begin(p.g, d, u)
+        val c = scene_dock_copy_begin(p.g.log, d, u)
     in
         scene_pump(gio | c, d, u)
     end else let
-        val () = widgets_render(gio | p.g.sx, 0.0f, p.g.sw, p.g.sh, u)
+        val () = widgets_render(gio | p.g.log.sx, 0.0f, p.g.log.sw, p.g.log.sh, u)
     in
         if dock_capturing(p.cache) then dock_capture(gio | p, u)
     end

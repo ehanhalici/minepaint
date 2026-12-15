@@ -100,6 +100,7 @@ void p_dock_px(void) {
 extern int app_scale_log_pos(int x, int q);
 extern int app_scale_log_local(int x, int q);
 extern int app_scale_log_extent(int e, int q);
+extern int app_scale_cover_extent(int e, int q);
 extern float app_scale_log_xf(int x, int q);
 
 static void conv_props(long x, int q, int r) {
@@ -131,6 +132,20 @@ void p_scale_log_extent(void) {
   MP_ASSUME_TYPE(e >= 0 && e <= 65535); /* ScreenExtent */
   MP_ASSUME_TYPE(q >= 4 && q <= 12);
   conv_props(e, q, app_scale_log_extent(e, q));
+  MP_END();
+}
+
+/* F6: pencere boyutu tavanla: sonuc ceil(e * 4 / q), ScreenExtent icinde (<= e) ve olceklenince fiziksel boyutu
+   orter (r * q >= 4 e), bir mantiksal pikselden fazla asmaz ((r - 1) * q < 4 e). */
+void p_scale_cover_extent(void) {
+  int e = nondet_int(), q = nondet_int();
+  MP_ASSUME_TYPE(e >= 0 && e <= 65535); /* ScreenExtent */
+  MP_ASSUME_TYPE(q >= 4 && q <= 12);
+  int r = app_scale_cover_extent(e, q);
+  MP_CHECK(r == (e * 4 + q - 1) / q, "tavan = (4 e + q - 1) / q");
+  MP_CHECK(r >= 0 && r <= e, "sonuc ScreenExtent, <= e");
+  MP_CHECK((long)r * q >= 4L * e, "orter: r q >= 4 e");
+  MP_CHECK(r == 0 || (long)(r - 1) * q < 4L * e, "en kucuk orten");
   MP_END();
 }
 
