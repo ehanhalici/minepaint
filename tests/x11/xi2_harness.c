@@ -50,11 +50,15 @@ void xi2_state_free(void *xs);
 void *input_state_new(void);
 void input_state_free(void *inp);
 void *xi2_init(void *dpy, void *xs);
-int xi2_process_raw_event(void *dpy, void *xev, double now, void *xs, void *inp);
-float input_get_pressure(double now, void *inp);
-int input_is_stylus_active(double now, void *inp);
-int input_is_eraser_active(double now, void *inp);
-void *input_stylus_tip(double now, void *inp); /* 0 TipNib, 1 TipEraser */
+/* Saat ornegi sys/time_units.sats ClockSec = @{clk = double}: patsopt tek alanli kaydi alaninin tipiyle temsil eder
+   (ATSSELrecsin), C'de double'dir. CLK yalniz okunurluk icin: argumanin saat tabaninda oldugunu gosterir. */
+typedef double ClockSec;
+#define CLK(t) ((ClockSec)(t))
+int xi2_process_raw_event(void *dpy, void *xev, ClockSec now, void *xs, void *inp);
+float input_get_pressure(ClockSec now, void *inp);
+int input_is_stylus_active(ClockSec now, void *inp);
+int input_is_eraser_active(ClockSec now, void *inp);
+void *input_stylus_tip(ClockSec now, void *inp); /* 0 TipNib, 1 TipEraser */
 float input_get_default_pressure(void);
 static void *g_xs;
 static void *g_inp;
@@ -368,7 +372,7 @@ static int send_event(int extension, int evtype) {
   ev.xcookie.type = GenericEvent;
   ev.xcookie.extension = extension;
   ev.xcookie.evtype = evtype;
-  return xi2_process_raw_event(g_dpy, &ev, g_now, g_xs, g_inp);
+  return xi2_process_raw_event(g_dpy, &ev, CLK(g_now), g_xs, g_inp);
 }
 
 static int g_free_mismatch;
@@ -392,7 +396,7 @@ static int raw_event(int evtype, int dev, int mask_len, const unsigned char *mas
   ev.xcookie.extension = OPCODE;
   ev.xcookie.evtype = evtype;
   g_now += 0.01;
-  r = xi2_process_raw_event(g_dpy, &ev, g_now, g_xs, g_inp);
+  r = xi2_process_raw_event(g_dpy, &ev, CLK(g_now), g_xs, g_inp);
   if ((cnt.get_data_ok - gets) != (cnt.free_data - frees)) g_free_mismatch++;
   return r;
 }
@@ -413,8 +417,8 @@ static int press_p(int dev, double p) {
 /* Aygit 8 icin normalize p veren ham deger: bildirilen aralik [0, 65535] (aralik olaylarla genislemez, S12). */
 #define D8(p) ((p) * 65535.0)
 
-static float P(void) { return input_get_pressure(g_now, g_inp); }
-static int TIP(void) { return (int)(intptr_t)input_stylus_tip(g_now, g_inp); }
+static float P(void) { return input_get_pressure(CLK(g_now), g_inp); }
+static int TIP(void) { return (int)(intptr_t)input_stylus_tip(CLK(g_now), g_inp); }
 
 /* ------------------------------------------------------------------ aygit tablolari */
 static const DevSpec MAIN_DEVS[] = {
@@ -526,7 +530,7 @@ int main(void) {
   cap_begin();
   /* kalem (id 8, basinc ekseni 2, 0..65535) */
   i = motion_p(8, 32767.5);
-  check(i == 1 && feq(P(), 0.5f) && input_is_stylus_active(g_now, g_inp) && !input_is_eraser_active(g_now, g_inp) && TIP() == 0,
+  check(i == 1 && feq(P(), 0.5f) && input_is_stylus_active(CLK(g_now), g_inp) && !input_is_eraser_active(CLK(g_now), g_inp) && TIP() == 0,
         "(e1) kalem orta basinc: 32767.5/65535 -> p=%.6f, kalem etkin, silgi degil, uc=Nib", P());
   motion_p(8, 0.0);
   check(feq(P(), 0.01f), "(e2) kalem min (0) hareket: norm 0 -> input tabani 0.01 (p=%.6f)", P());
@@ -560,19 +564,19 @@ int main(void) {
     memset(&ev, 0, sizeof ev);
     ev.xcookie.type = GenericEvent; ev.xcookie.extension = OPCODE; ev.xcookie.evtype = XI_RawMotion;
     g_now += 0.01;
-    xi2_process_raw_event(g_dpy, &ev, g_now, g_xs, g_inp);
+    xi2_process_raw_event(g_dpy, &ev, CLK(g_now), g_xs, g_inp);
     check(feq(P(), 65485.0 / 65535.0),
           "(e12) values[2]=0, raw_values[2]=65485: ham degere dusuldu (p=%.6f)", P());
   }
   /* silgi (id 9, 0..2047) */
   motion_p(9, 1023.5);
-  check(feq(P(), 0.5f) && input_is_eraser_active(g_now, g_inp) && input_is_stylus_active(g_now, g_inp) && TIP() == 1,
+  check(feq(P(), 0.5f) && input_is_eraser_active(CLK(g_now), g_inp) && input_is_stylus_active(CLK(g_now), g_inp) && TIP() == 1,
         "(e13) silgi: p=%.6f, silgi etkin, uc=Eraser (input_stylus_tip=%d)", P(), TIP());
   motion_p(10, 30000.0);
-  check(feq(P(), 0.5f) && input_is_eraser_active(g_now, g_inp) && TIP() == 1,
+  check(feq(P(), 0.5f) && input_is_eraser_active(CLK(g_now), g_inp) && TIP() == 1,
         "(e14) fare (id 10) olayi yok sayildi: silgi durumu ve p=%.6f degismedi", P());
   motion_p(11, 50.0);
-  check(feq(P(), input_get_default_pressure()) && input_is_stylus_active(g_now, g_inp) && !input_is_eraser_active(g_now, g_inp),
+  check(feq(P(), input_get_default_pressure()) && input_is_stylus_active(CLK(g_now), g_inp) && !input_is_eraser_active(CLK(g_now), g_inp),
         "(e15) basinc ekseni olmayan kalem (\"HUION Tablet Pad\"): varsayilan p=%.6f, kalem etkin", P());
   motion_p(8, D8(0.25));
   motion_p(12, 999.0);
@@ -622,8 +626,13 @@ int main(void) {
   if (count_lines(log)) print_log(log);
 
   /* zaman asimi: 0.5 s sonra kalem etkin degil, varsayilan basinc */
-  check(!input_is_stylus_active(g_now + 0.6, g_inp) && feq(input_get_pressure(g_now + 0.6, g_inp), 0.8f),
-        "(e30) 0.6 s sonra kalem etkin degil, p=%.6f", input_get_pressure(g_now + 0.6, g_inp));
+  check(!input_is_stylus_active(CLK(g_now + 0.6), g_inp) && feq(input_get_pressure(CLK(g_now + 0.6), g_inp), 0.8f),
+        "(e30) 0.6 s sonra kalem etkin degil, p=%.6f", input_get_pressure(CLK(g_now + 0.6), g_inp));
+  /* S4: saat geri gittiyse (duvar saati) kalem/silgi etkin sayilmaz; eskiden negatif sure zaman asimini hic dolmuyor
+     gosteriyor, silgi ucundan sonra fare sol tusu silgi oluyordu. */
+  check(!input_is_stylus_active(CLK(g_now - 3600.0), g_inp) && !input_is_eraser_active(CLK(g_now - 3600.0), g_inp) &&
+            feq(input_get_pressure(CLK(g_now - 3600.0), g_inp), 0.8f),
+        "(e30b) saat 1 sa geri: kalem/silgi etkin degil, p=%.6f", input_get_pressure(CLK(g_now - 3600.0), g_inp));
 
   /* ---------------------------------------------------------------- (c) cerez yolu */
   {
@@ -639,7 +648,7 @@ int main(void) {
     motion_p(8, D8(0.75));
     g0 = cnt.get_data_ok; f0 = cnt.free_data;
     i = send_event(OPCODE, XI_Motion);
-    check(i == 1 && cnt.get_data_ok == g0 + 1 && cnt.free_data == f0 + 1 && feq(input_get_pressure(g_now, g_inp), 0.75f),
+    check(i == 1 && cnt.get_data_ok == g0 + 1 && cnt.free_data == f0 + 1 && feq(input_get_pressure(CLK(g_now), g_inp), 0.75f),
           "(c3) ham olmayan XI2 olayi (XI_Motion): true, veri bir kez alindi/serbest, durum degismedi");
     fx.data_null = 1;
     i = send_event(OPCODE, XI_RawMotion);
@@ -699,7 +708,7 @@ int main(void) {
     motion_p(50, 500.0);
     motion_p(50, 250.0);
     log = cap_end();
-    check(cnt.query_devices == q0 + 1 && feq(P(), 0.25f) && input_is_stylus_active(g_now, g_inp),
+    check(cnt.query_devices == q0 + 1 && feq(P(), 0.25f) && input_is_stylus_active(CLK(g_now), g_inp),
           "(t6) XI_HierarchyChanged (kalem 50 eklendi): yeniden tarandi (sorgu +%d), DevIgnored isareti silindi, "
           "kimlik 50 kalem olarak islendi (p=%.6f)", cnt.query_devices - q0, P());
     check(count_lines(log) == 0,

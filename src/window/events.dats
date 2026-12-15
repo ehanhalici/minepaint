@@ -18,6 +18,7 @@
 staload "sys/fs_io.sats"
 staload "gl/gl_io.sats"
 staload "sys/clock_io.sats"
+staload "sys/time_units.sats"
 staload "sys/nzfloat.sats"
 staload "sys/log_io.sats"
 staload "sys/buf.sats"
@@ -181,13 +182,13 @@ fn decode_xtime(t: ulint, r: &XInput):<!wrt> void = let
     val @(ok, k) = card32_try(t)
 in
     if ok then
-        r.xtime := x_time_seconds(k)
+        r.xtime := @{xsec = x_time_seconds(k)}
     else
         r.kind := XevOutOfRange()
 end
 
 // Her tur yalniz kendi alanlarini okur (diger alanlar xinput_blank varsayilanidir).
-fn decode_xevent(ev: &XEvent, wm: ulint, now: double):<!exn,!ref,!wrt> XInput = let
+fn decode_xevent(ev: &XEvent, wm: ulint, now: ClockSec):<!exn,!ref,!wrt> XInput = let
     val k = xev_kind_of(ev.type)
     var r: XInput = xinput_blank(k, now)
     val () =
@@ -262,22 +263,22 @@ fn perform_pending(xio: !X_IO | app: !MpApp):<!exn,!ref,!wrt> Reply(nk_pending, 
     @{kind = 3, body = app_pending(xio | app)}
 
 // Saat okunamazsa (gettimeofday hata dondurdu: pratikte hic) tipli ret: tek satir loglanir, zaman 0.0 olur.
-fn read_clock(logio: !LOG_IO, clk: !CLOCK_IO |):<!exn,!ref,!wrt> double = let
+fn read_clock(logio: !LOG_IO, clk: !CLOCK_IO |):<!exn,!ref,!wrt> ClockSec = let
     val @(ok, t) = get_time_seconds(clk | )
 in
     if ok then
-        t
+        @{clk = t}
     else let
         val () = log_error(
             logio |
             "{\"level\":\"warn\",\"event\":\"clock_read\",\"status\":\"rejected\",\"reason\":\"gettimeofday_failed\",\"fallback\":\"time_zero\"}"
         )
     in
-        0.0
+        @{clk = 0.0}
     end
 end
 
-fn perform_clock(logio: !LOG_IO, clk: !CLOCK_IO |):<!exn,!ref,!wrt> Reply(nk_clock, double) =
+fn perform_clock(logio: !LOG_IO, clk: !CLOCK_IO |):<!exn,!ref,!wrt> Reply(nk_clock, ClockSec) =
     @{kind = 6, body = read_clock(logio, clk |)}
 
 // Bilgi tasimayan Xlib donusu (x11/x_io.sats XlibRet): beklenmeyen deger tek satir; normal kosuda hic yazilmaz.
@@ -350,24 +351,30 @@ fn perform_canvas{n,nb:int}(
 ):<!exn,!ref,!wrt> void =
     case+ c.act of
     | CanvasIdle() => ()
-    | CanvasDown() => cv_on_mouse_down(gio | canvas, c.x, c.y, c.gesture, c.pressure, c.now, ca)
-    | CanvasMove() => cv_on_mouse_move(gio | canvas, c.x, c.y, c.gesture, c.pressure, c.now, ca)
-    | CanvasUp() => cv_on_mouse_up(gio | canvas, c.x, c.y, c.gesture, c.now, ca)
+    | CanvasDown() => cv_on_mouse_down(gio | canvas, c.x, c.y, c.gesture, c.pressure, c.now.xsec, ca)
+    | CanvasMove() => cv_on_mouse_move(gio | canvas, c.x, c.y, c.gesture, c.pressure, c.now.xsec, ca)
+    | CanvasUp() => cv_on_mouse_up(gio | canvas, c.x, c.y, c.gesture, c.now.xsec, ca)
     | CanvasUndo() => cv_undo(gio | canvas, ca)
     | CanvasRedo() => cv_redo(gio | canvas, ca)
-    | CanvasTick() => cv_stroke_tick(gio | canvas, c.now, ca)
+    | CanvasTick() => cv_stroke_tick(gio | canvas, c.now.xsec, ca)
 
 fn perform_peek_space(
     xio: !X_IO, logio: !LOG_IO | app: !MpApp,
     model: &AppModel,
     peek: &XEvent? >> XEvent?,
     release_time: ulint
-):<!exn,!ref,!wrt> void =
-    case+ app_on_peek(model, release_time, perform_peek(xio, logio | app, peek)) of
-    | PeekConsume() => next_event(xio, logio | app, peek)
-    | PeekKeep() => ()
+):<!exn,!ref,!wrt> PeekOutcome = let
+    val o = app_on_peek(model, release_time, perform_peek(xio, logio | app, peek))
+    val () =
+        case+ o of
+        | PeekConsume() => next_event(xio, logio | app, peek)
+        | PeekKeep() => ()
+in
+    o
+end
 
-// ev: bu karede okunmus olay (XI2 cerezi buradan islenir); peek: bosluk tekrarinin bakis degeri.
+// ev: bu karede okunmus olay (XI2 cerezi buradan islenir); peek: bosluk tekrarinin bakis degeri. Donus: kuyruktan bir
+// olay daha tuketildi mi (PeekConsume; bosaltma sayacina eklenir, S10).
 fn perform_follow(
     xio: !X_IO, logio: !LOG_IO | app: !MpApp,
     ev: &XEvent,
@@ -375,16 +382,16 @@ fn perform_follow(
     model: &AppModel,
     inp: !InputState,
     p: EventPlan
-):<!exn,!ref,!wrt> void =
+):<!exn,!ref,!wrt> PeekOutcome =
     case+ p.follow of
-    | FollowNone() => ()
-    | FollowXi2() => app_process_raw(xio, logio | app, ev, p.now, inp)
+    | FollowNone() => PeekKeep()
+    | FollowXi2() => (app_process_raw(xio, logio | app, ev, p.now, inp); PeekKeep())
     | FollowPeekSpace() => perform_peek_space(xio, logio | app, model, peek, p.key_time)
-    | FollowRejectInput() => log_error(logio | event_reject_line())
+    | FollowRejectInput() => (log_error(logio | event_reject_line()); PeekKeep())
 
 fn handle_event{n,nb:int}(
     gio: !GL_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | r: &WorldRec(n, nb)
-):<!exn,!ref,!wrt> void = let
+):<!exn,!ref,!wrt> PeekOutcome = let
     val p = app_on_event(
         r.model,
         perform_read(xio, clk, logio | r.app, r.ev),
@@ -399,16 +406,19 @@ in
 end
 
 // Kare basinda belirlenen sayida olay (DrainPlan: en cok MAX_EVENTS_PER_FRAME; kalan X kuyrugunda sonraki kareye
-// kalir). Olcu n - i, yakitsiz. Bosluk otomatik tekrari ciftinin tuketilen yarisi sayilmaz (eski davranis).
+// kalir). Olcu k - i, yakitsiz. Bosluk otomatik tekrari ciftinin tuketilen yarisi da sayilir (S10, app_drain_next):
+// sayilmasaydi karenin son XNextEvent'i bos kuyrukta bloklar, bosluk basili tutulurken kare sonraki otomatik tekrari
+// (~33 ms) beklerdi.
 fun drain{n,nb:int}{k:nat | k <= MAX_EVENTS_PER_FRAME}{i:nat | i <= k} .<k-i>. (
     gio: !GL_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | i: int(i),
     k: int(k),
     r: &WorldRec(n, nb)
 ):<!exn,!ref,!wrt> void =
-    if i < k then (
-        handle_event(gio, clk, xio, logio | r);
-        drain(gio, clk, xio, logio | i + 1, k, r)
-    ) else
+    if i < k then let
+        val o = handle_event(gio, clk, xio, logio | r)
+    in
+        drain(gio, clk, xio, logio | app_drain_next(i, k, o), k, r)
+    end else
         ()
 
 fn report_drain(logio: !LOG_IO | v: PendingVerdict):<!exn,!ref,!wrt> void =
@@ -447,7 +457,7 @@ fn render_overlay(gio: !GL_IO | p: FramePlan, u: &UiState):<!exn,!ref,!wrt> void
             widgets_render_dock(gio | p.dock, u);
             widgets_render_gear(gio | p.gear_x, u)
         )
-    | RenderFloatingToggle() => widgets_render_floating_toggle(gio | p.win_wf, p.now, u)
+    | RenderFloatingToggle() => widgets_render_floating_toggle(gio | p.win_wf, p.now.clk, u)
 
 // Cizim: canvas, ekran izdusumu, kenar cubugu ya da yuzen dugme, takas.
 fn present{n,nb:int}(gio: !GL_IO | r: &WorldRec(n, nb), p: FramePlan):<!exn,!ref,!wrt> void = let

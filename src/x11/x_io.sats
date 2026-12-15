@@ -10,6 +10,7 @@ staload "x11/event.sats"
 staload "x11/raw_box.sats"
 staload "x11/devlist.sats"
 staload "sys/log_io.sats"
+staload "sys/time_units.sats"
 staload "window/input.sats"
 
 stadef X_IO = WIN_IO(0)
@@ -218,7 +219,7 @@ datatype Xi2RawOutcome =
 fun xi2_handle_raw_event{ld:agz}(
     pf: !X_IO, logio: !LOG_IO | dpy: !DisplayAt(ld),
     p_xev: &XEvent,
-    now: double,
+    now: ClockSec,
     xs: !Xi2State,
     inp: !InputState
 ):<!exn,!ref,!wrt> void = "ext#xi2_handle_raw_event"
@@ -226,7 +227,7 @@ fun xi2_handle_raw_event{ld:agz}(
 fun xi2_process_raw_event{ld:agz}(
     pf: !X_IO, logio: !LOG_IO | dpy: !DisplayAt(ld),
     p_xev: &XEvent,
-    now: double,
+    now: ClockSec,
     xs: !Xi2State,
     inp: !InputState
 ):<!exn,!ref,!wrt> bool = "ext#xi2_process_raw_event"

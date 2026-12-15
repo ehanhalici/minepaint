@@ -12,6 +12,7 @@ staload "canvas/canvas.sats"
 staload "ui/ui.sats"
 staload "sys/screen_px.sats"
 staload "sys/nzfloat.sats"
+staload "sys/time_units.sats"
 
 // --- Kabugun cozdugu X olayi (sinirda bir kez; ham XEvent alani buraya gelmez) ---
 datatype XevKind =
@@ -43,9 +44,10 @@ datatype ClientMsg =
 // Cozulmus olay. Alanlarin anlami ture gore: ConfigureNotify w/h = yeni pencere genislik/yukseklik; tus ve hareket
 // olaylari x/y = pencere koordinati; button = ham X tus numarasi (ButtonPress/Release); held = hareketteki basili
 // tus maskesi (MotionNotify; saf adim okumaz: hareketin jesti basmada sabitlenir); key/key_time = KeyPress/KeyRelease;
-// client = ClientMessage verisi; FocusOut (odak kaybi) alan tasimaz. now = olay okundugu andaki saat (CLOCK_IO, kabukta okunur; kare zamanlamasi, arayuz animasyonu ve kalem zaman asimi icin).
-// xtime = X sunucusunun olay zamani (saniye; ButtonPress/ButtonRelease/MotionNotify'un `time` alani, milisaniye / 1000, sinirda BIR kez
-// cozulur; baska turde 0.0). Vurus zamani YALNIZ bundan gelir: kuyrukta birikmis hareket olaylari okuma anindan degil olusma
+// client = ClientMessage verisi; FocusOut (odak kaybi) alan tasimaz. now = olay okundugu andaki saat (ClockSec; CLOCK_IO, kabukta
+// okunur; kare zamanlamasi, arayuz animasyonu ve kalem zaman asimi icin).
+// xtime = X sunucusunun olay zamani (XSec; ButtonPress/ButtonRelease/MotionNotify'un `time` alani, milisaniye / 1000, sinirda BIR
+// kez cozulur; baska turde 0.0). Iki taban sys/time_units.sats etiketli kayitlaridir: birinin yerine digeri derlenmez. Vurus zamani YALNIZ bundan gelir: kuyrukta birikmis hareket olaylari okuma anindan degil olusma
 // anindan zamanlanir. Sunucu zamani CARD32 oldugundan ~49.7 gunde sarar: sarmada ya da geri giden zamanda vurus ici gecen sure
 // negatif olur ve canvas/stroke_pure.dats segment_of onu 0.1 ms'ye kirpar (mevcut kirpma).
 // Kullanilmayan alanlar sifir/varsayilan degerdir ve o turde okunmaz.
@@ -67,11 +69,11 @@ typedef XInput = @{
     // Yazilan karakter (KeyPress): 0-9, a-f ASCII kodu, 8 geri, 13 enter; baska tus 0 (ayarlar penceresi hex alani).
     ch = int,
     client = ClientMsg,
-    now = double,
-    xtime = double
+    now = ClockSec,
+    xtime = XSec
 }
 
-fun xinput_blank(k: XevKind, now: double):<> XInput = "ext#xinput_blank"
+fun xinput_blank(k: XevKind, now: ClockSec):<> XInput = "ext#xinput_blank"
 
 // Kuyruktaki siradaki olaya tuketmeden bakis (bosluk tusu otomatik tekrari): present = kuyrukta en az bir olay vardi;
 // is_press / key / key_time yalniz present iken anlamlidir.
@@ -117,9 +119,12 @@ typedef AppModel = @{
     // Bekleme tiki durumu (app_tick_plan): son hareketin X olay zamani ve o olay okundugundaki saat (iki ayri zaman
     // tabani: vurus zamani X'ten, kare zamanlamasi saatten; tik zamani bu cifttan hesaplanir), bu karede canvas'a
     // hareket/basma gitti mi (tik yalniz hareketsiz karede). Tik yalniz vurus jestinde (boya/silgi) olur.
-    hold_xtime = double,
-    hold_clock = double,
-    hold_moved = bool
+    hold_xtime = XSec,
+    hold_clock = ClockSec,
+    hold_moved = bool,
+    // Vurusun canvas'a giden son zamani (Down/Move/Up/Tick; S7): vurus icinde zaman hic geri gitmez. Kuyrukta gec okunan
+    // hareketin X zamani onceki tikin zamanindan kucuk olabilir; boyle bir Move/Up/Tick bu degere yukseltilir.
+    stroke_last = XSec
 }
 
 fun app_model_init():<> AppModel = "ext#app_model_init"
@@ -143,9 +148,10 @@ fun app_drain_plan(r: Reply(nk_pending, PendingCount)):<> DrainPlan = "ext#app_d
 // --- Olay ---
 // Canvas'a GL ile cizen eylem (kabuk GL_IO ile yapar): koordinatlar float tuval yerel konumu, gesture tutulan jest,
 // pressure etkin basinc (UnitF; window/input.sats input_get_pressure), now = CanvasDown/CanvasMove/CanvasUp'ta X olay
-// zamani (XInput.xtime), digerlerinde saat. CanvasTick (bekleme tiki, yalniz app_tick_plan uretir): now = vurus zaman
-// tabaninda (X olay zamani tabani) tik zamani, diger alanlar okunmaz. CanvasIdle, CanvasUndo ve CanvasRedo iken diger
-// alanlar okunmaz. Eylemin statik indeksi "isaretci eylemi mi"dir: Down/Move/Up yalniz gercek bir jestle (indeks >= 1)
+// zamani (XInput.xtime; XSec: saat ornegi buraya tipte giremez, tests/negative/time_clock_as_xtime.dats). CanvasTick
+// (bekleme tiki, yalniz app_tick_plan uretir): now = X zaman tabaninda tik zamani, diger alanlar okunmaz. CanvasIdle,
+// CanvasUndo ve CanvasRedo iken now 0'dir ve diger alanlar okunmaz. Bir vurus icinde Down/Move/Up/Tick now degerleri
+// azalmaz (S7; AppModel.stroke_last). Eylemin statik indeksi "isaretci eylemi mi"dir: Down/Move/Up yalniz gercek bir jestle (indeks >= 1)
 // kurulabilir, digerleri GestureNone tasir (tipte; ham tus numarasi ya da pan bayragi yoktur:
 // tests/negative/canvas_cmd_raw_pan.dats).
 datatype CanvasAct(bool) =
@@ -163,7 +169,7 @@ typedef CanvasCmd = [p:bool][g:int | p == false || g >= 1] @{
     y = float,
     gesture = Gesture(g),
     pressure = UnitF,
-    now = double
+    now = XSec
 }
 
 // Olaydan sonra kabugun yapacagi ek is: XI2 cerezini isle (kalem basinci girdi durumuna yazilir), bosluk tusu
@@ -178,7 +184,7 @@ typedef EventPlan = @{
     canvas = CanvasCmd,
     follow = Follow,
     key_time = ulint,
-    now = double
+    now = ClockSec
 }
 
 // Tek olayin saf adimi: model, arayuz ve canvas'in kanitsiz durumu guncellenir; GL eylemi plan olarak doner.
@@ -206,6 +212,12 @@ fun app_on_peek(
     r: Reply(nk_peek, PeekInfo)
 ):<!wrt> PeekOutcome = "ext#app_on_peek"
 
+// Bosaltma adimi (S10): olaydan sonraki sayac. PeekConsume kuyruktan bir olay DAHA tuketmistir (otomatik tekrar
+// KeyPress'i); o da sayilir, yoksa karenin son XNextEvent'i bos kuyrukta bloklardi (bosluk basili tutulurken her kare
+// sonraki otomatik tekrara dek beklerdi). Sonuc en cok k'dir.
+fun app_drain_next{i,k:int | 0 <= i; i < k; k <= MAX_EVENTS_PER_FRAME}(i: int(i), k: int(k), o: PeekOutcome):<> [j:int | i < j; j <= k] int(j)
+    = "ext#app_drain_next"
+
 // --- Kare sonu: cizim, uyku, cikis ---
 datatype RenderMode =
     | RenderWithSidebar
@@ -227,7 +239,7 @@ typedef FramePlan = @{
     ortho_w = double,
     ortho_h = double,
     win_wf = float,
-    now = double,
+    now = ClockSec,
     sleep_usec = [u:nat] uint(u),
     canvas_x = int,
     gear_x = float,
@@ -239,16 +251,17 @@ typedef FramePlan = @{
 
 fun app_frame_plan(
     m: &AppModel,
-    r: Reply(nk_clock, double),
+    r: Reply(nk_clock, ClockSec),
     u: &UiState
 ):<> FramePlan = "ext#app_frame_plan"
 
 // Kare sonrasi karar (C surucusune donen deger): Running = devam, Quit = dongu biter.
 // Bekleme tiki (zaman surucusu): her karede olaylar bosaltildiktan SONRA, cizimden ONCE bir kez cagrilir (`now` karenin saat
 // ornegi). Vurus tutuluyorsa (boya/silgi), bu karede canvas'a hareket ya da basma gitmediyse ve son vurus olayindan (Down/Move) beri en az HOLD_TICK_AFTER (0.030 s, saat) gectiyse CanvasTick doner:
-// now = hold_xtime + (now - hold_clock) (son hareketin X zamani + o andan beri gecen saat suresi; en az hold_xtime), degilse
-// CanvasIdle. Kare bayragini (hold_moved) sifirlar. Vurus yok / pan iken hep CanvasIdle.
-fun app_tick_plan(m: &AppModel, now: double):<!wrt> CanvasCmd = "ext#app_tick_plan"
+// now = hold_xtime + (now - hold_clock) (son hareketin X zamani + o andan beri gecen saat suresi; en az stroke_last), degilse
+// CanvasIdle. Kare bayragini (hold_moved) sifirlar. Vurus yok / pan iken hep CanvasIdle. Geri giden saatte esik
+// saglanmaz (tik yok).
+fun app_tick_plan(m: &AppModel, now: ClockSec):<!wrt> CanvasCmd = "ext#app_tick_plan"
 
 // Jest secimi (S1, S2): yalniz gercek tus (CanvasButton; BtnNone/tekerlek tipte giremez). Bosluk basili ya da orta tus pan,
 // sag tus ya da silgi ucu silgi, diger boya.

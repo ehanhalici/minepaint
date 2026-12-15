@@ -8,6 +8,7 @@ staload "sys/buf.sats"
 
 staload "sys/log_io.sats"
 staload "sys/ret.sats"
+staload "sys/time_units.sats"
 staload "window/input.sats"
 staload "x11/xi2_pure.sats"
 staload "x11/event.sats"
@@ -701,7 +702,7 @@ in
     | AxisMaskRejected() => @(double2float_round((dev_get(st, did)).last_pressure), cr)
 end
 
-fn xi2_set_tool_pressure(tip: StylusTip, p: float, now: double, inp: !InputState):<!wrt> void =
+fn xi2_set_tool_pressure(tip: StylusTip, p: float, now: ClockSec, inp: !InputState):<!wrt> void =
     case+ tip of
     | TipNib() => input_set_stylus_pressure(p, now, inp)
     | TipEraser() => input_set_eraser_pressure(p, now, inp)
@@ -713,7 +714,7 @@ fn xi2_process_stylus_event(
     did: DIx,
     tip: StylusTip,
     k: Xi2EvKind,
-    now: double,
+    now: ClockSec,
     inp: !InputState
 ):<!wrt> CopyRet = let
     val axis = (dev_get(st, did)).pressure_axis
@@ -772,7 +773,7 @@ fn xi2_handle_device_event{ld:agz}(
     raw: &XIRawEvent,
     did: Ix(XI2_MAX_DEVICES),
     k: Xi2EvKind,
-    now: double,
+    now: ClockSec,
     inp: !InputState
 ):<!exn,!ref,!wrt> CopyRet =
     case+ xi2_resolve_route(xio, logio | dpy, st, did) of
@@ -789,7 +790,7 @@ fn xi2_handle_motion_event{ld:agz}(
     st: &Xi2Rec,
     data: Ptr0,
     k: Xi2EvKind,
-    now: double,
+    now: ClockSec,
     inp: !InputState
 ):<!exn,!ref,!wrt> CopyRet =
     if ptr_isnot_null(data) then let
@@ -814,7 +815,7 @@ fn xi2_dispatch_event_type{ld:agz}(
     st: &Xi2Rec,
     data: Ptr0,
     k: Xi2EvKind,
-    now: double,
+    now: ClockSec,
     inp: !InputState
 ):<!exn,!ref,!wrt> CopyRet =
     case+ k of
@@ -837,7 +838,7 @@ fn report_raw_copy(logio: !LOG_IO | cr: CopyRet):<!exn,!ref,!wrt> void =
 fn xi2_process_raw_rec{ld:agz}(
     xio: !X_IO, logio: !LOG_IO | dpy: !DisplayAt(ld),
     p_xev: &XEvent,
-    now: double,
+    now: ClockSec,
     st: &Xi2Rec,
     inp: !InputState
 ):<!exn,!ref,!wrt> Xi2RawOutcome =
@@ -865,7 +866,7 @@ fn xi2_process_raw_rec{ld:agz}(
 fn xi2_process_raw_box{ld:agz}(
     xio: !X_IO, logio: !LOG_IO | dpy: !DisplayAt(ld),
     p_xev: &XEvent,
-    now: double,
+    now: ClockSec,
     xs: !Xi2State,
     inp: !InputState
 ):<!exn,!ref,!wrt> Xi2RawOutcome = let

@@ -2,6 +2,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 staload "sys/nzfloat.sats"
+staload "sys/time_units.sats"
 staload "window/input.sats"
 
 // Fare ya da basincsiz aygitin acik basinci (sensor yok; libmypaint'in fare varsayilani ile ayni sayi).
@@ -36,7 +37,7 @@ implement mouse_btn_code(b) =
 implement input_state_new() = let
     val mp = unitf_clamp(INPUT_MOUSE_PRESSURE)
 in
-    INPUT_STATE(@{tool = ToolMouse(), pressure = mp, mouse_p = mp, last_time = 0.0})
+    INPUT_STATE(@{tool = ToolMouse(), pressure = mp, mouse_p = mp, last_time = @{clk = 0.0}})
 end
 
 implement input_state_free(is) = let
@@ -69,7 +70,7 @@ fn input_clamp_pressure(p: float, mouse_p: UnitF):<> UnitF =
 fn input_set_tool_pressure(
     tool: InputTool,
     p: float,
-    now: double,
+    now: ClockSec,
     is: !InputState
 ):<!wrt> void = let
     val+ @INPUT_STATE(r) = is
@@ -96,18 +97,23 @@ fn tool_is_eraser(t: InputTool):<> bool =
     | ToolStylus() => false
     | ToolEraser() => true
 
+// Son kalem orneginden beri gecen saat suresi [0, INPUT_TOOL_TIMEOUT) icinde mi (geri giden saat: etkin degil).
+fn tool_recent(now: ClockSec, last: ClockSec):<> bool = let
+    val d = now.clk - last.clk
+in
+    (d >= 0.0) && (d < INPUT_TOOL_TIMEOUT)
+end
+
 implement input_is_stylus_active(now, is) = let
     val st = input_snapshot(is)
-    val diff = now - st.last_time
 in
-    (not(tool_is_mouse(st.tool))) && (diff < INPUT_TOOL_TIMEOUT)
+    (not(tool_is_mouse(st.tool))) && tool_recent(now, st.last_time)
 end
 
 implement input_is_eraser_active(now, is) = let
     val st = input_snapshot(is)
-    val diff = now - st.last_time
 in
-    tool_is_eraser(st.tool) && (diff < INPUT_TOOL_TIMEOUT)
+    tool_is_eraser(st.tool) && tool_recent(now, st.last_time)
 end
 
 implement input_stylus_tip(now, is) =

@@ -10,6 +10,7 @@ staload "x11/event.sats"
 staload "gl/gl_io.sats"
 staload "sys/log_io.sats"
 staload "window/input.sats"
+staload "sys/time_units.sats"
 staload "x11/display_box.sats"
 staload "gl/glctx_box.sats"
 staload "sys/buf.sats"
@@ -66,6 +67,6 @@ fun app_has_queued(xio: !X_IO | app: !MpApp, mode: int):<!exn,!ref,!wrt> bool = 
 fun app_process_raw(
     xio: !X_IO, logio: !LOG_IO | app: !MpApp,
     ev: &XEvent,
-    now: double,
+    now: ClockSec,
     inp: !InputState
 ):<!exn,!ref,!wrt> void = "ext#app_process_raw"

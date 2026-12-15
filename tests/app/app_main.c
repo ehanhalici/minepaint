@@ -29,6 +29,7 @@ void apptest_tool(void *b, int eraser, float p, double now);
 void apptest_pending(int raw);
 void apptest_frame(void *b, double now);
 void apptest_tick(void *b, double now);
+int apptest_drain_next(int i, int k, int consume);
 void apptest_quit_save(int policy);
 void apptest_rejects(int mask);
 int apptest_slot_route(int s);
@@ -65,7 +66,22 @@ static const char *SLOT[] = {"unknown", "ignored", "mouse", "stylus", "eraser"};
 static const char *ROUTE[] = {"rescan", "stylus", "eraser", "drop"};
 
 /* --- ATS'in cagirdigi yazicilar --- */
+/* Ozellik (S7, her senaryoda; ciktiya yazilmaz): bir vurus (boya/silgi jestinin Down'u ile Up'u arasi) icinde canvas'a
+ * giden Move/Up/Tick zamani azalmaz. Ihlal stderr'e FAIL satiri yazar (run.sh tek ozet satiri bekler). */
+static int g_in_stroke;
+static double g_stroke_t;
+static void stroke_time_check(int act, int gesture, double now) {
+  if (act == 1) {
+    g_in_stroke = (gesture == 2 || gesture == 3);
+    g_stroke_t = now;
+  } else if (g_in_stroke && (act == 2 || act == 3 || act == 6)) {
+    if (now < g_stroke_t) fprintf(stderr, "FAIL vurus zamani geri gitti: %s %.9g < %.9g\n", ACT[act], now, g_stroke_t);
+    g_stroke_t = now;
+    if (act == 3) g_in_stroke = 0;
+  }
+}
 void apptrace_plan(int act, float x, float y, int gesture, float pressure, double now, int follow) {
+  stroke_time_check(act, gesture, now);
   if (act == 0)
     OUT("  plan canvas=idle follow=%s\n", FOLLOW[follow]);
   else
@@ -178,6 +194,12 @@ static void ev(const char *what, int kind, int x, int y, int button, int held, i
   OUT("event %s\n", what);
   /* X sunucu olay zamani (ms): saatten ayri bir taban; ayni 10 ms adimi */
   apptest_event(g_b, kind, x, y, button, held, key, t, client, g_now, 1000000UL + (unsigned long)((g_now - 10.0) * 1000.0 + 0.5), CR, NULL);
+}
+/* Kuyrukta gec okunan hareket: X zamani saatten `back_ms` geride (olay olustuktan sonra kareler gecti). */
+static void motion_late(int x, int y, int held, unsigned long back_ms) {
+  OUT("event motion (X zamani %lu ms geride)\n", back_ms);
+  apptest_event(g_b, K_MOTION, x, y, 0, held, KEY_OTHER, 0, C_OTHER, g_now,
+                1000000UL + (unsigned long)((g_now - 10.0) * 1000.0 + 0.5) - back_ms, CR, NULL);
 }
 static void press(int x, int y, int b) { ev("button_press", K_BPRESS, x, y, b, H_NONE, KEY_OTHER, 0, C_OTHER); }
 static void release(int x, int y, int b) { ev("button_release", K_BRELEASE, x, y, b, H_NONE, KEY_OTHER, 0, C_OTHER); }
@@ -663,6 +685,34 @@ int main(void) {
   frame();
   apptest_free(g_b);
   g_b = NULL;
+
+  /* Zaman tabanlari (S7, S10; SONA eklenir). */
+  section("vurus zamani azalmaz: tikten sonra kuyrukta gec okunan hareket ve birakma");
+  g_b = apptest_new();
+  ev("configure", K_CONFIGURE, 1200, 700, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  g_now += 0.010;
+  press(300, 300, 1);
+  g_now += 0.040;
+  apptest_tick(g_b, g_now);
+  g_now += 0.040;
+  apptest_tick(g_b, g_now);
+  OUT("hareket ve birakmanin X zamani son tikten once: tik zamanina yukseltilir\n");
+  motion_late(310, 305, H_LEFT, 60);
+  ev("button_release", K_BRELEASE, 310, 305, 1, H_NONE, KEY_OTHER, 0, C_OTHER);
+  OUT("saat geri gider: tik yok, sonraki hareket kendi zamaniyla\n");
+  g_now += 0.010;
+  press(400, 400, 1);
+  g_now -= 1.0;
+  apptest_tick(g_b, g_now);
+  g_now += 1.050;
+  motion(410, 400, H_LEFT);
+  release(410, 400, 1);
+  apptest_free(g_b);
+  g_b = NULL;
+  section("bosaltma adimi: peek tuketimi sayilir (k = 4)");
+  OUT("i=0 keep -> %d, i=0 consume -> %d, i=2 consume -> %d, i=3 consume -> %d, i=3 keep -> %d\n",
+      apptest_drain_next(0, 4, 0), apptest_drain_next(0, 4, 1), apptest_drain_next(2, 4, 1),
+      apptest_drain_next(3, 4, 1), apptest_drain_next(3, 4, 0));
 
   scale_checks();
   dock_checks();

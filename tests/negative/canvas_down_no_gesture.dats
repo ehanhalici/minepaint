@@ -5,7 +5,8 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 staload "sys/nzfloat.sats"
+staload "sys/time_units.sats"
 staload "canvas/canvas.sats"
 staload "window/step_pure.sats"
 
-fn bad(p: UnitF): CanvasCmd = @{act = CanvasDown(), x = 0.0f, y = 0.0f, gesture = GestureNone(), pressure = p, now = 0.0}
+fn bad(p: UnitF): CanvasCmd = @{act = CanvasDown(), x = 0.0f, y = 0.0f, gesture = GestureNone(), pressure = p, now = @{xsec = 0.0}}

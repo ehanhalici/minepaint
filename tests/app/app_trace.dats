@@ -14,6 +14,7 @@
 #include "sys/bounded_int.hats"
 staload "effect/need.sats"
 staload "sys/nzfloat.sats"
+staload "sys/time_units.sats"
 staload "window/input.sats"
 staload "canvas/canvas_id.sats"
 staload "canvas/canvas.sats"
@@ -252,11 +253,11 @@ implement apptest_event(b, kind, x, y, button, held, key, key_time, client, now,
         key_time = key_time,
         ch = 0,
         client = client_of(client),
-        now = now,
-        xtime = dlit_div(
+        now = @{clk = now},
+        xtime = @{xsec = dlit_div(
             g0int2float_lint_double(g0uint2int_uint_lint(g0uint2uint_ulint_uint(xms))),
             FL_1000()
-        )
+        )}
     }: XInput
     val p = app_on_event(t.model, @{kind = 4, body = ev}, cr, ca, t.inp, t.ui)
     val c = p.canvas
@@ -266,7 +267,7 @@ implement apptest_event(b, kind, x, y, button, held, key, key_time, client, now,
         c.y,
         gesture_code(c.gesture),
         nzf_val(c.pressure),
-        c.now,
+        c.now.xsec,
         follow_code(p.follow)
     )
     val () = trace_follow_log(p.follow)
@@ -325,7 +326,7 @@ implement apptest_scale_frame(q) =
         val b = apptest_new()
         val+ @APPBOX(t) = b
         val () = widgets_set_ui_scale(t.ui, q)
-        val f = app_frame_plan(t.model, @{kind = 6, body = 1.0}, t.ui)
+        val f = app_frame_plan(t.model, @{kind = 6, body = @{clk = 1.0}}, t.ui)
         val () = appscale_frame(f.canvas_w, f.canvas_x, f.dock.g.sx, f.dock.g.sw, f.win_wf, f.gear_x, f.ui_scale, f.ui_w, f.ui_h)
         prval () = fold@(b)
     in
@@ -341,7 +342,7 @@ extern fun apptest_dock(b: !AppBox, now: double): int = "ext#apptest_dock"
 
 implement apptest_dock(b, now) = let
     val+ @APPBOX(t) = b
-    val f = app_frame_plan(t.model, @{kind = 6, body = now}, t.ui)
+    val f = app_frame_plan(t.model, @{kind = 6, body = @{clk = now}}, t.ui)
     val shown = (
         case+ f.mode of
         | RenderWithSidebar() => true
@@ -394,9 +395,9 @@ implement apptest_tool(b, eraser, p, now) = let
     val+ @APPBOX(t) = b
     val () =
         if eraser > 0 then
-            input_set_eraser_pressure(p, now, t.inp)
+            input_set_eraser_pressure(p, @{clk = now}, t.inp)
         else
-            input_set_stylus_pressure(p, now, t.inp)
+            input_set_stylus_pressure(p, @{clk = now}, t.inp)
     prval () = fold@(b)
 in
     ()
@@ -420,7 +421,7 @@ extern fun apptest_frame(b: !AppBox, now: double): void = "ext#apptest_frame"
 
 implement apptest_frame(b, now) = let
     val+ @APPBOX(t) = b
-    val f = app_frame_plan(t.model, @{kind = 6, body = now}, t.ui)
+    val f = app_frame_plan(t.model, @{kind = 6, body = @{clk = now}}, t.ui)
     val sidebar = (
         case+ f.mode of
         | RenderWithSidebar() => 1
@@ -437,7 +438,7 @@ implement apptest_frame(b, now) = let
         f.dock.g.sx,
         f.dock.g.sw,
         f.win_wf,
-        f.now,
+        f.now.clk,
         f.sleep_usec,
         bool_code(app_continues(t.model))
     )
@@ -451,8 +452,8 @@ extern fun apptest_tick(b: !AppBox, now: double): void = "ext#apptest_tick"
 
 implement apptest_tick(b, now) = let
     val+ @APPBOX(t) = b
-    val c = app_tick_plan(t.model, now)
-    val () = apptrace_plan(act_code(c.act), c.x, c.y, gesture_code(c.gesture), nzf_val(c.pressure), c.now, 0)
+    val c = app_tick_plan(t.model, @{clk = now})
+    val () = apptrace_plan(act_code(c.act), c.x, c.y, gesture_code(c.gesture), nzf_val(c.pressure), c.now.xsec, 0)
     prval () = fold@(b)
 in
     ()
@@ -572,3 +573,12 @@ implement apptest_pressure(evtype, raw_val, min_v, max_v) =
         xi2_ev_kind_of(evtype),
         pressure_normalize(raw_val, min_v, axis_max_of(min_v, max_v))
     )
+
+// Bosaltma adimi (S10): app_drain_next(i, k, peek sonucu); aralik disi girdi -1 (C surucusu yalniz gecerli girdi verir).
+extern fun apptest_drain_next{i,k:int}(i: int(i), k: int(k), consume: int): int = "ext#apptest_drain_next"
+
+implement apptest_drain_next(i, k, consume) =
+    if (i >= 0) * (i < k) * (k <= MAX_EVENTS_PER_FRAME) then
+        (if consume > 0 then app_drain_next(i, k, PeekConsume()) else app_drain_next(i, k, PeekKeep()))
+    else
+        ~1

@@ -8,6 +8,7 @@
 staload "sys/ret.sats"
 staload "x11/event.sats"
 staload "x11/display_box.sats"
+staload "sys/time_units.sats"
 staload "window/app_box.sats"
 staload "x11/visual_box.sats"
 staload "gl/glctx_box.sats"

@@ -296,11 +296,11 @@ event configure
   model win=1200x700 phase=running space=up btn=0
 Ctrl+Z: geri al
 event key_press
-  plan canvas=undo x=0 y=0 gesture=none pressure=0 now=21.61 follow=none
+  plan canvas=undo x=0 y=0 gesture=none pressure=0 now=0 follow=none
   model win=1200x700 phase=running space=up btn=0
 Ctrl+Shift+Z: ileri al
 event key_press
-  plan canvas=redo x=0 y=0 gesture=none pressure=0 now=21.61 follow=none
+  plan canvas=redo x=0 y=0 gesture=none pressure=0 now=0 follow=none
   model win=1200x700 phase=running space=up btn=0
 Control'suz z: KeyOtherName, eylem yok
 event key_press
@@ -331,7 +331,7 @@ event button_release
   model win=1200x700 phase=running space=up btn=0
 dugme birakildi: Ctrl+Z yeniden calisir
 event key_press
-  plan canvas=undo x=0 y=0 gesture=none pressure=0 now=21.61 follow=none
+  plan canvas=undo x=0 y=0 gesture=none pressure=0 now=0 follow=none
   model win=1200x700 phase=running space=up btn=0
 orta ve sag dugme basili: yok sayilir
 event button_press
@@ -353,7 +353,7 @@ event button_release
   plan canvas=up x=130 y=140 gesture=erase pressure=0 now=1011.61 follow=none
   model win=1200x700 phase=running space=up btn=0
 event key_press
-  plan canvas=redo x=0 y=0 gesture=none pressure=0 now=21.61 follow=none
+  plan canvas=redo x=0 y=0 gesture=none pressure=0 now=0 follow=none
   model win=1200x700 phase=running space=up btn=0
 frame
   frame render=sidebar canvas=950x700 viewport=1200x700 ortho=1200x700 sidebar_x=950 sidebar_w=250 win_wf=1200 now=21.61 sleep_usec=10000 continue=1
@@ -548,7 +548,7 @@ event button_release
   plan canvas=idle follow=none
   model win=1200x700 phase=running space=up btn=0
 event key_press
-  plan canvas=undo x=0 y=0 gesture=none pressure=0 now=22.605 follow=none
+  plan canvas=undo x=0 y=0 gesture=none pressure=0 now=0 follow=none
   model win=1200x700 phase=running space=up btn=0
 odak kaybi jest yokken: yalniz bosluk kalkar
 event key_press
@@ -572,3 +572,32 @@ event button_release
   model win=1200x700 phase=running space=up btn=0
 frame
   frame render=sidebar canvas=950x700 viewport=1200x700 ortho=1200x700 sidebar_x=950 sidebar_w=250 win_wf=1200 now=22.615 sleep_usec=10000 continue=1
+== vurus zamani azalmaz: tikten sonra kuyrukta gec okunan hareket ve birakma
+event configure
+  plan canvas=idle follow=none
+  model win=1200x700 phase=running space=up btn=0
+event button_press
+  plan canvas=down x=300 y=300 gesture=paint pressure=0.800000012 now=1012.625 follow=none
+  model win=1200x700 phase=running space=up btn=1
+  plan canvas=idle follow=none
+  plan canvas=tick x=0 y=0 gesture=none pressure=0 now=1012.705 follow=none
+hareket ve birakmanin X zamani son tikten once: tik zamanina yukseltilir
+event motion (X zamani 60 ms geride)
+  plan canvas=move x=310 y=305 gesture=paint pressure=0.800000012 now=1012.705 follow=none
+  model win=1200x700 phase=running space=up btn=1
+event button_release
+  plan canvas=up x=310 y=305 gesture=paint pressure=0 now=1012.705 follow=none
+  model win=1200x700 phase=running space=up btn=0
+saat geri gider: tik yok, sonraki hareket kendi zamaniyla
+event button_press
+  plan canvas=down x=400 y=400 gesture=paint pressure=0.800000012 now=1012.715 follow=none
+  model win=1200x700 phase=running space=up btn=1
+  plan canvas=idle follow=none
+event motion
+  plan canvas=move x=410 y=400 gesture=paint pressure=0.800000012 now=1012.765 follow=none
+  model win=1200x700 phase=running space=up btn=1
+event button_release
+  plan canvas=up x=410 y=400 gesture=paint pressure=0 now=1012.765 follow=none
+  model win=1200x700 phase=running space=up btn=0
+== bosaltma adimi: peek tuketimi sayilir (k = 4)
+i=0 keep -> 1, i=0 consume -> 2, i=2 consume -> 4, i=3 consume -> 4, i=3 keep -> 4

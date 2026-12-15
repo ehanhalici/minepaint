@@ -1,6 +1,7 @@
 // src/window/input.sats
 // Girdi durumu yuzu: fare tusu / kalem ucu turleri, basinc (gerceklemesi window/input.dats).
 staload "sys/nzfloat.sats"
+staload "sys/time_units.sats"
 
 // Kalem ucunun hangi yüzü (silgi ucu sol tuşu silgi jestine çevirir)
 datatype StylusTip =
@@ -45,7 +46,7 @@ typedef InputRec = @{
     tool = InputTool,
     pressure = UnitF,
     mouse_p = UnitF,
-    last_time = double
+    last_time = ClockSec
 }
 
 datavtype InputState =
@@ -62,17 +63,20 @@ fun input_get_default_pressure():<> float = "ext#input_get_default_pressure"
 // Ham sensor ornegi (XI2 normalize degeri): [0.01, 1]'e kirpilip UnitF olarak saklanir; NaN ornek sensor degeri degildir.
 fun input_set_stylus_pressure(
     p: float,
-    now: double,
+    now: ClockSec,
     is: !InputState
 ):<!wrt> void = "ext#input_set_stylus_pressure"
 fun input_set_eraser_pressure(
     p: float,
-    now: double,
+    now: ClockSec,
     is: !InputState
 ):<!wrt> void = "ext#input_set_eraser_pressure"
-fun input_is_stylus_active(now: double, is: !InputState):<> bool = "ext#input_is_stylus_active"
-fun input_is_eraser_active(now: double, is: !InputState):<> bool = "ext#input_is_eraser_active"
-fun input_stylus_tip(now: double, is: !InputState):<> StylusTip = "ext#input_stylus_tip"
+fun input_is_stylus_active(now: ClockSec, is: !InputState):<> bool = "ext#input_is_stylus_active"
+fun input_is_eraser_active(now: ClockSec, is: !InputState):<> bool = "ext#input_is_eraser_active"
+fun input_stylus_tip(now: ClockSec, is: !InputState):<> StylusTip = "ext#input_stylus_tip"
+// Kalem/silgi etkin: son ornekten beri gecen saat suresi [0, INPUT_TOOL_TIMEOUT) icinde. Saat geri gittiyse (negatif
+// sure; duvar saati, S4) kalem etkin SAYILMAZ: eskiden negatif sure zaman asimini hic dolmuyor gosteriyor, silgi ucundan
+// sonra saat geri atladiginda fare sol tusu o sure boyunca silgi oluyordu. Sonraki kalem ornegi durumu yeniler.
 // Etkin basinc: kalem son INPUT_TOOL_TIMEOUT icinde ornek verdiyse sensor degeri, degilse acik fare degeri.
-fun input_get_pressure(now: double, is: !InputState):<> UnitF = "ext#input_get_pressure"
+fun input_get_pressure(now: ClockSec, is: !InputState):<> UnitF = "ext#input_get_pressure"
 fun btn_is_left{b:int}(b: XButton(b)):<> bool(b == 1) = "ext#btn_is_left"
