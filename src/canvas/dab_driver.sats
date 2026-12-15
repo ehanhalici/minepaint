@@ -28,6 +28,7 @@ fun brush_stroke_draw{b,nb:nat | b < nb}(
     pressure: float,
     dtime: double,
     viewzoom: float,
+    step: StepTime,
     ba: !BrushArena(nb),
     la: !LayerArena,
     hs: !Hist,

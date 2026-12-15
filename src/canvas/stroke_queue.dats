@@ -7,7 +7,6 @@
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
 staload "gl/gl_io.sats"
-staload "draw_engine/setting_id.sats"
 staload "canvas/surface_target.sats"
 staload "canvas/layer_box.sats"
 staload "canvas/dab_pure.sats"
@@ -27,13 +26,14 @@ fn send_stroke_to_engine{nb:int}(
     zoom: float,
     p: StrokePoint,
     dtime: double,
+    step: StepTime,
     ba: !BrushArena(nb),
     la: !LayerArena,
     hs: !Hist,
     hg: HistGl
 ):<!exn,!ref,!wrt> DabLimit =
     if tgt.ready then
-        brush_stroke_draw(gio | brush, tgt, p.x, p.y, p.pressure, dtime, zoom, ba, la, hs, hg)
+        brush_stroke_draw(gio | brush, tgt, p.x, p.y, p.pressure, dtime, zoom, step, ba, la, hs, hg)
     else
         WithinLimit()
 
@@ -43,6 +43,7 @@ fun emit_steps{nb:int}{st:pos | st <= 100}{i:nat | i <= st + 1} .<st+1-i>. (
     brush: BrushIx(nb),
     zoom: float,
     seg: Segment,
+    step: StepTime,
     steps: int(st),
     i: int(i),
     acc: DabLimit,
@@ -58,13 +59,14 @@ fun emit_steps{nb:int}{st:pos | st <= 100}{i:nat | i <= st + 1} .<st+1-i>. (
             zoom,
             segment_point(seg, steps, i),
             seg.sub_dtime,
+            step,
             ba,
             la,
             hs,
             hg
         )
     in
-        emit_steps(gio | tgt, brush, zoom, seg, steps, i + 1, limit_join(acc, lim), ba, la, hs, hg)
+        emit_steps(gio | tgt, brush, zoom, seg, step, steps, i + 1, limit_join(acc, lim), ba, la, hs, hg)
     end else
         acc
 
@@ -73,6 +75,7 @@ fn emit_segment{nb:int}(
     brush: BrushIx(nb),
     zoom: float,
     seg: Segment,
+    step: StepTime,
     ba: !BrushArena(nb),
     la: !LayerArena,
     hs: !Hist,
@@ -80,33 +83,33 @@ fn emit_segment{nb:int}(
 ):<!exn,!ref,!wrt> DabLimit = let
     val steps = seg.steps
 in
-    emit_steps(gio | tgt, brush, zoom, seg, steps, 1, WithinLimit(), ba, la, hs, hg)
+    emit_steps(gio | tgt, brush, zoom, seg, step, steps, 1, WithinLimit(), ba, la, hs, hg)
 end
 
+// Bekleyen reset ornegi yeniden baslatmaya gonderir (brush_stroke_draw StrokeRestart: konum dogrudan oturur, yumusatma
+// okunmaz). E15: eskiden slow_tracking ayari burada gecici 0 yapilip geri yaziliyordu; etkisizdi (yeniden baslatma onu
+// okumaz) ama set_base_value ayarin hesaplanmis degerini taban degerle eziyordu (dinamikler bir adim kayboluyordu).
 implement stroke_queue_teleport(gio | tgt, brush, x, y, ba, la, hs, hg) = let
-    val saved_tracking = minepaint_brush_get_base_value(brush, SetSlowTracking(), ba)
-    val () = minepaint_brush_set_base_value(brush, SetSlowTracking(), 0.0f, ba)
     val () = minepaint_brush_reset(brush, ba)
-    val lim = brush_stroke_draw(gio | brush, tgt, x, y, 0.0f, 0.0, 1.0f, ba, la, hs, hg)
+    val lim = brush_stroke_draw(gio | brush, tgt, x, y, 0.0f, 0.0, 1.0f, StepReal(), ba, la, hs, hg)
     val () = minepaint_brush_new_stroke(brush, ba)
-    val () = minepaint_brush_set_base_value(brush, SetSlowTracking(), saved_tracking, ba)
 in
     lim
 end
 
-implement stroke_queue_step(gio | tgt, brush, zoom, w, pt, ba, la, hs, hg) = let
+implement stroke_queue_push(gio | tgt, brush, zoom, w, pt, step, ba, la, hs, hg) = let
     val @(ready, seg, w2) = stroke_window_push(w, pt)
 in
     if ready then
-        @(w2, emit_segment(gio | tgt, brush, zoom, seg, ba, la, hs, hg))
+        @(w2, emit_segment(gio | tgt, brush, zoom, seg, step, ba, la, hs, hg))
     else
         @(w2, WithinLimit())
 end
 
 implement stroke_queue_finish(gio | tgt, brush, zoom, w, inp, elapsed, ba, la, hs, hg) = let
     val @(r, seg_r, f, seg_f) = stroke_window_finish(w, inp, elapsed)
-    val lim_r = if r then emit_segment(gio | tgt, brush, zoom, seg_r, ba, la, hs, hg) else WithinLimit()
-    val lim_f = if f then emit_segment(gio | tgt, brush, zoom, seg_f, ba, la, hs, hg) else WithinLimit()
+    val lim_r = if r then emit_segment(gio | tgt, brush, zoom, seg_r, StepReal(), ba, la, hs, hg) else WithinLimit()
+    val lim_f = if f then emit_segment(gio | tgt, brush, zoom, seg_f, StepReal(), ba, la, hs, hg) else WithinLimit()
 in
     limit_join(lim_r, lim_f)
 end
@@ -136,6 +139,7 @@ fun settle_steps{nb:int}{k:nat | k <= SETTLE_MAX_STEPS} .<k>. (
                 zoom,
                 target,
                 SETTLE_STEP_DTIME,
+                StepSynthetic(),
                 ba,
                 la,
                 hs,
@@ -158,45 +162,11 @@ fun settle_steps{nb:int}{k:nat | k <= SETTLE_MAX_STEPS} .<k>. (
     end else
         acc
 
-// Sentetik zaman (tik, yetisme) icin dab/saniye gecici 0: kaydet, sifirla, calistir, geri yaz.
-fn dps_save_zero{nb:int}(brush: BrushIx(nb), ba: !BrushArena(nb)):<!wrt> float = let
-    val saved = minepaint_brush_get_base_value(brush, SetDabsPerSecond(), ba)
-    val () = minepaint_brush_set_base_value(brush, SetDabsPerSecond(), 0.0f, ba)
-in
-    saved
-end
-
-fn dps_restore{nb:int}(brush: BrushIx(nb), saved: float, ba: !BrushArena(nb)):<!wrt> void =
-    minepaint_brush_set_base_value(brush, SetDabsPerSecond(), saved, ba)
-
-implement stroke_queue_tick(gio | tgt, brush, zoom, w, pt, ba, la, hs, hg) = let
-    val saved = dps_save_zero(brush, ba)
-    val r = stroke_queue_step(gio | tgt, brush, zoom, w, pt, ba, la, hs, hg)
-    val () = dps_restore(brush, saved, ba)
-in
-    r
-end
-
 implement stroke_queue_settle(gio | tgt, brush, zoom, w, inp, ba, la, hs, hg) = let
     val @(live, target) = stroke_settle_target(w, inp)
 in
-    if live then let
-        val saved = dps_save_zero(brush, ba)
-        val r = settle_steps(
-            gio | tgt,
-            brush,
-            zoom,
-            target,
-            SETTLE_MAX_STEPS,
-            WithinLimit(),
-            ba,
-            la,
-            hs,
-            hg
-        )
-        val () = dps_restore(brush, saved, ba)
-    in
-        r
-    end else
+    if live then
+        settle_steps(gio | tgt, brush, zoom, target, SETTLE_MAX_STEPS, WithinLimit(), ba, la, hs, hg)
+    else
         WithinLimit()
 end

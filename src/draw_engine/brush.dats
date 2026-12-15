@@ -529,6 +529,13 @@ in
         @(dabs_act_st, dabs_bas_st, dabs_sec_st)
 end
 
+// Dab sayiminin sure argumani (E9): sentetik adimda zaman dab'i yoktur (dabs_needed'in sure terimi dt * dabs_sec;
+// dt baska yerde kullanilmaz).
+fn count_dt(step: StepTime, dt: float):<> float =
+    case+ step of
+    | StepReal() => dt
+    | StepSynthetic() => 0.0f
+
 fn count_dabs_to(b: BIx, x: float, y: float, dt: float, bs: &BrushRec):<!wrt> float = let
     val base_radius = clamp_radius(fm_expf(base_of(b, SetRadiusLogarithmic(), bs)))
     val actual_rad = ensure_actual_radius(b, base_radius, bs)
@@ -860,7 +867,7 @@ fn motion_step(b: BIx, m: Motion, bs: &BrushRec):<!wrt> @(Dab, Motion) = let
     val () = st_set(b, StFlip(), f_mul(st_get(b, StFlip(), bs), ~1.0f), bs)
     val dab = dab_of(b, radius, bs)
     val rem_dt = m.dtime_left - g0float2float_float_double(step_dt_float)
-    val next_todo = count_dabs_to(b, m.target_x, m.target_y, double2float_round(rem_dt), bs)
+    val next_todo = count_dabs_to(b, m.target_x, m.target_y, count_dt(m.step, double2float_round(rem_dt)), bs)
 in
     @(
         dab,
@@ -871,7 +878,8 @@ in
             viewzoom = m.viewzoom,
             dtime_left = rem_dt,
             dabs_moved = 0.0f,
-            dabs_todo = next_todo
+            dabs_todo = next_todo,
+            step = m.step
         }
     )
 end
@@ -918,10 +926,11 @@ fn motion_begin(
     p_clean: float,
     dt_clean: double,
     viewzoom: float,
+    step: StepTime,
     bs: &BrushRec
 ):<!wrt> Motion = let
     val @(target_x, target_y) = smoothed_target(b, x, y, double2float_round(dt_clean), bs)
-    val init_todo = count_dabs_to(b, target_x, target_y, double2float_round(dt_clean), bs)
+    val init_todo = count_dabs_to(b, target_x, target_y, count_dt(step, double2float_round(dt_clean)), bs)
     val init_moved = st_get(b, StPartialDabs(), bs)
 in
     @{
@@ -931,7 +940,8 @@ in
         viewzoom = viewzoom,
         dtime_left = dt_clean,
         dabs_moved = init_moved,
-        dabs_todo = init_todo
+        dabs_todo = init_todo,
+        step = step
     }
 end
 
@@ -1002,10 +1012,10 @@ in
     ()
 end
 
-implement brush_live_motion_begin(b, x, y, pressure, dtime, viewzoom, ba) = let
+implement brush_live_motion_begin(b, x, y, pressure, dtime, viewzoom, step, ba) = let
     val+ @BRUSH_BOX(_, bs) = ba
     val dt_clean = if dtime <= 0.0 then 0.0001 else dtime
-    val m = motion_begin(b, x, y, nonneg_f(pressure), dt_clean, viewzoom, bs)
+    val m = motion_begin(b, x, y, nonneg_f(pressure), dt_clean, viewzoom, step, bs)
     prval () = fold@(ba)
 in
     m
@@ -1032,13 +1042,8 @@ implement minepaint_brush_motion_pending(m) = f_add(m.dabs_moved, m.dabs_todo) >
 
 // --- Katalog yukleme yuzu (brush_load.sats): tutamac tipte b < n (yasayan firca), ayristirma yok ---
 
-implement draw_engine_brush_set_base_value(b, id, v, ba) = let
-    val+ @BRUSH_BOX(_, bs) = ba
-    val () = brush_set_base_value(b, id, v, bs)
-    prval () = fold@(ba)
-in
-    ()
-end
+// Canli ayar yazicisiyla ayni is (brush_live_set_base_value); ayri ext# adi refdiff'in --wrap kancasi icindir.
+implement draw_engine_brush_set_base_value(b, id, v, ba) = brush_live_set_base_value(b, id, v, ba)
 
 implement draw_engine_brush_set_mapping_n(b, setting, input, n, ba) = let
     val+ @BRUSH_BOX(_, bs) = ba

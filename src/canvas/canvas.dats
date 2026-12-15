@@ -401,41 +401,22 @@ in
     cput(h, with_win{nb}(s, w2), cs)
 end
 
-// Nokta vurus yoluna itilir: pencere ilerler, hazir segment fircaya verilir.
+// Nokta vurus yoluna itilir: pencere ilerler, hazir segment fircaya verilir. `step`: hareket StepReal, bekleme tiki
+// StepSynthetic (zaman dab'i yok; stroke_queue_push).
 fn canvas_push_point{n,nb:int}(
     gio: !GL_IO | h: CIx,
     pt: StrokePoint,
+    step: StepTime,
     cs: &CanvasRec(n, nb)
 ):<!exn,!ref,!wrt> void = let
     val s = cget(h, cs)
-    val @(w2, lim) = stroke_queue_step{nb}(
+    val @(w2, lim) = stroke_queue_push{nb}(
         gio | tgt_of{nb}(h, s),
         s.brush,
         nzf_val(s.zoom),
         s.win,
         pt,
-        cs.g_brushes,
-        cs.g_layers,
-        cs.g_hist,
-        cs.g_hgl
-    )
-in
-    canvas_commit_step(h, w2, lim, cs)
-end
-
-// Bekleme tiki noktasi: ayni, ama dab/saniye gecici 0 (stroke_queue_tick).
-fn canvas_push_tick{n,nb:int}(
-    gio: !GL_IO | h: CIx,
-    pt: StrokePoint,
-    cs: &CanvasRec(n, nb)
-):<!exn,!ref,!wrt> void = let
-    val s = cget(h, cs)
-    val @(w2, lim) = stroke_queue_tick{nb}(
-        gio | tgt_of{nb}(h, s),
-        s.brush,
-        nzf_val(s.zoom),
-        s.win,
-        pt,
+        step,
         cs.g_brushes,
         cs.g_layers,
         cs.g_hist,
@@ -459,7 +440,7 @@ fn canvas_drag_stroke{n,nb:int}(
         stroke_elapsed(now, s.last_time)
     )
 in
-    canvas_push_point(gio | h, pt, cs)
+    canvas_push_point(gio | h, pt, StepReal(), cs)
 end
 
 // Bekleme tiki: penceredeki son nokta yeni zamanla yeniden itilir; pencere bossa (vurus yok, pan) islemsiz.
@@ -472,7 +453,7 @@ fn canvas_tick_stroke{n,nb:int}(
     val @(live, pt) = stroke_hold_point(s.win, stroke_elapsed(now, s.last_time))
 in
     if live then
-        canvas_push_tick(gio | h, pt, cs)
+        canvas_push_point(gio | h, pt, StepSynthetic(), cs)
     else
         ()
 end

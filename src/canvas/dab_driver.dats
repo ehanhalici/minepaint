@@ -52,12 +52,13 @@ fn motion_draw{b,nb:nat | b < nb}(
     pressure: float,
     dtime: double,
     viewzoom: float,
+    step: StepTime,
     ba: !BrushArena(nb),
     la: !LayerArena,
     hs: !Hist,
     hg: HistGl
 ):<!exn,!ref,!wrt> DabLimit = let
-    val m0 = minepaint_brush_motion_begin(b, x, y, pressure, dtime, viewzoom, ba)
+    val m0 = minepaint_brush_motion_begin(b, x, y, pressure, dtime, viewzoom, step, ba)
     val @(m1, lim) = dab_loop(gio | MAX_DABS_PER_MOTION, b, tgt, m0, ba, la, hs, hg)
     val () = minepaint_brush_motion_finish(b, m1, ba)
     val () = after_motion(b, lim, ba)
@@ -65,11 +66,11 @@ in
     lim
 end
 
-implement brush_stroke_draw(gio | b, tgt, x, y, pressure, dtime, viewzoom, ba, la, hs, hg) =
+implement brush_stroke_draw(gio | b, tgt, x, y, pressure, dtime, viewzoom, step, ba, la, hs, hg) =
     case+ minepaint_brush_stroke_kind(b, dtime, ba) of
     | StrokeRestart() => let
             val () = minepaint_brush_restart(b, x, y, pressure, ba)
         in
             WithinLimit()
         end
-    | StrokeMotion() => motion_draw(gio | b, tgt, x, y, pressure, dtime, viewzoom, ba, la, hs, hg)
+    | StrokeMotion() => motion_draw(gio | b, tgt, x, y, pressure, dtime, viewzoom, step, ba, la, hs, hg)

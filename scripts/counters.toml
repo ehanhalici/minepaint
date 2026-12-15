@@ -24,14 +24,14 @@ if_derinligi = 0
 kopya_pencere = 0
 
 [sayac.canvas]
-etki_cagrisi = 168
+etki_cagrisi = 167
 kanitsiz_aritmetik = 0
 cast_airlock = 17
 olamaz_dali = 0
 bool_bayrak = 7
 yakit = 0
 if_derinligi = 0
-kopya_pencere = 90
+kopya_pencere = 70
 
 [sayac.draw_engine]
 etki_cagrisi = 0

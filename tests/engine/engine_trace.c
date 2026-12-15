@@ -36,7 +36,9 @@ typedef struct {
   float target_x, target_y, pressure, viewzoom;
   double dtime_left;
   float dabs_moved, dabs_todo;
+  void *step; /* StepTime: (void *)0 = StepReal, (void *)1 = StepSynthetic */
 } Motion;
+#define STEP_REAL ((void *)0)
 typedef struct {
   Dab dab;
   Motion next;
@@ -53,7 +55,7 @@ void minepaint_brush_reset(int b, void *ba);
 void catalog_apply_brush(int b, void *g, int i, void *ba);
 void *minepaint_brush_stroke_kind(int b, double dtime, void *ba);
 void minepaint_brush_restart(int b, float x, float y, float pressure, void *ba);
-Motion minepaint_brush_motion_begin(int b, float x, float y, float pressure, double dtime, float viewzoom, void *ba);
+Motion minepaint_brush_motion_begin(int b, float x, float y, float pressure, double dtime, float viewzoom, void *step, void *ba);
 int minepaint_brush_motion_pending(Motion m);
 Step minepaint_brush_motion_step(int b, Motion m, void *ba);
 void minepaint_brush_motion_finish(int b, Motion m, void *ba);
@@ -88,7 +90,7 @@ static void sample(int b, int mode, float x, float y, float p, double dt, float 
   if (minepaint_brush_stroke_kind(b, dt, ba) == STROKE_RESTART) {
     minepaint_brush_restart(b, x, y, p, ba);
   } else {
-    Motion m = minepaint_brush_motion_begin(b, x, y, p, dt, vz, ba);
+    Motion m = minepaint_brush_motion_begin(b, x, y, p, dt, vz, STEP_REAL, ba);
     long k = MAX_DABS_PER_MOTION;
     int cut = 0;
     while (minepaint_brush_motion_pending(m)) {

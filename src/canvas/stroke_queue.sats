@@ -23,17 +23,20 @@ fun stroke_queue_teleport{nb:int}(
     hg: HistGl
 ):<!exn,!ref,!wrt> DabLimit = "ext#stroke_queue_teleport"
 // Noktayi pencereye ekler; segment hazirsa alt adimlarini fircaya verir. Yeni pencere ve dab tavani sonucu doner.
-fun stroke_queue_step{nb:int}(
+// `step` motor adimlarinin zamanidir (draw_engine/brush_view.sats StepTime): hareket StepReal; bekleme tiki StepSynthetic
+// (durgun imlecte zamana bagli dab basilmaz; yalniz yumusatma ve spline bosalmasi cizer; ayar degismez).
+fun stroke_queue_push{nb:int}(
     gio: !GL_IO | tgt: MpTarget,
     brush: BrushIx(nb),
     zoom: float,
     w: StrokeWindow,
     pt: StrokePoint,
+    step: StepTime,
     ba: !BrushArena(nb),
     la: !LayerArena,
     hs: !Hist,
     hg: HistGl
-):<!exn,!ref,!wrt> @(StrokeWindow, DabLimit) = "ext#stroke_queue_step"
+):<!exn,!ref,!wrt> @(StrokeWindow, DabLimit) = "ext#stroke_queue_push"
 // Vurus sonu (canvas/stroke_pure.sats stroke_window_finish): birakma noktasi ve pencerede kalan segment fircaya verilir;
 // spline penceresi birakma noktasina ulasir. `inp` birakma konumunun dunya girdisi, `elapsed` birakma olayinin vurus
 // basindan beri suresidir. Yumusatilmis firca konumu (slow tracking, SMOOTH) birakma noktasinin gerisinde kalabilir; ona
@@ -69,17 +72,3 @@ fun stroke_queue_settle{nb:int}(
     hg: HistGl
 ):<!exn,!ref,!wrt> DabLimit = "ext#stroke_queue_settle"
 
-// Bekleme tiki girisi: stroke_queue_step ile ayni, ama motor cagrilari sirasinda dab/saniye (SetDabsPerSecond) gecici 0'dir
-// (tik sentetik zamandir: durgun imlecte zamana bagli dab basilmaz; yalniz yumusatma ve spline bosalmasi cizer). Deger
-// sonra geri yazilir. Hareketler (stroke_queue_step) etkilenmez. Birakma yetismesi (stroke_queue_settle) ayni kurali uygular.
-fun stroke_queue_tick{nb:int}(
-    gio: !GL_IO | tgt: MpTarget,
-    brush: BrushIx(nb),
-    zoom: float,
-    w: StrokeWindow,
-    pt: StrokePoint,
-    ba: !BrushArena(nb),
-    la: !LayerArena,
-    hs: !Hist,
-    hg: HistGl
-):<!exn,!ref,!wrt> @(StrokeWindow, DabLimit) = "ext#stroke_queue_tick"

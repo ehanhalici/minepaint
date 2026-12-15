@@ -28,8 +28,8 @@
 # al/yinele yama takaslari, render tile dortgenleri), 67 blok eski - silme (hepsi fill_layer icinde; katman MAX_TILES'a daha
 # erken dolar; glGenTextures toplami 4101 ayni); aciklanamayan blok yok. Bosaltmada kalan kayit 3 -> 2: izden vurus basina
 # talep sayilariyla defter yeniden oynatildi, kalanlar iki izde de tam tutar ([2752, 3700, 7353] ve [5064, 7800]).
-lines 6706360
-sha256 d926a7e958470f1fa35e6bdb381b84fbc3360e1759f1129b3ca82183897c4d9d
+lines 6705572
+sha256 d0070513ed8332e16e4b71530d2b084dc916cabb9fe3a89419b277bdf6cf0a02
 # 2026-12-13 (kullanici onayli): libm yerine dogru yuvarlanmis sys/fmath (CORE-MATH expf/logf/powf, MPFR ile denetli) ve
 # gercek sin/cos degerinin dogru yuvarlamasi olan aci tablolari; her degisen deger MPFR ile yeni degere esit (eskisi glibc).
 # 2026-12-13: stroke durumu artik ilerler (libmypaint update_states: stroke += norm_dist*exp(-stroke_duration_log), 1+holdtime'da sarar). Onceden 1.0'da donuyordu; opaklik/yaricap stroke girdili fircalar (spray, hard_sting, sewing, leaves, spaced-blot, Dirty_Noise, 4H_pencil) hic cizmiyordu. Vurus stroke=0'dan baslar (hold'lu fircalar 0->1 incelir). Degisen her iz bu fircalarin duzelmesi.
@@ -74,3 +74,12 @@ sha256 d926a7e958470f1fa35e6bdb381b84fbc3360e1759f1129b3ca82183897c4d9d
 # tick'ler) farkli satirlar YALNIZ gecmis atlasi yuvalaridir: glCopyTexSubImage2D'nin atlas tarafindaki konum cifti
 # (hedef x/y ya da geri yuklemede kaynak x/y) ve fill'de atlas dokusu/FBO baglamalari; onceki vuruslar farkli sayida
 # blok ayirdigi icin yuva sayaci kayar. Satir 6685345 -> 6706360.
+# 2026-12-15 (kullanici karari, E9/E15: sentetik adim motora tipli StepTime argumani; dab/saniye ayari artik gecici 0
+# yapilmaz): onceki iz (lines 6706360, sha256 d926a7e9...) ile bolum bolum (9270 bolum ayni sirada). Ilk fark bolum 43
+# (`# up`, birakma yetismesi): eskiden yetismenin ilk alt adimi bayat kopyadan dps*dt zaman dab'i sayiyordu, artik saymaz.
+# Ondan sonraki farklar ayni fircanin vuruslar boyunca suren uretec akisinin kaymasidir: `move` bolumlerinde ayni dab
+# sayisi farkli rastgele konumlarla (1579 bolum), 16 bolumde uretece bagli dab sayisi (-13 toplam); `undo`/`redo` degisen
+# pikselleri tasir. `# tick` bolumu: birinci duraklama ayni; duraklamadan sonraki ilk gercek hareket kacirdigi zaman
+# dab'ini geri alir (after 13 -> 14), birakma gercek 4 ms'nin zaman dab'ini cizer (rel 0 -> 1, uc senaryoda; canvas_trace
+# iddiasi rel == 1, E9 gerilemesi), ikinci duraklamanin dagilimi bir dab kayar (42 -> 41). Toplam dab 64699 -> 64687.
+# tests/engine (yalniz gercek adim) bit bit ayni.

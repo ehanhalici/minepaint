@@ -41,6 +41,7 @@ fun brush_live_motion_begin{b,n:nat | b < n}(
     pressure: float,
     dtime: double,
     viewzoom: float,
+    step: StepTime,
     ba: !BrushArena(n)
 ):<!wrt> Motion
 fun brush_live_motion_step{b,n:nat | b < n}(

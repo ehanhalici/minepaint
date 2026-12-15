@@ -106,6 +106,15 @@ typedef Dab = @{
     extent = DabExtent
 }
 
+// Ornegin zamani (E9): gercek (kalem olayi, birakma) ya da sentetik (bekleme tiki, birakma yetismesi: kalem
+// hareketsizken yumusatmanin hedefe oturmasi icin uretilen ornek). Sentetik adimda dab sayiminin zaman terimi
+// (dt * dabs_per_second) 0'dir; konum/hiz/yumusatma durumlari zamanla yine ilerler. Ayar ve durum kopyasi degismez
+// (eskiden dabs_per_second ayari gecici 0 yapiliyordu; kopya bir adim geriden geldigi icin tikin ilk alt adimi hala
+// zaman dab'i sayiyor, geri yuklemeden sonraki ilk gercek adim saymiyordu). Argumansiz kurucular: C'de (void *)etiket.
+datatype StepTime =
+    | StepReal
+    | StepSynthetic
+
 // Suren hareketin durumu (duz kayit): yumusatilmis hedef, temiz basinc, gorunum yakinlastirmasi, kalan sure,
 // tamamlanmis kismi dab ve hedefe kalan dab sayisi. Yalniz motor uretir ve ilerletir; kabuk tasir.
 typedef Motion = @{
@@ -115,7 +124,8 @@ typedef Motion = @{
     viewzoom = float,
     dtime_left = double,
     dabs_moved = float,
-    dabs_todo = float
+    dabs_todo = float,
+    step = StepTime
 }
 
 // Girdi orneginin turu: yeniden baslatma (ilk temas / uzun ara > 5 sn / bekleyen reset; dab yok) ya da hareket.
@@ -145,6 +155,7 @@ fun minepaint_brush_motion_begin{b,n:nat | b < n}(
     pressure: float,
     dtime: double,
     viewzoom: float,
+    step: StepTime,
     ba: !BrushArena(n)
 ):<!wrt> Motion = "ext#minepaint_brush_motion_begin"
 // true = siradaki dab var (dabs_moved + dabs_todo >= 1). Saf: firca durumuna bakmaz.

@@ -403,7 +403,9 @@ static long move_dabs(float x, float y, int btn, double dt) {
 
 #define TK_N 40
 /* Bir vurus: yarim daire, TK_N tik, devam, TK_N tik daha (g_tk2), birakma. tk[i] = i. tikin dab sayisi; *rel = birakmanin
-   dab sayisi (iki duraklama da yetistirdigi icin 0 beklenir). */
+   dab sayisi. Iki duraklama da yetistirdigi icin mesafe dab'i yoktur; birakma GERCEK adimdir (E9, StepReal): son tikten
+   4 ms sonra, dab/saniye 40 ile 0.16 zaman dab'i + onceki adimlarin kesirli dab artigi = 1 (uc senaryoda da). (Eskiden 0: sentetik
+   tikte 0 yapilan dab/saniye ayarinin kopyasi geri yuklemeden sonraki ilk gercek adimda hala 0'di; E9 hatasi.) */
 static long g_tk2[TK_N];
 static void tick_stroke(int btn, float smooth, long *tk, long *before, long *after, long *rel) {
   long *tk2 = g_tk2;
@@ -454,7 +456,7 @@ static void tick_scenarios(void) {
   setting(S_RADIUS_LOG, 2.0f);
   setting(S_HARDNESS, 0.8f);
   setting(S_DABS_ACTUAL, 2.0f);
-  /* dab/saniye varsayilan (40) kalir: tikler ve yetisme zamana bagli dab basmaz (stroke_queue_tick), yalniz hareket basar */
+  /* dab/saniye varsayilan (40) kalir: tikler ve yetisme zamana bagli dab basmaz (StepSynthetic, stroke_queue_push), yalniz hareket basar */
   render(800, 600);
 
   printf("# tick smooth3 paint\n");
@@ -465,7 +467,7 @@ static void tick_scenarios(void) {
   TCHECK(sum_range(tk, 0, TK_N) > 0, sum_range(tk, 0, TK_N));  /* duraklamada cizgi imlece yaklasir */
   TCHECK(tk[0] > 0, tk[0]);
   TCHECK(sum_range(tk, TK_N - 10, TK_N) == 0, sum_range(tk, TK_N - 10, TK_N)); /* yetisti: son 10 tik dab cizmez */
-  TCHECK(rel == 0, rel);                                                       /* yetismis firca: birakma dab eklemez */
+  TCHECK(rel == 1, rel); /* yetismis firca: mesafe dab'i yok; gercek 4 ms zaman dab'i + artik = 1 (E9 gerileme: eskiden 0) */
 
   printf("# tick smooth0 paint\n");
   tick_stroke(1, 0.0f, tk, &before, &after, &rel);
@@ -473,7 +475,7 @@ static void tick_scenarios(void) {
          tk[0], tk[1], tk[2], sum_range(tk, 0, TK_N), sum_range(tk, TK_N - 10, TK_N), after, sum_range(g_tk2, 0, TK_N), rel);
   TCHECK(before > 0, before);
   TCHECK(sum_range(tk, 3, TK_N) == 0, sum_range(tk, 3, TK_N)); /* yalniz spline penceresinin tutulu noktalari bosalir */
-  TCHECK(rel == 0, rel);
+  TCHECK(rel == 1, rel);
 
   printf("# tick smooth3 erase\n");
   tick_stroke(3, 3.0f, tk, &before, &after, &rel);
@@ -481,7 +483,7 @@ static void tick_scenarios(void) {
          tk[0], tk[1], tk[2], sum_range(tk, 0, TK_N), sum_range(tk, TK_N - 10, TK_N), after, sum_range(g_tk2, 0, TK_N), rel);
   TCHECK(sum_range(tk, 0, TK_N) > 0, sum_range(tk, 0, TK_N));
   TCHECK(sum_range(tk, TK_N - 10, TK_N) == 0, sum_range(tk, TK_N - 10, TK_N));
-  TCHECK(rel == 0, rel);
+  TCHECK(rel == 1, rel);
 
   /* Bekleme yok: hizli vurus hemen birakilir; SMOOTH 3'te firca geride kalir, birakma yetismesi dab ekler. */
   printf("# tick release settle\n");

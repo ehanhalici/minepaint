@@ -26,8 +26,8 @@ implement minepaint_brush_stroke_kind(b, dtime, ba) = brush_live_stroke_kind(b, 
 
 implement minepaint_brush_restart(b, x, y, pressure, ba) = brush_live_restart(b, x, y, pressure, ba)
 
-implement minepaint_brush_motion_begin(b, x, y, pressure, dtime, viewzoom, ba) =
-    brush_live_motion_begin(b, x, y, pressure, dtime, viewzoom, ba)
+implement minepaint_brush_motion_begin(b, x, y, pressure, dtime, viewzoom, step, ba) =
+    brush_live_motion_begin(b, x, y, pressure, dtime, viewzoom, step, ba)
 
 implement minepaint_brush_motion_step(b, m, ba) = brush_live_motion_step(b, m, ba)
 
