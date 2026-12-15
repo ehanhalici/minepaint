@@ -57,6 +57,10 @@ fun list_visible(sh: ScreenExtent):<> [n:pos | n <= LIST_VISIBLE_MAX] int(n) = "
 // Gorunen yuva sayisi = satir * sutun, LIST_VISIBLE_MAX'a doyurulur.
 fun tile_cols():<> [c:pos | 28 + 54 * c <= DOCK_W; DOCK_W < 28 + 54 * (c + 1)] int(c) = "ext#ui_tile_cols"
 fun list_slots(sh: ScreenExtent):<> [n:pos | n <= LIST_VISIBLE_MAX] int(n) = "ext#ui_list_slots"
+// Kaydirma satir sayisidir (ui.sats ScrollPos, F7): n fircalik listenin satir sayisi tavan(n / 4) ve satir s'nin ilk
+// fircasi 4 s (sutun sayisi tile_cols() = 4; ilk gorunen firca her zaman 0. sutundadir).
+fun list_rows{n:nat | n <= BRUSH_LIST_MAX}(n: int(n)):<> [r:nat | r <= n; 4 * r < n + 4; n <= 4 * r] int(r) = "ext#ui_list_rows"
+fun scroll_first{s:nat | s <= BRUSH_LIST_MAX}(s: int(s)):<> int(4 * s) = "ext#ui_scroll_first"
 
 // --- Isabet testleri (panel yerel tamsayi koordinati ScreenPos / LocalPx, sabit panel genisligi) ---
 // Karar tamsayidir: yerlesim tamsayi dikdortgenlerden (layout.dats *_irect) gelir; cizim kayan dikdortgenleri ayni

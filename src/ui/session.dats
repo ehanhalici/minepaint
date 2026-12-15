@@ -25,6 +25,7 @@ staload "ui/slider_id.sats"
 staload "ui/sidebar_state.sats"
 staload "brushes/brush_group.sats"
 staload "ui/palette.sats"
+staload "ui/layout.sats"
 staload "draw_engine/color.sats"
 staload "ui/ui.sats"
 staload "ui/session.sats"
@@ -97,22 +98,23 @@ in
 end
 
 // Firca indeksinin ust siniri (katalogdaki sayi) gruba baglidir; o denetim geri yuklemede yapilir
-// (sidebar_state.dats apply_saved_brush).
+// (sidebar_state.dats apply_saved_brush): ham kod u.saved_brush'ta bekler, secim (BrushSel) orada gruplu kurulur.
 fn brush_of(code: int, u: &UiState):<!wrt> LineResult = let
     val @(ok, sel) = selection_of_code(code, 2147483647)
 in
     if ok then
-        (u.active_brush := sel; applied())
+        (u.saved_brush := sel; applied())
     else
         rejected_by(RejectBrushNegative())
 end
 
-// Kaydirma konumu tipte [0, BRUSH_LIST_MAX] (ui.sats ScrollPos): negatif ya da tavan ustu deger reddedilir.
+// Dosyadaki kaydirma ilk gorunen fircanin indeksidir, [0, BRUSH_LIST_MAX]: negatif ya da tavan ustu deger reddedilir.
+// Durumda satir sayisidir (ui.sats ScrollPos, F7): v / 4 (eski dosyanin satir basi olmayan degeri o satira iner).
 fn scroll_of(v: int, u: &UiState):<!wrt> LineResult = let
     val @(ok, k) = ix_try(v, BRUSH_LIST_MAX + 1)
 in
     if ok then
-        (u.brush_scroll := k; applied())
+        (u.brush_scroll := k / 4; applied())
     else
         rejected_by(RejectScroll())
 end
@@ -149,7 +151,7 @@ fn bg_of(h: float, s: float, v: float, u: &UiState):<!wrt> LineResult =
 
 fn slider_of(id: SliderId, v: float, u: &UiState):<!wrt> LineResult =
     if slider_accepts(id, v, u) then
-        (slider_set_val(id, v, u); applied())
+        (slider_set_val(id, v, u); slider_mark_loaded(id, u); applied())
     else
         rejected_by(RejectSlider())
 
@@ -235,16 +237,18 @@ fn slider_scan_fmt(i: SliderId):<> string =
     | SliderPressure() => "pressure %f"
     | SliderTwist() => "twist %f"
 
+// Yazma: %.9g (F11): float -> double -> 9 anlamli basamak; sscanf %f (strtof) geri okumasi her sonlu float'u bit
+// bit geri verir (tests/app oturum gidis-donusu). Eski `%.9g` dosyalari ayni okuma bicimiyle okunur.
 fn slider_print_fmt(i: SliderId):<> string =
     case+ i of
-    | SliderSize() => "size %.6f\n"
-    | SliderOpaque() => "opaque %.6f\n"
-    | SliderSharp() => "sharp %.6f\n"
-    | SliderGrain() => "grain %.6f\n"
-    | SliderPigment() => "pigment %.6f\n"
-    | SliderSmooth() => "smooth %.6f\n"
-    | SliderPressure() => "pressure %.6f\n"
-    | SliderTwist() => "twist %.6f\n"
+    | SliderSize() => "size %.9g\n"
+    | SliderOpaque() => "opaque %.9g\n"
+    | SliderSharp() => "sharp %.9g\n"
+    | SliderGrain() => "grain %.9g\n"
+    | SliderPigment() => "pigment %.9g\n"
+    | SliderSmooth() => "smooth %.9g\n"
+    | SliderPressure() => "pressure %.9g\n"
+    | SliderTwist() => "twist %.9g\n"
 
 fun scan_slider_from{i:nat | i <= 8} .<8-i>. (
     line: !SessionLine,
@@ -345,7 +349,7 @@ fn fmt_swatch{i:nat | i < 12}(line: !SessionLine, i: int(i), u: &UiState):<!wrt>
     fits(mp_snprintf_ifff(
         line,
         256,
-        "swatch %d %.6f %.6f %.6f\n",
+        "swatch %d %.9g %.9g %.9g\n",
         i,
         f2d(pal_get(i, 0, u)),
         f2d(pal_get(i, 1, u)),
@@ -356,7 +360,7 @@ fn fmt_color(line: !SessionLine, u: &UiState):<!wrt> bool =
     fits(mp_snprintf_fff(
         line,
         256,
-        "color %.6f %.6f %.6f\n",
+        "color %.9g %.9g %.9g\n",
         f2d(u.cur_r),
         f2d(u.cur_g),
         f2d(u.cur_b)
@@ -366,11 +370,21 @@ fn fmt_bg(line: !SessionLine, u: &UiState):<!wrt> bool =
     fits(mp_snprintf_fff(
         line,
         256,
-        "bg %.6f %.6f %.6f\n",
+        "bg %.9g %.9g %.9g\n",
         f2d(u.bg_h),
         f2d(u.bg_s),
         f2d(u.bg_v)
     ))
+
+// Dosyadaki `group`: secim varsa SECIMIN grubu (F1: `brush` o grubun indeksidir; yuklemede sekme o gruba acilir),
+// yoksa gorunen sekme. `scroll` gorunen listenin ilk fircasi (4 * satir); yuklemede satira cevrilir ve cizimde yuklenen
+// grubun satir sayisina scroll_fit ile oturtulur (sekme secimin grubu degilse de liste disina tasamaz).
+fn saved_group_code(u: &UiState):<> [k:nat | k < 8] int(k) = let
+    val s = u.brush_sel
+in
+    if s.found then brush_group_to_int(s.grp) else brush_group_to_int(u.active_group)
+end
+
 
 fn dock_code(d: DockSide):<> int =
     case+ d of
@@ -383,11 +397,11 @@ implement session_format_line(i, line, u) =
     else if i = 12 then
         fmt_i(line, "active_swatch %d\n", selection_code(u.active_swatch))
     else if i = 13 then
-        fmt_i(line, "group %d\n", brush_group_to_int(u.active_group))
+        fmt_i(line, "group %d\n", saved_group_code(u))
     else if i = 14 then
-        fmt_i(line, "brush %d\n", selection_code(u.active_brush))
+        fmt_i(line, "brush %d\n", brush_sel_code(u.brush_sel))
     else if i = 15 then
-        fmt_i(line, "scroll %d\n", u.brush_scroll)
+        fmt_i(line, "scroll %d\n", scroll_first(u.brush_scroll))
     else if i = 16 then
         fmt_color(line, u)
     else if i < 25 then

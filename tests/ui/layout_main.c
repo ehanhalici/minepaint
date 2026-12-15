@@ -202,7 +202,8 @@ static void hit_vs_render(void) {
     Rect r = lt_rect_row(0.0f, i);
     check(drawn(r), "firca karosu zemini", i, -1);
     hits_inside(r, 8000 + i, sh, 0, n, "firca satiri", i);
-    hits_inside(r, 8000 + i + 5, sh, 5, n, "firca satiri (kaydirma 5)", i);
+    /* Kaydirma SATIR sayisidir (F7): 1 satir kaydirmada yuva i firca i + 4'e isabet eder; firca sutunu (i % 4) degismez. */
+    hits_inside(r, 8000 + i + 4, sh, 1, n, "firca satiri (kaydirma 1 satir)", i);
   }
   /* liste penceresi: cizilen panelin her noktasi tekerlek bolgesinde */
   {

@@ -6,12 +6,14 @@
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 staload "brushes/brush_group.sats"
+staload "brushes/catalog.sats"
 staload "ui/slider_id.sats"
 staload "ui/widget_drag.sats"
 staload "sys/buf.sats"
 staload "ui/ui.sats"
 staload "ui/state.sats"
 staload "sys/nzfloat.sats"
+staload "draw_engine/color.sats"
 
 // UI durumu (Selection, SidebarMode, UiState) ui/ui.sats'tadir: kayit dogrusaldir (palet arrayptr) ve kabuk yiginda
 // (`var`) yasar; dosya duzeyinde ref/arrayref yoktur (G25). ui_state_new kurar (palet ve iki sahne metin tamponu bir
@@ -50,6 +52,29 @@ implement sel_none() = @{found = false, at = 0}
 
 implement sel_at{k}(k) = @{found = true, at = k}
 
+// Firca secimi grubuyla (ui.sats BrushSel).
+implement brush_sel_none() = @{grp = GroupClassic(), found = false, at = 0}
+
+implement brush_sel_at{n}{k}(g, k) = @{grp = g, found = true, at = k}
+
+implement brush_sel_of_code{n}(g, code) = let
+    val k = airlock_int(code)
+in
+    if k = ~1 then
+        @(true, brush_sel_none())
+    else if k < 0 then
+        @(false, brush_sel_none())
+    else if k < brush_count(g) then
+        @(true, brush_sel_at(g, k))
+    else
+        @(false, brush_sel_none())
+end
+
+implement brush_sel_shows(s, g, i) =
+    s.found && (brush_group_to_int(s.grp) = brush_group_to_int(g)) && (s.at = i)
+
+implement brush_sel_code(s) = if s.found then s.at else ~1
+
 // Renk ornegi secimi (ui.sats SwatchSel): indeks tipte [0, 12).
 implement swatch_sel_none() = @{found = false, at = 0}
 
@@ -72,6 +97,9 @@ implement drag_slider(s) = @{kind = DragSlider(), slider = s}
 
 // Retsiz baslangic (ui.sats UiRejects).
 implement ui_rejects_none() = @{panel_size = false, wheel_input = false, text_clip = false}
+
+// Oturumdan hicbir kaydirici satiri okunmadi (F4).
+fn slider_loads_none():<> SliderLoads = uchar_of_byte(0)
 
 // Baslangic degerleri eski ui_state_new (ui_defaults_color/sliders/selection + init_palette_colors) ile aynidir.
 // Oturumun yazdigi alanlarin baslangic degerleri (ui.sats ui_session_defaults): tek kaynak.
@@ -96,7 +124,9 @@ implement ui_session_defaults(u) = let
     val () = u.bg_s := 0.0f
     val () = u.bg_v := 0.07f
     val () = u.active_group := GroupClassic()
-    val () = u.active_brush := sel_none()
+    val () = u.brush_sel := brush_sel_none()
+    val () = u.saved_brush := sel_none()
+    val () = u.sl_load := slider_loads_none()
     val () = u.brush_scroll := 0
 in
     u.active_swatch := swatch_sel_none()
@@ -166,7 +196,9 @@ implement ui_state_new() = let
         hex_dock = false,
         hex_len = 0,
         hex_val = 0,
-        active_brush = sel_none(),
+        brush_sel = brush_sel_none(),
+        saved_brush = sel_none(),
+        sl_load = slider_loads_none(),
         brush_scroll = 0,
         panel_h = 0,
         active_swatch = swatch_sel_none(),
@@ -225,6 +257,18 @@ end
 implement selection_code(s) = if s.found then s.at else ~1
 
 implement selection_is_at(s, i) = s.found && (s.at = i)
+
+implement hsv_rgb(c) = let
+    val @(r, g, b) = hsv_to_rgb(c.h, c.s, c.v)
+in
+    @{r = r, g = g, b = b}
+end
+
+implement rgb_hsv(c) = let
+    val @(h, s, v) = rgb_to_hsv(c.r, c.g, c.b)
+in
+    @{h = (if g0float_gte(h, 1.0f) then 0.0f else h), s = s, v = v}
+end
 
 // Bayt basina en yakin tamsayi: x * 255 + 0.5 (negatif/NaN 0, 255 ustu 255).
 fn byte_of(x: float):<> natLte(255) = float_trunc_sat(x * 255.0f + 0.5f, 255)

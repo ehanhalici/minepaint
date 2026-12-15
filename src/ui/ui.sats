@@ -24,9 +24,35 @@ typedef SwatchSel = [b:bool][k:nat | k < 12; b || k == 0] @{
     at = int(k)
 }
 
-// Firca listesi: gruptaki firca sayisi ve kaydirma konumu tipte [0, BRUSH_LIST_MAX] araligindadir (liste satiri
-// = kaydirma + gorunen satir toplami tasmasiz kanitlanir; sys/bounded_int.hats). Katalog gruplari en cok onlarca
-// fircadir; tavan yalniz tamsayi araligidir.
+// --- Renk degerleri (etiketli duz kayitlar) ---
+// Fonksiyonlar arasinda gecen renk RGB ya da HSV'dir; alan adlari tipin parcasidir: Hsv beklenen yere Rgb (ya da
+// tersi) vermek derlenmez (tests/negative/hsv_as_rgb.dats). Bilesenler [0, 1] (sozlesme); Hsv.h [0, 1) (F9: 1.0 tonu
+// 0 ile aynidir, donusum ui/state.sats rgb_hsv onu 0'a indirger). C'de tek alanli olmayan duz yapi, degerle gecer.
+typedef Rgb = @{r = float, g = float, b = float}
+typedef Hsv = @{h = float, s = float, v = float}
+
+// Secili firca GRUBUYLA birlikte (F1): indeks grubun firca sayisi n'nin altindadir (bulunduysa k < n). Firca yalniz
+// `sel.grp` ile uygulanir (cv_apply_catalog_brush(c, sel.grp, sel.at, ca)); baska bir grupla (ornegin gorunen sekme
+// u.active_group) uygulamak derlenmez: indeksin siniri o grubun sayisini kanitlamaz (tests/negative/
+// brush_sel_other_group.dats). Karo vurgusu yalniz sel.grp gorunen sekmeyse gosterilir (state.sats brush_sel_shows).
+// found = false iken at = 0 ve grp okunmaz (GroupClassic yazilir).
+typedef BrushSel = [n:nat | n <= 36][b:bool][k:nat | k < n || (~b && k == 0)] @{
+    grp = BrushGroupN(n),
+    found = bool(b),
+    at = int(k)
+}
+
+// Oturum dosyasindan okunan kaydirici satirlari (F4): bit k = kaydirici k (slider_id_to_int) satiri okundu. Yuklemede
+// yalniz okunan kaydiricilar fircaya yazilir, okunmayanlar fircanin (katalog / baslangic) degerini sync_sliders ile
+// alir (UI varsayilani fircayi ezmez). Tek bayt: UiState yigin kopyalarinda yer tutar (T008 yigin siniri); bitler
+// yalniz sidebar_state.dats slider_mark_loaded / push_loaded_sliders'ta (sys/narrow.sats byte_or_bit, byte_has_bit).
+typedef SliderLoads = uchar
+
+// Firca listesi: kaydirma konumu SATIR sayisidir (F7; satir basina tile_cols() = 4 karo): ilk gorunen firca
+// 4 * kaydirma (ui/layout.sats scroll_first), bu yuzden kaydirma her fircayi kendi sutununda tutar. Tipte
+// [0, BRUSH_LIST_MAX] (liste indeksi = 4 * kaydirma + yuva toplami tasmasiz kanitlanir; sys/bounded_int.hats).
+// Katalog gruplari en cok onlarca fircadir; tavan yalniz tamsayi araligidir. Oturum dosyasinda `scroll` ilk gorunen
+// fircanin indeksidir (4 * satir; eski dosyadaki deger okunurken 4'e bolunur).
 #define BRUSH_LIST_MAX 65535
 typedef ScrollPos = [s:nat | s <= BRUSH_LIST_MAX] int(s)
 
@@ -201,7 +227,12 @@ vtypedef UiState = @{
     hex_dock = bool,
     hex_len = HexLen,
     hex_val = HexVal,
-    active_brush = Selection,
+    // Secili firca (grubuyla; F1) ve oturumdan okunan ham firca kodu (yalniz yukleme sirasinda; session_load_finish
+    // gruba karsi denetleyip brush_sel'e cevirir).
+    brush_sel = BrushSel,
+    saved_brush = Selection,
+    // Oturumdan okunan kaydirici satirlari (F4; ui_session_defaults hepsini SlAbsent yapar).
+    sl_load = SliderLoads,
     brush_scroll = ScrollPos,
     panel_h = ScreenExtent,
     active_swatch = SwatchSel,
@@ -305,7 +336,7 @@ fun widgets_dock_hex_key{n,nb:int}(
 fun widgets_hex_cancel(u: &UiState):<!wrt> void = "ext#widgets_hex_cancel"
 fun widgets_settings_open(u: &UiState):<> bool = "ext#widgets_settings_open"
 // Kanvas arkaplan rengi (ayarlar penceresinden secilir; varsayilan 0.07 gri).
-typedef BgColor = @{r = float, g = float, b = float}
+typedef BgColor = Rgb
 fun widgets_bg_color(u: &UiState):<> BgColor = "ext#widgets_bg_color"
 // Ayarlar penceresi (modal, pencere ortasinda): pencere koordinatinda basma / surukleme / kapatma; basma her zaman
 // pencerede tuketilir. win_w/win_h burada BIR kez ScreenExtent'e ayristirilir.

@@ -36,6 +36,8 @@ fun{} card32_to_double{k:nat | k <= CARD32_MAX}(u: ulint(k)):<> double
 fun{} uchar_of_byte{b:nat | b <= 255}(b: int(b)):<> uchar
 // Bayta tek bit OR'u: old (0..255) | (1 << s), s < 8; sonuc [0, 255] (uchar <-> uint <-> int deger korur).
 fun{} byte_or_bit{s:nat | s < 8}(old: uchar, s: int(s)):<> uchar
+// Baytin s. biti 1 mi (b & (1 << s) != 0; bit islemi tasmaz).
+fun{} byte_has_bit{s:nat | s < 8}(b: uchar, s: int(s)):<> bool
 
 // CALISMA ZAMANI DENETIMLI daraltmalar (kullanici karari D4): aralik dis kaynaktan gelir (X sunucusu, libc). Ret
 // gorunur `@(false, 0)`dir (dolgu degeri bayrakla tipte bagli: b || k == 0); cagiran basarisizlik kolunu isler.

@@ -71,7 +71,7 @@ session_load/unknown_line                    scripts/app_smoke.sh#(c1) tavan alt
 session_load/too_many_lines                  scripts/app_smoke.sh#(c2) okuma tavani ; scripts/fault_tests.sh#run_app o4
 session_restore/brush_not_in_group           scripts/app_smoke.sh#run_app c3
 session_save/no_session_path                 scripts/app_smoke.sh#run_app c4
-session_save/format_overflow                 ulasilamaz: en uzun bicim `swatch %d %.6f %.6f %.6f` her float degerde (en kotu -FLT_MAX: %.6f 48 bayt) en cok 157 bayt, tamsayi satirlari daha kisa: 256 baytlik tampon hic tasmaz (ui/session.dats session_format_line)
+session_save/format_overflow                 ulasilamaz: en uzun bicim `swatch %d %.9g %.9g %.9g` her float degerde (en kotu 15 bayt, or. -3.40282347e+38; NaN/inf daha kisa) en cok 58 bayt, tamsayi satirlari daha kisa: 256 baytlik tampon hic tasmaz (ui/session.dats session_format_line)
 session_save/open_tmp_failed                 scripts/fault_tests.sh#run_app k7 ; scripts/app_smoke.sh#(d) yazilamaz dizin
 session_save/write_failed                    scripts/fault_tests.sh#save_case k1
 session_save/sync_failed                     scripts/fault_tests.sh#save_case k3

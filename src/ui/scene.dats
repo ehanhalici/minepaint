@@ -881,11 +881,11 @@ fn open_row{g:nat | g < SCENE_NB}{q:nat | q < SCENE_NB}(
     val vis = list_slots(u.panel_h)
 in
     if slot < vis then let
-        val i = u.brush_scroll + slot
+        val i = scroll_first(u.brush_scroll) + slot
     in
         if i < nbrush then let
             val rc = brush_tile_rect(fr.sx, slot)
-            val on = selection_is_at(u.active_brush, i)
+            val on = brush_sel_shows(u.brush_sel, grp, i)
             val bg = art_bg_at(grp, i)
         in
             if k = 0 then

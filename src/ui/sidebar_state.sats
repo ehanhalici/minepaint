@@ -57,6 +57,11 @@ fun sync_sliders{n,nb:int}(
     ca: !CanvasArena(n, nb),
     u: &UiState
 ):<!wrt> void = "ext#sync_sliders"
+// Oturumdan kaydirici i'nin satiri okundu (F4; session.dats slider_of): yuklemede yalniz okunanlar fircaya yazilir.
+fun slider_mark_loaded(i: SliderId, u: &UiState):<!wrt> void = "ext#slider_mark_loaded"
+// Secili fircayi SECIMIN grubuyla uygular (secim yoksa etkisiz). Indeks yalniz kendi grubunun sayisiyla
+// sinirlidir: baska bir grupla (ornegin gorunen sekme) uygulamak derlenmez (tests/negative/brush_sel_other_group.dats).
+fun brush_sel_apply{n,nb:int}(canvas_ptr: CanvasIn(n), s: BrushSel, ca: !CanvasArena(n, nb)):<!wrt> void = "ext#brush_sel_apply"
 fun commit_swatch(u: &UiState):<!wrt> void = "ext#commit_swatch"
 fun do_reset{n,nb:int}(
     canvas_ptr: CanvasIn(n),

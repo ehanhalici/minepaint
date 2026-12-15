@@ -601,3 +601,254 @@ event button_release
   model win=1200x700 phase=running space=up btn=0
 == bosaltma adimi: peek tuketimi sayilir (k = 4)
 i=0 keep -> 1, i=0 consume -> 2, i=2 consume -> 4, i=3 consume -> 4, i=3 keep -> 4
+== oturum gidis-donusu: secili firca grubuyla (F1), okunmayan kaydirici (F4), %.9g (F11)
+event configure
+  plan canvas=idle follow=none
+  model win=1000x800 phase=running space=up btn=0
+Klasik sekmesi, 4. firca (#3), BOYUT kaydiricisi, sonra Deevad sekmesi (secim Klasik #3 kalir, karo vurgusu yok)
+event button_press
+  plan canvas=idle follow=none
+  model win=1000x800 phase=running space=up btn=0
+event button_release
+  plan canvas=idle follow=none
+  model win=1000x800 phase=running space=up btn=0
+event button_press
+  cv_apply_catalog_brush 0 1 3
+  cv_get_brush_setting 0 3
+  cv_get_brush_setting 0 0
+  cv_get_brush_setting 0 4
+  cv_get_brush_setting 0 18
+  cv_get_brush_setting 0 44
+  cv_get_brush_setting 0 31
+  cv_get_brush_setting 0 64
+  cv_get_brush_setting 0 56
+  plan canvas=idle follow=none
+  model win=1000x800 phase=running space=up btn=0
+event button_release
+  plan canvas=idle follow=none
+  model win=1000x800 phase=running space=up btn=0
+event button_press
+  cv_set_brush_setting 0 3 403cf3d0
+  plan canvas=idle follow=none
+  model win=1000x800 phase=running space=up btn=0
+event button_release
+  plan canvas=idle follow=none
+  model win=1000x800 phase=running space=up btn=0
+event button_press
+  plan canvas=idle follow=none
+  model win=1000x800 phase=running space=up btn=0
+event button_release
+  plan canvas=idle follow=none
+  model win=1000x800 phase=running space=up btn=0
+kaydet -> yukle: grup = secimin grubu (Klasik), firca 3, kaydiricilar kaydedilen degerler (karma firca yok)
+  ui view=2 sel=1/3 scroll_rows=0 color=0.730000019 0.730000019 0.730000019
+  ui slider 0 2.95238113 (403cf3d0)
+  ui slider 1 0.444444448 (3ee38e39)
+  ui slider 2 0.333333343 (3eaaaaab)
+  ui slider 3 11.1111116 (4131c71d)
+  ui slider 4 0.555555582 (3f0e38e4)
+  ui slider 5 6.66666698 (40d55556)
+  ui slider 6 1 (3f800000)
+  ui slider 7 2 (40000000)
+  session 0 swatch 0 1 1 1
+  session 1 swatch 1 0.730000019 0.730000019 0.730000019
+  session 2 swatch 2 0.300000012 0.300000012 0.300000012
+  session 3 swatch 3 0 0 0
+  session 4 swatch 4 0.949999988 0.200000003 0.200000003
+  session 5 swatch 5 1 0.550000012 0
+  session 6 swatch 6 1 0.899999976 0.100000001
+  session 7 swatch 7 0.200000003 0.850000024 0.300000012
+  session 8 swatch 8 0.100000001 0.850000024 0.850000024
+  session 9 swatch 9 0.200000003 0.449999988 0.949999988
+  session 10 swatch 10 0.649999976 0.25 0.850000024
+  session 11 swatch 11 0.550000012 0.349999994 0.200000003
+  session 12 active_swatch -1
+  session 13 group 1
+  session 14 brush 3
+  session 15 scroll 0
+  session 16 color 0.730000019 0.730000019 0.730000019
+  session 17 size 2.95238113
+  session 18 opaque 0.444444448
+  session 19 sharp 0.333333343
+  session 20 grain 11.1111116
+  session 21 pigment 0.555555582
+  session 22 smooth 6.66666698
+  session 23 pressure 1
+  session 24 twist 2
+  session 25 dock 0
+  session 26 bg 0 0 0.0700000003
+  cv_apply_catalog_brush 0 1 3
+  cv_set_brush_setting 0 3 403cf3d0
+  cv_set_brush_setting 0 0 3ee38e39
+  cv_set_brush_setting 0 4 3eaaaaab
+  cv_set_brush_setting 0 18 4131c71d
+  cv_set_brush_setting 0 44 3f0e38e4
+  cv_set_brush_setting 0 31 40d55556
+  cv_set_brush_setting 0 64 3f800000
+  cv_set_brush_setting 0 56 40000000
+  cv_get_brush_setting 0 3
+  cv_get_brush_setting 0 0
+  cv_get_brush_setting 0 4
+  cv_get_brush_setting 0 18
+  cv_get_brush_setting 0 44
+  cv_get_brush_setting 0 31
+  cv_get_brush_setting 0 64
+  cv_get_brush_setting 0 56
+  cv_set_brush_color 0 3f3ae148 3f3ae148 3f3ae148
+  ui view=1 sel=1/3 scroll_rows=0 color=0.730000019 0.730000019 0.730000019
+  ui slider 0 2.95238113 (403cf3d0)
+  ui slider 1 0.444444448 (3ee38e39)
+  ui slider 2 0.333333343 (3eaaaaab)
+  ui slider 3 11.1111116 (4131c71d)
+  ui slider 4 0.555555582 (3f0e38e4)
+  ui slider 5 6.66666698 (40d55556)
+  ui slider 6 1 (3f800000)
+  ui slider 7 2 (40000000)
+  load rejects=0 brush_not_in_group=0 same_as_saved=1
+Deevad'da firca 1 secilir: secim ve gorunen sekme ayni grup
+event button_press
+  cv_apply_catalog_brush 0 2 1
+  cv_get_brush_setting 0 3
+  cv_get_brush_setting 0 0
+  cv_get_brush_setting 0 4
+  cv_get_brush_setting 0 18
+  cv_get_brush_setting 0 44
+  cv_get_brush_setting 0 31
+  cv_get_brush_setting 0 64
+  cv_get_brush_setting 0 56
+  plan canvas=idle follow=none
+  model win=1000x800 phase=running space=up btn=0
+event button_release
+  plan canvas=idle follow=none
+  model win=1000x800 phase=running space=up btn=0
+  ui view=2 sel=2/1 scroll_rows=0 color=0.730000019 0.730000019 0.730000019
+  ui slider 0 4.22222233 (40871c72)
+  ui slider 1 0.222222224 (3e638e39)
+  ui slider 2 0.222222224 (3e638e39)
+  ui slider 3 8.33333397 (41055556)
+  ui slider 4 0.444444448 (3ee38e39)
+  ui slider 5 5.55555582 (40b1c71d)
+  ui slider 6 0.600000143 (3f19999c)
+  ui slider 7 8 (41000000)
+  session 0 swatch 0 1 1 1
+  session 1 swatch 1 0.730000019 0.730000019 0.730000019
+  session 2 swatch 2 0.300000012 0.300000012 0.300000012
+  session 3 swatch 3 0 0 0
+  session 4 swatch 4 0.949999988 0.200000003 0.200000003
+  session 5 swatch 5 1 0.550000012 0
+  session 6 swatch 6 1 0.899999976 0.100000001
+  session 7 swatch 7 0.200000003 0.850000024 0.300000012
+  session 8 swatch 8 0.100000001 0.850000024 0.850000024
+  session 9 swatch 9 0.200000003 0.449999988 0.949999988
+  session 10 swatch 10 0.649999976 0.25 0.850000024
+  session 11 swatch 11 0.550000012 0.349999994 0.200000003
+  session 12 active_swatch -1
+  session 13 group 2
+  session 14 brush 1
+  session 15 scroll 0
+  session 16 color 0.730000019 0.730000019 0.730000019
+  session 17 size 4.22222233
+  session 18 opaque 0.222222224
+  session 19 sharp 0.222222224
+  session 20 grain 8.33333397
+  session 21 pigment 0.444444448
+  session 22 smooth 5.55555582
+  session 23 pressure 0.600000143
+  session 24 twist 8
+  session 25 dock 0
+  session 26 bg 0 0 0.0700000003
+  cv_apply_catalog_brush 0 2 1
+  cv_set_brush_setting 0 3 40871c72
+  cv_set_brush_setting 0 0 3e638e39
+  cv_set_brush_setting 0 4 3e638e39
+  cv_set_brush_setting 0 18 41055556
+  cv_set_brush_setting 0 44 3ee38e39
+  cv_set_brush_setting 0 31 40b1c71d
+  cv_set_brush_setting 0 64 3f19999c
+  cv_set_brush_setting 0 56 41000000
+  cv_get_brush_setting 0 3
+  cv_get_brush_setting 0 0
+  cv_get_brush_setting 0 4
+  cv_get_brush_setting 0 18
+  cv_get_brush_setting 0 44
+  cv_get_brush_setting 0 31
+  cv_get_brush_setting 0 64
+  cv_get_brush_setting 0 56
+  cv_set_brush_color 0 3f3ae148 3f3ae148 3f3ae148
+  ui view=2 sel=2/1 scroll_rows=0 color=0.730000019 0.730000019 0.730000019
+  ui slider 0 4.22222233 (40871c72)
+  ui slider 1 0.222222224 (3e638e39)
+  ui slider 2 0.222222224 (3e638e39)
+  ui slider 3 8.33333397 (41055556)
+  ui slider 4 0.444444448 (3ee38e39)
+  ui slider 5 5.55555582 (40b1c71d)
+  ui slider 6 0.600000143 (3f19999c)
+  ui slider 7 8 (41000000)
+  load rejects=0 brush_not_in_group=0 same_as_saved=1
+fikstur 0: kaydirici satiri yok -> katalog fircasinin degerleri (UI varsayilani fircayi ezmez)
+  cv_apply_catalog_brush 0 2 3
+  cv_get_brush_setting 0 3
+  cv_get_brush_setting 0 0
+  cv_get_brush_setting 0 4
+  cv_get_brush_setting 0 18
+  cv_get_brush_setting 0 44
+  cv_get_brush_setting 0 31
+  cv_get_brush_setting 0 64
+  cv_get_brush_setting 0 56
+  cv_set_brush_color 0 3f3ae148 3f3ae148 3f3ae148
+  ui view=2 sel=2/3 scroll_rows=1 color=0.730000019 0.730000019 0.730000019
+  ui slider 0 3.33333349 (40555556)
+  ui slider 1 1.55555558 (3fc71c72)
+  ui slider 2 0.111111112 (3de38e39)
+  ui slider 3 5.55555582 (40b1c71d)
+  ui slider 4 0.333333343 (3eaaaaab)
+  ui slider 5 4.44444466 (408e38e4)
+  ui slider 6 0.200000048 (3e4cccd0)
+  ui slider 7 7 (40e00000)
+  load rejects=0 brush_not_in_group=0
+fikstur 1: eski %.6f bicimi okunur
+  cv_apply_catalog_brush 0 1 5
+  cv_set_brush_setting 0 3 40200000
+  cv_set_brush_setting 0 0 3f3ae148
+  cv_set_brush_setting 0 56 40500000
+  cv_get_brush_setting 0 3
+  cv_get_brush_setting 0 0
+  cv_get_brush_setting 0 4
+  cv_get_brush_setting 0 18
+  cv_get_brush_setting 0 44
+  cv_get_brush_setting 0 31
+  cv_get_brush_setting 0 64
+  cv_get_brush_setting 0 56
+  cv_set_brush_color 0 3dcccccd 3e4ccccd 3e99999a
+  ui view=1 sel=1/5 scroll_rows=0 color=0.100000001 0.200000003 0.300000012
+  ui slider 0 2.5 (40200000)
+  ui slider 1 0.730000019 (3f3ae148)
+  ui slider 2 0.222222224 (3e638e39)
+  ui slider 3 8.33333397 (41055556)
+  ui slider 4 0.444444448 (3ee38e39)
+  ui slider 5 5.55555582 (40b1c71d)
+  ui slider 6 0.600000143 (3f19999c)
+  ui slider 7 3.25 (40500000)
+  load rejects=0 brush_not_in_group=0
+fikstur 2: grubun disinda firca -> baslangic fircasi, okunan BOYUT yazilir
+  cv_apply_startup 0
+  cv_set_brush_setting 0 3 3fc00000
+  cv_get_brush_setting 0 3
+  cv_get_brush_setting 0 0
+  cv_get_brush_setting 0 4
+  cv_get_brush_setting 0 18
+  cv_get_brush_setting 0 44
+  cv_get_brush_setting 0 31
+  cv_get_brush_setting 0 64
+  cv_get_brush_setting 0 56
+  cv_set_brush_color 0 3f3ae148 3f3ae148 3f3ae148
+  ui view=0 sel=none:1/0 scroll_rows=0 color=0.730000019 0.730000019 0.730000019
+  ui slider 0 1.5 (3fc00000)
+  ui slider 1 1 (3f800000)
+  ui slider 2 0.5 (3f000000)
+  ui slider 3 12.5 (41480000)
+  ui slider 4 0.5 (3f000000)
+  ui slider 5 5 (40a00000)
+  ui slider 6 0 (00000000)
+  ui slider 7 5.5 (40b00000)
+  load rejects=0 brush_not_in_group=1

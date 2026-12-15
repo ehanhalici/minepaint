@@ -31,6 +31,8 @@ implement{} uchar_of_byte(b) = int2uchar0(b)
 
 implement{} byte_or_bit(old, s) = int2uchar0(g0uint2int_uint_int(g0uint_lor_uint(uchar2uint0(old), bounded_ubit(s))))
 
+implement{} byte_has_bit(b, s) = g0uint_land_uint(uchar2uint0(b), bounded_ubit(s)) > 0u
+
 implement{} card32_try(u) = let
     val k = airlock_ulint(u)
 in

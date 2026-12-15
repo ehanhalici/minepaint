@@ -3,8 +3,8 @@
 # hesap ile GL cagrisini ayni islevde yaparken), ayni senaryo ve ortak kaydedici GL (tests/canvas/gl_record.c, %a).
 # Ayrimdan sonraki agacin izi bayt bayt aynidir. Degistirmek kenar cubugunun cizimini (piksel/renk/cagri sirasi)
 # degistirmek demektir: gerekce ister.
-lines 14077099
-sha256 5fc65fd39852d64c08dbbf63daed43e894f2e910195af5d79629acdcd8cd9c0b
+lines 13982753
+sha256 8c9cffc1e99b2bb512d15b3d08d447d278b9753ba6e4a3fc4081f74f5d40a042
 # 2026-12-13 (kullanici onayli): libm yerine dogru yuvarlanmis sys/fmath (CORE-MATH expf/logf/powf, MPFR ile denetli) ve
 # gercek sin/cos degerinin dogru yuvarlamasi olan aci tablolari; her degisen deger MPFR ile yeni degere esit (eskisi glibc).
 # Dock yenileme (kullanici istegi): tum dugmeler 24 piksel yukseklik / ayni boyut (sekme, RESET, ac/kapa, fircaicon), metin dikey ortali,
@@ -16,3 +16,10 @@ sha256 5fc65fd39852d64c08dbbf63daed43e894f2e910195af5d79629acdcd8cd9c0b
 # yazi (ui/text_art: GL_TRIANGLES dolgu + kenar seridi GL_TRIANGLE_STRIP, kose basina alfa) ve onayli Turkce etiketler.
 # Yazi disindaki cizim (dortgenler, ornekler, ton/SV, kaydirici izleri, karolar) eski izle ayni; satir artisi yazi
 # ucgenlerinden. Dock onbellegi yalniz kabuk yoludur, sahne komut akisi (bu iz) onbellekten etkilenmez.
+# 2026-12-15 (anlam denetimi T7, F5/F7/F9): onceki iz (lines 14077099, sha256 5fc65fd3...) ile blok blok karsilastirildi
+# (370 `# render` blogu ayni sirada). GL farki yalniz su bloklarda: (1) `list` 206 blok ve `after-tab` #0: tekerlek artik
+# SATIR kaydirir (F7; eskiden 3 firca kaydirip sutunlari kaydiriyordu), gorunen karolar ve `# scroll=` degerleri satir
+# sayisi; (2) SIFIRLA'dan sonraki bloklar (`after-tab` #7 sonu, `after-collapse`, `after-sweep`): secili palet ornegi
+# artik griye ezilmez (F5: ornek eski rengini korur, secim kalkar, cercevesi cizilmez) ve sifirlanan rengin tonu 1.0
+# yerine 0 (F9: ton isaretcisi sag uctan sol uca, `# state` ilk alani 3f800000 -> 00000000). Isabet satirlari (# hit,
+# # wheelhit) ayni; tarama sirasindaki tek cv_set_brush_color farki, ezilmeyen ornegin rengidir. Baska fark yok.

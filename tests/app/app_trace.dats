@@ -21,6 +21,11 @@ staload "canvas/canvas.sats"
 staload "ui/ui.sats"
 staload "ui/palette.sats"
 staload "ui/sidebar_state.sats"
+staload "ui/session.sats"
+staload "ui/state.sats"
+staload "ui/slider_id.sats"
+staload "brushes/brush_group.sats"
+staload "sys/buf.sats"
 staload "window/step_pure.sats"
 staload "x11/xi2_pure.sats"
 
@@ -582,3 +587,136 @@ implement apptest_drain_next(i, k, consume) =
         (if consume > 0 then app_drain_next(i, k, PeekConsume()) else app_drain_next(i, k, PeekKeep()))
     else
         ~1
+// --- Oturum gidis-donusu (F1, F4, F11; ui/session.dats + ui/sidebar_state.dats session_load_finish) ---
+// Kutunun arayuz durumu oturum satirlarina bicimlenir (her satir apptrace_session_line ile ize yazilir) ve AYNI
+// satir tampondan taze bir arayuz durumuna okunur; okuma LoadComplete ile biter (kaydedici canvas firca uygulamasini
+// ve kaydirici yazma/okumalarini ize yazar). Sonra iki durumun oturum alanlari karsilastirilir (kayan `=`; NaN yok).
+extern fun apptrace_session_line(i: int, line: !SessionLine): void = "ext#apptrace_session_line"
+extern fun apptrace_ui_state(
+    view: int,
+    sel_grp: int,
+    sel_found: int,
+    sel_at: int,
+    scroll: int,
+    r: float,
+    g: float,
+    b: float
+): void = "ext#apptrace_ui_state"
+extern fun apptrace_ui_slider(k: int, v: float): void = "ext#apptrace_ui_slider"
+extern fun apptrace_load_done(rejects: int, brush_not_in_group: int, same: int): void = "ext#apptrace_load_done"
+// Fikstur satiri k, i: C yazar; satir yoksa false.
+extern fun appfix_get(k: int, i: int, line: !SessionLine): bool = "ext#appfix_get"
+
+fn trace_ui(u: &UiState): void = let
+    val s = u.brush_sel
+    val () = apptrace_ui_state(
+        brush_group_to_int(u.active_group),
+        brush_group_to_int(s.grp),
+        bool_code(s.found),
+        s.at,
+        u.brush_scroll,
+        u.cur_r,
+        u.cur_g,
+        u.cur_b
+    )
+    fun loop{i:nat | i <= 8} .<8-i>. (i: int(i), u: &UiState): void =
+        if i < 8 then (apptrace_ui_slider(i, slider_get_val(slider_id_at(i), u)); loop(i + 1, u)) else ()
+in
+    loop(0, u)
+end
+
+// Oturumun yazdigi alanlar ayni mi (palet, renk, kaydiricilar, secim ve grubu, secili ornek, dock, arkaplan). Gorunen
+// sekme ve kaydirma karsilastirilmaz: secim varsa yuklemede sekme secimin grubuna acilir (ize ayrica yazilir).
+fn same_saved(a: &UiState, b: &UiState): bool = let
+    fun pal{i:nat | i <= 12} .<12-i>. (i: int(i), a: &UiState, b: &UiState): bool =
+        if i < 12 then
+            pal_get(i, 0, a) = pal_get(i, 0, b) && pal_get(i, 1, a) = pal_get(i, 1, b)
+            && pal_get(i, 2, a) = pal_get(i, 2, b) && pal(i + 1, a, b)
+        else
+            true
+    fun sl{i:nat | i <= 8} .<8-i>. (i: int(i), a: &UiState, b: &UiState): bool =
+        if i < 8 then
+            slider_get_val(slider_id_at(i), a) = slider_get_val(slider_id_at(i), b) && sl(i + 1, a, b)
+        else
+            true
+    val sa = a.brush_sel
+    val sb = b.brush_sel
+in
+    pal(0, a, b) && sl(0, a, b) && a.cur_r = b.cur_r && a.cur_g = b.cur_g && a.cur_b = b.cur_b
+    && brush_sel_code(sa) = brush_sel_code(sb) && brush_group_to_int(sa.grp) = brush_group_to_int(sb.grp)
+    && selection_code(a.active_swatch) = selection_code(b.active_swatch) && widgets_dock_left(a) = widgets_dock_left(b)
+    && a.bg_h = b.bg_h && a.bg_s = b.bg_s && a.bg_v = b.bg_v
+end
+
+fn load_end{n,nb:int}(rej: int, cr: CanvasIn(n), ca: !CanvasArena(n, nb), u: &UiState, same_to: int): void = let
+    val o = session_load_finish(@{kind = 0, body = @{fin = LoadComplete(), close = CloseOk()}}, cr, ca, u)
+    val () = trace_ui(u)
+in
+    apptrace_load_done(rej, bool_code(o.brush_not_in_group), same_to)
+end
+
+// Kutunun durumu -> satirlar -> taze durum.
+extern fun apptest_session_roundtrip{n,nb:int}(b: !AppBox, cr: CanvasIn(n), ca: !CanvasArena(n, nb)): void = "ext#apptest_session_roundtrip"
+
+implement apptest_session_roundtrip(b, cr, ca) = let
+    val+ @APPBOX(t) = b
+    val () = trace_ui(t.ui)
+    var u2: UiState = ui_state_new()
+    val line = text_new(256)
+    val rb = reject_buf_new()
+    fun lines{i,n:nat | n <= i; i <= session_write_lines} .<session_write_lines-i>. (
+        i: int(i),
+        n: int(n),
+        line: !SessionLine,
+        rb: !RejectBuf,
+        u: &UiState,
+        u2: &UiState
+    ): [m:nat | m <= session_write_lines] int(m) =
+        if i < 27 then let
+            val ok = session_format_line(i, line, u)
+            val () = apptrace_session_line((if ok then i else ~1): int, line)
+            val m = session_load_line(@{kind = 2, body = i}, line, n, rb, u2)
+        in
+            lines(i + 1, m, line, rb, u, u2)
+        end else
+            n
+    val rej = lines(0, 0, line, rb, t.ui, u2)
+    val o = session_load_finish(@{kind = 0, body = @{fin = LoadComplete(), close = CloseOk()}}, cr, ca, u2)
+    val () = trace_ui(u2)
+    val () = apptrace_load_done(rej, bool_code(o.brush_not_in_group), bool_code(same_saved(t.ui, u2)))
+    val () = text_free(line)
+    val () = reject_buf_free(rb)
+    val () = ui_state_free(u2)
+    prval () = fold@(b)
+in
+    ()
+end
+
+// Fikstur k'nin satirlari taze duruma okunur (en cok 64 satir), LoadComplete ile biter.
+extern fun apptest_session_fixture{n,nb:int}(k: int, cr: CanvasIn(n), ca: !CanvasArena(n, nb)): void = "ext#apptest_session_fixture"
+
+implement apptest_session_fixture(k, cr, ca) = let
+    var u: UiState = ui_state_new()
+    val line = text_new(256)
+    val rb = reject_buf_new()
+    fun lines{i,n:nat | n <= i; i <= 64} .<64-i>. (
+        i: int(i),
+        n: int(n),
+        line: !SessionLine,
+        rb: !RejectBuf,
+        u: &UiState
+    ): [m:nat | m <= 64] int(m) =
+        if i < 64 then
+            if appfix_get(k, i, line) then
+                lines(i + 1, session_load_line(@{kind = 2, body = i}, line, n, rb, u), line, rb, u)
+            else
+                n
+        else
+            n
+    val rej = lines(0, 0, line, rb, u)
+    val () = load_end(rej, cr, ca, u, ~1)
+    val () = text_free(line)
+    val () = reject_buf_free(rb)
+in
+    ui_state_free(u)
+end

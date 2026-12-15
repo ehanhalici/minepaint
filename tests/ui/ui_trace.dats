@@ -286,8 +286,10 @@ extern fun uibox_set_brush_sel(b: !UiBox, code: int): void = "ext#uibox_set_brus
 
 implement uibox_set_brush_sel(b, code) = let
     val @UiBox(u) = b
-    val @(ok, sel) = selection_of_code(code, 4096)
-    val () = if ok then u.active_brush := sel else ()
+    // Secim gorunen sekmenin grubunda kurulur (ui.sats BrushSel); grubun disindaki kod secimi kaldirir (eski iz:
+    // indeks >= sayi hicbir karoyu vurgulamazdi; gorunen sonuc ayni).
+    val @(ok, sel) = brush_sel_of_code(u.active_group, code)
+    val () = u.brush_sel := sel
     prval () = fold@(b)
 in
     ()

@@ -10,7 +10,7 @@
 # FAULT_TESTS_KEEP=1 calisma dizinini birakir.
 #
 # Kayit senaryolari (onceki iyi dosya P = varsayilanlar + `color 0.1 0.2 0.3`; kayit basarili olsaydi renk satiri
-# `%f` bicimine cevrilir ve kenar cubugu tiklamasi rengi degistirirdi, yani P'nin bayt bayt korunmasi anlamlidir):
+# `%.9g` bicimine cevrilir ve kenar cubugu tiklamasi rengi degistirirdi, yani P'nin bayt bayt korunmasi anlamlidir):
 #  (k0) kontrol: shim yuklu, enjeksiyon yok -> rc=0, bos stderr, dosya degisti, .tmp yok (shim saydam; Mesa/X etkilenmez)
 #  (k1) fputs 1. satir / (k2) fputs 5. satir -> write_failed
 #  (k3) fflush -> sync_failed            (k4) fsync -> sync_failed
@@ -20,11 +20,11 @@
 #  (k9) fsync + unlink (gecici dosya silinemez) -> sync_failed; tek artik session.conf.tmp (loglanmaz, belgelenir)
 #  Her (k1..k7, k9) icin: reason/fallback TAM BIR KEZ, stderr'de baska satir yok, rc=0, P bayt bayt ayni,
 #  .tmp yok (k9 haric), enjeksiyon gercekten oturum dosyasinda ve tam bir kez oldu (shim gunlugu); ardindan
-#  shim'siz normal kosu P'yi temiz yukler (rc=0, bos stderr, cikis dosyasi = P'nin `%f` bicimi, .tmp yok).
+#  shim'siz normal kosu P'yi temiz yukler (rc=0, bos stderr, cikis dosyasi = P'nin `%.9g` bicimi, .tmp yok).
 #  fwrite: uygulama oturum yolunda fwrite kullanmaz (k0 gunlugunde 0 cagri; senaryo yok).
 # Okuma senaryolari (onceki dosya R = yogun girdili kosunun kaydi, varsayilandan farkli):
 #  (o0) kontrol: shim yuklu, girdisiz kosu -> dosya bayt bayt ayni
-#  RF = R'nin renk satiri `color 0.1 0.2 0.3` (kayit olsaydi `%f` bicimine cevrilirdi: RFC).
+#  RF = R'nin renk satiri `color 0.1 0.2 0.3` (kayit olsaydi `%.9g` bicimine cevrilirdi: RFC).
 #  (o1) fgets 15. satirda / (o2) ilk satirda okuma hatasi (NULL + ferror): session_load failed read_failed tam bir
 #       kez, hicbir satir uygulanmaz, cikistaki kayit bastirilir (session_save rejected load_failed_earlier tam bir
 #       kez; fputs/rename cagrisi yok), RF bayt bayt ayni; ardindan shim'siz kosu RF'yi temiz yukler (cikis RFC).
@@ -216,7 +216,7 @@ fi
 D="$WORK/D.conf"; P="$WORK/P.conf"; PC="$WORK/PC.conf"
 cp "$(conf_of "$HD")" "$D"
 sed 's/^color .*/color 0.1 0.2 0.3/' "$D" > "$P"
-sed 's/^color .*/color 0.100000 0.200000 0.300000/' "$D" > "$PC"
+sed 's/^color .*/color 0.100000001 0.200000003 0.300000012/' "$D" > "$PC"
 NLINES="$(wc -l < "$D")"
 
 prep_home() { # prep_home ETIKET -> HOME, icinde P
@@ -227,7 +227,7 @@ prep_home() { # prep_home ETIKET -> HOME, icinde P
   echo "$h"
 }
 
-# Shim'siz normal kosu: P temiz yuklenir, cikista P'nin `%f` bicimi yazilir, .tmp kalmaz.
+# Shim'siz normal kosu: P temiz yuklenir, cikista P'nin `%.9g` bicimi yazilir, .tmp kalmaz.
 reload_ok() { # reload_ok ETIKET HOME
   local tag="$1_reload" h="$2"
   run_app "$tag" "$h" input_none
@@ -235,7 +235,7 @@ reload_ok() { # reload_ok ETIKET HOME
      && [ ! -e "$(conf_of "$h").tmp" ]; then
     return 0
   fi
-  note "sonraki normal kosu: rc=$RUN_RC, stderr $(grep -c . "$WORK/$tag.err") satir, dosya=P(%f) $(cmp -s "$PC" "$(conf_of "$h")" && echo evet || echo HAYIR), .tmp $([ -e "$(conf_of "$h").tmp" ] && echo VAR || echo yok)"
+  note "sonraki normal kosu: rc=$RUN_RC, stderr $(grep -c . "$WORK/$tag.err") satir, dosya=P(%.9g) $(cmp -s "$PC" "$(conf_of "$h")" && echo evet || echo HAYIR), .tmp $([ -e "$(conf_of "$h").tmp" ] && echo VAR || echo yok)"
   show_err "$tag"
   return 1
 }
@@ -278,7 +278,7 @@ save_case() {
     show_err "$tag"
   fi
   if reload_ok "$tag" "$h"; then
-    ok "($tag) sonraki normal kosu P'yi temiz yukledi (rc=0, bos stderr, cikis = P %f bicimi, .tmp yok)"
+    ok "($tag) sonraki normal kosu P'yi temiz yukledi (rc=0, bos stderr, cikis = P %.9g bicimi, .tmp yok)"
   else
     bad "($tag) sonraki normal kosu"
   fi
@@ -354,11 +354,11 @@ if [ "$RUN_RC" -ne 0 ] || [ ! -s "$(conf_of "$HR")" ] || cmp -s "$D" "$(conf_of 
   bad "(o*) zengin oturum uretilemedi (rc=$RUN_RC ya da varsayilanla ayni)"
 else
   cp "$(conf_of "$HR")" "$R"
-  # RF: R'nin renk satiri `%f` disi bicimde. Kayit olursa bu satir `%f` bicimine (RFC) cevrilir: dosyanin bayt
+  # RF: R'nin renk satiri `%.9g` disi bicimde. Kayit olursa bu satir `%.9g` bicimine (RFC) cevrilir: dosyanin bayt
   # bayt korunmasi "kayit yapilmadi" demektir, RFC'ye donusmesi "R yuklendi ve kayit yapildi" demektir.
   RF="$WORK/RF.conf"; RFC="$WORK/RFC.conf"
   sed 's/^color .*/color 0.1 0.2 0.3/' "$R" > "$RF"
-  sed 's/^color .*/color 0.100000 0.200000 0.300000/' "$R" > "$RFC"
+  sed 's/^color .*/color 0.100000001 0.200000003 0.300000012/' "$R" > "$RFC"
   note "R: varsayilandan $(diff "$D" "$R" | grep -c '^>') satir farkli; farkli satirlar: $(diff "$D" "$R" | sed -n 's/^> \([a-z_]*\).*/\1/p' | tr '\n' ' ')"
   # read_home ETIKET [DOSYA] -> icinde DOSYA (varsayilan R) olan HOME
   read_home() {
@@ -431,7 +431,7 @@ else
       diff "$RF" "$(conf_of "$H")" | grep '^[<>]' | head -n 6 | sed 's/^/       diff: /'
     fi
     if reload_same "$tag" "$H" "$RFC"; then
-      ok "($tag) sonraki normal kosu onceki dosyayi temiz yukledi (rc=0, bos stderr, cikis = onun %f bicimi, .tmp yok)"
+      ok "($tag) sonraki normal kosu onceki dosyayi temiz yukledi (rc=0, bos stderr, cikis = onun %.9g bicimi, .tmp yok)"
     else
       bad "($tag) sonraki normal kosu"
     fi

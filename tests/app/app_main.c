@@ -167,22 +167,92 @@ void cv_set_brush_color(int raw, float r, float g, float b, void *ca) {
   (void)ca;
   OUT("  cv_set_brush_color %d %08x %08x %08x\n", raw, fb(r), fb(g), fb(b));
 }
+/* Kaydedici firca: ayar tablosu (64 + 1). Firca uygulamasi 8 kaydirici ayarini kaydirici araliginda belirlenimli
+ * degerlere kurar (katalog: grup ve indekse bagli; baslangic: aralik ortasi); okuma son yazilani verir (hic yazilmamis
+ * ayar 0.5). Kaydirici ayar kimlikleri ve araliklari ui/sidebar_state.dats get_slider_info ile ayni. */
+static float g_set[65];
+static int g_set_known[65];
+static const struct { int id; float lo, hi; } SL_SET[8] = {
+  {3, -2.0f, 6.0f}, {0, 0.0f, 2.0f}, {4, 0.0f, 1.0f}, {18, 0.0f, 25.0f},
+  {44, 0.0f, 1.0f}, {31, 0.0f, 10.0f}, {64, -1.8f, 1.8f}, {56, 1.0f, 10.0f}};
+static void fake_brush(long g, int i, int startup) {
+  int k;
+  for (k = 0; k < 8; k++) {
+    float f = startup ? 0.5f : (float)((g * 5 + i * 3 + k) % 7 + 1) / 9.0f;
+    g_set[SL_SET[k].id] = SL_SET[k].lo + f * (SL_SET[k].hi - SL_SET[k].lo);
+    g_set_known[SL_SET[k].id] = 1;
+  }
+}
 void cv_set_brush_setting(int raw, int id, float v, void *ca) {
   (void)ca;
   OUT("  cv_set_brush_setting %d %d %08x\n", raw, id, fb(v));
+  if (id >= 0 && id <= 64) g_set[id] = v, g_set_known[id] = 1;
 }
 void cv_apply_startup(int raw, void *ca) {
   (void)ca;
   OUT("  cv_apply_startup %d\n", raw);
+  fake_brush(0, 0, 1);
 }
 void cv_apply_catalog_brush(int raw, void *g, int i, void *ca) {
   (void)ca;
   OUT("  cv_apply_catalog_brush %d %ld %d\n", raw, (long)(intptr_t)g, i);
+  fake_brush((long)(intptr_t)g, i, 0);
 }
 float cv_get_brush_setting(int raw, int id, void *ca) {
   (void)ca;
   OUT("  cv_get_brush_setting %d %d\n", raw, id);
-  return 0.5f;
+  return (id >= 0 && id <= 64 && g_set_known[id]) ? g_set[id] : 0.5f;
+}
+
+/* --- Oturum gidis-donusu yazicilari ve fiksturleri (app_trace.dats apptest_session_*) --- */
+void apptrace_session_line(int i, const char *line) { OUT("  session %d %s", i, i >= 0 ? line : "(sigmadi)\n"); }
+void apptrace_ui_state(int view, int sel_grp, int sel_found, int sel_at, int scroll, float r, float g, float b) {
+  OUT("  ui view=%d sel=%s%d/%d scroll_rows=%d color=%.9g %.9g %.9g\n", view, sel_found ? "" : "none:", sel_grp, sel_at,
+      scroll, (double)r, (double)g, (double)b);
+}
+void apptrace_ui_slider(int k, float v) { OUT("  ui slider %d %.9g (%08x)\n", k, (double)v, fb(v)); }
+void apptrace_load_done(int rejects, int brush_not_in_group, int same) {
+  OUT("  load rejects=%d brush_not_in_group=%d", rejects, brush_not_in_group);
+  if (same >= 0) OUT(" same_as_saved=%d", same);
+  OUT("\n");
+}
+/* Fikstur dosyalari (satir sonu '\n' dahil). 0: grup + firca, kaydirici satiri yok (F4: katalog degerleri kalir);
+ * 1: eski `%.6f` bicimi (okunur); 2: grubun disinda firca (brush_not_in_group, baslangic fircasi). */
+static const char *const FIX0[] = {"group 2\n", "brush 3\n", "scroll 4\n", NULL};
+static const char *const FIX1[] = {"swatch 4 0.950000 0.200000 0.200000\n", "active_swatch 4\n", "group 1\n", "brush 5\n",
+                                   "scroll 0\n", "color 0.100000 0.200000 0.300000\n", "size 2.500000\n",
+                                   "opaque 0.730000\n", "twist 3.250000\n", "dock 0\n", "bg 0.000000 0.000000 0.070000\n", NULL};
+static const char *const FIX2[] = {"group 0\n", "brush 30\n", "size 1.5\n", NULL};
+static const char *const *const FIXTURES[] = {FIX0, FIX1, FIX2};
+int appfix_get(int k, int i, char *line) {
+  const char *const *f;
+  if (k < 0 || k > 2) return 0;
+  f = FIXTURES[k];
+  for (int j = 0; j <= i; j++)
+    if (f[j] == NULL) return 0;
+  snprintf(line, 256, "%s", f[i]);
+  return 1;
+}
+void apptest_session_roundtrip(void *b, int cr, void *ca);
+void apptest_session_fixture(int k, int cr, void *ca);
+
+/* %.9g -> sscanf %f (oturum satirlarinin bicimi) her sonlu float'u bit bit geri verir: tum isaret/us ve 2^12 adimli
+ * mantislerle (2^21 desen) yogun tarama; uyusmazlik stderr'e FAIL (iz ciktisina yazilmaz). */
+static void float_roundtrip_checks(void) {
+  long fails = 0, n = 0;
+  unsigned u;
+  for (u = 0; u < 0xFFFFFFFFu - 2047u; u += 2048u) {
+    union { unsigned u; float f; } a, c;
+    char buf[64];
+    a.u = u | (u >> 21 & 2047u);
+    if ((a.u & 0x7F800000u) == 0x7F800000u) continue;
+    snprintf(buf, sizeof buf, "%.9g", (double)a.f);
+    if (sscanf(buf, "%f", &c.f) != 1 || c.u != a.u) {
+      if (fails++ < 5) fprintf(stderr, "FAIL %%.9g gidis-donus %08x -> %s -> %08x\n", a.u, buf, c.u);
+    }
+    n++;
+  }
+  if (fails) fprintf(stderr, "FAIL %%.9g gidis-donus: %ld / %ld\n", fails, n);
 }
 
 /* --- Senaryo yardimcilari --- */
@@ -714,6 +784,34 @@ int main(void) {
       apptest_drain_next(0, 4, 0), apptest_drain_next(0, 4, 1), apptest_drain_next(2, 4, 1),
       apptest_drain_next(3, 4, 1), apptest_drain_next(3, 4, 0));
 
+  section("oturum gidis-donusu: secili firca grubuyla (F1), okunmayan kaydirici (F4), %.9g (F11)");
+  g_b = apptest_new();
+  ev("configure", K_CONFIGURE, 1000, 800, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  OUT("Klasik sekmesi, 4. firca (#3), BOYUT kaydiricisi, sonra Deevad sekmesi (secim Klasik #3 kalir, karo vurgusu yok)\n");
+  press(826, 580, 1); /* sekme 1: Klasik */
+  release(826, 580, 1);
+  press(937, 649, 1); /* karo 3 (satir 0, sutun 3) */
+  release(937, 649, 1);
+  press(900, 286, 1); /* BOYUT kaydiricisi */
+  release(900, 286, 1);
+  press(881, 580, 1); /* sekme 2: Deevad */
+  release(881, 580, 1);
+  OUT("kaydet -> yukle: grup = secimin grubu (Klasik), firca 3, kaydiricilar kaydedilen degerler (karma firca yok)\n");
+  apptest_session_roundtrip(g_b, CR, NULL);
+  OUT("Deevad'da firca 1 secilir: secim ve gorunen sekme ayni grup\n");
+  press(829, 649, 1); /* karo 1 */
+  release(829, 649, 1);
+  apptest_session_roundtrip(g_b, CR, NULL);
+  apptest_free(g_b);
+  g_b = NULL;
+  OUT("fikstur 0: kaydirici satiri yok -> katalog fircasinin degerleri (UI varsayilani fircayi ezmez)\n");
+  apptest_session_fixture(0, CR, NULL);
+  OUT("fikstur 1: eski %%.6f bicimi okunur\n");
+  apptest_session_fixture(1, CR, NULL);
+  OUT("fikstur 2: grubun disinda firca -> baslangic fircasi, okunan BOYUT yazilir\n");
+  apptest_session_fixture(2, CR, NULL);
+
+  float_roundtrip_checks();
   scale_checks();
   dock_checks();
   fflush(stdout);

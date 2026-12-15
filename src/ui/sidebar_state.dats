@@ -4,6 +4,7 @@
 #include "sys/bounded_int.hats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
+#include "sys/narrow.hats"
 
 staload "effect/need.sats"
 staload "ui/state.sats"
@@ -152,9 +153,13 @@ in
     ()
 end
 
-// UI kaydiricilarindan firçaya ayar gonderme. Degerler aralik icindedir: varsayilanlar araliktadir, oturumdan
-// okunan aralik disi deger session.dats'ta slider_accepts ile reddedilir (burada sessiz kirpma yok).
-fn push_sliders{n,nb:int}(
+// Oturum satiri okundu (F4): kaydirici i'nin biti (ui.sats SliderLoads).
+implement slider_mark_loaded(i, u) = u.sl_load := byte_or_bit(u.sl_load, slider_id_to_int(i))
+
+// Oturumdan OKUNAN kaydirici degerlerini fircaya gonderir (F4: okunmayan kaydirici fircanin degerini korur; UI
+// varsayilani fircayi ezmez). Degerler aralik icindedir: oturumdan okunan aralik disi deger session.dats'ta
+// slider_accepts ile reddedilir (burada sessiz kirpma yok).
+fn push_loaded_sliders{n,nb:int}(
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
@@ -162,7 +167,7 @@ fn push_sliders{n,nb:int}(
     fn push_one(i: SliderId, ca: !CanvasArena(n, nb), u: &UiState):<!wrt> void = let
         val @(_, set_id, _, v) = get_slider_info(i, u)
     in
-        cv_set_brush_setting(canvas_ptr, setting_ix(set_id), v, ca)
+        if byte_has_bit(u.sl_load, slider_id_to_int(i)) then cv_set_brush_setting(canvas_ptr, setting_ix(set_id), v, ca)
     end
 
     fun loop{i:nat | i <= 8} .<8-i>. (i: int(i), ca: !CanvasArena(n, nb), u: &UiState):<!wrt> void =
@@ -173,6 +178,12 @@ fn push_sliders{n,nb:int}(
             ()
 in
     loop(0, ca, u)
+end
+
+implement brush_sel_apply(canvas_ptr, s, ca) = let
+    val @{grp = g, found = f, at = k} = s
+in
+    if f then cv_apply_catalog_brush(canvas_ptr, g, k, ca) else ()
 end
 
 // Etkin renk ornegi yoksa etkisiz (kullanici bir ornek secmemis: hata degil).
@@ -189,55 +200,65 @@ in
         ()
 end
 
+// SIFIRLA: firca baslangic fircasina, secim kaldirilir, renk baslangic grisine (ton 0, doygunluk 0, deger 0.729).
+// Palete DOKUNMAZ (F5): secili renk ornegi korunur ama secimi birakilir (gri rengin sonraki surukleme/hex ile
+// ornege yazilmamasi icin; ornegin rengi ancak kullanici onu yeniden secip degistirirse degisir). Ton 0'dir (F9:
+// rgb_to_hsv tonu [0, 1) araliginda verir; 1.0 kaydet/yukle sonrasi 0'a donup imleci sag uctan sola atlatirdi).
 implement do_reset(canvas_ptr, ca, u) = let
     val () = cv_apply_startup(canvas_ptr, ca)
     val () = sync_sliders(canvas_ptr, ca, u)
-    val () = u.active_brush := sel_none()
-    val () = u.cur_h := 1.0f
+    val () = u.brush_sel := brush_sel_none()
+    val () = u.active_swatch := swatch_sel_none()
+    val c = hsv_rgb(@{h = 0.0f, s = 0.0f, v = 0.729f})
+    val () = u.cur_h := 0.0f
     val () = u.cur_s := 0.0f
     val () = u.cur_v := 0.729f
-    val @(nr, ng, nb) = hsv_to_rgb(1.0f, 0.0f, 0.729f)
-    val () = u.cur_r := nr
-    val () = u.cur_g := ng
-    val () = u.cur_b := nb
-    val () = cv_set_brush_color(canvas_ptr, nr, ng, nb, ca)
-    val () = commit_swatch(u)
+    val () = u.cur_r := c.r
+    val () = u.cur_g := c.g
+    val () = u.cur_b := c.b
 in
-    ()
+    cv_set_brush_color(canvas_ptr, c.r, c.g, c.b, ca)
 end
 
 // Oturumdan gelen firca secimi katalogda yoksa gorunur ret: baslangic fircasi kullanilir ve secim kaldirilir.
 // Donus: ret oldu mu (RejectBrushNotInGroup; kaydi kabuk yazar).
+// Kayitli firca kodu (u.saved_brush) oturumun grubunda (u.active_group) secime cevrilir; secim o grupla kurulur
+// (BrushSel) ve firca yalniz secimin grubuyla uygulanir.
 fn apply_saved_brush{n,nb:int}(
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
 ):<!wrt> bool = let
     val g = u.active_group
-    val sel = u.active_brush
+    val sel = u.saved_brush
     val at = sel.at
+    val () = u.saved_brush := sel_none()
 in
     if not(sel.found) then
-        (cv_apply_startup(canvas_ptr, ca); false)
-    else if at < brush_count(g) then (
-        cv_apply_catalog_brush(canvas_ptr, g, at, ca);
+        (u.brush_sel := brush_sel_none(); cv_apply_startup(canvas_ptr, ca); false)
+    else if at < brush_count(g) then let
+        val () = u.brush_sel := brush_sel_at(g, at)
+        val () = brush_sel_apply(canvas_ptr, u.brush_sel, ca)
+    in
         false
-    ) else let
-        val () = u.active_brush := sel_none()
+    end else let
+        val () = u.brush_sel := brush_sel_none()
         val () = cv_apply_startup(canvas_ptr, ca)
     in
         true
     end
 end
 
-// Yuklenen durumu firçaya ve turetilmis HSV alanlarina uygular.
+// Yuklenen durumu firçaya ve turetilmis HSV alanlarina uygular: firca (katalog ya da baslangic), oturumda OKUNAN
+// kaydiricilar (F4), sonra kaydiricilar fircadan okunur (okunmayanlar fircanin degerini gosterir).
 fn apply_restored_state{n,nb:int}(
     canvas_ptr: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
 ):<!wrt> bool = let
     val brush_rejected = apply_saved_brush(canvas_ptr, ca, u)
-    val () = push_sliders(canvas_ptr, ca, u)
+    val () = push_loaded_sliders(canvas_ptr, ca, u)
+    val () = sync_sliders(canvas_ptr, ca, u)
     val @(h, s, v) = rgb_to_hsv(u.cur_r, u.cur_g, u.cur_b)
     val () = u.cur_h := h
     val () = u.cur_s := s

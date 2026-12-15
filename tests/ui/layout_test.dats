@@ -95,8 +95,8 @@ implement lt_scene(sx, sw, sh, swatch, group, scroll, brush) = let
     val () = if ok_s then u.active_swatch := ssel else ()
     val @(ok_g, g) = brush_group_try(group)
     val () = if ok_g then u.active_group := g else ()
-    val @(ok_b, bsel) = selection_of_code(brush, 4096)
-    val () = if ok_b then u.active_brush := bsel else ()
+    val @(ok_b, bsel) = brush_sel_of_code(u.active_group, brush)
+    val () = u.brush_sel := bsel
     val @(ok_k, k) = ix_try(scroll, BRUSH_LIST_MAX + 1)
     val sc: ScrollPos = if ok_k then k else 0
     val () = u.brush_scroll := sc

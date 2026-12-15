@@ -201,10 +201,10 @@ fn select_brush{n,nb:int}{k:nat}(
     val cnt = brush_count(g)
 in
     if k < cnt then let
-        val () = cv_apply_catalog_brush(canvas_ptr, g, k, ca)
-        val () = sync_sliders(canvas_ptr, ca, u)
+        val () = u.brush_sel := brush_sel_at(g, k)
+        val () = brush_sel_apply(canvas_ptr, u.brush_sel, ca)
     in
-        u.active_brush := sel_at(k)
+        sync_sliders(canvas_ptr, ca, u)
     end else
         ()
 end
@@ -341,34 +341,19 @@ end
 // kaydirmaz ve UiRejects.wheel_input ile raporlanir. Gruptaki firca sayisi ayristirilmaz: katalog tavani
 // (catalog.sats BRUSH_GROUP_MAX) liste araligi (BRUSH_LIST_MAX) icinde oldugu cozucuye kanitlidir.
 // Olay liste penceresindeyse tuketilir (1).
-// Bir tekerlek adimi bir karo SATIRI kaydirir: sutun sayisi kez ardisik tek adim (en cok 16).
-fun scroll_rows{c:nat | c <= BRUSH_LIST_MAX}{v:pos | v <= LIST_VISIBLE_MAX}{s:nat | s <= BRUSH_LIST_MAX}{n:nat | n <= 16} .<n>. (
-    s: int(s),
-    dy: WheelStep,
-    count: int(c),
-    vis: int(v),
-    n: int(n)
-):<> [r:nat | r <= BRUSH_LIST_MAX] int(r) =
-    if n = 0 then
-        s
-    else let
-        val r = scroll_step(s, dy, count, vis)
-    in
-        if r <= BRUSH_LIST_MAX - 1 then scroll_rows(r, dy, count, vis, n - 1) else r
-    end
-
+// Bir tekerlek adimi bir karo SATIRI kaydirir (kaydirma satir sayisidir: F7, fircalar sutununda kalir). Konum tavanda
+// (BRUSH_LIST_MAX) ise adim atilmaz (grup en cok 9 satirdir; tavan yalniz tamsayi araligidir).
 fn wheel_scroll(dy: int, u: &UiState):<!wrt> void = let
     val @(ok_d, d) = wheel_step_try(dy)
+    val s = u.brush_scroll
 in
     if ok_d then
-        u.brush_scroll :=
-            scroll_rows(
-                u.brush_scroll,
-                d,
-                brush_count(u.active_group),
-                list_slots(u.panel_h),
-                tile_cols()
-            )
+        (
+            if s < BRUSH_LIST_MAX then
+                u.brush_scroll := scroll_step(s, d, list_rows(brush_count(u.active_group)), list_visible(u.panel_h))
+            else
+                ()
+        )
     else
         note_wheel_reject(u)
 end
@@ -389,7 +374,7 @@ end
 implement sync_panel_layout(sh, u) = let
     val () = u.panel_h := sh
 in
-    u.brush_scroll := scroll_fit(u.brush_scroll, brush_count(u.active_group), list_slots(sh))
+    u.brush_scroll := scroll_fit(u.brush_scroll, list_rows(brush_count(u.active_group)), list_visible(sh))
 end
 
 implement panel_layout_try(sh, u) = let
@@ -668,8 +653,9 @@ fn dock_key(g: DockGeom, u: &UiState):<> DockKey =
         ph = g.ph,
         left = widgets_dock_left(u),
         group = brush_group_to_int(u.active_group),
-        brush_found = u.active_brush.found,
-        brush_at = u.active_brush.at,
+        // sahne secimi yalniz gorunen grupta vurgular (state.sats brush_sel_shows): anahtar o bilgiyi tutar
+        brush_found = brush_sel_shows(u.brush_sel, u.active_group, u.brush_sel.at),
+        brush_at = u.brush_sel.at,
         scroll = u.brush_scroll,
         panel_h = u.panel_h,
         swatch_found = u.active_swatch.found,

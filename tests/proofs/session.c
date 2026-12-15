@@ -102,8 +102,12 @@ static int same_ui(const UI *a, const UI *b) {
          a->atslab__set_page == b->atslab__set_page &&
          a->atslab__hex_edit == b->atslab__hex_edit && a->atslab__hex_dock == b->atslab__hex_dock &&
          a->atslab__hex_len == b->atslab__hex_len && a->atslab__hex_val == b->atslab__hex_val &&
-         a->atslab__active_brush.atslab__found == b->atslab__active_brush.atslab__found &&
-         a->atslab__active_brush.atslab__at == b->atslab__active_brush.atslab__at &&
+         a->atslab__brush_sel.atslab__grp == b->atslab__brush_sel.atslab__grp &&
+         a->atslab__brush_sel.atslab__found == b->atslab__brush_sel.atslab__found &&
+         a->atslab__brush_sel.atslab__at == b->atslab__brush_sel.atslab__at &&
+         a->atslab__saved_brush.atslab__found == b->atslab__saved_brush.atslab__found &&
+         a->atslab__saved_brush.atslab__at == b->atslab__saved_brush.atslab__at &&
+         a->atslab__sl_load == b->atslab__sl_load &&
          a->atslab__brush_scroll == b->atslab__brush_scroll && a->atslab__panel_h == b->atslab__panel_h &&
          a->atslab__active_swatch.atslab__found == b->atslab__active_swatch.atslab__found &&
          a->atslab__active_swatch.atslab__at == b->atslab__active_swatch.atslab__at && a->atslab__pal == b->atslab__pal &&
@@ -119,6 +123,8 @@ static int same_pal(const float *a, const float *b) {
     if (!feq(a[i], b[i])) return 0;
   return 1;
 }
+/* Oturumdan okunan kaydirici k (ui.sats SliderLoads: bit k). */
+static void slp_set(UI *u, int k) { u->atslab__sl_load = (unsigned char)(u->atslab__sl_load | (1u << k)); }
 static float *valp(UI *u, int k) {
   switch (k) {
   case 0: return &u->atslab__val0;
@@ -161,10 +167,21 @@ static void mk_state(UI *u, float *pal, char *txt, char *vtxt) {
   u->atslab__active_drag.atslab__slider = TAG(ds);
   u->atslab__active_group = TAG(g);
   u->atslab__sidebar = TAG(sb);
-  u->atslab__active_brush.atslab__found = nondet_bool();
-  u->atslab__active_brush.atslab__at = nondet_int();
-  MP_ASSUME_TYPE(u->atslab__active_brush.atslab__at >= 0 &&
-                 (u->atslab__active_brush.atslab__found || u->atslab__active_brush.atslab__at == 0));
+  {
+    /* BrushSel: grup etiketi [0, 8), indeks grubun sayisinin altinda (bulunduysa) ya da 0 (brushes/brush_group.sats) */
+    static const int cnt[8] = {19, 35, 36, 0, 28, 23, 35, 20};
+    int bg = nondet_int(), bat = nondet_int();
+    _Bool bf = nondet_bool();
+    MP_ASSUME_TYPE(bg >= 0 && bg < 8 && bat >= 0 && (bat < cnt[bg] || (!bf && bat == 0)));
+    u->atslab__brush_sel.atslab__grp = TAG(bg);
+    u->atslab__brush_sel.atslab__found = bf;
+    u->atslab__brush_sel.atslab__at = bat;
+  }
+  u->atslab__saved_brush.atslab__found = nondet_bool();
+  u->atslab__saved_brush.atslab__at = nondet_int();
+  MP_ASSUME_TYPE(u->atslab__saved_brush.atslab__at >= 0 &&
+                 (u->atslab__saved_brush.atslab__found || u->atslab__saved_brush.atslab__at == 0));
+  u->atslab__sl_load = nondet_uchar();
   u->atslab__brush_scroll = nondet_int();
   MP_ASSUME_TYPE(u->atslab__brush_scroll >= 0 && u->atslab__brush_scroll <= 65535);
   u->atslab__panel_h = nondet_int();
@@ -226,11 +243,11 @@ static int apply_key(int key, const call_t *c, UI *e, float *pe) {
     if (code >= 0 && code < 8) { e->atslab__active_group = TAG(code); return 0; }
     return 4;
   case 3:
-    if (code == -1) { e->atslab__active_brush.atslab__found = 0; e->atslab__active_brush.atslab__at = 0; return 0; }
-    if (code >= 0 && code < INT_MAX) { e->atslab__active_brush.atslab__found = 1; e->atslab__active_brush.atslab__at = code; return 0; }
+    if (code == -1) { e->atslab__saved_brush.atslab__found = 0; e->atslab__saved_brush.atslab__at = 0; return 0; }
+    if (code >= 0 && code < INT_MAX) { e->atslab__saved_brush.atslab__found = 1; e->atslab__saved_brush.atslab__at = code; return 0; }
     return 5;
   case 4:
-    if (code >= 0 && code <= 65535) { e->atslab__brush_scroll = code; return 0; }
+    if (code >= 0 && code <= 65535) { e->atslab__brush_scroll = code / 4; return 0; } /* dosyada firca, durumda satir (F7) */
     return 6;
   case 5:
     if (unit(c->fv[0]) && unit(c->fv[1]) && unit(c->fv[2])) {
@@ -256,7 +273,7 @@ static int apply_key(int key, const call_t *c, UI *e, float *pe) {
   default: {
     int k = key - KSL;
     float v = c->fv[0];
-    if (v >= slo(k) && v <= shi(k)) { *valp(e, k) = v; return 0; }
+    if (v >= slo(k) && v <= shi(k)) { *valp(e, k) = v; slp_set(e, k); return 0; } /* F4: okundu isareti */
     return 8;
   }
   }

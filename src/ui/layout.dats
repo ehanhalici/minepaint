@@ -297,6 +297,10 @@ in
     if n = 0 then 1 else n
 end
 
+implement list_rows{n}(n) = (n + 3) / 4
+
+implement scroll_first(s) = 4 * s
+
 // ===================== Isabet testleri (tamsayi) =====================
 
 // Kapali dikdortgen [x - pl, x + w + pr] x [y - pt, y + h + pb] isabeti (pay: cizilen dugmeden genis tiklama bolgesi).
@@ -387,7 +391,7 @@ in
         val row = dy / ROW_PITCH_PX
         val inside = ((dx % ROW_PITCH_PX) <= TILE_PX) * ((dy % ROW_PITCH_PX) <= TILE_PX) * (col < cols) * (row < rows)
         val @(ok, slot) = ix_try(mul_cap(row, 0) + col, vis)
-        val idx = scroll + slot
+        val idx = scroll_first(scroll) + slot
     in
         if inside * ok * (idx < n) then @(true, idx) else @(false, 0)
     end
