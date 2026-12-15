@@ -350,10 +350,8 @@ fn press_in_sidebar{n,nb:int}(
     ca: !CanvasArena(n, nb),
     u: &UiState
 ):<!wrt> void =
-    if btn_is_left(btn) then
-        widgets_on_mouse_down(sidebar_local_x(m, u, bx), ui_pos(u, by), mouse_btn_code(btn), canvas, ca, u)
-    else
-        ()
+    // Sol tus disindaki basmalari widgets_on_mouse_down kendisi yok sayar (kod 1 yalniz BtnLeft).
+    widgets_on_mouse_down(sidebar_local_x(m, u, bx), ui_pos(u, by), mouse_btn_code(btn), canvas, ca, u)
 
 fn floating_toggle_clicked(
     m: &AppModel,
