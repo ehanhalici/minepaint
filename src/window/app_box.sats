@@ -13,8 +13,7 @@ staload "window/input.sats"
 staload "sys/time_units.sats"
 staload "x11/display_box.sats"
 staload "gl/glctx_box.sats"
-staload "sys/buf.sats"
-staload "x11/xlib_copy.sats"
+staload "ui/ui.sats"
 
 datavtype MpApp =
     | APP_BOX of (
@@ -23,7 +22,8 @@ datavtype MpApp =
           GlCtx (* glc *),
           ulint (* cursor *),
           ulint (* wm_delete *),
-          Xi2State (* xi2 *)
+          Xi2State (* xi2 *),
+          ScaleRead (* scale: HiDPI olcegi, app_create'te pencereden once okunur (S9) *)
       )
 
 fun app_create{w,h:pos}(
@@ -36,11 +36,10 @@ fun app_destroy(
     logio: !LOG_IO, gio: GL_IO, xio: X_IO | app: MpApp
 ):<!exn,!ref,!wrt> void = "ext#app_destroy"
 fun app_wm_delete(app: !MpApp):<!wrt> ulint = "ext#app_wm_delete"
-// X kaynak veritabani dizgesi (XResourceManagerString; HiDPI olcegi icin `Xft.dpi`, ui/ui.sats ui_scale_parse): dizge
-// varsa en cok n bayt b'ye kopyalanir (x11/xlib_copy.sats xcopy_cstr; donusu CopyRet); NULL dizgede b'ye dokunulmaz ve
-// CopyOk doner (cagiran taze, sifirli tampon verir: bos dizge = satir yok). Istemci tarafi okuma (sunucuya gitmez):
-// kanitsiz. Acilista bir kez (window/events.dats load_ui_scale).
-fun app_resource_copy{lb:addr}{n:pos}(app: !MpApp, b: !TextAt(lb, n), n: int(n)):<!wrt> CopyRet = "ext#app_resource_copy"
+// HiDPI olcegi ve ayristirma karari: app_create pencereyi olusturmadan once X kaynak dizgesinden (XResourceManagerString,
+// `Xft.dpi`; ui/ui.sats ui_scale_parse) bir kez okur, en kucuk boyut ipucunu onunla yazar ve kutuda tasir. Kabuk
+// (window/events.dats load_ui_scale) arayuz durumuna yazar ve reti loglar.
+fun app_ui_scale(app: !MpApp):<!wrt> ScaleRead = "ext#app_ui_scale"
 
 // Bekleyen olay sayisi (XPending) dis veridir: sinirda bir kez dogal sayiya ayristirilir. @(false, 0) = negatif
 // sayi reddedildi; cagiran (events.dats) loglar ve o karede olay bosaltmaz.
@@ -48,8 +47,6 @@ fun app_resource_copy{lb:addr}{n:pos}(app: !MpApp, b: !TextAt(lb, n), n: int(n))
 typedef PendingRead = [b:bool][n:nat | b || n == 0] @(bool(b), int(n))
 
 fun app_pending(xio: !X_IO | app: !MpApp):<!exn,!ref,!wrt> PendingRead = "ext#app_pending"
-// Pencerenin en kucuk boyut ipucu: genislik minw (fiziksel piksel), yukseklik 350 (S9: olcekle birlikte yazilir).
-fun app_set_min_width(xio: !X_IO | app: !MpApp, minw: int):<!exn,!ref,!wrt> void = "ext#app_set_min_width"
 // Siradaki olay cagiranin XEvent degiskenine okunur (XNextEvent; dunya kutusundaki alan: tahsis yok). XNextEvent'in
 // bilgi tasimayan donusu (0) XlibRet olarak doner: beklenmeyen deger kabukta (events.dats) tek satir loglanir.
 fun app_next_event(

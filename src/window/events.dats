@@ -536,22 +536,13 @@ end
 fun app_drive{n,nb:int}(w: !World(n, nb)):<!ntm,!exn,!ref,!wrt> void =
     if app_step(w) then app_drive(w) else ()
 
-// HiDPI olcegi (acilista bir kez, oturumdan once): X kaynak dizgesi gecici bir Text(XRM_CAP) tamponuna kopyalanir
-// (app_resource_copy), saf ayristiriciya verilir (ui_scale_parse) ve sonuc arayuz durumuna yazilir; tampon hemen
-// birakilir. Ret (q = 4) tek satir loglanir (metin: window/step_pure.dats ui_scale_reject_line). Kopyanin beklenmeyen donusu
-// (CopyOdd; strncpy hedefi dondurmedi) dizge okunamadi sayilir (xft_dpi_missing).
+// HiDPI olcegi (acilista bir kez, oturumdan once): app_create'in pencereden once okudugu olcek (app_ui_scale; en kucuk
+// boyut ipucu onunla zaten yazildi) arayuz durumuna yazilir. Ret (q = 4) tek satir loglanir (metin: window/step_pure.dats
+// ui_scale_reject_line).
 fn load_ui_scale{n,nb:int}(w: !World(n, nb)):<!exn,!ref,!wrt> void = let
     val+ @WORLD(gio, xio, logio, clk, fsio | r) = w
-    val b = text_new(XRM_CAP)
-    val v = (
-        case+ app_resource_copy(r.app, b, XRM_CAP) of
-        | CopyOk() => ui_scale_parse(b, XRM_CAP)
-        | CopyOdd() => ui_scale_missing()
-    ): ScaleRead
-    val () = text_free(b)
+    val v = app_ui_scale(r.app)
     val () = widgets_set_ui_scale(r.ui, v.q)
-    // S9: en kucuk pencere genisligi olcekli dock'u ve 200 piksel tuvali tasir (q = 4'te 450, q = 8'de 700)
-    val () = app_set_min_width(xio | r.app, ui_dock_px(v.q) + 200)
     val vd = v.verdict
     val () = if ui_scale_rejected(vd) then log_error(logio | ui_scale_reject_line(vd)) else ()
     prval () = fold@(w)

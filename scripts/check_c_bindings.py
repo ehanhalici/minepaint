@@ -156,7 +156,7 @@ KNOWN_TRUST = {
     "XResourceManagerString": (("src/x11/x_io.sats",),
                                "libX11 Xrm.c: Display'in xdefaults alanini dondurur (XOpenDisplay aninda okunan "
                                "RESOURCE_MANAGER kok ozelliginin NUL'lu kopyasi ya da NULL; sunucuya gitmez); bellek "
-                               "Display'e aittir, XCloseDisplay'e dek gecerli, cagiran birakmaz; yalniz app_resource_copy "
+                               "Display'e aittir, XCloseDisplay'e dek gecerli, cagiran birakmaz; yalniz resource_copy "
                                "NULL testinden sonra xcopy_cstr ile en cok n bayt kopyalar"),
 }
 

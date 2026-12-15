@@ -101,9 +101,10 @@ datatype DockSide =
 #define DOCK_W 250
 
 // --- HiDPI olcegi (ScaleQ: ceyrek birim, sys/screen_px.sats) ---
-// Acilista bir kez: kabuk (window/events.dats load_ui_scale) Xlib'in kaynak dizgesini (XResourceManagerString) en cok
-// XRM_CAP bayt bir Text(XRM_CAP) tamponuna kopyalar (window.dats app_resource_copy) ve ui_scale_parse'a verir. Sonuc
-// UiState.scale'e yazilir; ret (ScaleMissing / ScaleOutOfRange) q = 4 ile doner ve kabuk tek satir loglar
+// Acilista bir kez, pencereden once (S9): kabuk (window/window.dats read_ui_scale, app_create icinde) Xlib'in kaynak
+// dizgesini (XResourceManagerString) en cok XRM_CAP bayt bir Text(XRM_CAP) tamponuna kopyalar ve ui_scale_parse'a verir;
+// en kucuk pencere boyutu ipucu bu olcekle eslemeden once yazilir. Sonuc (window/events.dats load_ui_scale) UiState.scale'e
+// yazilir; ret (ScaleMissing / ScaleOutOfRange) q = 4 ile doner ve kabuk tek satir loglar
 // (window/events.dats load_ui_scale; metin window/step_pure.dats ui_scale_reject_line). Yerlesim mantiksal pikseldedir (DOCK_W
 // ve ui/layout sabitleri degismez); olcek yalniz sinirda uygulanir (cizim glScalef, girdi ve pencere yerlesimi
 // window/step_pure.dats).
@@ -128,6 +129,8 @@ fun ui_scale_parse{n:int | 2 <= n; n <= 65536}(b: !Text(n), n: int(n)):<> ScaleR
 fun ui_scale_missing():<> ScaleRead = "ext#ui_scale_missing"
 // Dock'un fiziksel genisligi: DOCK_W * q / 4 (q = 4'te DOCK_W).
 fun ui_dock_px(q: ScaleQ):<> [w:int | DOCK_W <= w; w <= 3 * DOCK_W] int(w) = "ext#ui_dock_px"
+// Pencerenin en kucuk genisligi (S9, boyut ipucu): olcekli dock + 200 piksel tuval (q = 4'te 450, q = 8'de 700).
+fun ui_min_window_w(q: ScaleQ):<> [w:int | DOCK_W + 200 <= w; w <= 3 * DOCK_W + 200] int(w) = "ext#ui_min_window_w"
 // Ayarlar penceresi: secili kategori (0 dock, 1 arkaplan), hex alani duzenleme durumu (yazilan basamak sayisi ve degeri).
 typedef SetPage = [p:nat | p <= 1] int(p)
 typedef HexLen = [n:nat | n <= 6] int(n)

@@ -1,7 +1,7 @@
 // src/ui/ui_scale.dats
 // HiDPI olceginin saf cekirdegi (yuz: ui/ui.sats): `Xft.dpi` X kaynagi satirinin ayristiricisi (sscanf yok, tahsis yok,
 // tampon yalniz text_at ile okunur) ve dock'un fiziksel genisligi. Kaynak dizgesinin okunmasi ve ret logu kabuktadir
-// (window/window.dats app_resource_copy, window/events.dats load_ui_scale).
+// (window/window.dats read_ui_scale, window/events.dats load_ui_scale).
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
@@ -149,3 +149,5 @@ in
 end
 
 implement ui_dock_px(q) = (DOCK_W * q) / 4
+
+implement ui_min_window_w(q) = ui_dock_px(q) + 200

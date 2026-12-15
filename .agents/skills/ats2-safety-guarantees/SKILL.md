@@ -1020,7 +1020,7 @@ büyümesi yalnız PX42 ile görünür, engellemez); `src/` altında C olmaması
   (`*_drop_null`, `*_isnot_null`), sabit dönüşlü Xlib işlevleri (`XCloseDisplay`, `XNextEvent` → 0; `XFree`,
   `XStoreName`, `XFreeCursor`, `XPeekEvent`, `XMapWindow`, `XDefineCursor`, `XDestroyWindow` → 1; başka değer `XlibRet`),
   `XDefaultScreen`/`XRootWindow` (libX11 `Macros.c`: geçerli ekran no ve kök penceresi) ve `XResourceManagerString`
-  (libX11 `Xrm.c`: `Display`'e ait, `XCloseDisplay`'e dek geçerli bellek ya da NULL; yalnız `app_resource_copy` NULL
+  (libX11 `Xrm.c`: `Display`'e ait, `XCloseDisplay`'e dek geçerli bellek ya da NULL; yalnız `resource_copy` (`read_ui_scale`, pencereden önce) NULL
   testinden sonra `xcopy_cstr` ile en çok n bayt kopyalar; HiDPI ölçeği `Xft.dpi` okuması, `ui/ui_scale.dats`).
   Etki iddialarının C tarafı (`sscanf`/`snprintf` yalnız verilen yere yazar, `strcasestr` yerel ayara bağlı …)
   `EFFECT_CLAIMS` notlarındadır. XI2 dizi uzunlukları X sunucusunun bildirdiğine güvenir (`*_try` ile aralığa alınır).

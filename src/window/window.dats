@@ -18,6 +18,8 @@ staload "sys/capability.sats"
 staload "sys/log_io.sats"
 staload "gl/gl_io.sats"
 staload "x11/xlib_copy.sats"
+staload "sys/buf.sats"
+staload "ui/ui.sats"
 
 // Sahipli (dogrusal) C kaynaklari: ekran (DisplayAt), GLX baglami (GlCtxAt), GLX gorsel bilgisi (VisAt). `assume` YOKTUR:
 // tipler soyut ve adres indekslidir; kurucu C baglamalari `[l:agez]` verir (x11/x_io.sats, gl/glx.sats), NULL olmama
@@ -117,10 +119,9 @@ in
 end
 
 // Boyut ipuclari: yalniz en kucuk boyut (PMinSize); XSetWMNormalHints tum alanlari mulke kopyaladigi icin digerleri 0.
-// En kucuk genislik arayuz olcegine baglidir (S9: dock ui_dock_px(q) fiziksel piksel + 200 piksel tuval; q = 4'te 450):
-// olcek pencere kurulduktan sonra okundugu icin ipucu olcekle birlikte yazilir (events.dats load_ui_scale).
-implement app_set_min_width(xio | app, minw) = let
-    val+ @APP_BOX(dpy, win, _, _, _, _) = app
+// En kucuk genislik arayuz olcegine baglidir (S9: dock ui_dock_px(q) fiziksel piksel + 200 piksel tuval; q = 4'te 450).
+// Olcek pencereden once okunur (read_ui_scale) ve ipucu XMapWindow'dan once BIR kez yazilir (create_window_with_hints).
+fn set_min_size(xio: !X_IO | dpy: !Display, win: ulint, minw: int):<!exn,!ref,!wrt> void = let
     var hints: XSizeHints
     val () = hints.flags := $extval(lint, "PMinSize")
     val () = hints.x := 0
@@ -141,21 +142,47 @@ implement app_set_min_width(xio | app, minw) = let
     val () = hints.base_height := 0
     val () = hints.win_gravity := 0
     val () = XSetWMNormalHints(xio | dpy, win, hints)
-    prval () = fold@(app)
 in
     ()
 end
 
-// Pencere kurulumu: olustur, ekrana esle, baslik (boyut ipucu olcek okununca: app_set_min_width).
+// HiDPI olcegi (S9: pencereden once, app_create'te bir kez): X kaynak dizgesi (XResourceManagerString; Display'e aittir,
+// birakilmaz) gecici bir Text(XRM_CAP) tamponuna kopyalanir, saf ayristiriciya verilir (ui/ui.sats ui_scale_parse);
+// tampon hemen birakilir. NULL dizge bos tampon = satir yok. Kopyanin beklenmeyen donusu (CopyOdd; strncpy hedefi
+// dondurmedi) dizge okunamadi sayilir (xft_dpi_missing). Sonuc kutuda tasinir; ret logu kabuktadir (events.dats load_ui_scale).
+// resource_copy: dizge NULL degilse en cok n bayt b'ye kopyalanir (adres indeksli tip: NULL kopyaya verilemez); NULL'da
+// b'ye dokunulmaz, CopyOk (taze sifirli tampon: bos dizge).
+fn resource_copy{lb:addr}{n:pos}(dpy: !Display, b: !TextAt(lb, n), n: int(n)):<!wrt> CopyRet = let
+    val p = XResourceManagerString(dpy)
+in
+    if ptr_isnot_null(p) then xcopy_cstr(b, p, n) else CopyOk()
+end
+
+fn read_ui_scale(dpy: !Display):<!exn,!ref,!wrt> ScaleRead = let
+    val b = text_new(XRM_CAP)
+    val v = (
+        case+ resource_copy(dpy, b, XRM_CAP) of
+        | CopyOk() => ui_scale_parse(b, XRM_CAP)
+        | CopyOdd() => ui_scale_missing()
+    ): ScaleRead
+    val () = text_free(b)
+in
+    v
+end
+
+// Pencere kurulumu: olustur, en kucuk boyut ipucu (eslemeden once; pencere yoneticisi ilk eslemede okur), ekrana esle,
+// baslik.
 fn create_window_with_hints{w,h:pos}(
     logio: !LOG_IO, xio: !X_IO | dpy: !Display,
     root: ulint,
     vi: !Vis,
     w: int(w),
     h: int(h),
+    minw: int,
     title: string
 ):<!exn,!ref,!wrt> ulint = let
     val win = create_window(logio, xio | dpy, root, vi, w, h)
+    val () = set_min_size(xio | dpy, win, minw)
     val () = report_xlib_ret(
         logio | xlib_ret_one(XMapWindow(xio | dpy, win)),
         "{\"level\":\"warn\",\"event\":\"x_map_window\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
@@ -336,12 +363,13 @@ fn app_assemble(
     d: Display,
     c: GlCtx,
     win: ulint,
-    wm: ulint
+    wm: ulint,
+    sr: ScaleRead
 ):<!exn,!ref,!wrt> AppResult = let
     val cursor = init_cursor(logio, xio | d, win)
     val xs = xi2_state_new()
     val () = xi2_report(logio | xi2_init(xio, logio | d, xs))
-    val app = APP_BOX(d, win, c, cursor, wm, xs)
+    val app = APP_BOX(d, win, c, cursor, wm, xs, sr)
 in
     (Some_v(@(gio, xio)) | Some_vt(app))
 end
@@ -353,13 +381,14 @@ fn app_finish(
     c: GlCtx,
     vi: Vis,
     win: ulint,
-    wm: ulint
+    wm: ulint,
+    sr: ScaleRead
 ):<!exn,!ref,!wrt> AppResult = let
     val current = ret_nonzero(glXMakeCurrent(d, win, c))
     val () = vis_release(logio, xio | vi)
 in
     if current then
-        app_assemble(logio | xio, gio, d, c, win, wm)
+        app_assemble(logio | xio, gio, d, c, win, wm, sr)
     else
         app_fail_current(logio | xio, gio, d, c, win)
 end
@@ -373,7 +402,9 @@ fn app_with_visual{w,h:pos}(
     h: int(h),
     title: string
 ):<!exn,!ref,!wrt> AppResult = let
-    val win = create_window_with_hints(logio, xio | d, root, vi, w, h, title)
+    // S9: olcek pencereden once okunur; en kucuk genislik olcekli dock + 200 piksel tuval (ui_min_window_w)
+    val sr = read_ui_scale(d)
+    val win = create_window_with_hints(logio, xio | d, root, vi, w, h, ui_min_window_w(sr.q), title)
     val wm = setup_wm_protocols(logio, xio | d, win)
     val (pf | r) = glctx_create(d, vi)
 in
@@ -386,7 +417,7 @@ in
     | ~Some_vt(c) => let
             prval Some_v(gio) = pf
         in
-            app_finish(logio | xio, gio, d, c, vi, win, wm)
+            app_finish(logio | xio, gio, d, c, vi, win, wm, sr)
         end
 end
 
@@ -433,7 +464,7 @@ in
 end
 
 implement app_destroy(logio, gio, xio | app) = let
-    val+ ~APP_BOX(d, win, c, cursor, _, xs) = app
+    val+ ~APP_BOX(d, win, c, cursor, _, xs, _) = app
     val () = xi2_state_free(xs)
     val () = report_xlib_ret(
         logio | xlib_ret_one(XFreeCursor(xio | d, cursor)),
@@ -456,18 +487,16 @@ in
     display_close(logio, xio | d)
 end
 
-// Dizge Display'e aittir (birakilmaz); NULL degilse kopyalanir (adres indeksli tip: NULL kopyaya verilemez).
-implement app_resource_copy(app, b, n) = let
-    val+ @APP_BOX(d, _, _, _, _, _) = app
-    val p = XResourceManagerString(d)
-    val r = (if ptr_isnot_null(p) then xcopy_cstr(b, p, n) else CopyOk()): CopyRet
+implement app_ui_scale(app) = let
+    val+ @APP_BOX(_, _, _, _, _, _, sr) = app
+    val r = sr
     prval () = fold@(app)
 in
     r
 end
 
 implement app_wm_delete(app) = let
-    val+ @APP_BOX(_, _, _, _, wm, _) = app
+    val+ @APP_BOX(_, _, _, _, wm, _, _) = app
     val r = wm
     prval () = fold@(app)
 in
@@ -476,7 +505,7 @@ end
 
 // Odunc islemleri: kutu `@APP_BOX` ile acilir, tutamac `!Display` olarak verilir, kutu fold@ ile kapanir (kopya yok).
 implement app_pending(xio | app) = let
-    val+ @APP_BOX(d, _, _, _, _, _) = app
+    val+ @APP_BOX(d, _, _, _, _, _, _) = app
     val n = XPending(xio | d)
     prval () = fold@(app)
 in
@@ -484,7 +513,7 @@ in
 end
 
 implement app_next_event(xio | app, ev) = let
-    val+ @APP_BOX(d, _, _, _, _, _) = app
+    val+ @APP_BOX(d, _, _, _, _, _, _) = app
     val r = XNextEvent(xio | d, ev)
     prval () = fold@(app)
 in
@@ -492,7 +521,7 @@ in
 end
 
 implement app_peek_event(xio | app, ev) = let
-    val+ @APP_BOX(d, _, _, _, _, _) = app
+    val+ @APP_BOX(d, _, _, _, _, _, _) = app
     val r = XPeekEvent(xio | d, ev)
     prval () = fold@(app)
 in
@@ -500,7 +529,7 @@ in
 end
 
 implement app_has_queued(xio | app, mode) = let
-    val+ @APP_BOX(d, _, _, _, _, _) = app
+    val+ @APP_BOX(d, _, _, _, _, _, _) = app
     val n = XEventsQueued(xio | d, mode)
     prval () = fold@(app)
 in
@@ -508,7 +537,7 @@ in
 end
 
 implement app_process_raw(xio, logio | app, ev, now, inp) = let
-    val+ @APP_BOX(d, _, _, _, _, xs) = app
+    val+ @APP_BOX(d, _, _, _, _, xs, _) = app
     val () = xi2_handle_raw_event(xio, logio | d, ev, now, xs, inp)
     prval () = fold@(app)
 in
@@ -516,7 +545,7 @@ in
 end
 
 implement app_swap(pf | app) = let
-    val+ @APP_BOX(d, w, _, _, _, _) = app
+    val+ @APP_BOX(d, w, _, _, _, _, _) = app
     val () = glXSwapBuffers(d, w)
     prval () = fold@(app)
 in

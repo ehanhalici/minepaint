@@ -263,7 +263,7 @@ ALLOC_SITES = {
                                  "(run_window, bir kez)",
     "src/sys/libc.dats:text_new": "Text(n) tamponu (array_ptr_alloc); cagiranlar yalniz ui_state_new, xi2_state_new, "
                                   "session_bufs_new (bu tablodaki kuruculardan ya da run_app'ten bir kez) ve "
-                                  "load_ui_scale (run_app'te dongu oncesi bir kez; gecici, hemen birakilir)",
+                                  "read_ui_scale (app_create'te pencereden once bir kez; gecici, hemen birakilir)",
     "src/effect/need.dats:reject_buf_new": "oturum ret tamponu; yalniz session_bufs_new (run_app basinda bir kez)",
     "src/window/window.dats:display_open": "Some_vt(Display) kutusu; app_create, bir kez",
     "src/window/window.dats:vis_choose": "Some_vt(Vis) kutusu; app_with_display, bir kez",
