@@ -26,7 +26,7 @@ sha256 95f7c4d33ffb5a1b7ee3bfb4a056910e4825b61fc1e1dcc53b26f185cf566e5e
 # 2026-12-15 (anlam denetimi T6, F2): SV kutusu tek dort renkli dortgen yerine iki dortgen (yatay beyaz -> saf ton,
 # ustune alfasi 0 -> 1 siyah). Onceki izle blok blok: 370 blogun 370'inde fark YALNIZ SV bolgesinde (y 145..220; blok
 # basina +7 satir = +2590), diger cizim, isabet ve canvas satirlari ayni (scratchpad audit_ui.py).
-# 2026-12-15 (kullanici istegi: PİGMENT kaydiricisi gizlendi; motor paint_mode'u okumuyor, doc/pigment/README.md):
+# 2026-12-15 (kullanici istegi: PİGMENT kaydiricisi gizlendi; motor paint_mode'u okumuyor, doc/yapilacaklar/pigment-spektral-karisim.md):
 # onceki iz (lines 13985343, sha256 2c20b76d...) ile blok blok: 370 `# render` blogunun 365'inde fark YALNIZ PİGMENT
 # satirinin (etiket, deger, iz) cikmasi ve altindaki uc satirin (YUMUSATMA, BASKI, ELİPS) tam 34 piksel yukari kaymasi
 # (x ayni, yazi koselerinde 34 +- 3e-5 kayan nokta); kalan 5 `after-slider`/`after-tab` blogu sabit koordinatli

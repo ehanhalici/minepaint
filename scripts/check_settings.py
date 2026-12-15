@@ -85,7 +85,7 @@ SUPPORT = {
     "change_color_v": ("eksik", "E8: renk degisimi yok"),
     "change_color_hsv_s": ("eksik", "E8: renk degisimi yok"),
     "smudge": ("eksik", "E3: leke (smudge) yok; tuvalden geri okuma yolu yok"),
-    "paint_mode": ("yok", "E7: motor okumaz, katalog kurmaz; PİGMENT kaydiricisi bu ayara bagli ve GIZLI (SLIDER_ACCEPTED; doc/pigment/README.md)"),
+    "paint_mode": ("yok", "E7: motor okumaz, katalog kurmaz; PİGMENT kaydiricisi bu ayara bagli ve GIZLI (SLIDER_ACCEPTED; doc/yapilacaklar/pigment-spektral-karisim.md)"),
     "smudge_transparency": ("eksik", "E3: leke (smudge) yok"),
     "smudge_length": ("eksik", "E3: leke (smudge) yok"),
     "smudge_length_log": ("eksik", "E3: leke (smudge) yok"),
@@ -110,7 +110,7 @@ SUPPORT = {
 
 # Motorun okumadigi ayara bagli kaydiricilar (kabul; satir yalniz kuculur). Gerekce zorunlu.
 SLIDER_ACCEPTED = {
-    "SliderPigment": "gizli (kullanici karari 2026-12-15; E7: paint_mode motor tarafindan okunmuyor; kenar cubugunda gosterilmez, ui/slider_id.sats SLIDER_ROWS; pigment fazi doc/pigment/README.md)",
+    "SliderPigment": "gizli (kullanici karari 2026-12-15; E7: paint_mode motor tarafindan okunmuyor; kenar cubugunda gosterilmez, ui/slider_id.sats SLIDER_ROWS; pigment fazi doc/yapilacaklar/pigment-spektral-karisim.md)",
 }
 
 # Notr girdiler. INPUT_NEUTRAL_OK: notr deger girdinin dogru anlamidir (aygit bu sinyali vermiyor). INPUT_GAPS: notr

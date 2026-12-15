@@ -71,7 +71,7 @@ girdinin bu listede gerekceyle durmasini zorlar.
   Gereken: `Dab.erase: UnitF`, kismi silme icin sabit alfali karisim.
 - E3 leke (`smudge*`, `paint_mode`): tuvalden geri okuma yolu yok; leke fircalari opak kullanici rengi boyar. PİGMENT
   kaydiricisi `paint_mode`'a bagli; motor okumadigi icin kenar cubugunda gizli (E7, kullanici karari 2026-12-15;
-  ui/slider_id.sats SLIDER_ROWS; ayrinti ve pigment fazi plani doc/pigment/README.md).
+  ui/slider_id.sats SLIDER_ROWS; ayrinti ve pigment fazi plani doc/yapilacaklar/pigment-spektral-karisim.md).
 - E4 yon (`direction`, `direction_angle`, `attack_angle` girdileri; `direction_filter`, `offset_angle*`,
   `offset_multiplier`): vurus yonu hesaplanmiyor (bit-kesin atan2f portu gerekir); girdiler 0 (notr), aci egrileri sabit.
 - E6 elips araligi: dab sayimi duz uzaklikla (`count_dabs_to` hypot); elips oran/aciyla daralmaz, elips fircalar boncuklanir
