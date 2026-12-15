@@ -185,17 +185,25 @@ static void hit_vs_render(void) {
   for (i = 0; i < 12; i++) widget(lt_rect_swatch(0.0f, i), 2000 + i, sh, 0, n, "renk ornegi", i);
   widget(lt_rect_hue(0.0f, sw), 3000, sh, 0, n, "ton", 0);
   widget(lt_rect_sv(0.0f, sw), 4000, sh, 0, n, "sv", 0);
-  for (i = 0; i < 8; i++) {
+  /* gorunen 7 satir (slider_id.sats SLIDER_ROWS): satir 0..3 kaydirici 0..3, satir 4..6 kaydirici 5..7 (4 = PİGMENT gizli) */
+  for (i = 0; i < 7; i++) {
     Rect t = lt_rect_track(0.0f, sw, i);
-    int k;
-    widget(t, 5000 + i, sh, 0, n, "kaydirici izi", i);
+    int k, id = i < 4 ? i : i + 1;
+    widget(t, 5000 + id, sh, 0, n, "kaydirici izi", i);
     /* basparmak dairesi (yaricap 5, iz ortasinin 2 piksel alti) her oran icin satira isabet eder */
     for (k = 0; k <= 10; k++) {
       float cx = t.x + ((float)k / 10.0f) * t.w, cy = t.y + 2.0f;
       Rect th;
       th.x = cx - 5.0f, th.y = cy - 5.0f, th.w = 10.0f, th.h = 10.0f;
-      hits_inside(th, 5000 + i, sh, 0, n, "kaydirici basparmagi", i * 100 + k);
+      hits_inside(th, 5000 + id, sh, 0, n, "kaydirici basparmagi", i * 100 + k);
     }
+  }
+  {
+    /* sekizinci satir bos: cizilmez ve hicbir kaydiriciya isabet etmez (PİGMENT hicbir satirda yok) */
+    Rect t = lt_rect_track(0.0f, sw, 7);
+    int p = lt_probe(px(t.x + t.w * 0.5f), px(t.y + 2.0f), sh, 0, n);
+    check(!drawn(t), "gizli satir cizilmez", 7, -1);
+    check(p < 5000 || p > 5007, "gizli satir isabetsiz", 7, p);
   }
   widget(lt_rect_reset(0.0f), 6000, sh, 0, n, "sifirla", 0);
   widget(lt_rect_hex(0.0f), 9000, sh, 0, n, "ana renk hex alani", 0);
@@ -400,10 +408,10 @@ static void sidebar_text_fits(const char *what) {
   int i, n = 0;
   float vx = 250.0f - 76.0f; /* slider_value_x */
   collect_runs();
-  check(nrun == 1 + 1 + 16 + 2 + 8 + 1, what, nrun, 29);
+  check(nrun == 1 + 1 + 14 + 2 + 8 + 1, what, nrun, 27); /* 7 gorunen kaydirici satiri (PİGMENT gizli) */
   run_in(n++, line_box(20.0f, lt_rect_collapse(250.0f).x - 4.0f, 17.0f), what, 0); /* MINEPAINT */
   run_in(n++, inner(lt_rect_collapse(250.0f)), what, 1);
-  for (i = 0; i < 8; i++) {
+  for (i = 0; i < 7; i++) {
     Rect t = lt_rect_track(0.0f, 250.0f, i);
     float ytop = t.y - 18.0f;
     run_in(n++, line_box(20.0f, vx - 4.0f, ytop), what, 10 + i);          /* etiket */

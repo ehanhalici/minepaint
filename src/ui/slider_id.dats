@@ -30,6 +30,8 @@ end
 
 implement slider_id_at{k}(k) = slider_tab_at(k)
 
+implement slider_row_id{r}(r) = if r < 4 then slider_tab_at(r) else slider_tab_at(r + 1)
+
 implement slider_id_to_int(s) =
     case+ s of
     | SliderSize() => 0

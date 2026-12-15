@@ -820,7 +820,8 @@ in
     cur_fixed(g, 69, bk_make(BkSv(), rc, pure_r, pure_g, pure_b, cx, cy, false), d)
 end
 
-// Kaydirici s'nin uc blogu: etiket, deger metni, iz + basparmak.
+// Gorunen kaydirici satiri s'nin uc blogu: etiket, deger metni, iz + basparmak. Blok araligi sekiz satirlik kalir
+// (g 19..42); gizli satirin (s = SLIDER_ROWS, PİGMENT; slider_id.sats) bloklari bostur ve settle onlari atlar.
 fn open_slider{g:nat | g < SCENE_NB}{q:nat | q < 24}(
     fr: SceneFrame,
     g: int(g),
@@ -830,16 +831,16 @@ fn open_slider{g:nat | g < SCENE_NB}{q:nat | q < 24}(
 ):<!wrt> Opened(g) = let
     val s = q / 3
     val k = q - 3 * s
-    val id = slider_id_at(s)
-    val row_y = slider_row_y(s)
 in
-    if k = 0 then
-        label_line(g, slider_get_label(id, u), fr.sx + 20.0f, row_y, @(0.85f, 0.85f, 0.85f), d, u)
+    if s >= SLIDER_ROWS then
+        cur_fixed(g, 0, bk_rect(BkSliderTrack(), rect0()), d)
+    else if k = 0 then
+        label_line(g, slider_get_label(slider_row_id(s), u), fr.sx + 20.0f, slider_row_y(s), @(0.85f, 0.85f, 0.85f), d, u)
     else if k = 1 then
-        open_value(g, slider_value_x(fr.sx, fr.sw), row_y, slider_get_val(id, u), d, u)
+        open_value(g, slider_value_x(fr.sx, fr.sw), slider_row_y(s), slider_get_val(slider_row_id(s), u), d, u)
     else let
         val track = slider_track_rect(fr.sx, fr.sw, s)
-        val pct = slider_get_pct(id, u)
+        val pct = slider_get_pct(slider_row_id(s), u)
         val thumb_x = track.x + pct * track.w
         val thumb_y = track.y + 2.0f
     in

@@ -344,10 +344,10 @@ end
 
 // Kaydirici satiri: iz (4 piksel) ve basparmak dahil, izin 5 piksel solu/sagi ve 4 piksel ustu/12 piksel alti.
 implement hit_slider_w(mx, my, sw) = let
-    fun loop{i:nat | i <= 8} .<8-i>. (i: int(i)):<> @(bool, SliderId) =
-        if i < 8 then
+    fun loop{i:nat | i <= SLIDER_ROWS} .<SLIDER_ROWS-i>. (i: int(i)):<> @(bool, SliderId) =
+        if i < SLIDER_ROWS then
             if in_rect_pad(mx, my, slider_track_irect(0, sw, i), 5, 4, 5, 12) then
-                @(true, slider_id_at(i))
+                @(true, slider_row_id(i))
             else
                 loop(i + 1)
         else
