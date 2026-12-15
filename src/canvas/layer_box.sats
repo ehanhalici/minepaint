@@ -7,6 +7,11 @@
 // "yasiyor" denetimi yoktur. Katman havuzu, tile siniri, tile koordinati (TileCoord) ve tile tutamaci (TileIx) da
 // buradadir (saf tile aritmetigi canvas/tile_pure.sats onlari kullanir).
 staload "canvas/canvas_id.sats"
+staload "sys/units.sats"
+
+// Tile dokusunun renk kodlamasi: ON-CARPILMIS (dab'lar BlendEq(ENC_PREMUL, TILE_ENC) ile yazilir, tile'lar
+// BlendEq(TILE_ENC, d) ile birlestirilir; sys/units.sats). Kodlamaya uymayan karisim tip hatasidir.
+stadef TILE_ENC = ENC_PREMUL
 
 // Katman havuzu (canvas basina bir katman, yuva = canvas indeksi: LAYER_CAP >= CANVAS_CAP derleme zamaninda,
 // canvas/canvas.dats canvas_layers_fit) ve katman basina tile siniri.

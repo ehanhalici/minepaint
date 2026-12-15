@@ -22,6 +22,7 @@
 // "hesapla + ciz" dongusuyle bit duzeyinde aynidir.
 
 staload "draw_engine/setting_id.sats"
+staload "sys/units.sats"
 
 #define BRUSH_CAP 8
 
@@ -87,20 +88,21 @@ datatype DabExtent =
     | DabFinite
     | DabUnbounded
 
-// Motorun cizim istegi: tek dab (duz kayit; kutu/tahsis yok). Konum dunya koordinatidir; renk [0, 1] RGB,
-// opaklik/sertlik dab basinadir; aspect >= 1 elips eksen orani, angle DERECE (elliptical_dab_angle ayari, libmypaint
-// birimi; indirgenmez, canvas 360 moduna indirger); extent yaricap sinifi (yukarida).
+// Motorun cizim istegi: tek dab (duz kayit; kutu/tahsis yok). Konum dunya koordinatidir; yaricap dunya pikseli
+// (WorldPx, dogrusal: radius_logarithmic bir kez exp edilmis); renk DUZ [0, 1] RGB (StraightRgb: on-carpma canvas'ta
+// tek yerde, canvas/dab_pure.sats premul_of); opaklik/sertlik dab basinadir; aspect >= 1 elips eksen orani; angle
+// DERECE (Deg: elliptical_dab_angle ayari, libmypaint birimi; indirgenmez, canvas 360 moduna indirger); extent
+// yaricap sinifi (yukarida). Birim/kodlama etiketli kayittir (sys/units.sats): ciplak float ya da baska etiketli
+// deger bu alanlara verilemez (tests/negative/dab_angle_rad.dats).
 typedef Dab = @{
     x = float,
     y = float,
-    radius = float,
-    r = float,
-    g = float,
-    b = float,
+    radius = WorldPx,
+    rgb = StraightRgb,
     opaque = float,
     hardness = float,
     aspect = float,
-    angle = float,
+    angle = Deg,
     extent = DabExtent
 }
 

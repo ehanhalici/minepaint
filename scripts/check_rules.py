@@ -104,6 +104,10 @@ Kurallar (garanti adli; .agents/skills/ats2-safety-guarantees/SKILL.md G01..G30)
        `string` tipini anmaz; her ekran yazisi uretilmis vektor resim tablosundan (ui/text_art) gelir. Tek istisna
        dinamik sayi/hex metninin bicim dizesi: ayni satirdaki `mp_snprintf_f(`/`mp_snprintf_i(` cagrisi (bicim dizesi
        G18f ile ayrica denetlenir). Fikstur: tests/rule_fixtures/g33_draw.dats
+  G35  karisim denklemi tek yoldan: `glBlendFunc` adi yalniz BLEND_RAW_FILES'ta gecer (bildirimi gl/gl_io.sats, tipli
+       sarmalayici gl_blend'in gerceklemesi canvas/gl_surface.dats, arayuz yorumlayicisi ui/render_gl.dats). Canvas ve baska her
+       yer karisimi gl_blend(BlendEq(s, d)) ile kurar: kaynak/hedef renk kodlamasi tipte (sys/units.sats), on-carpilmis
+       tile'a duz alfa denklemi derlenmez. Fikstur: tests/rule_fixtures/g35_blend.dats
   G34  uretilmis yazi resmi tazeligi: src/ui/text_art.sats ve .dats basligindaki `// list_sha256:` degeri
        src/ui/text_art.list'in sha256'sina esit (liste degisip scripts/gen_text_art.py kosulmadiysa bayat: ret).
        Yalniz tam agacta (`--src` yokken) kosar; oz-sinama uydurma girdiyle.
@@ -163,6 +167,7 @@ uretilen C'de yok (yorum, dize icerigi, statik tip ifadesi, dosya uzantisi, kapi
   G31    AST G31 (c_memcpy adi, mac#memcpy); sahibin tam imzasi metin                 AST + metin kurali (imza)
   G33    -- (dize literali / `string` tip adi; ekran yazisi resim tablosundan)         metin kurali
   G34    -- (uretilmis dosya basligi <-> liste sha256)                                metin kurali (dosya)
+  G35    -- (GL karisim cagrisinin yeri; tip ikizi BlendEq(s, d) sys/units.sats)      metin kurali
   G28    -- (kapi tablolarinin git HEAD'e gore buyumesi)                              metin kurali (tablo)
   G28r   -- (rules.toml ratchet)                                                      metin kurali (tablo)
   G28s   -- (bayat tablo satiri)                                                      metin kurali (tablo)
@@ -216,6 +221,7 @@ RULE_MODE = {
     "G32": "block",
     "G33": "block",
     "G34": "block",
+    "G35": "block",
     "G28": "report",    # HEAD'e gore tablo buyumesi: yalniz --strict / MINEPAINT_FREEZE_STRICT=1 ile engeller
     "G28r": "block",
     "G28s": "block",
@@ -1407,6 +1413,20 @@ def check_draw_strings(s):
             report("G33", s.path, n, "ekran yolunda `string` tipi (yazi ui/text_art resim tablosundan gelir)", raw)
 
 
+# G35: GL karisim denklemi tek yoldan (canvas/gl_surface.sats gl_blend, BlendEq(s, d)); ham glBlendFunc yalniz burada.
+BLEND_RAW_FILES = ("src/gl/gl_io.sats", "src/canvas/gl_surface.dats", "src/ui/render_gl.dats")
+BLEND_RAW_RE = re.compile(r"\bglBlendFunc\b")
+
+
+def check_blend_raw(s):
+    r = rel(s.path)
+    if r in BLEND_RAW_FILES or not r.endswith(ATS_EXT):
+        return
+    for n, raw in enumerate(s.raw, 1):
+        if BLEND_RAW_RE.search(s.bare[n - 1]):
+            report("G35", s.path, n, "ham glBlendFunc: karisim gl_blend(BlendEq(s, d)) ile kurulur (kodlama tipte)", raw)
+
+
 # G34: uretilmis yazi resmi (scripts/gen_text_art.py) girdi listesiyle tazedir.
 TEXT_ART_LIST = "src/ui/text_art.list"
 TEXT_ART_OUT = ("src/ui/text_art.sats", "src/ui/text_art.dats")
@@ -1645,6 +1665,7 @@ def run_checks(srcs):
             check_jokers(s)
             check_tail(s)
         check_draw_strings(s)
+        check_blend_raw(s)
     check_assume(srcs)
     check_flit_table(srcs)
     check_fmt_strings(srcs)
@@ -1683,7 +1704,7 @@ def selftest():
     HEAD buyume denetimleri uydurma girdilerle sinanir."""
     global SRC, RATCHET, BOUNDED_RECURSION, EXT_BOUNDARY
     ok = True
-    new_rules = ("G12", "G14b", "G14c", "R3", "R18", "G03d", "G26", "R19", "G31", "G17", "G32", "G33")
+    new_rules = ("G12", "G14b", "G14c", "R3", "R18", "G03d", "G26", "R19", "G31", "G17", "G32", "G33", "G35")
     SRC = FIXTURE_DIR
     srcs = load_srcs()
     want = set()

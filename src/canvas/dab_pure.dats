@@ -10,6 +10,7 @@
 staload "canvas/layer_box.sats"
 staload "canvas/surface_target.sats"
 staload "draw_engine/brush_view.sats"
+staload "sys/units.sats"
 staload "sys/nzfloat.sats"
 staload "sys/fmath.sats"
 staload "canvas/dab_pure.sats"
@@ -25,22 +26,27 @@ fn f_gt(a: float, b: float):<> bool = g0float_gt_float(a, b)
 fn f_lt(a: float, b: float):<> bool = g0float_lt_float(a, b)
 
 // Silgi dab'i 4 kat genis cizilir.
-fn mode_radius(mode: DrawMode, radius: float):<> float =
+fn mode_radius(mode: DrawMode, radius: WorldPx):<> float =
     case+ mode of
-    | DrawErase() => f_mul(radius, 4.0f)
-    | DrawPaint() => radius
+    | DrawErase() => f_mul(radius.wpx, 4.0f)
+    | DrawPaint() => radius.wpx
 
-// Alfa a ile dab rengi: silgide siyah (yalniz alfa onemli), boyada on-carpilmis renk.
-fn dab_rgba(mode: DrawMode, r: float, g: float, b: float, a: float):<> Rgba =
+implement premul_of(c, a) = @{pr = f_mul(c.sr, a), pg = f_mul(c.sg, a), pb = f_mul(c.sb, a), pa = a}
+
+// Silgi yalniz alfayi kullanir (GL_ZERO, 1 - src_a): rengi siyahtir.
+fn erase_rgb():<> StraightRgb = @{sr = 0.0f, sg = 0.0f, sb = 0.0f}
+
+// Alfa a ile dab rengi: silgide siyah (yalniz alfa onemli), boyada dab rengi; ikisi de premul_of ile on-carpilir.
+fn dab_rgba(mode: DrawMode, c: StraightRgb, a: float):<> PremulRgba =
     case+ mode of
-    | DrawErase() => @{r = 0.0f, g = 0.0f, b = 0.0f, a = a}
-    | DrawPaint() => @{r = f_mul(r, a), g = f_mul(g, a), b = f_mul(b, a), a = a}
+    | DrawErase() => premul_of(erase_rgb(), a)
+    | DrawPaint() => premul_of(c, a)
 
 fn dab_fan(mode: DrawMode, d: Dab, radius: float, a_inner: float, a_outer: float):<> DabFan =
     @{
         radius = radius,
-        inner = dab_rgba(mode, d.r, d.g, d.b, a_inner),
-        outer = dab_rgba(mode, d.r, d.g, d.b, a_outer)
+        inner = dab_rgba(mode, d.rgb, a_inner),
+        outer = dab_rgba(mode, d.rgb, a_outer)
     }
 
 // Buyuk aciyi 360 modunu koruyarak kucultur: s >= lim ise s * 2^-12k (kesin olcekleme). lim = 2^(26 + 12 k): s >= lim
@@ -88,7 +94,7 @@ end
 
 // Elips: aspect > 1 dikey eksen 1/aspect; (0.001, 1) araligi yatay eksen aspect; digerlerinde olcek yok.
 fn dab_xform(d: Dab):<> DabXform = let
-    val angle_deg = dab_angle_deg(d.angle)
+    val angle_deg = dab_angle_deg(d.angle.deg)
     val rotate = angle_deg != 0.0f
     val aspect = d.aspect
     val @(tall, tall_aspect) = posf_gt_test(aspect, FL_1())
@@ -260,7 +266,7 @@ implement dab_plan(t, d) = let
 in
     if not(ok) then
         @{verdict = DabRejected(), span = empty_span(), cmd = cmd}
-    else if not(t.ready && (d.radius > 0.00001f)) then
+    else if not(t.ready && (d.radius.wpx > 0.00001f)) then
         @{verdict = DabNoop(), span = empty_span(), cmd = cmd}
     else if (min_tx <= max_tx) * (min_ty <= max_ty) then
         @{
@@ -271,6 +277,11 @@ in
     else
         @{verdict = DabNoop(), span = empty_span(), cmd = cmd}
 end
+
+implement dab_blend(mode) =
+    case+ mode of
+    | DrawErase() => BlendEraseScale()
+    | DrawPaint() => BlendPremulOver()
 
 implement limit_join(a, b) =
     case+ a of

@@ -1,5 +1,5 @@
-/* tests/proofs/kern_canvas.c: src/canvas/{dab_pure,view_pure,stroke_pure}.dats saf cekirdekleri (uretilen C). Ayni TU'ya
-   tek uretilen birim girer: MP_UNIT_DAB / MP_UNIT_VIEW / MP_UNIT_STROKE (manifest -D). */
+/* tests/proofs/kern_canvas.c: src/canvas/{dab_pure,view_pure,stroke_pure,tile_pure}.dats saf cekirdekleri (uretilen C).
+   Ayni TU'ya tek uretilen birim girer: MP_UNIT_DAB / MP_UNIT_VIEW / MP_UNIT_STROKE / MP_UNIT_TILE (manifest -D). */
 #include "proof.h"
 
 #if defined(MP_UNIT_DAB)
@@ -43,7 +43,7 @@ void p_calc_tile_bounds(void) {
    kern_dab.c), hedef her MpTarget. Kurucu etiketleri (bildirim sirasi): DabExtent DabFinite 0 / DabUnbounded 1;
    DrawMode DrawPaint 0 / DrawErase 1; DabVerdict DabRejected 0 / DabNoop 1 / DabDraw 2.
    (1) DabDraw -> glTranslatef(x, y) sonlu, |x|, |y| <= 2^32 (her Dab: tile siniri NaN/sonsuz konumu reddeder);
-   (2) her Dab: rotate <-> angle_deg != 0 (glRotatef yalniz sifir olmayan acida). angle_deg = dab_angle_deg(d.angle)
+   (2) her Dab: rotate <-> angle_deg != 0 (glRotatef yalniz sifir olmayan acida). angle_deg = dab_angle_deg(d.angle.deg)
        (dab_xform); acinin araligi (sonlu, (-360, 360), NaN / +-inf -> 0) AYRI ispattadir: p_dab_angle_deg
        (k.dab_angle_deg) ve tam sayim tests/dab_angle (2^32 girdi, fmodf ile bit bit). Birlesik kosumda indirgeme
        zinciri 600 sn'de bitmedi (2026-12-15);
@@ -53,15 +53,16 @@ typedef R_canvas_dab_pure__layer__mode target_t;     /* MpTarget */
 typedef __typeof__(S_dab_plan(*(target_t *)0, *(dab_t *)0)) plan_t;
 #define UNIT01(c) ((c) >= 0.0f && (c) <= 1.0f)
 static int rgba01(__typeof__(((plan_t *)0)->atslab__cmd.atslab__soft_fan.atslab__inner) c) {
-  return UNIT01(c.atslab__r) && UNIT01(c.atslab__g) && UNIT01(c.atslab__b) && UNIT01(c.atslab__a);
+  return UNIT01(c.atslab__pr) && UNIT01(c.atslab__pg) && UNIT01(c.atslab__pb) && UNIT01(c.atslab__pa);
 }
 
 void p_dab_plan_gl(void) {
   dab_t d;
   d.atslab__x = nondet_float(), d.atslab__y = nondet_float(), d.atslab__radius = nondet_float();
-  d.atslab__r = nondet_float(), d.atslab__g = nondet_float(), d.atslab__b = nondet_float();
+  d.atslab__rgb.atslab__sr = nondet_float(), d.atslab__rgb.atslab__sg = nondet_float(),
+    d.atslab__rgb.atslab__sb = nondet_float();
   d.atslab__opaque = nondet_float(), d.atslab__hardness = nondet_float(), d.atslab__aspect = nondet_float();
-  d.atslab__angle = nondet_float();
+  d.atslab__angle = nondet_float(); /* tek alanli kayit (Deg, WorldPx) C'de duz float */
   int ext = nondet_int(), mode = nondet_int(), layer = nondet_int();
   MP_ASSUME_TYPE(ext >= 0 && ext <= 1 && mode >= 0 && mode <= 1 && layer >= 0); /* DabExtent, DrawMode, LayerSlot */
   d.atslab__extent = TAG(ext);
@@ -76,7 +77,8 @@ void p_dab_plan_gl(void) {
   }
   float deg = p.atslab__cmd.atslab__xform.atslab__angle_deg;
   MP_CHECK(p.atslab__cmd.atslab__xform.atslab__rotate == (deg != 0.0f), "rotate <-> angle_deg != 0");
-  if (UNIT01(d.atslab__r) && UNIT01(d.atslab__g) && UNIT01(d.atslab__b) && UNIT01(d.atslab__opaque)) {
+  if (UNIT01(d.atslab__rgb.atslab__sr) && UNIT01(d.atslab__rgb.atslab__sg) && UNIT01(d.atslab__rgb.atslab__sb) &&
+      UNIT01(d.atslab__opaque)) {
     MP_CHECK(rgba01(p.atslab__cmd.atslab__hard_fan.atslab__inner) && rgba01(p.atslab__cmd.atslab__hard_fan.atslab__outer),
              "sert yelpaze glColor4f [0, 1]");
     MP_CHECK(rgba01(p.atslab__cmd.atslab__soft_fan.atslab__inner) && rgba01(p.atslab__cmd.atslab__soft_fan.atslab__outer),
@@ -225,6 +227,89 @@ void p_catmull_t1_coarse(void) {
   if (fabs_f(v2) > M) M = fabs_f(v2);
   if (fabs_f(v3) > M) M = fabs_f(v3);
   MP_CHECK(f_finite(r) && fabs_f(r - v2) <= 64.0f * M, "catmull(t=1) sonlu, |catmull(1) - v2| <= 64 M");
+  MP_END();
+}
+#elif defined(MP_UNIT_TILE)
+#include "canvas_tile_pure_dats.c"
+#define TCM 1048576 /* TILE_COORD_MAX (canvas/layer_box.sats) */
+
+typedef __typeof__(S_tile_frame(0, 0)) tframe;
+typedef __typeof__(S_tile_ortho_of(0, 0)) tortho;
+typedef __typeof__(L_canvas_tile_pure__tile_rect(0, 0)) tquad;
+
+static int nondet_tc(void) {
+  int t = nondet_int();
+  __CPROVER_assume(t >= -TCM && t <= TCM);
+  return t;
+}
+
+/* Tile cercevesi duzlemi bolusturur (T3): her tile koordinati icin ox = tx*1024, oy = ty*1024 + 1024 KESIN (double ile
+   karsilastirma); komsu tile'larin cerceveleri tam 1024 farklidir (bosluk/ortusme yok). Her sonlu dunya noktasi (|.|
+   <= TCM * 1024) tam bir tile'in yari acik dunya dikdortgenine duser: t = floor(v / 1024) (double, kesin) icin
+   ox <= wx < ox + 1024 ve oy - 1024 <= wy < oy; dab_pure tile_of(v, 0) = floor(v / 1024) (k.tile_coord_of) ile bu,
+   dab'in yazdigi tile'in cercevesinin dab noktasini icerdigi anlamina gelir. */
+void p_tile_partition(void) {
+  int tx = nondet_tc(), ty = nondet_tc();
+  tframe f = S_tile_frame(tx, ty);
+  MP_CHECK((double)f.atslab__ox == (double)tx * 1024.0, "ox = tx*1024 kesin");
+  MP_CHECK((double)f.atslab__oy == (double)ty * 1024.0 + 1024.0, "oy = ty*1024 + 1024 kesin");
+  if (tx < TCM) {
+    tframe g = S_tile_frame(tx + 1, ty);
+    MP_CHECK(g.atslab__ox == f.atslab__ox + 1024.0f && g.atslab__oy == f.atslab__oy, "x komsusu tam 1024 sonra");
+  }
+  if (ty < TCM) {
+    tframe g = S_tile_frame(tx, ty + 1);
+    MP_CHECK(g.atslab__oy == f.atslab__oy + 1024.0f && g.atslab__ox == f.atslab__ox, "y komsusu tam 1024 sonra");
+  }
+  {
+    float wx = nondet_float(), wy = nondet_float();
+    __CPROVER_assume(wx >= -(float)TCM * 1024.0f && wx <= (float)TCM * 1024.0f);
+    __CPROVER_assume(wy >= -(float)TCM * 1024.0f && wy <= (float)TCM * 1024.0f);
+    double fx = floor((double)wx / 1024.0), fy = floor((double)wy / 1024.0);
+    if (fx <= (double)TCM && fy <= (double)TCM) {
+      tframe h = S_tile_frame((int)fx, (int)fy);
+      MP_CHECK((double)h.atslab__ox <= (double)wx && (double)wx < (double)h.atslab__ox + 1024.0, "wx tile'in x araliginda");
+      MP_CHECK((double)h.atslab__oy - 1024.0 <= (double)wy && (double)wy < (double)h.atslab__oy, "wy tile'in y araliginda");
+    }
+  }
+  MP_END();
+}
+
+/* Tek donusum (T3): tile ortografisi (FBO'ya cizerken dunya -> FBO), tile dortgeni ve doku koordinatlari ayni tile_frame /
+   world_to_fbo / fbo_to_tex'ten gelir. Her tile icin: ortografi (sol, sag, alt, ust) = (ox, ox + 1024, oy, oy - 1024)
+   KESIN, yani glOrtho'nun FBO pikseli (wx - sol, wy'nin alt'tan uzakligi) world_to_fbo'nun (wx - ox, oy - wy) aynisidir
+   (genislik ve yukseklik tam 1024: olcek 1); dortgen (x0, y0, x1, y1) = (ox, oy - 1024, ox + 1024, oy) ve kose doku
+   koordinatlari tex0 = (0, 1), tex1 = (1, 0) KESIN; komsu dortgenlerin ortak kenari bit bit ayni. Tile'in kapali dunya
+   dikdortgenindeki her nokta icin world_to_fbo [0, 1024]^2'de (tile disina yazan FBO pikseli yok). */
+void p_tile_fbo_frame(void) {
+  int tx = nondet_tc(), ty = nondet_tc();
+  tframe f = S_tile_frame(tx, ty);
+  tortho o = S_tile_ortho_of(tx, ty);
+  tquad q = L_canvas_tile_pure__tile_rect(tx, ty);
+  MP_CHECK(o.atslab__left == (double)f.atslab__ox && o.atslab__right == (double)f.atslab__ox + 1024.0, "ortho x kesin");
+  MP_CHECK(o.atslab__bottom == (double)f.atslab__oy && o.atslab__top == (double)f.atslab__oy - 1024.0, "ortho y kesin");
+  MP_CHECK(q.atslab__x0 == f.atslab__ox && q.atslab__x1 == f.atslab__ox + 1024.0f, "dortgen x");
+  MP_CHECK(q.atslab__y0 == f.atslab__oy - 1024.0f && q.atslab__y1 == f.atslab__oy, "dortgen y");
+  MP_CHECK(q.atslab__tex0.atslab__ts == 0.0f && q.atslab__tex0.atslab__tt == 1.0f, "tex0 = (0, 1)");
+  MP_CHECK(q.atslab__tex1.atslab__ts == 1.0f && q.atslab__tex1.atslab__tt == 0.0f, "tex1 = (1, 0)");
+  if (tx < TCM) {
+    tquad r = L_canvas_tile_pure__tile_rect(tx + 1, ty);
+    MP_CHECK(r.atslab__x0 == q.atslab__x1, "x ortak kenar bit bit");
+  }
+  if (ty < TCM) {
+    tquad r = L_canvas_tile_pure__tile_rect(tx, ty + 1);
+    MP_CHECK(r.atslab__y0 == q.atslab__y1, "y ortak kenar bit bit");
+  }
+  {
+    float wx = nondet_float(), wy = nondet_float();
+    __CPROVER_assume(wx >= q.atslab__x0 && wx <= q.atslab__x1 && wy >= q.atslab__y0 && wy <= q.atslab__y1);
+    R_canvas_tile_pure__wx__wy p;
+    p.atslab__wx = wx;
+    p.atslab__wy = wy;
+    __typeof__(S_world_to_fbo(f, p)) w = S_world_to_fbo(f, p);
+    MP_CHECK(w.atslab__fx >= 0.0f && w.atslab__fx <= 1024.0f, "fx in [0, 1024]");
+    MP_CHECK(w.atslab__fy >= 0.0f && w.atslab__fy <= 1024.0f, "fy in [0, 1024]");
+  }
   MP_END();
 }
 #endif

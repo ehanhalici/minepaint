@@ -7,6 +7,13 @@ staload "canvas/surface_target.sats"
 staload "canvas/layer_view.sats"
 staload "draw_engine/brush_view.sats"
 staload "canvas/history_pure.sats"
+staload "sys/units.sats"
+
+// Karisim denklemini kurar (sys/units.sats BlendEq(s, d): kurucu basina bir GL carpan cifti). Canvas'in tile ve dab
+// karisiminin tek yolu budur: check_rules G35 glBlendFunc cagrisini yalniz bu gerceklemede (canvas/gl_surface.dats) ve
+// arayuz yorumlayicisinda (ui/render_gl.dats) kabul eder. Denklemin kaynak/hedef kodlamasi cagiranin imzasinda
+// sabitlenir (layer_view.sats layer_draw_tiles, gl_surface.dats setup_blend).
+fun gl_blend{s,d:int}(gio: !GL_IO | eq: BlendEq(s, d)):<!exn,!ref,!wrt> void
 
 // Dab'i hedefe cizer. Karar saf dab_plan'dadir (canvas/dab_pure.sats DabVerdict): DabRejected (koordinat/yaricap NaN,
 // tile koordinat araligi disi, asiri genis ya da sinirsiz dab) ve DabNoop (katmansiz hedef, sifira yakin yaricap)

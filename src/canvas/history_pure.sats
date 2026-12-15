@@ -20,6 +20,7 @@
 // alinamaz). Gerceklemesi canvas/history_pure.dats.
 staload "canvas/layer_box.sats"
 staload "canvas/dab_pure.sats"
+staload "sys/units.sats"
 
 #define HIST_CAP 1000
 #define PATCH_CAP 16384
@@ -212,11 +213,13 @@ typedef BlockRange = @{
     by1 = BlockIx
 }
 
-// Tile'a gore yerel FBO koordinatinda (lx, ly) merkezli r yaricapli diskin (kenar payi DAB_BLOCK_MARGIN piksel dahil)
-// degebildigi bloklar; [0, 15]'e kirpilir. NaN ya da disk disinda: any = false.
-fun disk_blocks(lx: float, ly: float, r: float):<> BlockRange
+// Tile FBO pikseli c merkezli (FboPt: tile'in sol-alt kosesinden, y yukari; sys/units.sats) r yaricapli diskin (kenar
+// payi DAB_BLOCK_MARGIN piksel dahil) degebildigi bloklar; [0, 15]'e kirpilir. NaN ya da disk disinda: any = false.
+// Dunya noktasi (WorldPt) verilemez: once canvas/tile_pure.sats world_to_fbo.
+fun disk_blocks(c: FboPt, r: float):<> BlockRange
 
-// Dab komutunun (DabCmd) tile (tx, ty)'de yazabilecegi bloklar: dunya merkezi tile'in FBO uzayina cevrilir
-// (ly = ty*1024 + 1024 - y), yaricap yumusak ve (sert ise) sert yelpazenin buyugu ile olcegin >= 1 kismi carpimidir
-// (silgi 4 katlari cmd'de zaten vardir: dab_pure mode_radius).
+// Dab komutunun (DabCmd) tile (tx, ty)'de yazabilecegi bloklar: dunya merkezi tile'in FBO uzayina tile ortografisiyle
+// AYNI donusumle cevrilir (tile_pure.sats world_to_fbo(tile_frame(tx, ty), .): fy = ty*1024 + 1024 - y), yaricap
+// yumusak ve (sert ise) sert yelpazenin buyugu ile olcegin >= 1 kismi carpimidir (silgi 4 katlari cmd'de zaten vardir:
+// dab_pure mode_radius).
 fun dab_blocks(cmd: DabCmd, tx: TileCoord, ty: TileCoord):<> BlockRange

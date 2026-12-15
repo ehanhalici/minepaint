@@ -127,10 +127,10 @@ fn emit_blocks(b: BlockRange): void = histc_blocks(bool_code(b.any), b.bx0, b.bx
 
 extern fun histt_disk(lx: float, ly: float, r: float): void = "ext#histt_disk"
 
-implement histt_disk(lx, ly, r) = emit_blocks(disk_blocks(lx, ly, r))
+implement histt_disk(lx, ly, r) = emit_blocks(disk_blocks(@{fx = lx, fy = ly}, r))
 
 fn mk_fan(radius: float): DabFan = let
-    val c = @{r = 0.0f, g = 0.0f, b = 0.0f, a = 1.0f}: Rgba
+    val c = premul_of(@{sr = 0.0f, sg = 0.0f, sb = 0.0f}, 1.0f)
 in
     @{radius = radius, inner = c, outer = c}
 end

@@ -105,6 +105,7 @@ CASES = [
     ("check_rules", "G31", [("a", B + "kaerhon.dats", "val zz_g31 = c_memcpy")], None),
     ("check_rules", "G32", [("a", "src/sys/fs_io.sats", 'fun zz_g32(n: int): ptr = "ext#text_new"')], None),
     ("check_rules", "G33", [("a", U + "scene.dats", 'val zz_g33 = "MERHABA"')], None),
+    ("check_rules", "G35", [("a", C + "layer.dats", "val zz_g35 = glBlendFunc")], None),
     ("check_rules", "G34", [("a", U + "text_art.list", "label\tZzG34\t12\tZZ")], "src/ui/text_art.dats:5"),
     ("check_rules", "G28", [("r", "scripts/check_rules.py", '\nEXT_BOUNDARY = (\n',
                              '\nEXT_BOUNDARY = (\n    "src/zz/g28.dats",\n')], "re:EXT_BOUNDARY .*zz/g28\\.dats"),

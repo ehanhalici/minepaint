@@ -116,7 +116,8 @@ PURE_SYS_FILES = ("src/sys/airlock.sats", "src/sys/airlock.hats", "src/sys/arena
                   "src/sys/bounded_int.hats", "src/sys/bounded_uint.sats", "src/sys/bounded_uint.hats",
                   "src/sys/narrow.sats", "src/sys/narrow.hats", "src/sys/buf.sats", "src/sys/fmath.sats", "src/sys/fmath.dats",
                   "src/sys/libc.sats", "src/sys/nzfloat.sats",
-                  "src/sys/nzfloat.dats", "src/sys/ret.sats", "src/sys/ret.dats", "src/sys/screen_px.sats", "src/sys/text_io.sats", "src/sys/text_io.dats")
+                  "src/sys/nzfloat.dats", "src/sys/ret.sats", "src/sys/ret.dats", "src/sys/screen_px.sats", "src/sys/text_io.sats", "src/sys/text_io.dats",
+                  "src/sys/units.sats")
 EFFECT_ALLOWED = ("<>", "<!wrt>")
 # Kabuk dosyalari (canvas'in `*_pure` / saf veri yuzu disindakiler, ui/render_gl.dats + ui/ui.sats, GL baglamalari
 # gl/gl_io.sats + gl/gl.dats) EFFECT_ALLOWED'e ek olarak G/C kumesini tasiyabilir: `!GL_IO` tutan fonksiyonlar.

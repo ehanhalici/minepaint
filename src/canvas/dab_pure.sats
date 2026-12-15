@@ -8,21 +8,21 @@
 staload "canvas/layer_box.sats"
 staload "canvas/surface_target.sats"
 staload "draw_engine/brush_view.sats"
+staload "sys/units.sats"
 
-// On-carpilmis renk (glColor4f argumanlari).
-typedef Rgba = @{
-    r = float,
-    g = float,
-    b = float,
-    a = float
-}
+// Duz rengi (StraightRgb, motorun Dab.rgb'si) a alfasiyla ON-CARPILMIS renge (PremulRgba: pr = r * a, ..., pa = a)
+// cevirir. Tile dokusu on-carpilmis tutar (gl/gl_io.sats BlendEq(ENC_PREMUL, ENC_PREMUL)); yelpazeye giden her renk
+// YALNIZ buradan gelir (silginin rengi siyahin on-carpimidir). Duz renk yelpazeye verilemez: etiketler farkli
+// (sr/sg/sb/sa <-> pr/pg/pb/pa; tests/negative/dab_fan_straight.dats).
+fun premul_of(c: StraightRgb, a: float):<> PremulRgba
 
-// Ucgen yelpazesi: merkez (0, 0) ic renkte, FAN_SEGMENTS + 1 dis kose (ilk ve son ayni aci) dis renkte.
+// Ucgen yelpazesi: merkez (0, 0) ic renkte, FAN_SEGMENTS + 1 dis kose (ilk ve son ayni aci) dis renkte. Renkler
+// on-carpilmis (glColor4f argumanlari).
 #define FAN_SEGMENTS 16
 typedef DabFan = @{
     radius = float,
-    inner = Rgba,
-    outer = Rgba
+    inner = PremulRgba,
+    outer = PremulRgba
 }
 
 // Dab donusumu: glTranslatef(x, y, 0); rotate ise glRotatef(angle_deg, 0, 0, 1); scale ise glScalef(sx, sy, 1).
@@ -79,6 +79,10 @@ typedef DabPlan = @{
 fun dab_plan(t: MpTarget, d: Dab):<> DabPlan
 // Yelpazenin i. dis kosesi (i in [0, FAN_SEGMENTS]): (r cos(2 pi i / 16), r sin(2 pi i / 16)), eski ifadeyle ayni.
 fun fan_vertex(radius: float, i: natLte(FAN_SEGMENTS)):<> @(float, float)
+
+// Dab'in karisim denklemi: on-carpilmis yelpaze rengi (PremulRgba) on-carpilmis tile'a (TILE_ENC). Silgi hedef alfayi
+// oyar (BlendEraseScale: GL_ZERO, 1 - src_a), boya ustune biner (BlendPremulOver: GL_ONE, 1 - src_a).
+fun dab_blend(mode: DrawMode):<> BlendEq(ENC_PREMUL, TILE_ENC)
 
 // Hareket basina dab tavani sonucu (canvas/dab_driver.sats MAX_DABS_PER_MOTION): WithinLimit = hareket tamamlandi;
 // LimitHit = en az bir hareket tavanda kesildi. Ret verisi olarak canvas arenasina kadar tasinir.

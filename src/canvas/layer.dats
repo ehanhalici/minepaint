@@ -8,6 +8,7 @@
 #include "sys/bounded_int.hats"
 staload "sys/ret.sats"
 staload "gl/gl_io.sats"
+staload "sys/units.sats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 staload "canvas/layer_box.sats"
@@ -15,6 +16,7 @@ staload "canvas/tile_pure.sats"
 staload "canvas/layer_view.sats"
 staload "canvas/canvas_id.sats"
 staload "canvas/canvas_view.sats"
+staload "canvas/gl_surface.sats"
 
 typedef GLuint = uint
 
@@ -225,10 +227,10 @@ fn render_tile_quad(gio: !GL_IO | tex: GLuint, q: TileQuad):<!exn,!ref,!wrt> voi
     val () = glTexParameteri(gio | GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
     val () = glTexParameteri(gio | GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
     val () = glBegin(gio | GL_QUADS)
-    val () = (glTexCoord2f(gio | 0.0f, 1.0f); glVertex2f(gio | q.x0, q.y0))
-    val () = (glTexCoord2f(gio | 1.0f, 1.0f); glVertex2f(gio | q.x1, q.y0))
-    val () = (glTexCoord2f(gio | 1.0f, 0.0f); glVertex2f(gio | q.x1, q.y1))
-    val () = (glTexCoord2f(gio | 0.0f, 0.0f); glVertex2f(gio | q.x0, q.y1))
+    val () = (glTexCoord2f(gio | q.tex0.ts, q.tex0.tt); glVertex2f(gio | q.x0, q.y0))
+    val () = (glTexCoord2f(gio | q.tex1.ts, q.tex0.tt); glVertex2f(gio | q.x1, q.y0))
+    val () = (glTexCoord2f(gio | q.tex1.ts, q.tex1.tt); glVertex2f(gio | q.x1, q.y1))
+    val () = (glTexCoord2f(gio | q.tex0.ts, q.tex1.tt); glVertex2f(gio | q.x0, q.y1))
 in
     glEnd(gio | )
 end
@@ -258,7 +260,7 @@ fun draw_tiles_from{n:nat | n <= MAX_TILES}{i:nat | i <= n} .<n-i>. (
     end else
         ()
 
-implement layer_draw_tiles(gio | c, view, la) = let
+implement layer_draw_tiles(gio | eq, c, view, la) = let
     val l = canvas_index(c)
     val+ @LAYER_BOX(ls) = la
     val n = arrayptr_get_at(ls.g_lcount, l)
@@ -266,10 +268,10 @@ implement layer_draw_tiles(gio | c, view, la) = let
         if ret_pos(n) then let
             val () = glEnable(gio | GL_TEXTURE_2D)
             val () = glEnable(gio | GL_BLEND)
-            // Tile dokusu on-carpilmis renk tutar (dab'lar gl_surface.dats'ta GL_ONE, 1 - src_a ile yazilir: rgb <= a):
-            // ekrana da ayni formulle biner (ekran = doku + arka plan * (1 - a)); GL_SRC_ALPHA rengi ikinci kez a ile
-            // carpip yari saydam boyayi koyulastiriyordu.
-            val () = glBlendFunc(gio | GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
+            // Tile dokusu on-carpilmis renk tutar (dab'lar gl_surface.dats'ta BlendEq(ENC_PREMUL, TILE_ENC) ile yazilir:
+            // rgb <= a). Denklem tipte tile kodlamasindan okur (cagiran BlendPremulOnto: ekran = doku + arka plan *
+            // (1 - a)); GL_SRC_ALPHA rengi ikinci kez a ile carpip yari saydam boyayi koyulastiriyordu.
+            val () = gl_blend(gio | eq)
             val () = glColor4f(gio | 1.0f, 1.0f, 1.0f, 1.0f)
             val () = draw_tiles_from(gio | l, 0, n, view, ls)
         in

@@ -11,22 +11,35 @@ staload "canvas/surface_target.sats"
 staload "canvas/canvas_id.sats"
 staload "canvas/layer_box.sats"
 staload "canvas/layer_view.sats"
+staload "sys/units.sats"
 staload "canvas/dab_pure.sats"
 staload "draw_engine/brush_view.sats"
 staload "canvas/history_pure.sats"
 staload "canvas/gl_surface.sats"
 
-// Kip (DrawMode) karisim fonksiyonunu secer: silgi hedef alfayi oyar (GL_ZERO, 1 - src_a); boya on-carpilmis
-// renkle ustune biner.
-fn setup_blend(gio: !GL_IO | mode: DrawMode):<!exn,!ref,!wrt> void = let
-    val () = glEnable(gio | GL_BLEND)
+// Karisim denkleminin GL carpanlari (kaynak, hedef): kurucu basina tek cift.
+fn blend_factors{s,d:int}(eq: BlendEq(s, d)):<> @(int, int) =
+    case+ eq of
+    | BlendPremulOver() => @(GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
+    | BlendEraseScale() => @(GL_ZERO, GL_ONE_MINUS_SRC_ALPHA)
+    | BlendPremulOnto() => @(GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
+    | BlendStraightOnto() => @(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+
+implement gl_blend(gio | eq) = let
+    val @(sf, df) = blend_factors(eq)
 in
-    case+ mode of
-    | DrawErase() => glBlendFunc(gio | GL_ZERO, GL_ONE_MINUS_SRC_ALPHA)
-    | DrawPaint() => glBlendFunc(gio | GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
+    glBlendFunc(gio | sf, df)
 end
 
-fn color(gio: !GL_IO | c: Rgba):<!exn,!ref,!wrt> void = glColor4f(gio | c.r, c.g, c.b, c.a)
+// Karisimi kurar: denklem tipte on-carpilmis kaynaktan (yelpaze rengi PremulRgba) on-carpilmis tile'a (TILE_ENC);
+// kurucusu saf dab_blend'den (silgi BlendEraseScale, boya BlendPremulOver). Duz alfa denklemi buraya verilemez.
+fn setup_blend(gio: !GL_IO | eq: BlendEq(ENC_PREMUL, TILE_ENC)):<!exn,!ref,!wrt> void = let
+    val () = glEnable(gio | GL_BLEND)
+in
+    gl_blend(gio | eq)
+end
+
+fn color(gio: !GL_IO | c: PremulRgba):<!exn,!ref,!wrt> void = glColor4f(gio | c.pr, c.pg, c.pb, c.pa)
 
 // Yelpazenin dis koseleri: i = 0 .. FAN_SEGMENTS (kose degeri saf fan_vertex'ten).
 fun fan_ring{i:nat | i <= FAN_SEGMENTS + 1} .<FAN_SEGMENTS+1-i>. (
@@ -53,7 +66,7 @@ end
 
 // Renk her yelpaze icinde (glBegin sonrasi) verilir; burada yalniz karisim kipi kurulur.
 fn print_dot(gio: !GL_IO | cmd: DabCmd):<!exn,!ref,!wrt> void = let
-    val () = setup_blend(gio | cmd.mode)
+    val () = setup_blend(gio | dab_blend(cmd.mode))
     val () = if cmd.hard then draw_fan(gio | cmd.hard_fan)
 in
     draw_fan(gio | cmd.soft_fan)

@@ -6,12 +6,13 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
-#include "sys/narrow.hats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 staload "canvas/layer_box.sats"
 staload "canvas/dab_pure.sats"
 staload "sys/nzfloat.sats"
+staload "sys/units.sats"
+staload "canvas/tile_pure.sats"
 staload "canvas/history_pure.sats"
 
 #define HIST_SERIAL_MAX 2147483647
@@ -499,11 +500,11 @@ fn no_blocks():<> BlockRange = @{any = false, bx0 = 0, bx1 = 0, by0 = 0, by1 = 0
 // Tile icindeki [lo, hi] piksel araligi bir tile'a degiyor mu.
 fn span_hits(lo: BlockPx, hi: BlockPx):<> bool = (hi >= 0) * (lo < 1024) * (lo <= hi)
 
-implement disk_blocks(lx, ly, r) = let
-    val @(ok0, lo_x) = float_floor_sat(lx - r - DAB_BLOCK_MARGIN, BLOCK_PX_LIM)
-    val @(ok1, hi_x) = float_floor_sat(lx + r + DAB_BLOCK_MARGIN, BLOCK_PX_LIM)
-    val @(ok2, lo_y) = float_floor_sat(ly - r - DAB_BLOCK_MARGIN, BLOCK_PX_LIM)
-    val @(ok3, hi_y) = float_floor_sat(ly + r + DAB_BLOCK_MARGIN, BLOCK_PX_LIM)
+implement disk_blocks(c, r) = let
+    val @(ok0, lo_x) = float_floor_sat(c.fx - r - DAB_BLOCK_MARGIN, BLOCK_PX_LIM)
+    val @(ok1, hi_x) = float_floor_sat(c.fx + r + DAB_BLOCK_MARGIN, BLOCK_PX_LIM)
+    val @(ok2, lo_y) = float_floor_sat(c.fy - r - DAB_BLOCK_MARGIN, BLOCK_PX_LIM)
+    val @(ok3, hi_y) = float_floor_sat(c.fy + r + DAB_BLOCK_MARGIN, BLOCK_PX_LIM)
 in
     if ok0 * ok1 * ok2 * ok3 * span_hits(lo_x, hi_x) * span_hits(lo_y, hi_y) then
         @{
@@ -535,11 +536,5 @@ in
     g0float_mul_float(base, s)
 end
 
-implement dab_blocks(cmd, tx, ty) = let
-    val tx_f = int2float_exact(tx) * 1024.0f
-    val ty_f = int2float_exact(ty) * 1024.0f
-    val lx = cmd.xform.x - tx_f
-    val ly = (ty_f + 1024.0f) - cmd.xform.y
-in
-    disk_blocks(lx, ly, cmd_reach(cmd))
-end
+implement dab_blocks(cmd, tx, ty) =
+    disk_blocks(world_to_fbo(tile_frame(tx, ty), @{wx = cmd.xform.x, wy = cmd.xform.y}), cmd_reach(cmd))

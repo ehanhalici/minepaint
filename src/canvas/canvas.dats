@@ -31,6 +31,7 @@ staload "draw_engine/setting_id.sats"
 staload "canvas/surface_target.sats"
 staload "sys/screen_px.sats"
 staload "sys/nzfloat.sats"
+staload "sys/units.sats"
 
 // Canvas tutamacinin temsili (canvas/canvas_id.sats): statik indeksi tasiyan int. Yalniz bu dosyada acik.
 // DEGISMEZ: CanvasId(c) degeri c'dir ve yalniz canvas_create uretir (c = o anki canvas sayisi).
@@ -206,7 +207,8 @@ fn draw_layer_content{n,nb:int}(
     val s = cget(h, cs)
 in
     layer_draw_tiles(
-        gio | layer_of(h),
+        gio | BlendPremulOnto(),
+        layer_of(h),
         view_rect(s.cam_x, s.cam_y, s.zoom, canvas_w, canvas_h),
         cs.g_layers
     )

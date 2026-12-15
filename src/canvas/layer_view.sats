@@ -5,6 +5,7 @@
 // havuzu, tile siniri ve tile tipleri (LAYER_CAP, MAX_TILES, TileCoord, TileIx) saf veri yuzu canvas/layer_box.sats'tadir; tile aritmetigi ve cizim geometrisi saf canvas/tile_pure.sats'tadir.
 
 staload "gl/gl_io.sats"
+staload "sys/units.sats"
 staload "canvas/layer_box.sats"
 staload "canvas/tile_pure.sats"
 staload "canvas/canvas_id.sats"
@@ -29,8 +30,11 @@ fun layer_get_or_create_tile{l:nat | l < LAYER_CAP}(
     ty: TileCoord,
     la: !LayerArena
 ):<!exn,!ref,!wrt> [b:bool][t:nat | t < TILE_ARR; b || t == 0] @(bool(b), int(t)) = "ext#layer_get_or_create_tile"
-fun layer_draw_tiles{l:nat | l < LAYER_CAP}(
-    gio: !GL_IO | l: CanvasId(l),
+// Katmanin gorunen tile'larini o an bagli hedefe birlestirir. Karisim denklemi tile kodlamasindan (TILE_ENC,
+// on-carpilmis) okur: kaynak kodlamasi baska olan denklem (or. duz alfa GL_SRC_ALPHA) verilemez (tip hatasi).
+fun layer_draw_tiles{l:nat | l < LAYER_CAP}{d:int}(
+    gio: !GL_IO | eq: BlendEq(TILE_ENC, d),
+    l: CanvasId(l),
     view: ViewRect,
     la: !LayerArena
 ):<!exn,!ref,!wrt> void = "ext#layer_draw_tiles"

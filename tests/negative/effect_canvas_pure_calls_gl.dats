@@ -5,6 +5,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 staload "gl/gl_io.sats"
+staload "sys/units.sats"
 staload "canvas/dab_pure.sats"
 
-fn bad(gio: !GL_IO | c: Rgba):<> void = glColor4f(gio | c.r, c.g, c.b, c.a)
+fn bad(gio: !GL_IO | c: PremulRgba):<> void = glColor4f(gio | c.pr, c.pg, c.pb, c.pa)

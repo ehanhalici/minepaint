@@ -10,6 +10,7 @@
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 staload "canvas/layer_box.sats"
+staload "sys/units.sats"
 staload "canvas/tile_pure.sats"
 
 // --- Tipli indeks hesaplari (carpan sabit: dogrusal, cozucu kanitlar) ---
@@ -93,25 +94,46 @@ implement tile_create_plan(table, l, n, tx, ty) =
 
 implement tile_commit_slot(table, l, s, e) = arrayptr_set_at(table, table_idx(l, s), e)
 
-// --- Cizim geometrisi (tile_ortho_of ifadeleri eski layer.dats tile_ortho ile ayni) ---
-implement tile_ortho_of(tx, ty) = let
-    val tx_f = int2float_exact(tx) * 1024.0f
+// --- Cizim geometrisi: tek cerceve (tile_frame); float islem sirasi eski ifadelerle ayni, sonuclar bit bit ayni ---
+implement tile_frame(tx, ty) = let
+    val ox = int2float_exact(tx) * 1024.0f
     val ty_f = int2float_exact(ty) * 1024.0f
 in
+    @{ox = ox, oy = ty_f + 1024.0f}
+end
+
+implement world_to_fbo(f, p) = @{fx = p.wx - f.ox, fy = f.oy - p.wy}
+
+implement fbo_to_tex(q) = @{ts = q.fx * 0.0009765625f, tt = q.fy * 0.0009765625f}
+
+// ust = oy - 1024 = ty*1024 kesin (iki islenen 1024'un kati, |.| <= 2^30 + 1024).
+implement tile_ortho_of(tx, ty) = let
+    val f = tile_frame(tx, ty)
+in
     @{
-        left = g0float2float_float_double(tx_f),
-        right = g0float2float_float_double(tx_f + 1024.0f),
-        bottom = g0float2float_float_double(ty_f + 1024.0f),
-        top = g0float2float_float_double(ty_f)
+        left = g0float2float_float_double(f.ox),
+        right = g0float2float_float_double(f.ox + 1024.0f),
+        bottom = g0float2float_float_double(f.oy),
+        top = g0float2float_float_double(f.oy - 1024.0f)
     }
 end
 
-// Tile'in tam dunya dikdortgeni (tasirma yok: tile_pure.sats TileQuad).
+// Tile'in tam dunya dikdortgeni (tasirma yok: tile_pure.sats TileQuad) ve kose doku koordinatlari.
 fn tile_rect(tx: TileCoord, ty: TileCoord):<> TileQuad = let
-    val x0 = int2float_exact(tx) * 1024.0f
-    val y0 = int2float_exact(ty) * 1024.0f
+    val f = tile_frame(tx, ty)
+    val x0 = f.ox
+    val y0 = f.oy - 1024.0f
+    val x1 = x0 + 1024.0f
+    val y1 = f.oy
 in
-    @{x0 = x0, y0 = y0, x1 = x0 + 1024.0f, y1 = y0 + 1024.0f}
+    @{
+        x0 = x0,
+        y0 = y0,
+        x1 = x1,
+        y1 = y1,
+        tex0 = fbo_to_tex(world_to_fbo(f, @{wx = x0, wy = y0})),
+        tex1 = fbo_to_tex(world_to_fbo(f, @{wx = x1, wy = y1}))
+    }
 end
 
 fn rect_visible(r: TileQuad, v: ViewRect):<> bool =

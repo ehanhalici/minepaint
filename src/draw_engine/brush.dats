@@ -785,14 +785,12 @@ in
     @{
         x = x,
         y = y,
-        radius = shape.radius,
-        r = color_r,
-        g = color_g,
-        b = color_b,
+        radius = @{wpx = shape.radius},
+        rgb = @{sr = color_r, sg = color_g, sb = color_b},
         opaque = opaque_final,
         hardness = shape.hardness,
         aspect = aspect,
-        angle = angle,
+        angle = @{deg = angle},
         extent = shape.extent
     }
 end

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Geri al / yinele defterinin (src/canvas/history_pure.dats) birim testi: bagimsiz C referans modeline karsi.
 #
-# Saf defter (history_pure.dats) + dab geometrisinin bagimlilari (canvas/dab_pure.dats, sys/nzfloat.dats, sys/libc.dats)
+# Saf defter (history_pure.dats) + dab geometrisinin bagimlilari (canvas/dab_pure.dats, canvas/tile_pure.dats, sys/nzfloat.dats, sys/libc.dats)
 # + ATS sarmalayicilari (tests/history/hist_glue.dats) uygulama ile ayni bayraklarla ve ASan + UBSan + LeakSanitizer ile
 # derlenir ve tests/history/hist_main.c surucusune baglanir. GL, X11, canvas kabugu BAGLANMAZ (-lGL/-lX11 yoktur: defter
 # bir etki simgesi isteseydi baglama burada basarisiz olurdu). Surucu 200 bin islemlik deterministik rastgele diziyi,
@@ -31,7 +31,7 @@ CFLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O1 -g
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-history.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
-UNITS=(src/canvas/history_pure.dats src/canvas/dab_pure.dats src/sys/nzfloat.dats src/sys/fmath.dats src/sys/libc.dats src/sys/ret.dats src/sys/text_io.dats
+UNITS=(src/canvas/history_pure.dats src/canvas/dab_pure.dats src/canvas/tile_pure.dats src/sys/nzfloat.dats src/sys/fmath.dats src/sys/libc.dats src/sys/ret.dats src/sys/text_io.dats
        tests/history/hist_glue.dats)
 
 CS=()

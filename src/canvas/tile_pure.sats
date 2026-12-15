@@ -5,6 +5,7 @@
 // tile koordinatlari) cagirandan `!` ile odunc gelir: saf fonksiyonlar diziyi okur ya da tek yuvaya yazar, etki
 // yapmaz. Gerceklemesi canvas/tile_pure.dats.
 staload "canvas/layer_box.sats"
+staload "sys/units.sats"
 
 // Acik adreslemeli karma tablosu: katman basina TABLE_SIZE yuva (> MAX_TILES: bos yuva her zaman bulunur).
 #define TABLE_SIZE 8192
@@ -54,9 +55,26 @@ fun tile_create_plan(
 ):<> TileCreatePlan
 fun tile_commit_slot(table: !arrayptr(Entry, TABLE_ARR), l: LIx, s: SlotIx, e: TileIx):<!wrt> void
 
-// --- Cizim geometrisi ---
+// --- Cizim geometrisi: uc cerceve (sys/units.sats) ---
+// Dunya (WorldPt: y asagi), tile FBO pikseli (FboPt: tile'in sol-alt kosesinden, y yukari) ve doku koordinati
+// (TexCoord: [0, 1]^2). Aralarindaki tek donusum tile cercevesidir (TileFrame): tile ortografisi (tile_ortho_of, FBO'ya
+// cizerken dunya -> FBO), dab'in tile'da yazdigi bloklar (history_pure.sats dab_blocks) ve tile dortgeninin doku
+// koordinatlari (tile_draw_plan) AYNI tile_frame / world_to_fbo / fbo_to_tex'ten gelir; eskiden ayni ifade uc yerde
+// elle tutuluyordu. Bir dunya noktasini FBO noktasi yerine (or. disk_blocks'a) vermek tip hatasidir
+// (tests/negative/dab_blocks_world_y.dats).
 
-// Tile FBO'su icin ortografi (glOrtho argumanlari: sol, sag, alt, ust; yakin/uzak sabit).
+// Tile cercevesi: tile'in FBO kokunun (sol-ALT kose) dunya koordinati: ox = tx*1024, oy = ty*1024 + 1024. |t| <= 2^20
+// oldugundan ikisi de float'ta kesindir.
+typedef TileFrame = @{ox = float, oy = float}
+
+fun tile_frame(tx: TileCoord, ty: TileCoord):<> TileFrame
+// Dunya -> FBO pikseli: fx = wx - ox, fy = oy - wy (y ters doner).
+fun world_to_fbo(f: TileFrame, p: WorldPt):<> FboPt
+// FBO pikseli -> doku koordinati: ts = fx / 1024, tt = fy / 1024 (2^-10 ile carpim, kesin).
+fun fbo_to_tex(q: FboPt):<> TexCoord
+
+// Tile FBO'su icin ortografi (glOrtho argumanlari: sol, sag, alt, ust; yakin/uzak sabit). world_to_fbo'nun GL esidir:
+// sol = ox, alt = oy (FBO satir 0), ust = oy - 1024, sag = ox + 1024.
 typedef TileOrtho = @{
     left = double,
     right = double,
@@ -78,11 +96,15 @@ typedef ViewRect = @{
 // [0, 1], kabuk render_tile_quad). Komsu tile'larin ortak kenari bit bit aynidir (|t| * 1024 <= 2^30 float'ta kesin),
 // yani GL tarama kurali her ekran pikselini tam bir tile'a verir: bosluk ve cift karisim yoktur. Tasirma (eski
 // 0.5 / zoom "bleed") ortak kenarda 1 ekran piksellik seridi iki kez karistiriyordu (yari saydam boyada dikis).
+// Doku koordinatlari kose (x0, y0) icin tex0, (x1, y1) icin tex1'dir (fbo_to_tex(world_to_fbo(...)): tex0 = (0, 1),
+// tex1 = (1, 0)); diger iki kose bilesenleri karistirir.
 typedef TileQuad = @{
     x0 = float,
     y0 = float,
     x1 = float,
-    y1 = float
+    y1 = float,
+    tex0 = TexCoord,
+    tex1 = TexCoord
 }
 
 // @(gorunur_mu, dortgen): gorunmeyen tile cizilmez.
