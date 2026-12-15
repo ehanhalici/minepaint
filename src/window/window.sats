@@ -7,10 +7,12 @@ staload "sys/clock_io.sats"
 staload "sys/fs_io.sats"
 staload "ui/ui.sats"
 
-// Surec cikis kodu: 0 = normal kapanis, 1 = pencere/GL kurulamadi (neden log_error ile yazildi). Ortam kanitlari,
-// canvas arenasi ve arayuz durumu cagri boyunca bu modulun dunya kutusuna (window/events.dats World) devredilir ve
-// donuste geri verilir (kabuk app/ui.dats onlari birakir). X ekrani ve GL baglami bu cagri icinde acilip kapanir.
-vtypedef WindowRun(n:int,nb:int) = [r:nat | r <= 1] @(int(r), CanvasArena(n, nb), UiState)
+// Surec cikis kodu: 0 = normal kapanis, 1 = pencere/GL kurulamadi (neden log_error ile yazildi). Ortam kanitlari ve
+// canvas arenasi cagri boyunca bu modulun dunya kutusuna (window/events.dats World) devredilir ve donuste geri verilir
+// (kabuk app/ui.dats onlari birakir). Arayuz durumu burada tuketilir: oturum kaydindan sonra (pencere acilamazsa hemen)
+// birakilir; degerle geri donmez (T008 Debug yigini: her donus cercevesinde bir kopya). X ekrani ve GL baglami bu cagri
+// icinde acilip kapanir.
+vtypedef WindowRun(n:int,nb:int) = [r:nat | r <= 1] @(int(r), CanvasArena(n, nb))
 
 fun window_create_and_run{c,n,nb:nat | c < n}(
     logio: LOG_IO, clk: CLOCK_IO, fsio: FS_IO | canvas: CanvasId(c),

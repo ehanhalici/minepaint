@@ -189,7 +189,8 @@ fn select_brush{n,nb:int}{k:nat}(
 in
     if k < cnt then let
         val () = u.brush_sel := brush_sel_at(g, k)
-        val () = brush_sel_apply(canvas_ptr, u.brush_sel, ca)
+        // secim ve yukleme ayni (g, k) ciftinden (k < brush_count(g) tipte); ara cagri yok (T008 Debug yigin payi)
+        val () = cv_apply_catalog_brush(canvas_ptr, g, k, ca)
     in
         sync_sliders(canvas_ptr, ca, u)
     end else

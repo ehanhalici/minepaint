@@ -612,23 +612,25 @@ fn run_app{c,n,nb:nat | c < n}(
     val+ ~WORLD(gio1, xio1, logio1, clk1, fsio1 | r) = w
     var ui1: UiState = r.ui
     val () = save_session(fsio1, logio1 | r.policy, sb, ui1)
+    val () = ui_state_free(ui1)
     val () = session_bufs_free(sb)
     val () = input_state_free(r.inp)
     val () = app_destroy(logio1, gio1, xio1 | r.app)
 in
-    (logio1, clk1, fsio1 | @(0, r.ca, ui1))
+    (logio1, clk1, fsio1 | @(0, r.ca))
 end
 
-// Ortam kanitlari (LOG/CLOCK/FS), canvas arenasi ve arayuz durumu kabuktan (app/ui.dats) devralinir ve geri verilir:
-// env_open/env_close ve arenalarin serbest birakilmasi orada (G25: canli blok raporu tum sahipler birakildiktan sonra).
+// Ortam kanitlari (LOG/CLOCK/FS) ve canvas arenasi kabuktan (app/ui.dats) devralinir ve geri verilir; arayuz durumu
+// burada birakilir. env_close ve arenanin serbest birakilmasi kabukta (G25: canli blok raporu tum sahipler birakildiktan sonra).
 implement window_create_and_run(logio, clk, fsio | canvas_ptr, ca, u) = let
     val (pfo | opt) = app_create(logio | 1000, 600, "MinePaint")
 in
     case+ opt of
     | ~None_vt() => let
             prval None_v() = pfo
+            val () = ui_state_free(u)
         in
-            (logio, clk, fsio | @(1, ca, u))
+            (logio, clk, fsio | @(1, ca))
         end
     | ~Some_vt(app) => let
             prval Some_v(@(gio, xio)) = pfo

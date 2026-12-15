@@ -14,14 +14,14 @@ staload "ui/ui.sats"
 staload "window/window.sats"
 staload "app/app.sats"
 
-// Pencere ve olay dongusu: ortam kanitlari, canvas arenasi ve arayuz durumu cagri boyunca devredilir, geri alinir.
+// Pencere ve olay dongusu: ortam kanitlari ve canvas arenasi cagri boyunca devredilir, geri alinir; arayuz durumu pencere
+// modulunde tuketilir.
 fn run_window{c,n,nb:nat | c < n}(
     logio: LOG_IO, clk: CLOCK_IO, fsio: FS_IO | canvas: CanvasId(c),
     ca: CanvasArena(n, nb)
 ):<!ntm,!exn,!ref,!wrt> [r:nat | r <= 1] int(r) = let
-    val (logio1, clk1, fsio1 | @(ret, ca1, u1)) =
+    val (logio1, clk1, fsio1 | @(ret, ca1)) =
         window_create_and_run(logio, clk, fsio | canvas, ca, ui_state_new())
-    val () = ui_state_free(u1)
     val () = canvas_arena_free(ca1)
     val () = env_close(logio1, clk1, fsio1 |)
 in
