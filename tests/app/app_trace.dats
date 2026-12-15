@@ -37,8 +37,7 @@ extern fun apptrace_plan(
     act: int,
     x: float,
     y: float,
-    btn: int,
-    pan: int,
+    gesture: int,
     pressure: float,
     now: double,
     follow: int
@@ -88,6 +87,8 @@ fn kind_of(k: int): XevKind =
         XevButtonRelease()
     else if k = 7 then
         XevMotion()
+    else if k = 9 then
+        XevFocusOut()
     else
         XevOther()
 
@@ -103,6 +104,7 @@ fn kind_is_configure(k: XevKind): bool =
     | XevMotion() => false
     | XevOther() => false
     | XevOutOfRange() => false
+    | XevFocusOut() => false
 
 fn held_of(h: int): HeldButton =
     if h = 1 then
@@ -132,7 +134,7 @@ fn client_of(c: int): ClientMsg =
     else
         ClientOtherMsg()
 
-fn act_code(a: CanvasAct): int =
+fn act_code{p:bool}(a: CanvasAct(p)): int =
     case+ a of
     | CanvasIdle() => 0
     | CanvasDown() => 1
@@ -141,6 +143,13 @@ fn act_code(a: CanvasAct): int =
     | CanvasUndo() => 4
     | CanvasRedo() => 5
     | CanvasTick() => 6
+
+fn gesture_code{g:int}(g: Gesture(g)): int =
+    case+ g of
+    | GestureNone() => 0
+    | GesturePan() => 1
+    | GesturePaint() => 2
+    | GestureErase() => 3
 
 fn follow_code(f: Follow): int =
     case+ f of
@@ -175,7 +184,7 @@ fn trace_model(m: &AppModel): void =
         m.win_h,
         quit_code(m.phase),
         space_code(m.space_key),
-        mouse_btn_code(m.current_mouse_btn)
+        mouse_btn_code(m.held.btn)
     )
 
 // --- Kutu ---
@@ -255,9 +264,8 @@ implement apptest_event(b, kind, x, y, button, held, key, key_time, client, now,
         act_code(c.act),
         c.x,
         c.y,
-        c.btn,
-        c.pan,
-        c.pressure,
+        gesture_code(c.gesture),
+        nzf_val(c.pressure),
         c.now,
         follow_code(p.follow)
     )
@@ -444,7 +452,7 @@ extern fun apptest_tick(b: !AppBox, now: double): void = "ext#apptest_tick"
 implement apptest_tick(b, now) = let
     val+ @APPBOX(t) = b
     val c = app_tick_plan(t.model, now)
-    val () = apptrace_plan(act_code(c.act), c.x, c.y, c.btn, c.pan, c.pressure, c.now, 0)
+    val () = apptrace_plan(act_code(c.act), c.x, c.y, gesture_code(c.gesture), nzf_val(c.pressure), c.now, 0)
     prval () = fold@(b)
 in
     ()

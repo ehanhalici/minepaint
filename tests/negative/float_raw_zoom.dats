@@ -5,6 +5,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 staload "sys/screen_px.sats"
+staload "sys/nzfloat.sats"
 staload "canvas/view_pure.sats"
 
-fn bad(): StrokeInput = stroke_input(10.0f, 10.0f, 0.5f, 0.0f, 0.0f, 0.0f)
+fn bad(): StrokeInput = stroke_input(10.0f, 10.0f, unitf_clamp(0.5f), 0.0f, 0.0f, 0.0f)

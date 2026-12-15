@@ -194,6 +194,8 @@ in
     dev_put(st, d, x)
 end
 
+// Yeniden taramada yuvanin son basinc ornegi KORUNUR (S12): XI_DeviceChanged (kalem/silgi slave gecisi) vurus ortasinda
+// gelebilir; ornegi 0.8'e sifirlamak, maskesinde basinc olmayan sonraki olayda basinci 0.8'e ziplatirdi.
 fn xi2_clear_device(st: &Xi2Rec, d: DIx, cause: ScanCause):<!wrt> void = let
     val old = dev_get(st, d)
 in
@@ -205,7 +207,7 @@ in
             pressure_axis = ~1,
             pressure_min = 0.0,
             pressure_max = 1.0,
-            last_pressure = 0.8
+            last_pressure = old.last_pressure
         }
     )
 end
@@ -670,27 +672,11 @@ in
 end
 
 // --- Ham Olay İşleme ---
-// Gozlenen ham degerle eksen araligini genislet (bazi suruculer bildirdigi araligin disina cikar).
-fn xi2_track_range(st: &Xi2Rec, did: DIx, raw_val: double):<!wrt> void = let
-    var x: XI2DevInfo = dev_get(st, did)
-    (* clamp: kirpma degil, aralik genisletme: eksen sinirlari gozlenen ham degeri kapsayacak kadar acilir (eski davranis) *)
-    val () =
-        if raw_val > x.pressure_max then
-            x.pressure_max := raw_val
-        else
-            ()
-    (* clamp: kirpma degil, aralik genisletme (alt sinir) *)
-    val () =
-        if raw_val < x.pressure_min then
-            x.pressure_min := raw_val
-        else
-            ()
-in
-    dev_put(st, did, x)
-end
-
+// Eksen araligi KURAL (S12): aygitin bildirdigi [min, max] (taramada okunur, axis_max_of) olay orneklerinden DEGISMEZ.
+// Bildirilen araligin disindaki ham ornek (bazi suruculer asar; tek bir sahte ornek de olabilir) normalizasyonda 0 ya
+// da 1'e doyar (pressure_normalize kirpmasi); araligi kalici genisletmez. Eskiden tek bir sahte ust deger (or. 2 kat max)
+// sonraki tum basinclari kalici olarak yariya indiriyordu.
 fn xi2_axis_present(st: &Xi2Rec, did: DIx, raw_val: double):<!wrt> float = let
-    val () = xi2_track_range(st, did, raw_val)
     var x: XI2DevInfo = dev_get(st, did)
     val p = pressure_normalize(raw_val, x.pressure_min, x.pressure_max)
     val () = x.last_pressure := g0float2float_float_double(p)

@@ -10,6 +10,21 @@ staload "draw_engine/brush_view.sats"
 staload "draw_engine/setting_id.sats"
 staload "sys/screen_px.sats"
 staload "canvas/canvas_id.sats"
+staload "canvas/view_pure.sats"
+staload "sys/nzfloat.sats"
+
+// Isaretci jesti: pencere (window/step_pure.dats) tus basildiginda BIR kez secer (pan: bosluk basili ya da orta tus;
+// silgi: sag tus ya da kalemin silgi ucu; boya: diger gercek tus) ve o tus birakilana dek degistirmeden tasir. Canvas
+// tus numarasi ya da pan bayragi gormez: basma/hareket/birakma yalniz gercek bir jestle (indeks >= 1) cagrilabilir;
+// GestureNone (indeks 0) yalniz pencerenin "jest yok" durumudur ve cv_* sinirina tipte gecemez
+// (tests/negative/canvas_down_no_gesture.dats). Kurucular argumansizdir (kutusuz; olay basina tahsis yok).
+datatype Gesture(int) =
+    | GestureNone(0)
+    | GesturePan(1)
+    | GesturePaint(2)
+    | GestureErase(3)
+
+typedef CanvasGesture = [g:int | g >= 1] Gesture(g)
 
 // n canvas'li arenada gecerli tutamac (c < n).
 typedef CanvasIn(n:int) = [c:nat | c < n] CanvasId(c)
@@ -23,8 +38,8 @@ absvtype CanvasArena(n:int,nb:int) = ptr
 fun canvas_arena_new{nb:pos}(ba: BrushArena(nb)):<!wrt> CanvasArena(0, nb) = "ext#canvas_arena_new"
 fun canvas_arena_free{n,nb:int}(ca: CanvasArena(n, nb)):<!wrt> void = "ext#canvas_arena_free"
 
-// Girdi tamsayilari (pencere boyutu, imlec konumu, fare dugmesi) burada X olayindaki haliyle alinir ve canvas'ta BIR
-// kez aralik tipine ayristirilir (sys/screen_px.sats ScreenExtent / ScreenPos, canvas/view_pure.sats ButtonCode);
+// Girdi tamsayilari (pencere boyutu, imlec konumu) burada X olayindaki haliyle alinir ve canvas'ta BIR
+// kez aralik tipine ayristirilir (sys/screen_px.sats ScreenExtent / ScreenPos);
 // tekerlek adimi [-1, 1] (sys/screen_px.sats WheelStep). Aralik disi deger olayi islemez ve cv_take_input_reject ile
 // raporlanir.
 fun cv_render{n,nb:int}(
@@ -53,13 +68,14 @@ fun cv_on_wheel{n,nb:int}(
     dy: int,
     ca: !CanvasArena(n, nb)
 ):<!wrt> void = "ext#cv_on_wheel"
+// Isaretci olaylari: jest (CanvasGesture: pan, boya ya da silgi) pencerenin basmada sectigi ve
+// birakmaya dek tuttugu degerdir; tus numarasi ya da pan bayragi yoktur. Basinc UnitF (pencerenin girdi durumundan).
 fun cv_on_mouse_down{n,nb:int}(
     gio: !GL_IO | c: CanvasIn(n),
     mx: float,
     my: float,
-    btn: int,
-    is_pan: int,
-    pressure: float,
+    g: CanvasGesture,
+    pressure: UnitF,
     now: double,
     ca: !CanvasArena(n, nb)
 ):<!exn,!ref,!wrt> void = "ext#cv_on_mouse_down"
@@ -67,9 +83,8 @@ fun cv_on_mouse_move{n,nb:int}(
     gio: !GL_IO | c: CanvasIn(n),
     mx: float,
     my: float,
-    btn: int,
-    is_pan: int,
-    pressure: float,
+    g: CanvasGesture,
+    pressure: UnitF,
     now: double,
     ca: !CanvasArena(n, nb)
 ):<!exn,!ref,!wrt> void = "ext#cv_on_mouse_move"
@@ -87,8 +102,7 @@ fun cv_on_mouse_up{n,nb:int}(
     gio: !GL_IO | c: CanvasIn(n),
     mx: float,
     my: float,
-    btn: int,
-    is_pan: int,
+    g: CanvasGesture,
     now: double,
     ca: !CanvasArena(n, nb)
 ):<!exn,!ref,!wrt> void = "ext#cv_on_mouse_up"

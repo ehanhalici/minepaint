@@ -10,6 +10,7 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
 | SSCANF | Donus -1 ya da 0..k (k = bicimdeki donusum); yalniz ilk n cikti yazilir; k <= 4, bicim <= 31 bayt | `p3.session_*` |
 | X-BUTTON | `xbutton.button` CARD8 (<= 255) | `x11.event_readers` |
 | X-ATOM | ClientMessage `data.l[0]` CARD32 ([0, 2^32-1]) | `x11.event_readers` |
+| X-FOCUS | Pencere maskesinde `FocusChangeMask` varken X sunucusu odak kaybinda `FocusOut` (yalniz `type` okunur) gonderir; odak kaybindan sonra gelmeyen ButtonRelease/KeyRelease yerine o olay bosluk ve basili tuslari birakir (Xlib/X11 protokolu; ozel C mantigi yok) | `x11.event_readers` (`XK_FOCUSOUT` turu), `window/step_pure.dats` `on_focus_out` (tests/app) |
 | X-KEYSYM | `XLookupKeysym` yalniz sonuc dondurur, olayi degistirmez | `x11.event_readers` |
 | X-VALUATOR | `mask` `mask_len` bayt; `values`/`raw_values` NULL ya da popcount(maske) double | `x11.xi2_raw` |
 | X-WINDOW | Xlib/GLX pencere kurulum islevleri belgelenmis sozlesmeleriyle (`x11_window.c` modelleri) | `x11.event_adapters` |

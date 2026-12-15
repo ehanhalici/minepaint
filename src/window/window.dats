@@ -45,10 +45,11 @@ assume WIN_IO(k:int) = win_eff(k)
 
 macdef XC_CROSSHAIR = $extval(uint, "XC_crosshair")
 
+// FocusChangeMask: odak kaybi (FocusOut) bosluk ve basili tuslari birakir (window/step_pure.dats on_focus_out; S3).
 fn event_mask():<> lint =
     $extval(
         lint,
-        "(ExposureMask | KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | StructureNotifyMask)"
+        "(ExposureMask | KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | StructureNotifyMask | FocusChangeMask)"
     )
 
 // Bilgi tasimayan Xlib donusleri (x11/x_io.sats XlibRet): beklenen deger devam, baska deger tipli sonuc; kabuk tek

@@ -22,9 +22,13 @@ void *canvas_arena_new(void *ba);
 void canvas_arena_free(void *ca);
 int canvas_create(int brush, void *ca);
 void cv_render(int raw, int w, int h, void *ca);
-void cv_on_mouse_down(int raw, float mx, float my, int btn, int is_pan, float pressure, double now, void *ca);
-void cv_on_mouse_move(int raw, float mx, float my, int btn, int is_pan, float pressure, double now, void *ca);
-void cv_on_mouse_up(int raw, float mx, float my, int btn, int is_pan, double now, void *ca);
+void cv_on_mouse_down(int raw, float mx, float my, void *g, float pressure, double now, void *ca);
+void cv_on_mouse_move(int raw, float mx, float my, void *g, float pressure, double now, void *ca);
+void cv_on_mouse_up(int raw, float mx, float my, void *g, double now, void *ca);
+/* canvas/canvas.sats Gesture: argumansiz kurucu = (void *)etiket (bildirim sirasi). */
+#define G_PAN ((void *)1)
+#define G_PAINT ((void *)2)
+#define G_ERASE ((void *)3)
 void cv_set_brush_setting(int raw, int id, float v, void *ca);
 void limit_report_frame(void *ca);
 
@@ -89,14 +93,14 @@ int main(void) {
   cv_set_brush_setting(raw, S_DABS_BASIC, 0.0f, ca);
   cv_set_brush_setting(raw, S_DABS_SECOND, 0.0f, ca);
   cv_set_brush_setting(raw, S_DABS_ACTUAL, 1e6f, ca);
-  cv_on_mouse_down(raw, 100.0f, 100.0f, 1, 0, 0.5f, now, ca);
+  cv_on_mouse_down(raw, 100.0f, 100.0f, G_PAINT, 0.5f, now, ca);
   t0 = gl_record_translates;
   now += 0.005;
-  cv_on_mouse_move(raw, 100.5f, 100.0f, 1, 0, 0.5f, now, ca);
+  cv_on_mouse_move(raw, 100.5f, 100.0f, G_PAINT, 0.5f, now, ca);
   now += 0.005;
-  cv_on_mouse_move(raw, 101.0f, 100.0f, 1, 0, 0.5f, now, ca);
+  cv_on_mouse_move(raw, 101.0f, 100.0f, G_PAINT, 0.5f, now, ca);
   now += 0.005;
-  cv_on_mouse_move(raw, 101.5f, 100.0f, 1, 0, 0.5f, now, ca); /* tek dev hareket: tavan */
+  cv_on_mouse_move(raw, 101.5f, 100.0f, G_PAINT, 0.5f, now, ca); /* tek dev hareket: tavan */
   d = gl_record_translates - t0;
   check(d == MAX_DABS_PER_MOTION, "dev hareket tam MAX_DABS_PER_MOTION dab cizdi", d);
   frame(ca);
@@ -109,9 +113,9 @@ int main(void) {
   cv_set_brush_setting(raw, S_RADIUS_LOG, 2.0f, ca);
   for (b = 1; b <= 10; b++) {
     now += 0.005;
-    cv_on_mouse_move(raw, 102.0f + 6.0f * (float)b, 100.0f + 2.0f * (float)b, 1, 0, 0.5f, now, ca);
+    cv_on_mouse_move(raw, 102.0f + 6.0f * (float)b, 100.0f + 2.0f * (float)b, G_PAINT, 0.5f, now, ca);
   }
-  cv_on_mouse_up(raw, 170.0f, 120.0f, 1, 0, now, ca);
+  cv_on_mouse_up(raw, 170.0f, 120.0f, G_PAINT, now, ca);
   frame(ca);
   check(g_lines == 0, "normal boyamada kare raporu bos", g_lines);
 
@@ -124,12 +128,12 @@ int main(void) {
   cv_set_brush_setting(raw, S_SLOW_TRACKING, 0.0f, ca);
   cv_set_brush_setting(raw, S_SLOW_PER_DAB, 0.0f, ca);
   now += 1.0;
-  cv_on_mouse_down(raw, -60000.0f, 0.0f, 1, 0, 0.5f, now, ca);
+  cv_on_mouse_down(raw, -60000.0f, 0.0f, G_PAINT, 0.5f, now, ca);
   for (b = 0; b < 24; b++) {
     now += 0.005;
-    cv_on_mouse_move(raw, (b % 2) ? -60000.0f : 60000.0f, 40.0f * (float)b, 1, 0, 0.5f, now, ca);
+    cv_on_mouse_move(raw, (b % 2) ? -60000.0f : 60000.0f, 40.0f * (float)b, G_PAINT, 0.5f, now, ca);
   }
-  cv_on_mouse_up(raw, -60000.0f, 40.0f * 23.0f, 1, 0, now, ca);
+  cv_on_mouse_up(raw, -60000.0f, 40.0f * 23.0f, G_PAINT, now, ca);
   frame(ca);
   check(g_lines == 1 && g_hist_lines == 1,
         "gecmis havuzunu asan vurus: kare raporu history_overflow satirini TAM bir kez yazdi", g_hist_lines);

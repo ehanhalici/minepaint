@@ -54,22 +54,23 @@ static int g_mute; /* dock_checks: iz ciktisina yazilmaz */
 #define OUT(...) (g_mute ? (void)0 : (void)(g_lines++, printf(__VA_ARGS__)))
 
 /* --- Kodlar (app_trace.dats ile ayni) --- */
-enum { K_CONFIGURE, K_CLIENT, K_KEYPRESS, K_KEYRELEASE, K_GENERIC, K_BPRESS, K_BRELEASE, K_MOTION, K_OTHER };
+enum { K_CONFIGURE, K_CLIENT, K_KEYPRESS, K_KEYRELEASE, K_GENERIC, K_BPRESS, K_BRELEASE, K_MOTION, K_OTHER, K_FOCUSOUT };
 enum { H_NONE, H_LEFT, H_MIDDLE, H_RIGHT };
 enum { KEY_ESCAPE, KEY_SPACE, KEY_OTHER, KEY_UNDO, KEY_REDO };
 enum { C_WMDELETE, C_OTHER };
 static const char *ACT[] = {"idle", "down", "move", "up", "undo", "redo", "tick"};
 static const char *FOLLOW[] = {"none", "xi2", "peek_space", "reject_input"};
+static const char *GESTURE[] = {"none", "pan", "paint", "erase"};
 static const char *SLOT[] = {"unknown", "ignored", "mouse", "stylus", "eraser"};
 static const char *ROUTE[] = {"rescan", "stylus", "eraser", "drop"};
 
 /* --- ATS'in cagirdigi yazicilar --- */
-void apptrace_plan(int act, float x, float y, int btn, int pan, float pressure, double now, int follow) {
+void apptrace_plan(int act, float x, float y, int gesture, float pressure, double now, int follow) {
   if (act == 0)
     OUT("  plan canvas=idle follow=%s\n", FOLLOW[follow]);
   else
-    OUT("  plan canvas=%s x=%.9g y=%.9g btn=%d pan=%d pressure=%.9g now=%.9g follow=%s\n", ACT[act], (double)x,
-        (double)y, btn, pan, (double)pressure, now, FOLLOW[follow]);
+    OUT("  plan canvas=%s x=%.9g y=%.9g gesture=%s pressure=%.9g now=%.9g follow=%s\n", ACT[act], (double)x,
+        (double)y, GESTURE[gesture], (double)pressure, now, FOLLOW[follow]);
 }
 void apptrace_model(int win_w, int win_h, int quit, int space, int cur_btn) {
   OUT("  model win=%dx%d phase=%s space=%s btn=%d\n", win_w, win_h, quit ? "quit" : "running", space ? "down" : "up",
@@ -545,7 +546,7 @@ int main(void) {
   apptest_tick(g_b, g_now);
   OUT("saat geri gider: bekleme esigi saglanmaz, tik yok\n");
   apptest_tick(g_b, g_now - 0.5);
-  OUT("pan (bosluk basili) hareketi: kare bayragini kurar, zaman cifti yenilenmez\n");
+  OUT("vurus ortasinda bosluk: jest degismez (vurus), hareket vurus hareketidir ve zaman ciftini yeniler\n");
   g_now += 0.040;
   key(K_KEYPRESS, KEY_SPACE, 3000);
   motion(150, 170, H_LEFT);
@@ -584,6 +585,81 @@ int main(void) {
   g_now += 0.040;
   apptest_tick(g_b, g_now);
   release(1150, 100, 1);
+  frame();
+  apptest_free(g_b);
+  g_b = NULL;
+
+  /* Jest basmada sabit (S1, S2, S3; SONA eklenir: onceki cikti bu ciktinin bayt bayt on ekidir). Jest (pan / boya /
+     silgi) gercek tus (1, 2, 3) basildiginda bir kez secilir ve o tus birakilana ya da odak kaybina dek degismez. */
+  section("jest basmada sabit: bosluk, ikinci tus, tuvale gitmeyen tuslar, odak kaybi");
+  g_b = apptest_new();
+  ev("configure", K_CONFIGURE, 1200, 700, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  OUT("vurus ortasinda bosluk: hareket vurus olarak kalir (kamera ziplamaz), birakma vurusu bitirir\n");
+  g_now += 0.01;
+  press(500, 500, 1);
+  key(K_KEYPRESS, KEY_SPACE, 4000);
+  g_now += 0.01;
+  motion(501, 500, H_LEFT);
+  g_now += 0.01;
+  release(501, 500, 1);
+  OUT("bosluk hala basili: SONRAKI basma pan, bosluk pan ortasinda birakilsa da pan surer\n");
+  g_now += 0.01;
+  press(520, 500, 1);
+  g_now += 0.01;
+  motion(530, 505, H_LEFT);
+  key(K_KEYRELEASE, KEY_SPACE, 4100);
+  apptest_peek(g_b, 4100, 0, 0, KEY_OTHER, 0);
+  g_now += 0.01;
+  motion(540, 510, H_LEFT);
+  g_now += 0.01;
+  release(540, 510, 1);
+  OUT("vurus ortasinda ikinci tus (sag, orta): yok sayilir; yalniz jesti baslatan tusun birakmasi bitirir\n");
+  g_now += 0.01;
+  press(600, 300, 1);
+  press(600, 300, 3);
+  press(600, 300, 2);
+  g_now += 0.01;
+  motion(610, 300, H_LEFT);
+  release(610, 300, 3);
+  release(610, 300, 2);
+  g_now += 0.01;
+  release(612, 300, 1);
+  OUT("tuvale gitmeyen tuslar: basparmak 8/9 surukleme ve yatay tekerlek 6/7 vurus baslatmaz\n");
+  g_now += 0.01;
+  press(300, 300, 8);
+  g_now += 0.01;
+  motion(340, 320, H_NONE);
+  release(340, 320, 8);
+  press(300, 300, 9);
+  release(300, 300, 9);
+  press(300, 300, 6);
+  release(300, 300, 6);
+  press(300, 300, 7);
+  release(300, 300, 7);
+  press(300, 300, 0);
+  release(300, 300, 0);
+  OUT("odak kaybi vurus ortasinda: vurus son konumunda ve son zamaninda biter, bosluk kalkar; gec gelen birakma yok sayilir\n");
+  g_now += 0.01;
+  press(700, 400, 3);
+  key(K_KEYPRESS, KEY_SPACE, 4200);
+  key(K_KEYPRESS, KEY_UNDO, 4210);
+  g_now += 0.01;
+  motion(710, 405, H_RIGHT);
+  g_now += 0.05;
+  ev("focus_out", K_FOCUSOUT, 0, 0, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  apptest_tick(g_b, g_now);
+  g_now += 0.01;
+  release(720, 410, 3);
+  key(K_KEYPRESS, KEY_UNDO, 4220);
+  OUT("odak kaybi jest yokken: yalniz bosluk kalkar\n");
+  key(K_KEYPRESS, KEY_SPACE, 4300);
+  ev("focus_out", K_FOCUSOUT, 0, 0, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  OUT("odak kaybi pan ortasinda: pan biter\n");
+  press(720, 410, 2);
+  g_now += 0.01;
+  motion(730, 420, H_MIDDLE);
+  ev("focus_out", K_FOCUSOUT, 0, 0, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  release(730, 420, 2);
   frame();
   apptest_free(g_b);
   g_b = NULL;

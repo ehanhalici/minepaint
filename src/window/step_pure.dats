@@ -44,8 +44,9 @@ implement app_model_init() =
         sidebar_w = 250,
         phase = PhaseRunning(),
         space_key = KeyUp(),
-        current_mouse_btn = BtnNone(),
-        hold_on = false,
+        held = @{gesture = GestureNone(), btn = BtnNone()},
+        held_x = 0.0f,
+        held_y = 0.0f,
         hold_xtime = 0.0,
         hold_clock = 0.0,
         hold_moved = false
@@ -78,12 +79,37 @@ fn key_is_down(k: KeyState):<> bool =
     | KeyDown() => true
     | KeyUp() => false
 
-// Pan modu: orta tus veya basili bosluk (canvas siniri int bayrak ister).
-fn pan_flag_of(btn: MouseBtn, space: KeyState):<> int =
-    if btn_is_middle(btn) || key_is_down(space) then
-        1
+// Jest secimi: basmada BIR kez (S1). Bosluk basili ya da orta tus pan; sag tus ya da kalemin silgi ucu silgi; diger boya.
+implement gesture_of(btn, tip, space) =
+    if key_is_down(space) then
+        GesturePan()
     else
-        0
+        case+ btn of
+        | BtnMiddle() => GesturePan()
+        | BtnRight() => GestureErase()
+        | BtnLeft() => (
+            case+ tip of
+            | TipEraser() => GestureErase()
+            | TipNib() => GesturePaint()
+        )
+
+// Jest suruyor mu (tipte: true kolunda indeks >= 1).
+fn gesture_live{g:int}(g: Gesture(g)):<> bool(g >= 1) =
+    case+ g of
+    | GestureNone() => false
+    | GesturePan() => true
+    | GesturePaint() => true
+    | GestureErase() => true
+
+// Vurus jesti mi (boya/silgi; bekleme tiki yalniz vurusta).
+fn gesture_stroke{g:int}(g: Gesture(g)):<> bool =
+    case+ g of
+    | GestureNone() => false
+    | GesturePan() => false
+    | GesturePaint() => true
+    | GestureErase() => true
+
+fn held_none():<> HeldGesture = @{gesture = GestureNone(), btn = BtnNone()}
 
 // --- HiDPI olcegi (fiziksel -> mantiksal) ---
 // v * 4 / q: her q icin sabit bolen (cozucu sabit bolmenin araligini cikarir; degisken bolende cikaramaz). Kol k
@@ -181,8 +207,11 @@ in
     if d < ~SCREEN_PX_MAX then ~SCREEN_PX_MAX else if d > SCREEN_PX_MAX then SCREEN_PX_MAX else d
 end
 
+// Isaretci disi eylemlerde basinc alani okunmaz: 0 (UnitF).
+fn no_pressure():<> UnitF = unitf_clamp(0.0f)
+
 fn canvas_idle(now: double):<> CanvasCmd =
-    @{act = CanvasIdle(), x = 0.0f, y = 0.0f, btn = 0, pan = 0, pressure = 0.0f, now = now}
+    @{act = CanvasIdle(), x = 0.0f, y = 0.0f, gesture = GestureNone(), pressure = no_pressure(), now = now}
 
 fn plan_of(c: CanvasCmd, f: Follow, ev: XInput):<> EventPlan =
     @{canvas = c, follow = f, key_time = ev.key_time, now = ev.now}
@@ -198,12 +227,12 @@ fn on_client_message(m: &AppModel, c: ClientMsg):<!wrt> void =
     | ClientWmDelete() => m.phase := PhaseQuit()
     | ClientOtherMsg() => ()
 
-// Geri al / ileri al: fare ya da kalem tusu basiliyken (vurus suruyor) yok sayilir.
-fn undo_cmd(m: &AppModel, act: CanvasAct, now: double):<> CanvasCmd =
-    if btn_is_none(m.current_mouse_btn) then
-        @{act = act, x = 0.0f, y = 0.0f, btn = 0, pan = 0, pressure = 0.0f, now = now}
-    else
+// Geri al / ileri al: tuvalde jest surerken (fare ya da kalem tusu basili) yok sayilir.
+fn undo_cmd(m: &AppModel, act: CanvasAct(false), now: double):<> CanvasCmd =
+    if gesture_live(m.held.gesture) then
         canvas_idle(now)
+    else
+        @{act = act, x = 0.0f, y = 0.0f, gesture = GestureNone(), pressure = no_pressure(), now = now}
 
 fn on_key_press(m: &AppModel, key: KeyName, now: double, u: &UiState):<!wrt> CanvasCmd =
     case+ key of
@@ -275,35 +304,11 @@ fn on_wheel{n,nb:int}(
     else
         cv_on_wheel(canvas, canvas_local(m, u, bx), by, dy, ca)
 
-// X tekerlegi 4/5 numarali tus olarak bildirir: tekerlek adimi ile siradan tus ayri yollardan gider.
-datatype WheelOrButton =
-    | WheelStep
-    | PlainButton
-
-fn wheel_or_button(btn: MouseBtn):<> WheelOrButton =
-    case+ btn of
-    | BtnWheelUp() => WheelStep()
-    | BtnWheelDown() => WheelStep()
-    | BtnNone() => PlainButton()
-    | BtnLeft() => PlainButton()
-    | BtnMiddle() => PlainButton()
-    | BtnRight() => PlainButton()
-
-// Tekerlek yonu: ~1 yukari, 1 asagi; tekerlek olmayan tus 0 (o yol on_wheel'e hic gelmez).
-fn wheel_direction(btn: MouseBtn):<> [d:int | d >= ~1; d <= 1] int(d) =
-    case+ btn of
-    | BtnWheelUp() => ~1
-    | BtnWheelDown() => 1
-    | BtnNone() => 0
-    | BtnLeft() => 0
-    | BtnMiddle() => 0
-    | BtnRight() => 0
-
 // --- Tus basma ---
 fn press_in_sidebar{n,nb:int}(
     m: &AppModel,
     canvas: CanvasIn(n),
-    btn: MouseBtn,
+    btn: CanvasButton,
     bx: ScreenPos,
     by: ScreenPos,
     ca: !CanvasArena(n, nb),
@@ -328,9 +333,10 @@ fn floating_toggle_clicked(
     else
         widgets_try_click_floating_toggle(ui_pos(u, bx), ui_pos(u, by), ui_extent(u, m.win_w), now, u) > 0
 
+// Tuvalde basma: jest burada BIR kez secilir ve modele yazilir (birakmaya dek degismez).
 fn press_on_canvas(
     m: &AppModel,
-    btn: MouseBtn,
+    btn: CanvasButton,
     bx: ScreenPos,
     by: ScreenPos,
     now: double,
@@ -340,21 +346,26 @@ fn press_on_canvas(
 ):<!wrt> CanvasCmd =
     if floating_toggle_clicked(m, bx, by, now, u) then
         canvas_idle(now)
-    else
+    else let
+        val g = gesture_of(btn, input_stylus_tip(now, inp), m.space_key)
+        val () = m.held := @{gesture = g, btn = btn}
+    in
         @{
             act = CanvasDown(),
             x = i2f(canvas_local(m, u, bx)),
             y = i2f(by),
-            btn = mouse_btn_code(btn),
-            pan = pan_flag_of(btn, m.space_key),
+            gesture = g,
             pressure = input_get_pressure(now, inp),
             now = xtime
         }
+    end
 
+// Gercek tus basmasi: jest surerken yok sayilir (S1: bosluk ya da ikinci tus suren jesti degistirmez); ayar dugmesi
+// (yalniz sol), kenar cubugu ya da tuval.
 fn press_routed{n,nb:int}(
     m: &AppModel,
     canvas: CanvasIn(n),
-    btn: MouseBtn,
+    btn: CanvasButton,
     bx: ScreenPos,
     by: ScreenPos,
     now: double,
@@ -362,10 +373,10 @@ fn press_routed{n,nb:int}(
     ca: !CanvasArena(n, nb),
     inp: !InputState,
     u: &UiState
-):<!wrt> CanvasCmd = let
-    val () = m.current_mouse_btn := btn
-in
-    if btn_is_left(btn) && (widgets_try_click_gear(gear_local_x(m, u, bx), ui_pos(u, by), gear_rel_x(u), u) > 0) then
+):<!wrt> CanvasCmd =
+    if gesture_live(m.held.gesture) then
+        canvas_idle(now)
+    else if btn_is_left(btn) && (widgets_try_click_gear(gear_local_x(m, u, bx), ui_pos(u, by), gear_rel_x(u), u) > 0) then
         canvas_idle(now)
     else if in_sidebar(m, bx, u) then (
         press_in_sidebar(m, canvas, btn, bx, by, ca, u);
@@ -374,7 +385,6 @@ in
         widgets_hex_cancel(u);
         press_on_canvas(m, btn, bx, by, now, xtime, inp, u)
     )
-end
 
 // Ayarlar penceresi aciksa pencere modaldir: sol tus pencereye gider, tekerlek ve diger tuslar yok sayilir
 // (kanvas ve dock bu kare olay almaz).
@@ -384,7 +394,8 @@ fn settings_modal_press(m: &AppModel, btn: MouseBtn, ev: XInput, u: &UiState):<!
     else
         ()
 
-// Ham tus kalem ucuna gore eslenir (silgi ucu sol -> sag), sonra tekerlek ya da basma olarak yonlendirilir.
+// Ham X tusu: tekerlek adimi (4 yukari, 5 asagi), gercek tus (1, 2, 3) ya da yok sayilan numara (BtnNone: 0, 6..255;
+// S2: yatay tekerlek ve basparmak tuslari tuvale gitmez). Kalemin silgi ucu jest seciminde (gesture_of) okunur.
 fn on_button_press{n,nb:int}(
     m: &AppModel,
     ev: XInput,
@@ -394,49 +405,51 @@ fn on_button_press{n,nb:int}(
     u: &UiState
 ):<!wrt> CanvasCmd = let
     val now = ev.now
-    val btn = input_remap_button(
-        mouse_btn_of_code(ev.button),
-        m.current_mouse_btn,
-        input_stylus_tip(now, inp)
-    )
+    val btn = mouse_btn_of_code(ev.button)
 in
     if widgets_settings_open(u) then (
         settings_modal_press(m, btn, ev, u);
         canvas_idle(now)
     ) else
-        case+ wheel_or_button(btn) of
-        | WheelStep() =>
-            (on_wheel(m, canvas, ev.x, ev.y, wheel_direction(btn), ca, u); canvas_idle(now))
-        | PlainButton() => press_routed(m, canvas, btn, ev.x, ev.y, now, ev.xtime, ca, inp, u)
+        case+ btn of
+        | BtnWheelUp() => (on_wheel(m, canvas, ev.x, ev.y, ~1, ca, u); canvas_idle(now))
+        | BtnWheelDown() => (on_wheel(m, canvas, ev.x, ev.y, 1, ca, u); canvas_idle(now))
+        | BtnNone() => canvas_idle(now)
+        | BtnLeft() => press_routed(m, canvas, btn, ev.x, ev.y, now, ev.xtime, ca, inp, u)
+        | BtnMiddle() => press_routed(m, canvas, btn, ev.x, ev.y, now, ev.xtime, ca, inp, u)
+        | BtnRight() => press_routed(m, canvas, btn, ev.x, ev.y, now, ev.xtime, ca, inp, u)
 end
 
 // --- Tus birakma ---
-fn release_stroke_or_drag{n,nb:int}(
+// Tutulan jest onu baslatan tus birakilinca biter (pan ya da vurus sonu; S1: bosluk durumu okunmaz, vurus her zaman
+// canvas_finish_stroke'a ulasir). Baska tusun birakilmasi yok sayilir.
+fn release_gesture(m: &AppModel, raw: MouseBtn, x: float, y: float, xtime: double, now: double):<!wrt> CanvasCmd = let
+    val h = m.held
+in
+    if gesture_live(h.gesture) then
+        if mouse_btn_code(raw) = mouse_btn_code(h.btn) then (
+            m.held := held_none();
+            @{act = CanvasUp(), x = x, y = y, gesture = h.gesture, pressure = no_pressure(), now = xtime}
+        ) else
+            canvas_idle(now)
+    else
+        canvas_idle(now)
+end
+
+// Arayuz suruklemesi (kaydirici) her gercek tus birakmasiyla biter; degilse tutulan jest.
+fn release_plain{n,nb:int}(
     m: &AppModel,
     ev: XInput,
-    raw_btn: MouseBtn,
+    raw: MouseBtn,
     canvas: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
-):<!wrt> CanvasCmd = let
-    val cur_btn = m.current_mouse_btn
-in
+):<!wrt> CanvasCmd =
     if widgets_is_dragging(u) > 0 then (
         widgets_on_mouse_up(canvas, ca, u);
         canvas_idle(ev.now)
-    ) else if input_should_release_stroke(raw_btn, cur_btn) then
-        @{
-            act = CanvasUp(),
-            x = i2f(canvas_local(m, u, ev.x)),
-            y = i2f(ev.y),
-            btn = mouse_btn_code(cur_btn),
-            pan = pan_flag_of(cur_btn, m.space_key),
-            pressure = 0.0f,
-            now = ev.xtime
-        }
-    else
-        canvas_idle(ev.now)
-end
+    ) else
+        release_gesture(m, raw, i2f(canvas_local(m, u, ev.x)), i2f(ev.y), ev.xtime, ev.now)
 
 fn on_button_release{n,nb:int}(
     m: &AppModel,
@@ -445,16 +458,15 @@ fn on_button_release{n,nb:int}(
     ca: !CanvasArena(n, nb),
     u: &UiState
 ):<!wrt> CanvasCmd = let
-    val raw_btn = mouse_btn_of_code(ev.button)
+    val raw = mouse_btn_of_code(ev.button)
 in
-    case+ wheel_or_button(raw_btn) of
-    | WheelStep() => canvas_idle(ev.now)
-    | PlainButton() => let
-            val cmd = release_stroke_or_drag(m, ev, raw_btn, canvas, ca, u)
-            val () = m.current_mouse_btn := input_release_next_button(raw_btn, m.current_mouse_btn)
-        in
-            cmd
-        end
+    case+ raw of
+    | BtnWheelUp() => canvas_idle(ev.now)
+    | BtnWheelDown() => canvas_idle(ev.now)
+    | BtnNone() => canvas_idle(ev.now)
+    | BtnLeft() => release_plain(m, ev, raw, canvas, ca, u)
+    | BtnMiddle() => release_plain(m, ev, raw, canvas, ca, u)
+    | BtnRight() => release_plain(m, ev, raw, canvas, ca, u)
 end
 
 // --- Fare hareketi ---
@@ -471,23 +483,21 @@ fn motion_drag_widget{n,nb:int}(
     else
         widgets_on_mouse_move(sidebar_local_x(m, u, mx), ui_pos(u, my), canvas, ca, u)
 
+// Hareket yalniz tutulan jestle canvas'a gider (jest basmada sabit; bosluk ve basili tus maskesi okunmaz).
 fn motion_on_canvas(m: &AppModel, u: &UiState, ev: XInput, inp: !InputState):<> CanvasCmd = let
-    val now = ev.now
-    val btn = input_motion_button(ev.held, m.current_mouse_btn)
-    val eff_btn = input_remap_button(btn, btn, input_stylus_tip(now, inp))
+    val h = m.held
 in
-    if btn_is_none(btn) then
-        canvas_idle(now)
-    else
+    if gesture_live(h.gesture) then
         @{
             act = CanvasMove(),
             x = i2f(canvas_local(m, u, ev.x)),
             y = i2f(ev.y),
-            btn = mouse_btn_code(eff_btn),
-            pan = pan_flag_of(btn, m.space_key),
-            pressure = input_get_pressure(now, inp),
+            gesture = h.gesture,
+            pressure = input_get_pressure(ev.now, inp),
             now = ev.xtime
         }
+    else
+        canvas_idle(ev.now)
 end
 
 fn on_motion{n,nb:int}(
@@ -511,34 +521,56 @@ in
 end
 
 // --- Bekleme tiki durumu ---
-// Plan bir vurus (boya/silgi) komutu mu: pan degil ve orta tus degil (canvas/view_pure.dats route_down ile ayni karar).
-fn is_stroke_cmd(c: CanvasCmd):<> bool = (c.pan = 0) && not(btn_is_middle(mouse_btn_of_code(c.btn)))
-
-// Planlanan canvas komutu bekleme tiki durumuna islenir: basma vurus baslatir ya da bitirir, hareket kare bayragini kurar
-// ve (vurus hareketiyse) zaman ciftini yeniler, birakma vurusu bitirir. `now` olayin okundugu saat.
+// Planlanan canvas komutu bekleme tiki durumuna islenir: basma ve hareket kare bayragini kurar, jestin son konumunu
+// (odak kaybi icin) ve vurus jestinde zaman ciftini yeniler. `now` olayin okundugu saat.
 fn track_hold(m: &AppModel, c: CanvasCmd, now: double):<!wrt> void =
     case+ c.act of
     | CanvasDown() =>
         (
-            m.hold_on := is_stroke_cmd(c);
+            m.held_x := c.x;
+            m.held_y := c.y;
             m.hold_xtime := c.now;
             m.hold_clock := now;
             m.hold_moved := true
         )
     | CanvasMove() => (
             m.hold_moved := true;
-            if m.hold_on && is_stroke_cmd(c) then
+            m.held_x := c.x;
+            m.held_y := c.y;
+            if gesture_stroke(c.gesture) then
                 (m.hold_xtime := c.now; m.hold_clock := now)
             else
                 ()
         )
-    | CanvasUp() => m.hold_on := false
+    | CanvasUp() => ()
     | CanvasIdle() => ()
     | CanvasUndo() => ()
     | CanvasRedo() => ()
     | CanvasTick() => ()
 
 fn tracked(m: &AppModel, p: EventPlan):<!wrt> EventPlan = (track_hold(m, p.canvas, p.now); p)
+
+// --- Odak kaybi (S3) ---
+// Pencere klavye odagini kaybedince (Alt+Tab, pencere yoneticisi kisayolu) bosluk ve basili tuslar kalkmis sayilir:
+// bosluk birakilir, arayuz suruklemesi biter ve tutulan jest son konumunda ve son vurus zamaninda bitirilir (vurus
+// canvas_finish_stroke'a ulasir, gecmis kaydi islenir). Kayip ButtonRelease/KeyRelease sonradan gelirse yok sayilir.
+fn on_focus_out{n,nb:int}(
+    m: &AppModel,
+    now: double,
+    canvas: CanvasIn(n),
+    ca: !CanvasArena(n, nb),
+    u: &UiState
+):<!wrt> CanvasCmd = let
+    val () = m.space_key := KeyUp()
+    val () = if widgets_is_dragging(u) > 0 then widgets_on_mouse_up(canvas, ca, u) else ()
+    val h = m.held
+in
+    if gesture_live(h.gesture) then (
+        m.held := held_none();
+        @{act = CanvasUp(), x = m.held_x, y = m.held_y, gesture = h.gesture, pressure = no_pressure(), now = m.hold_xtime}
+    ) else
+        canvas_idle(now)
+end
 
 // --- Olay dagitimi ---
 fn dispatch_event{n,nb:int}(
@@ -560,6 +592,7 @@ fn dispatch_event{n,nb:int}(
     | XevMotion() => plan_of(on_motion(m, ev, canvas, ca, inp, u), FollowNone(), ev)
     | XevOther() => plan_idle(ev)
     | XevOutOfRange() => plan_of(canvas_idle(ev.now), FollowRejectInput(), ev)
+    | XevFocusOut() => plan_of(on_focus_out(m, ev.now, canvas, ca, u), FollowNone(), ev)
 
 implement app_on_event(m, r, canvas, ca, inp, u) =
     tracked(m, dispatch_event(m, r.body, canvas, ca, inp, u))
@@ -582,7 +615,7 @@ fn hold_idle_long_enough(m: &AppModel, now: double):<> bool =
     (now - m.hold_clock) >= HOLD_TICK_AFTER
 
 implement app_tick_plan(m, now) = let
-    val due = m.hold_on && not(m.hold_moved) && hold_idle_long_enough(m, now)
+    val due = gesture_stroke(m.held.gesture) && not(m.hold_moved) && hold_idle_long_enough(m, now)
     val () = m.hold_moved := false
 in
     if due then
@@ -590,9 +623,8 @@ in
             act = CanvasTick(),
             x = 0.0f,
             y = 0.0f,
-            btn = 0,
-            pan = 0,
-            pressure = 0.0f,
+            gesture = GestureNone(),
+            pressure = no_pressure(),
             now = tick_time(m, now)
         }
     else

@@ -314,8 +314,8 @@ fn canvas_start_stroke{n,nb:int}(
     gio: !GL_IO | h: CIx,
     mx: float,
     my: float,
-    btn: ButtonCode,
-    pressure: float,
+    mode: DrawMode,
+    pressure: UnitF,
     now: double,
     cs: &CanvasRec(n, nb)
 ):<!exn,!ref,!wrt> void = let
@@ -340,37 +340,42 @@ fn canvas_start_stroke{n,nb:int}(
     )
 in
     cput(h, @{
-        brush = s.brush, mode = mode_of_button(btn), layer_ready = s.layer_ready, cam_x = s.cam_x, cam_y = s.cam_y,
+        brush = s.brush, mode = mode, layer_ready = s.layer_ready, cam_x = s.cam_x, cam_y = s.cam_y,
         zoom = s.zoom, last_mouse_x = s.last_mouse_x, last_mouse_y = s.last_mouse_y, last_time = now,
         win = stroke_window_start(inp)
     }, cs)
 end
 
-// Fare dugmesi cv_* sinirinda BIR kez ButtonCode'a ayristirilir (aralik disi: olay islenmez, tipli ret); pan tusu
-// `pan_key_of(is_pan)` ile PanKey olur.
+// Jest siniflamasi (canvas.sats Gesture): pan mi (true kolunda indeks 1), degilse vurus kipi (boya / silgi).
+fn gesture_is_pan{g:int | g >= 1}(g: Gesture(g)):<> bool(g == 1) =
+    case+ g of
+    | GesturePan() => true
+    | GesturePaint() => false
+    | GestureErase() => false
+
+fn stroke_mode{g:int | g >= 2}(g: Gesture(g)):<> DrawMode =
+    case+ g of
+    | GesturePaint() => DrawPaint()
+    | GestureErase() => DrawErase()
+
+// Jest pencerede basmada secilmistir (canvas/canvas.sats CanvasGesture): pan ya da vurus baslangici (kip jestten).
 fn mouse_down_at{n,nb:int}(
     gio: !GL_IO | h: CIx,
     mx: float,
     my: float,
-    btn: ButtonCode,
-    pan: PanKey,
-    pressure: float,
+    g: CanvasGesture,
+    pressure: UnitF,
     now: double,
     cs: &CanvasRec(n, nb)
 ):<!exn,!ref,!wrt> void =
-    case+ route_down(btn, pan) of
-    | RoutePan() => canvas_start_pan(h, mx, my, cs)
-    | RouteStroke() => canvas_start_stroke(gio | h, mx, my, btn, pressure, now, cs)
-    | RouteIgnore() => ()
+    if gesture_is_pan(g) then
+        canvas_start_pan(h, mx, my, cs)
+    else
+        canvas_start_stroke(gio | h, mx, my, stroke_mode(g), pressure, now, cs)
 
-implement cv_on_mouse_down(gio | h, mx, my, btn, is_pan, pressure, now, ca) = let
+implement cv_on_mouse_down(gio | h, mx, my, g, pressure, now, ca) = let
     val+ @CANVAS_BOX(cs) = ca
-    val @(ok, b) = button_code_try(btn)
-    val r =
-        if ok then
-            mouse_down_at(gio | h, mx, my, b, pan_key_of(is_pan), pressure, now, cs)
-        else
-            note_input_reject(cs)
+    val r = mouse_down_at(gio | h, mx, my, g, pressure, now, cs)
     prval () = fold@(ca)
 in
     r
@@ -444,7 +449,7 @@ fn canvas_drag_stroke{n,nb:int}(
     gio: !GL_IO | h: CIx,
     mx: float,
     my: float,
-    pressure: float,
+    pressure: UnitF,
     now: double,
     cs: &CanvasRec(n, nb)
 ):<!exn,!ref,!wrt> void = let
@@ -484,25 +489,19 @@ fn mouse_move_at{n,nb:int}(
     gio: !GL_IO | h: CIx,
     mx: float,
     my: float,
-    btn: ButtonCode,
-    pan: PanKey,
-    pressure: float,
+    g: CanvasGesture,
+    pressure: UnitF,
     now: double,
     cs: &CanvasRec(n, nb)
 ):<!exn,!ref,!wrt> void =
-    case+ route_move(btn, pan) of
-    | RoutePan() => canvas_drag_pan(h, mx, my, cs)
-    | RouteStroke() => canvas_drag_stroke(gio | h, mx, my, pressure, now, cs)
-    | RouteIgnore() => ()
+    if gesture_is_pan(g) then
+        canvas_drag_pan(h, mx, my, cs)
+    else
+        canvas_drag_stroke(gio | h, mx, my, pressure, now, cs)
 
-implement cv_on_mouse_move(gio | h, mx, my, btn, is_pan, pressure, now, ca) = let
+implement cv_on_mouse_move(gio | h, mx, my, g, pressure, now, ca) = let
     val+ @CANVAS_BOX(cs) = ca
-    val @(ok, b) = button_code_try(btn)
-    val r =
-        if ok then
-            mouse_move_at(gio | h, mx, my, b, pan_key_of(is_pan), pressure, now, cs)
-        else
-            note_input_reject(cs)
+    val r = mouse_move_at(gio | h, mx, my, g, pressure, now, cs)
     prval () = fold@(ca)
 in
     r
@@ -519,7 +518,7 @@ fn canvas_finish_stroke{n,nb:int}(
     cs: &CanvasRec(n, nb)
 ):<!exn,!ref,!wrt> void = let
     val s = cget(h, cs)
-    val up_inp = stroke_input(mx, my, 0.0f, s.cam_x, s.cam_y, s.zoom)
+    val up_inp = stroke_release_input(mx, my, s.cam_x, s.cam_y, s.zoom)
     val () = note_limit(
         stroke_queue_finish{nb}(
             gio | tgt_of{nb}(h, s),
@@ -560,24 +559,18 @@ fn mouse_up_at{n,nb:int}(
     gio: !GL_IO | h: CIx,
     mx: float,
     my: float,
-    btn: ButtonCode,
-    pan: PanKey,
+    g: CanvasGesture,
     now: double,
     cs: &CanvasRec(n, nb)
 ):<!exn,!ref,!wrt> void =
-    case+ route_up(btn, pan) of
-    | RoutePan() => ()
-    | RouteStroke() => canvas_finish_stroke(gio | h, mx, my, now, cs)
-    | RouteIgnore() => ()
+    if gesture_is_pan(g) then
+        ()
+    else
+        canvas_finish_stroke(gio | h, mx, my, now, cs)
 
-implement cv_on_mouse_up(gio | h, mx, my, btn, is_pan, now, ca) = let
+implement cv_on_mouse_up(gio | h, mx, my, g, now, ca) = let
     val+ @CANVAS_BOX(cs) = ca
-    val @(ok, b) = button_code_try(btn)
-    val r =
-        if ok then
-            mouse_up_at(gio | h, mx, my, b, pan_key_of(is_pan), now, cs)
-        else
-            note_input_reject(cs)
+    val r = mouse_up_at(gio | h, mx, my, g, now, cs)
     prval () = fold@(ca)
 in
     r

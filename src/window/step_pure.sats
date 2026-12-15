@@ -11,6 +11,7 @@ staload "window/input.sats"
 staload "canvas/canvas.sats"
 staload "ui/ui.sats"
 staload "sys/screen_px.sats"
+staload "sys/nzfloat.sats"
 
 // --- Kabugun cozdugu X olayi (sinirda bir kez; ham XEvent alani buraya gelmez) ---
 datatype XevKind =
@@ -24,6 +25,7 @@ datatype XevKind =
     | XevMotion
     | XevOther
     | XevOutOfRange
+    | XevFocusOut
 
 // Keysym sinirda bir kez ad'a cozulur.
 datatype KeyName =
@@ -40,7 +42,8 @@ datatype ClientMsg =
 
 // Cozulmus olay. Alanlarin anlami ture gore: ConfigureNotify w/h = yeni pencere genislik/yukseklik; tus ve hareket
 // olaylari x/y = pencere koordinati; button = ham X tus numarasi (ButtonPress/Release); held = hareketteki basili
-// tus maskesi (MotionNotify); key/key_time = KeyPress/KeyRelease; client = ClientMessage verisi. now = olay okundugu andaki saat (CLOCK_IO, kabukta okunur; kare zamanlamasi, arayuz animasyonu ve kalem zaman asimi icin).
+// tus maskesi (MotionNotify; saf adim okumaz: hareketin jesti basmada sabitlenir); key/key_time = KeyPress/KeyRelease;
+// client = ClientMessage verisi; FocusOut (odak kaybi) alan tasimaz. now = olay okundugu andaki saat (CLOCK_IO, kabukta okunur; kare zamanlamasi, arayuz animasyonu ve kalem zaman asimi icin).
 // xtime = X sunucusunun olay zamani (saniye; ButtonPress/ButtonRelease/MotionNotify'un `time` alani, milisaniye / 1000, sinirda BIR kez
 // cozulur; baska turde 0.0). Vurus zamani YALNIZ bundan gelir: kuyrukta birikmis hareket olaylari okuma anindan degil olusma
 // anindan zamanlanir. Sunucu zamani CARD32 oldugundan ~49.7 gunde sarar: sarmada ya da geri giden zamanda vurus ici gecen sure
@@ -92,17 +95,28 @@ datatype KeyState =
     | KeyUp
     | KeyDown
 
+// Tutulan jest (S1): tuvalde gercek bir tusla (CanvasButton) basildiginda jest BIR kez secilir (pan: bosluk basili ya da
+// orta tus; silgi: sag tus ya da kalemin silgi ucu; boya: diger) ve onu baslatan tus birakilana (ya da odak kaybina) dek
+// degismez: bosluk tusu yalniz SONRAKI basmayi etkiler, jest surerken baska tus basmasi yok sayilir. Jest yokken tus
+// indeksi 0'dir (BtnNone); jest varken tus tuvale gecebilen gercek tustur (tipte).
+typedef HeldGesture = [g,b:int | (g == 0 && b == 0) || (g >= 1 && 1 <= b && b <= 3)] @{
+    gesture = Gesture(g),
+    btn = XButton(b)
+}
+
 typedef AppModel = @{
     win_w = ScreenExtent,
     win_h = ScreenExtent,
     sidebar_w = ScreenExtent,
     phase = AppPhase,
     space_key = KeyState,
-    current_mouse_btn = MouseBtn,
-    // Bekleme tiki durumu (app_tick_plan): tutulan vurus (boya/silgi; pan degil) var mi, son hareketin X olay zamani ve o olay
-    // okundugundaki saat (iki ayri zaman tabani: vurus zamani X'ten, kare zamanlamasi saatten; tik zamani bu cifttan
-    // hesaplanir), bu karede canvas'a hareket/basma gitti mi (tik yalniz hareketsiz karede).
-    hold_on = bool,
+    held = HeldGesture,
+    // Jestin canvas'a giden son konumu (tuval yerel; Down/Move): odak kaybinda jest bu noktada bitirilir.
+    held_x = float,
+    held_y = float,
+    // Bekleme tiki durumu (app_tick_plan): son hareketin X olay zamani ve o olay okundugundaki saat (iki ayri zaman
+    // tabani: vurus zamani X'ten, kare zamanlamasi saatten; tik zamani bu cifttan hesaplanir), bu karede canvas'a
+    // hareket/basma gitti mi (tik yalniz hareketsiz karede). Tik yalniz vurus jestinde (boya/silgi) olur.
     hold_xtime = double,
     hold_clock = double,
     hold_moved = bool
@@ -127,24 +141,28 @@ typedef DrainPlan = [n:nat | n <= MAX_EVENTS_PER_FRAME] @{
 fun app_drain_plan(r: Reply(nk_pending, PendingCount)):<> DrainPlan = "ext#app_drain_plan"
 
 // --- Olay ---
-// Canvas'a GL ile cizen eylem (kabuk GL_IO ile yapar): koordinatlar float pencere koordinati, btn X tus numarasi,
-// pan 0/1, pressure kalem basinci, now = CanvasDown/CanvasMove/CanvasUp'ta X olay zamani (XInput.xtime), digerlerinde saat. CanvasTick (bekleme tiki, yalniz app_tick_plan uretir): now = vurus zaman tabaninda (X olay zamani tabani) tik zamani, diger alanlar okunmaz. CanvasIdle, CanvasUndo ve CanvasRedo iken diger alanlar okunmaz.
-datatype CanvasAct =
-    | CanvasIdle
-    | CanvasDown
-    | CanvasMove
-    | CanvasUp
-    | CanvasUndo
-    | CanvasRedo
-    | CanvasTick
+// Canvas'a GL ile cizen eylem (kabuk GL_IO ile yapar): koordinatlar float tuval yerel konumu, gesture tutulan jest,
+// pressure etkin basinc (UnitF; window/input.sats input_get_pressure), now = CanvasDown/CanvasMove/CanvasUp'ta X olay
+// zamani (XInput.xtime), digerlerinde saat. CanvasTick (bekleme tiki, yalniz app_tick_plan uretir): now = vurus zaman
+// tabaninda (X olay zamani tabani) tik zamani, diger alanlar okunmaz. CanvasIdle, CanvasUndo ve CanvasRedo iken diger
+// alanlar okunmaz. Eylemin statik indeksi "isaretci eylemi mi"dir: Down/Move/Up yalniz gercek bir jestle (indeks >= 1)
+// kurulabilir, digerleri GestureNone tasir (tipte; ham tus numarasi ya da pan bayragi yoktur:
+// tests/negative/canvas_cmd_raw_pan.dats).
+datatype CanvasAct(bool) =
+    | CanvasIdle(false)
+    | CanvasDown(true)
+    | CanvasMove(true)
+    | CanvasUp(true)
+    | CanvasUndo(false)
+    | CanvasRedo(false)
+    | CanvasTick(false)
 
-typedef CanvasCmd = @{
-    act = CanvasAct,
+typedef CanvasCmd = [p:bool][g:int | p == false || g >= 1] @{
+    act = CanvasAct(p),
     x = float,
     y = float,
-    btn = int,
-    pan = int,
-    pressure = float,
+    gesture = Gesture(g),
+    pressure = UnitF,
     now = double
 }
 
@@ -231,6 +249,10 @@ fun app_frame_plan(
 // now = hold_xtime + (now - hold_clock) (son hareketin X zamani + o andan beri gecen saat suresi; en az hold_xtime), degilse
 // CanvasIdle. Kare bayragini (hold_moved) sifirlar. Vurus yok / pan iken hep CanvasIdle.
 fun app_tick_plan(m: &AppModel, now: double):<!wrt> CanvasCmd = "ext#app_tick_plan"
+
+// Jest secimi (S1, S2): yalniz gercek tus (CanvasButton; BtnNone/tekerlek tipte giremez). Bosluk basili ya da orta tus pan,
+// sag tus ya da silgi ucu silgi, diger boya.
+fun gesture_of(btn: CanvasButton, tip: StylusTip, space: KeyState):<> CanvasGesture = "ext#app_gesture_of"
 
 fun app_continues(m: &AppModel):<> bool = "ext#app_continues"
 

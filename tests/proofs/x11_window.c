@@ -44,7 +44,7 @@ Window XCreateWindow(Display *d, Window p, int x, int y, unsigned int w, unsigne
            "XCreateWindow: swa alanlari okunabilir");
   MP_CHECK(swa->colormap == g_cmap, "XCreateWindow: swa.colormap = XCreateColormap sonucu");
   MP_CHECK(swa->event_mask == (ExposureMask | KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask |
-                               PointerMotionMask | StructureNotifyMask),
+                               PointerMotionMask | StructureNotifyMask | FocusChangeMask),
            "XCreateWindow: swa.event_mask beklenen olay maskesi");
   g_created = nondet_ulong();
   return g_created;

@@ -410,8 +410,8 @@ static int press_p(int dev, double p) {
   return raw_event(XI_RawButtonPress, dev, 1, M_XYP, 3, v);
 }
 
-/* (e11)'den sonra aygit 8'in izlenen araligi [-100, 131070]: normalize p veren ham deger. */
-#define D8(p) ((p) * 131170.0 - 100.0)
+/* Aygit 8 icin normalize p veren ham deger: bildirilen aralik [0, 65535] (aralik olaylarla genislemez, S12). */
+#define D8(p) ((p) * 65535.0)
 
 static float P(void) { return input_get_pressure(g_now, g_inp); }
 static int TIP(void) { return (int)(intptr_t)input_stylus_tip(g_now, g_inp); }
@@ -539,16 +539,16 @@ int main(void) {
   motion_p(8, 65535.0);
   check(feq(P(), 1.0f), "(e6) kalem max: p=%.6f", P());
   motion_p(8, 131070.0);
-  check(feq(P(), 1.0f), "(e7) aralik ustu 131070: p=%.6f (1.0) ve max 131070'e genisledi", P());
+  check(feq(P(), 1.0f), "(e7) aralik ustu 131070: p=%.6f (1.0'a doyar; aralik genislemez, S12)", P());
   motion_p(8, 32767.5);
-  check(feq(P(), 0.25f), "(e8) genisleyen aralik izlendi: 32767.5/131070 -> p=%.6f (0.25)", P());
+  check(feq(P(), 0.5f), "(e8) aralik disi ornekten sonra bildirilen aralik [0, 65535] gecerli: 32767.5 -> p=%.6f (0.5)", P());
   raw_event(XI_RawMotion, 8, 1, M_XY, 2, (const double[]){ 1.0, 2.0 });
-  check(feq(P(), 0.25f), "(e9) maskede basinc yok: son deger korundu (p=%.6f)", P());
+  check(feq(P(), 0.5f), "(e9) maskede basinc yok: son deger korundu (p=%.6f)", P());
   motion_p(8, -100.0);
-  check(feq(P(), 0.01f), "(e10) aralik alti -100: min -100'e genisledi, norm 0 -> 0.01 (p=%.6f)", P());
+  check(feq(P(), 0.01f), "(e10) aralik alti -100: norm 0'a doyar -> 0.01 (p=%.6f); aralik genislemez", P());
   motion_p(8, 65485.0);
-  check(feq(P(), (65485.0 + 100.0) / (131070.0 + 100.0)),
-        "(e11) [-100, 131070] araliginda 65485 -> p=%.6f (beklenen %.6f)", P(), (65485.0 + 100.0) / 131170.0);
+  check(feq(P(), 65485.0 / 65535.0),
+        "(e11) [0, 65535] araliginda 65485 -> p=%.6f (beklenen %.6f)", P(), 65485.0 / 65535.0);
   {
     /* deger 0 ama raw_values > 0: axis_value ham degere duser (xi2_axis.dats axis_value). */
     memset(&g_raw, 0, sizeof g_raw);
@@ -561,7 +561,7 @@ int main(void) {
     ev.xcookie.type = GenericEvent; ev.xcookie.extension = OPCODE; ev.xcookie.evtype = XI_RawMotion;
     g_now += 0.01;
     xi2_process_raw_event(g_dpy, &ev, g_now, g_xs, g_inp);
-    check(feq(P(), (65485.0 + 100.0) / 131170.0),
+    check(feq(P(), 65485.0 / 65535.0),
           "(e12) values[2]=0, raw_values[2]=65485: ham degere dusuldu (p=%.6f)", P());
   }
   /* silgi (id 9, 0..2047) */
@@ -683,6 +683,10 @@ int main(void) {
   check(cnt.query_devices == q0 + 1 && count_lines(log) == 0,
         "(t5) XI_DeviceChanged: tek tarama (sorgu +%d), 0 satir; ardindan kimlik 50 olaylari yeniden tarama tetiklemedi "
         "(isaret DeviceChanged'de korunur)", cnt.query_devices - q0);
+  raw_event(XI_RawMotion, 8, 1, M_XY, 2, (const double[]){ 1.0, 2.0 });
+  check(feq(P(), 0.75f),
+        "(t5b) XI_DeviceChanged taramasindan sonra maskesinde basinc olmayan kalem olayi: yuvanin son ornegi korundu "
+        "(p=%.6f; tarama ornegi 0.8'e sifirlamaz, S12)", P());
   {
     /* Gercek aygit degisimi: 50 kimlikli kalem eklendi (XI_HierarchyChanged). */
     static DevSpec plus50[NMAIN + 1];

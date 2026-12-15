@@ -37,9 +37,13 @@ void cv_undo(int raw, void *ca);
 void cv_redo(int raw, void *ca);
 void cv_render(int raw, int w, int h, void *ca);
 void cv_on_wheel(int raw, int mx, int my, int dy, void *ca);
-void cv_on_mouse_down(int raw, float mx, float my, int btn, int is_pan, float pressure, double now, void *ca);
-void cv_on_mouse_move(int raw, float mx, float my, int btn, int is_pan, float pressure, double now, void *ca);
-void cv_on_mouse_up(int raw, float mx, float my, int btn, int is_pan, double now, void *ca);
+void cv_on_mouse_down(int raw, float mx, float my, void *g, float pressure, double now, void *ca);
+void cv_on_mouse_move(int raw, float mx, float my, void *g, float pressure, double now, void *ca);
+void cv_on_mouse_up(int raw, float mx, float my, void *g, double now, void *ca);
+/* canvas/canvas.sats Gesture: argumansiz kurucu = (void *)etiket (bildirim sirasi). */
+#define G_PAN ((void *)1)
+#define G_PAINT ((void *)2)
+#define G_ERASE ((void *)3)
 void cv_stroke_tick(int raw, double now, void *ca);
 typedef struct {
   int dab_limit; /* ATS bool = int */
@@ -71,17 +75,26 @@ static void render(int w, int h) {
   printf("# render %d %d\n", w, h);
   cv_render(g_raw, w, h, g_ca);
 }
+/* Senaryo (tus, pan bayragi, ham basinc) olarak yazilir; canvas siniri jest ve UnitF basinc alir (canvas/canvas.sats
+ * CanvasGesture). Esleme pencerenin (window/step_pure.dats) yaptigi ve canvas'in eski yonlendirmesiyle (route_down/move/up)
+ * ayni: pan bayragi ya da orta tus (2) pan; basma/birakmada 3 silgi, diger boya; harekette 1/3 vurus (kip basmada
+ * secilmistir), baska tus yok sayilir (canvas'a gitmez). Basinc: pencerenin girdi durumu gibi sensor degeri > 0 degilse
+ * (0, negatif, NaN) fare basinci 0.8 (eski canvas nobetcisi `basinc > 0 degilse 0.8` ile ayni sonuc). Isaret satirlari
+ * (`# down ...`) senaryonun ham degerlerini yazar (altin iz degismez). */
+static void *gesture_press(int btn, int pan) { return (pan > 0 || btn == 2) ? G_PAN : (btn == 3 ? G_ERASE : G_PAINT); }
+static float unit_pressure(float p) { return p > 0.0f ? p : 0.8f; }
 static void down(float x, float y, int btn, int pan, float p) {
   printf("# down %a %a %d %d %a %a\n", x, y, btn, pan, p, g_now);
-  cv_on_mouse_down(g_raw, x, y, btn, pan, p, g_now, g_ca);
+  cv_on_mouse_down(g_raw, x, y, gesture_press(btn, pan), unit_pressure(p), g_now, g_ca);
 }
 static void move(float x, float y, int btn, int pan, float p) {
   printf("# move %a %a %d %d %a %a\n", x, y, btn, pan, p, g_now);
-  cv_on_mouse_move(g_raw, x, y, btn, pan, p, g_now, g_ca);
+  if (pan > 0 || btn == 2) cv_on_mouse_move(g_raw, x, y, G_PAN, unit_pressure(p), g_now, g_ca);
+  else if (btn == 1 || btn == 3) cv_on_mouse_move(g_raw, x, y, G_PAINT, unit_pressure(p), g_now, g_ca);
 }
 static void up(float x, float y, int btn, int pan) {
   printf("# up %a %a %d %d\n", x, y, btn, pan);
-  cv_on_mouse_up(g_raw, x, y, btn, pan, g_now, g_ca);
+  cv_on_mouse_up(g_raw, x, y, gesture_press(btn, pan), g_now, g_ca);
 }
 static void wheel(int x, int y, int dy) {
   printf("# wheel %d %d %d\n", x, y, dy);

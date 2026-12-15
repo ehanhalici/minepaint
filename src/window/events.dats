@@ -43,6 +43,7 @@ macdef ButtonPress = $extval(int, "ButtonPress")
 macdef ButtonRelease = $extval(int, "ButtonRelease")
 macdef MotionNotify = $extval(int, "MotionNotify")
 macdef GenericEvent = $extval(int, "GenericEvent")
+macdef FocusOut = $extval(int, "FocusOut")
 macdef XK_Escape = $extval(ulint, "XK_Escape")
 macdef XK_space = $extval(ulint, "XK_space")
 macdef XK_z = $extval(ulint, "XK_z")
@@ -72,6 +73,8 @@ fn xev_kind_of(t: int):<> XevKind =
         XevButtonRelease()
     else if t = MotionNotify then
         XevMotion()
+    else if t = FocusOut then
+        XevFocusOut()
     else
         XevOther()
 
@@ -223,6 +226,7 @@ fn decode_xevent(ev: &XEvent, wm: ulint, now: double):<!exn,!ref,!wrt> XInput = 
             )
         | XevOther() => ()
         | XevOutOfRange() => ()
+        | XevFocusOut() => ()
 in
     r
 end
@@ -251,6 +255,7 @@ fn decode_peek(ev: &XEvent):<!exn,!ref,!wrt> PeekInfo =
     | XevMotion() => peek_other()
     | XevOther() => peek_other()
     | XevOutOfRange() => peek_other()
+    | XevFocusOut() => peek_other()
 
 // --- Yanit ureticiler (her biri kendi etki kanitiyla; yanitin tur indeksi isteginkiyle aynidir) ---
 fn perform_pending(xio: !X_IO | app: !MpApp):<!exn,!ref,!wrt> Reply(nk_pending, PendingCount) =
@@ -345,9 +350,9 @@ fn perform_canvas{n,nb:int}(
 ):<!exn,!ref,!wrt> void =
     case+ c.act of
     | CanvasIdle() => ()
-    | CanvasDown() => cv_on_mouse_down(gio | canvas, c.x, c.y, c.btn, c.pan, c.pressure, c.now, ca)
-    | CanvasMove() => cv_on_mouse_move(gio | canvas, c.x, c.y, c.btn, c.pan, c.pressure, c.now, ca)
-    | CanvasUp() => cv_on_mouse_up(gio | canvas, c.x, c.y, c.btn, c.pan, c.now, ca)
+    | CanvasDown() => cv_on_mouse_down(gio | canvas, c.x, c.y, c.gesture, c.pressure, c.now, ca)
+    | CanvasMove() => cv_on_mouse_move(gio | canvas, c.x, c.y, c.gesture, c.pressure, c.now, ca)
+    | CanvasUp() => cv_on_mouse_up(gio | canvas, c.x, c.y, c.gesture, c.now, ca)
     | CanvasUndo() => cv_undo(gio | canvas, ca)
     | CanvasRedo() => cv_redo(gio | canvas, ca)
     | CanvasTick() => cv_stroke_tick(gio | canvas, c.now, ca)

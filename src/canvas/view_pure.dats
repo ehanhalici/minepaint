@@ -6,7 +6,6 @@
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
 #include "sys/narrow.hats"
-#include "sys/airlock.hats"
 staload "sys/screen_px.sats"
 staload "canvas/surface_target.sats"
 staload "canvas/tile_pure.sats"
@@ -20,15 +19,6 @@ fn f_add(a: float, b: float):<> float = g0float_add_float(a, b)
 fn f_sub(a: float, b: float):<> float = g0float_sub_float(a, b)
 
 fn f_mul(a: float, b: float):<> float = g0float_mul_float(a, b)
-
-implement button_code_try(btn) = let
-    val k = airlock_int(btn)
-in
-    if (k >= 0) * (k <= BUTTON_CODE_MAX) then
-        @(true, k)
-    else
-        @(false, 0)
-end
 
 implement canvas_ortho_extent(w, h) = @(g0int2float_int_double(w), g0int2float_int_double(h))
 
@@ -78,30 +68,15 @@ implement stroke_input(mx, my, pressure, cam_x, cam_y, zoom) =
     @{
         wx = nzf_div(f_sub(mx, cam_x), zoom),
         wy = nzf_div(f_sub(my, cam_y), zoom),
-        // basincsiz aygit (fare) 0 bildirir: varsayilan kalem basinci
-        pressure = if pressure > 0.0f then pressure else 0.8f
+        pressure = nzf_val(pressure)
+    }
+
+implement stroke_release_input(mx, my, cam_x, cam_y, zoom) =
+    @{
+        wx = nzf_div(f_sub(mx, cam_x), zoom),
+        wy = nzf_div(f_sub(my, cam_y), zoom),
+        pressure = 0.0f
     }
 
 implement stroke_elapsed(now, start) = now - start
 
-implement mode_of_button(btn) = if btn = 3 then DrawErase() else DrawPaint()
-
-implement pan_key_of(is_pan) = if is_pan > 0 then PanHeld() else PanFree()
-
-implement route_down(btn, pan) =
-    case+ pan of
-    | PanHeld() => RoutePan()
-    | PanFree() => if btn = 2 then RoutePan() else RouteStroke()
-
-implement route_move(btn, pan) =
-    case+ pan of
-    | PanHeld() => RoutePan()
-    | PanFree() =>
-        if btn = 2 then
-            RoutePan()
-        else if btn = 1 || btn = 3 then
-            RouteStroke()
-        else
-            RouteIgnore()
-
-implement route_up(btn, pan) = route_down(btn, pan)
