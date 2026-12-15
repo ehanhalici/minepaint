@@ -262,7 +262,7 @@ fn decode_peek(ev: &XEvent):<!exn,!ref,!wrt> PeekInfo =
 fn perform_pending(xio: !X_IO | app: !MpApp):<!exn,!ref,!wrt> Reply(nk_pending, PendingCount) =
     @{kind = 3, body = app_pending(xio | app)}
 
-// Saat okunamazsa (gettimeofday hata dondurdu: pratikte hic) tipli ret: tek satir loglanir, zaman 0.0 olur.
+// Saat okunamazsa (clock_gettime hata dondurdu: pratikte hic) tipli ret: tek satir loglanir, zaman 0.0 olur.
 fn read_clock(logio: !LOG_IO, clk: !CLOCK_IO |):<!exn,!ref,!wrt> ClockSec = let
     val @(ok, t) = get_time_seconds(clk | )
 in
@@ -271,7 +271,7 @@ in
     else let
         val () = log_error(
             logio |
-            "{\"level\":\"warn\",\"event\":\"clock_read\",\"status\":\"rejected\",\"reason\":\"gettimeofday_failed\",\"fallback\":\"time_zero\"}"
+            "{\"level\":\"warn\",\"event\":\"clock_read\",\"status\":\"rejected\",\"reason\":\"clock_gettime_failed\",\"fallback\":\"time_zero\"}"
         )
     in
         @{clk = 0.0}

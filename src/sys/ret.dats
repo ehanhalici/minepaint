@@ -31,11 +31,11 @@ implement ret_both(a, b) = a && b
 
 implement ret_fits(r, cap) = (r >= 0) && (r < cap)
 
-implement timeval_seconds(sec, usec) = let
+implement timespec_seconds(sec, nsec) = let
     val s = lint2double_round(sec)
-    val u = lint2double_round(usec)
+    val n = lint2double_round(nsec)
 in
-    g0float_add_double(s, dlit_div(u, FL_1000000()))
+    g0float_add_double(s, dlit_div(n, FL_1000000000()))
 end
 
 implement usec_to_sec(usec) = g0uint2int_uint_lint(g1uint_div_uint(usec, 1000000u))

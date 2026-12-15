@@ -1,5 +1,5 @@
 /* tests/fault/x_shim.c
- * LD_PRELOAD hata enjeksiyonu (X/GLX/saat): GERCEK minepaint ikilisinin Xlib, XInput2, GLX, gettimeofday ve nanosleep
+ * LD_PRELOAD hata enjeksiyonu (X/GLX/saat): GERCEK minepaint ikilisinin Xlib, XInput2, GLX, clock_gettime ve nanosleep
  * cagrilarinin secilen N. cagrisina beklenmeyen donus verir ve XNextEvent'in dondurdugu secilen olaylarin alanlarini
  * degistirir (dis veri: aralik disi zaman/atom/buton/konum). Kaynak degisikligi gerektirmez; scripts/fault_tests.sh
  * clang ile derler (fault_shim.c ile ayni kalip). malloc ve bellek islevleri araya ALINMAZ (ASan ile cakisir).
@@ -9,7 +9,7 @@
  *
  * Ortam:
  *   MP_XFAULT="op[:n],..."  op'un uygulama cagrilarinin n. si (varsayilan 1; 0 = hepsi) basarisiz olur:
- *     gettimeofday    -1/EINVAL (tv yazilmaz)          nanosleep       -1/EINTR (uyumaz)
+ *     clock_gettime   -1/EINVAL (ts yazilmaz)          nanosleep       -1/EINTR (uyumaz)
  *     XNextEvent      gercek cagri, donus 1 (beklenen 0) XPeekEvent      donus 0 (beklenen 1; asagiya bakiniz)
  *     XPending        gercek cagri, donus -1           XCloseDisplay   gercek cagri, donus 1 (beklenen 0)
  *     XMapWindow XStoreName XDefineCursor XDestroyWindow XFreeCursor XFree
@@ -50,13 +50,13 @@
 #include <GL/glx.h>
 
 enum {
-  OP_GETTIMEOFDAY, OP_NANOSLEEP, OP_XNEXTEVENT, OP_XPEEKEVENT, OP_XPENDING, OP_XCLOSEDISPLAY, OP_XMAPWINDOW,
+  OP_CLOCK_GETTIME, OP_NANOSLEEP, OP_XNEXTEVENT, OP_XPEEKEVENT, OP_XPENDING, OP_XCLOSEDISPLAY, OP_XMAPWINDOW,
   OP_XSTORENAME, OP_XDEFINECURSOR, OP_XDESTROYWINDOW, OP_XFREECURSOR, OP_XFREE, OP_XSETWMPROTOCOLS,
   OP_XQUERYEXTENSION, OP_XIQUERYVERSION, OP_XISELECTEVENTS, OP_GLXCHOOSEVISUAL, OP_GLXCREATECONTEXT,
   OP_GLXMAKECURRENT, OP_GLXMAKECURRENTNONE, OP_XRESOURCEMANAGERSTRING, OP_N
 };
 static const char *const op_names[OP_N] = {
-  "gettimeofday", "nanosleep", "XNextEvent", "XPeekEvent", "XPending", "XCloseDisplay", "XMapWindow",
+  "clock_gettime", "nanosleep", "XNextEvent", "XPeekEvent", "XPending", "XCloseDisplay", "XMapWindow",
   "XStoreName", "XDefineCursor", "XDestroyWindow", "XFreeCursor", "XFree", "XSetWMProtocols",
   "XQueryExtension", "XIQueryVersion", "XISelectEvents", "glXChooseVisual", "glXCreateContext",
   "glXMakeCurrent", "glXMakeCurrentNone", "XResourceManagerString"
@@ -179,10 +179,10 @@ static int hit(int op, const void *ret) {
 #define RA __builtin_return_address(0)
 
 /* ------------------------------------------------------------------ saat */
-int gettimeofday(struct timeval *restrict tv, void *restrict tz) {
-  REAL(int, gettimeofday, (struct timeval *restrict, void *restrict));
-  if (hit(OP_GETTIMEOFDAY, RA)) { errno = EINVAL; return -1; }
-  return real_gettimeofday(tv, tz);
+int clock_gettime(clockid_t clk, struct timespec *ts) {
+  REAL(int, clock_gettime, (clockid_t, struct timespec *));
+  if (hit(OP_CLOCK_GETTIME, RA)) { errno = EINVAL; return -1; }
+  return real_clock_gettime(clk, ts);
 }
 
 int nanosleep(const struct timespec *req, struct timespec *rem) {

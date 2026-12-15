@@ -1,5 +1,5 @@
 # tests/proofs/proofs.list: ad | kosum | giris | ek birimler | ek CBMC bayraklari | ozellik
-# >>> uretildi: scripts/gen_class_harness.py (ELLE DUZENLEMEYIN; kaynak src/sys/nzfloat.sats sha256 5d71cd0ee228725b, src/sys/fmath.sats sha256 fd5623328eb09ce7)
+# >>> uretildi: scripts/gen_class_harness.py (ELLE DUZENLEMEYIN; kaynak src/sys/nzfloat.sats sha256 992058768849be5f, src/sys/fmath.sats sha256 fd5623328eb09ce7)
 # sinifli float kurucularinin sinif ispatlari: tests/proofs/gen_class_*.c
 cls.posf_lit|gen_class_nzfloat.c|g_posf_lit|src/sys/fmath.dats|| posf_lit(l: FLit(n, d); n > 0, d > 0): NzF(1) [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]
 cls.posf_of_pos|gen_class_nzfloat.c|g_posf_of_pos|src/sys/fmath.dats|| posf_of_pos(n: int(n); n > 0, n <= 16777216): NzF(2) [imzadan uretildi; varsayim yalniz arguman tiplerinin degismezi; varsayilan UB denetimleri (sifira bolme, donusum, tasma) acik]

@@ -382,7 +382,7 @@ def check_tokens(s):
             report("R11", path, n, "X11 bildirimi yalniz x_io.sats", raw)
         if re.search(r"\bfun\s+(fopen|fclose|fgets|fputs|fflush|fileno|fsync|rename|perror|fseek|ftell|rewind|getenv|mkdir)\s*[({]", b) and not path.endswith("sys/fs_io.sats"):
             report("R11", path, n, "dosya/ortam bildirimi yalniz fs_io.sats", raw)
-        if re.search(r"\bfun\s+(gettimeofday|usleep)\s*\(", b) and not path.endswith("sys/libc.dats"):
+        if re.search(r"\bfun\s+(gettimeofday|clock_gettime|usleep)\s*\(", b) and not path.endswith("sys/libc.dats"):
             report("R11", path, n, "zaman bildirimi yalniz libc.dats", raw)
         if path.endswith((".dats", ".hats")) and re.search(r"\b(stderr_ref|stdout_ref|fprint\w*!?|println!?|prerr\w*)\b", b) and not path.endswith("sys/libc.dats"):
             report("R11", path, n, "stderr/stdout yazimi yalniz libc.dats (LOG_IO)", raw)
@@ -1101,7 +1101,7 @@ G06B_RE = re.compile(r"\$extval\b|\$extype_struct\b|\$extype\b|\$extkind\b|\bext
 
 # G06b: $extval/$extype/extern val yalniz bu sinir dosyalarinda (bugunku yerler; liste yalniz kuculur).
 EXT_BOUNDARY = (
-    "src/sys/libc.dats",          # $extype_struct mp_timeval (gettimeofday)
+    "src/sys/libc.dats",          # $extype_struct mp_timespec (clock_gettime, nanosleep), $extval CLOCK_MONOTONIC
     "src/window/window.dats",     # XC_crosshair, CW* maske sabitleri
     "src/window/events.dats",     # X11 olay turu / tus sabitleri
     "src/x11/event.sats",         # $extype_struct XEvent, XSetWindowAttributes, XSizeHints (alanlar B008 ile denetlenir)
@@ -1308,7 +1308,7 @@ BIND_BOUNDARY = (
     "src/sys/nzfloat.dats",     # kanitli kayan bolme ilkelleri: prelude atspre_g0float_div_* (kosul tipte, G03d/T004)
     "src/sys/fmath.dats",       # derleyici yerlesikleri __builtin_sqrt / __builtin_sqrtf (libm portlarinin tek C baglamalari)
     "src/sys/libc.sats",        # libm, sscanf
-    "src/sys/libc.dats",        # heap, zaman (gettimeofday, nanosleep), getenv, stderr
+    "src/sys/libc.dats",        # heap, zaman (clock_gettime, nanosleep), getenv, stderr
     "src/sys/text_io.dats",     # snprintf (arguman turu basina bir baglama)
     "src/sys/fs_io.sats",       # dosya/ortam (FS_IO)
     "src/gl/gl_io.sats",        # GL cagrilari ve sabitleri (GL_IO)

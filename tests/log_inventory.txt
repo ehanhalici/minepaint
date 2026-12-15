@@ -42,7 +42,7 @@ xlib_copy/unexpected_return                  ulasilamaz: clang memcpy'yi yerlesi
 x_next_event/unexpected_return               scripts/fault_tests.sh#x_case x10 "
 x_peek_event/unexpected_return               scripts/fault_tests.sh#x_case x11 "
 x_pending/negative_count                     scripts/fault_tests.sh#x_case x12 "
-clock_read/gettimeofday_failed               scripts/fault_tests.sh#x_case x20 "
+clock_read/clock_gettime_failed              scripts/fault_tests.sh#x_case x20 "
 frame_sleep/interrupted                      scripts/fault_tests.sh#x_case x21 "
 x_event/coord_out_of_range                   scripts/fault_tests.sh#x_case e1 " ; scripts/fault_tests.sh#x_case e2 " ; scripts/fault_tests.sh#x_case e3 " ; scripts/fault_tests.sh#x_case e4 " ; scripts/fault_tests.sh#x_case e5 " ; scripts/fault_tests.sh#x_case e6 " ; scripts/fault_tests.sh#x_case e7 " ; tests/app/golden.txt#"event":"x_event"
 #

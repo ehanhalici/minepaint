@@ -46,6 +46,7 @@ implement flit_val(l) =
     | FL_1000() => 1000.0f
     | FL_1024() => 1024.0f
     | FL_1000000() => 1000000.0f
+    | FL_1000000000() => 1000000000.0f
 
 // Ayni tablonun double literalleri: her kolun metni flit_val kolunun `f` soneksiz halidir (G03f).
 fn flit_dval{n,d:int}(l: FLit(n, d)):<> double =
@@ -76,6 +77,7 @@ fn flit_dval{n,d:int}(l: FLit(n, d)):<> double =
     | FL_1000() => 1000.0
     | FL_1024() => 1024.0
     | FL_1000000() => 1000000.0
+    | FL_1000000000() => 1000000000.0
 
 // Kayan bolmenin kanitli ilkelleri prelude'un `atspre_g0float_div_*` C islevlerine DOGRUDAN baglanir. Bu dosyanin
 // disinda uretilen C'de kayan bolme olmadigini scripts/check_tailcall.py T004 denetler (baglama kapisi yoktur).

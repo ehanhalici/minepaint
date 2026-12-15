@@ -60,7 +60,7 @@ regex kurallarinin AST karsiligi; kimlik ve anlam ayni, kapsam regex'inkine esit
   R8  airlock_*_n / airlock_alloc adlari          R9  gl* bildirimi gl_io.sats, glX* bildirimi glx.sats disinda
   R10 malloc/free/memset/realloc libc.dats disinda
   R11 stderr/stdout yazim adlari libc.dats disinda; X*/mp_x_/c_xi2_ bildirimi x_io.sats, dosya/ortam bildirimi
-      fs_io.sats, gettimeofday/usleep bildirimi libc.dats disinda
+      fs_io.sats, gettimeofday/clock_gettime/usleep bildirimi libc.dats disinda
   R13 odunc gorunum adlari (text_of, dpy_of, ...) R14 yasam dongusu adlari window.dats disinda
   R15 tek P2Tany kolu (.dats/.hats)               R18 EFF_* kurucusu (D2Econ) cr.CAP_SITES disinda; cap_mint/cap_burn/CAP_*
   G05b joker kol: P2Tvar (true/false degil) ya da >=2 degisken/joker alanli demet/kayit/coklu kalip, diger kollar sabit degilse
@@ -426,7 +426,7 @@ TWIN_DECL_RULES = (
      "X11 bildirimi yalniz x_io.sats"),
     ("R11", re.compile(r"fopen|fclose|fgets|fputs|fflush|fileno|fsync|rename|perror|fseek|ftell|rewind|getenv|mkdir"),
      lambda r: not r.endswith("sys/fs_io.sats"), "dosya/ortam bildirimi yalniz fs_io.sats"),
-    ("R11", re.compile(r"gettimeofday|usleep"), lambda r: not r.endswith("sys/libc.dats"), "zaman bildirimi yalniz libc.dats"),
+    ("R11", re.compile(r"gettimeofday|clock_gettime|usleep"), lambda r: not r.endswith("sys/libc.dats"), "zaman bildirimi yalniz libc.dats"),
 )
 TWIN_FUN_DCK = ("DCKfun", "DCKfn", "DCKfnx")
 CON_RULES = (   # D2Econ (jsonize: ignored; ad uyari satirindan): kurucu kurallari

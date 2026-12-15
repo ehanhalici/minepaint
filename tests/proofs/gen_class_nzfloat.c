@@ -1,5 +1,5 @@
 /* tests/proofs/gen_class_nzfloat.c -- URETILDI, ELLE DUZENLEMEYIN.
-   Uretici: scripts/gen_class_harness.py; kaynak src/sys/nzfloat.sats sha256 5d71cd0ee228725be256534be4c6703a9690e3c445d7c8c338bf758e5c9e9cc1.
+   Uretici: scripts/gen_class_harness.py; kaynak src/sys/nzfloat.sats sha256 992058768849be5f5f88db5afdede9e317c9414098faa9fb28337fe929785806.
    Sinifli float donduren her kurucu icin: argumanlar yalniz imzadaki tip degismeziyle (MP_ASSUME_TYPE)
    kisitli belirlenimsiz degerler, sonuc imzadaki donus sinifinin degismezini saglar (MP_CHECK). Ek
    ozellikler elle yazilmis kosumlardadir (nzfloat.c, fmath_exact.c). Yeniden uret:

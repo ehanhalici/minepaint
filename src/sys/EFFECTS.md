@@ -54,7 +54,7 @@ Bir `mac#`/`ext#` C baglamasinin annotasyonu denetlenmez; C govdesi hakkinda bir
   (`snprintf`): `!TextRawAt(l, n)` tamponuna en cok n bayt yazar.
 
 `:<!exn,!ref,!wrt>` (G/C; kanit tutar ya da kanitli bir G/C govdesinin icindedir): `sys/fs_io.sats` `file_open`
-(`fopen`), `c_fgets_raw`, `fputs`, `fflush`, `fileno`, `fsync`, `rename`, `mkdir`; `sys/libc.dats` `c_gettimeofday`,
+(`fopen`), `c_fgets_raw`, `fputs`, `fflush`, `fileno`, `fsync`, `rename`, `mkdir`; `sys/libc.dats` `c_clock_gettime`,
 `c_nanosleep`, `c_getenv`, `c_fclose`, `c_ferror`, `c_unlink`, `c_fprint_string`, `c_fprint_newline`
 (`atspre_fprint_*`, eski `fprintln!(stderr_ref, ..)`'in actigi C).
 
@@ -86,7 +86,7 @@ Karsilastirma (`= != <> < <= > >=`) ve mantik (`&& || andalso orelse`) islecleri
   fonksiyonun KENDI adini cagiran `if i < n then ... self(i + 1)`; sayac ilerletmek karar degil siralamadir.
 - M008s: `src/sys` kabuk dosyalarinda (saf olmayan: `libc.dats`, ...) kanit tutan fonksiyonlar M008'in hesap yasagina da
   tabidir (aritmetik, `g0int_*`/`g0uint_*`/`g0float_*` yardimcilari); zaman/boyut donusumu saf yuze tasinir
-  (`timeval_seconds`, `usec_to_sec`, `usec_to_nsec`).
+  (`timespec_seconds`, `usec_to_sec`, `usec_to_nsec`).
 - `sys/ret.{sats,dats}` (PURE_SYS_FILES, saf): C donus degeri siniflayicilari. `ret_zero`, `ret_nonneg`, `ret_pos`,
   `ret_nonzero`, `ret_eq`, `ret_ne`, `ret_eq_either` (X sabitleri ikinci arguman olarak kabuktan gelir),
   `ret_fits(r, cap)`, `ret_both(a, b)` (iki taraf onceden degerlendirilmistir; kisa devre YOKTUR), `ulint_is_zero`,

@@ -23,8 +23,8 @@ fun ptr_same(a: ptr, b: ptr):<> bool
 fun ret_both(a: bool, b: bool):<> bool
 // mp_format_path sonucu kapasiteye sigdi mi: 0 <= r < cap.
 fun ret_fits(r: int, cap: int):<> bool
-// timeval -> saniye: sec + usec / 1e6.
-fun timeval_seconds(sec: lint, usec: lint):<> double
+// timespec -> saniye: sec + nsec / 1e9.
+fun timespec_seconds(sec: lint, nsec: lint):<> double
 // nanosleep istegi: usec -> (tv_sec, tv_nsec) (isaretsiz bolme/kalan/carpma, ayni C anlami). Bolme ve kalan prelude g1
 // imzasinda kanitlidir (bolen 1e6 > 0); carpma (usec mod 1e6) * 1000 < 1e9 <= UINT_MAX bounded_umul ile kanitlanir.
 fun usec_to_sec{u:nat}(usec: uint(u)):<> lint

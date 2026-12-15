@@ -16,7 +16,7 @@ fun{} int2float_round(i: int):<> float
 // NaN (C double -> float donusumu, tek cvtsd2ss).
 fun{} double2float_round(x: double):<> float
 // lint -> double, YUVARLAR: |x| > 2^53 iken en yakin binary64'e (esitlikte cift); aralik tipte bilinmeyen yer icin
-// (timeval saniye/mikrosaniye: libc'den gelen long).
+// (timespec saniye/nanosaniye: libc'den gelen long).
 fun{} lint2double_round(x: lint):<> double
 
 // --- Tamsayi daraltma (S5) ---

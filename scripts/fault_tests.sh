@@ -35,7 +35,7 @@
 #  (x1..x21) bilgi tasimayan Xlib donusleri (XMapWindow, XStoreName, XSetWMProtocols, XFree: gorsel ve XI2 etiket
 #       atomu, XDefineCursor, XFreeCursor, XDestroyWindow, XCloseDisplay, XNextEvent, XPeekEvent), XPending -1, GLX
 #       baglam birakma False, GLX gorsel/baglam/etkinlestirme basarisizligi (rc=1), XInput2 kurulumu (uzanti yok, surum
-#       < 2.0, XISelectEvents), gettimeofday -1, nanosleep EINTR: her biri beklenen satiri TAM bir kez yazar, stderr'de
+#       < 2.0, XISelectEvents), clock_gettime -1, nanosleep EINTR: her biri beklenen satiri TAM bir kez yazar, stderr'de
 #       baska satir yok, rc beklenen (0 ya da kurulum hatasinda 1), enjeksiyon gercekten uygulama cagrisinda oldu.
 #  (e1..e7) XNextEvent'in dondurdugu olayin dis veri alanlari (window/events.dats decode_*): konum, pencere boyutu, X
 #       zamani (ButtonPress ve MotionNotify), buton numarasi, ClientMessage atomu (2^32 ve -1) aralik disinda ->
@@ -564,7 +564,7 @@ x_case x16 "glXMakeCurrent False (kurulum)" 1 glx_make_current make_current_fail
 x_case x17 "XQueryExtension(XInputExtension) False" 0 xi2_init no_extension input_none XQueryExtension
 x_case x18 "XIQueryVersion 2.2 ve 2.0 BadRequest" 0 xi2_init version_below_2_0 input_none XIQueryVersion:0
 x_case x19 "XISelectEvents BadValue" 0 xi2_init select_events input_none XISelectEvents
-x_case x20 "gettimeofday -1 (5. saat okumasi)" 0 clock_read gettimeofday_failed input_none gettimeofday:5
+x_case x20 "clock_gettime -1 (5. saat okumasi)" 0 clock_read clock_gettime_failed input_none clock_gettime:5
 x_case x21 "nanosleep EINTR (3. kare uykusu)" 0 frame_sleep interrupted input_none nanosleep:3
 
 x_case e1 "MotionNotify x = 70000 (konum araligi disi)" 0 x_event coord_out_of_range input_x_stroke "" motion_x@2=70000

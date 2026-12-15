@@ -709,7 +709,7 @@ HEAD'e göre büyümesi engeller; `VERIFY_ALLOW_GROWTH=1` görünür bir satırl
 | CMake derlemesi (Debug) | `cmake/ATSCompile.cmake`: her birim önce `patsopt -tc`, sonra C üretimi; clang `-Wall -Wextra -Wshadow -pedantic` + `cmake/c_sysflags.txt` (`-mfma`, `-ffp-contract=off`, `-fno-math-errno`, `-DATS_MEMALLOC_LIBC`) | G25, G30 |
 | CMake derlemesi (ASan) | ikinci ikili `-DMINEPAINT_SANITIZERS=ON` (ASan + LeakSanitizer + UBSan), ayrı dizinde ve birinciden sonra | G25 |
 | `scripts/app_smoke.sh` | gerçek ikili başsız X altında (Xvfb + xdotool yoksa atlanır): (a) yazma, (b) yükleme bayt bayt, (c) bozuk oturum retleri ve 4096 satır tavanı, (c3) kalan satır retleri, (c4) boş HOME, (d) yazılamayan dizin, (e) ASan/LSan ikilisiyle sızıntısız çıkış, (f) ekransız açılış ve (f2) onun sızıntısızlığı, (g) kabuğun olay yolları ASan/LSan ile, (h) xwd ile geri al / yinele piksel denetimi (`xorg.xwd` yoksa yalnız (h) atlanır) | davranış testi |
-| `scripts/fault_tests.sh` | gerçek ikili + `LD_PRELOAD` hata enjeksiyonu (55 senaryo): `tests/fault/fault_shim.c` oturum G/Ç'si (`fputs`/`fflush`/`fsync`/`fclose`/`rename`/`mkdir`/`unlink`/`fgets`; eski dosya bayt bayt korunur), `tests/fault/x_shim.c` Xlib/GLX/XI2 beklenmeyen dönüşleri, `gettimeofday`/`nanosleep` hataları, `XNextEvent` olay alanlarını aralık dışına çekme (e0–e7) ve dev hareketle `dab_limit` (d1) | davranış testi |
+| `scripts/fault_tests.sh` | gerçek ikili + `LD_PRELOAD` hata enjeksiyonu (55 senaryo): `tests/fault/fault_shim.c` oturum G/Ç'si (`fputs`/`fflush`/`fsync`/`fclose`/`rename`/`mkdir`/`unlink`/`fgets`; eski dosya bayt bayt korunur), `tests/fault/x_shim.c` Xlib/GLX/XI2 beklenmeyen dönüşleri, `clock_gettime`/`nanosleep` hataları, `XNextEvent` olay alanlarını aralık dışına çekme (e0–e7) ve dev hareketle `dab_limit` (d1) | davranış testi |
 | `scripts/repro_check.sh` | iki temiz Release dizini; strip edilmiş ikililer bayt bayt aynı (aynı makinede; `-march=native`) | araç zinciri |
 
 `verify.sh` dışında: `scripts/gate_mutation.py` (~5 dk) her kapının (`check_rules`, `check_modules`, `check_ast`,
@@ -841,7 +841,7 @@ biçimlendirilmez (kapıların girdisidir).
   kanıtı yoktur. Başka türde tutamaç vermek, tamsayıdan uydurmak, tutamaç aritmetiği ve sayının
   ötesinde tutamaç tip hatasıdır (`handle_*`, `arena_count_forge`, `brush_new_full_arena`,
   `canvas_create_pool_full`).
-- **C yapıları:** `XEvent`, `XIRawEvent`, `XIDeviceInfo`, `XSetWindowAttributes`, `timeval` … `$extype_struct`
+- **C yapıları:** `XEvent`, `XIRawEvent`, `XIDeviceInfo`, `XSetWindowAttributes`, `timespec` … `$extype_struct`
   kayıtlarıdır; her alanın adı, sınıfı ve genişliği C başlığıyla derleme zamanında denetlenir (B008). Xlib'in sahip
   olduğu dizilerin okunması tek yerdedir: `x11/xlib_copy.dats` (`memcpy` uzunluğu hedef tipe statik bağlı; G31,
   B010). Ödünç "görünüm" tipleri (`MpText`, `MpXEvent`, `MpDisplay` …) yoktur (R13).

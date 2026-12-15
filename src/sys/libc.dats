@@ -12,31 +12,28 @@ staload "sys/ret.sats"
 #include "sys/bounded_int.hats"
 
 // Saat ve uyku dogrudan libc'ye baglanir (C yardimcisi yoktur). Yapilar `$extype_struct` ile, ikisi de LP64'te
-// iki `long` alanlidir (time_t, suseconds_t, long). Sonuc int'i ATS'te tuketilir: sifirdan farkli donus tipli ret olur.
-typedef mp_timeval = $extype_struct "struct timeval" of {
-    tv_sec = lint,
-    tv_usec = lint
-}
-
+// iki `long` alanlidir (time_t, long). Sonuc int'i ATS'te tuketilir: sifirdan farkli donus tipli ret olur.
 typedef mp_timespec = $extype_struct "struct timespec" of {
     tv_sec = lint,
     tv_nsec = lint
 }
 
-extern fun c_gettimeofday(tv: &mp_timeval, tz: ptr null):<!exn,!ref,!wrt> int = "mac#gettimeofday"
+extern fun c_clock_gettime(clk: int, ts: &mp_timespec):<!exn,!ref,!wrt> int = "mac#clock_gettime"
 extern fun c_nanosleep(req: &mp_timespec, rem: ptr null):<!exn,!ref,!wrt> int = "mac#nanosleep"
 extern fun c_getenv(name: string):<!exn,!ref,!wrt> Stropt0 = "mac#getenv"
 
-// POSIX gettimeofday basarida 0, hatada -1 doner (Linux: yalniz gecersiz isaretci, burada tv bir yigin degiskenidir ve
-// tz NULL; yani pratikte hic). Hata deger olarak doner: @(false, 0.0); cagiran (window/events.dats) tek satir loglar.
+// Monoton saat (S4): CLOCK_MONOTONIC geri gitmez ve saat ayarindan (NTP, elle) etkilenmez; tum ClockSec kullanimlari
+// suredir (sys/time_units.sats). POSIX clock_gettime basarida 0, hatada -1 doner (Linux: yalniz gecersiz saat kimligi ya
+// da isaretci; burada sabit CLOCK_MONOTONIC ve yigin degiskeni, yani pratikte hic). Hata deger olarak doner:
+// @(false, 0.0); cagiran (window/events.dats) tek satir loglar.
 implement get_time_seconds(pf | ) = let
-    var tv: mp_timeval
-    val () = tv.tv_sec := 0L
-    val () = tv.tv_usec := 0L
-    val r = c_gettimeofday(tv, the_null_ptr)
+    var ts: mp_timespec
+    val () = ts.tv_sec := 0L
+    val () = ts.tv_nsec := 0L
+    val r = c_clock_gettime($extval(int, "CLOCK_MONOTONIC"), ts)
 in
     if ret_zero(r) then
-        @(true, timeval_seconds(tv.tv_sec, tv.tv_usec))
+        @(true, timespec_seconds(ts.tv_sec, ts.tv_nsec))
     else
         @(false, 0.0)
 end

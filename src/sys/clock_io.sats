@@ -5,11 +5,12 @@ staload "sys/capability.sats"
 
 stadef CLOCK_IO = ENV_IO(1)
 
-// Saat: Unix zamani SANIYE, double (kayan nokta belirtimi; tamsayiya hic cevrilmez). Deger
-// tv_sec + tv_usec / 1e6'dir (gettimeofday, iki long -> double donusumu: |tv_sec| < 2^53 iken kesin); her zaman
-// sonludur (NaN/sonsuz uretilemez). Sure ve zaman asimi karsilastirmalari double farkiyla yapilir (window/input.dats).
-// gettimeofday basarisizsa @(false, 0.0) doner (tipli ret; datatype degil, kutusuz): cagiran (window/events.dats) tek satir
-// loglar ve 0.0'i kullanir. @(true, t) normal yoldur.
+// Saat: monoton saat SANIYE (CLOCK_MONOTONIC: geri gitmez, saat ayarindan etkilenmez; baslangic noktasi belirsiz,
+// yalniz farklari anlamlidir), double (kayan nokta belirtimi; tamsayiya hic cevrilmez). Deger tv_sec + tv_nsec / 1e9'dur
+// (clock_gettime, iki long -> double donusumu: |tv_sec| < 2^53 iken kesin); her zaman sonludur (NaN/sonsuz uretilemez).
+// Sure ve zaman asimi karsilastirmalari double farkiyla yapilir (window/input.dats).
+// clock_gettime basarisizsa @(false, 0.0) doner (tipli ret; datatype degil, kutusuz): cagiran (window/events.dats) tek
+// satir loglar ve 0.0'i kullanir. @(true, t) normal yoldur.
 typedef TimeRead = @(bool, double)
 
 fun get_time_seconds(pf: !CLOCK_IO | ):<!exn,!ref,!wrt> TimeRead = "ext#get_time_seconds"

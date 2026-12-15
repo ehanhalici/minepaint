@@ -49,6 +49,7 @@ datatype FLit(int,int) =
     | FL_1000(1000, 1) of ()
     | FL_1024(1024, 1) of ()
     | FL_1000000(1000000, 1) of ()
+    | FL_1000000000(1000000000, 1) of ()
 
 // Literalin float degeri (kapsamli case+; ayni literal metni, yeni islem yok).
 fun flit_val{n,d:int}(l: FLit(n, d)):<> float
