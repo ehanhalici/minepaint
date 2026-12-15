@@ -27,8 +27,8 @@ RGB3 mp_session_hsv_to_rgb(float h, float s, float v) {
   return r;
 }
 
-typedef postiats_tyrec_5 UI; /* UiState (uretilen yerlesim) */
-typedef postiats_tyrec_6 LR; /* LineResult */
+typedef R_ui_session__edge_hover_time__dock_tex UI; /* UiState (uretilen yerlesim; ad tests/proofs/gen_names.py) */
+typedef R_ui_session__matched__why LR; /* LineResult */
 
 /* ---- sscanf modeli + iz ---- */
 typedef struct {
@@ -110,7 +110,9 @@ static int same_ui(const UI *a, const UI *b) {
          a->atslab__txt == b->atslab__txt && a->atslab__vtxt == b->atslab__vtxt &&
          a->atslab__rejects.atslab__panel_size == b->atslab__rejects.atslab__panel_size &&
          a->atslab__rejects.atslab__wheel_input == b->atslab__rejects.atslab__wheel_input &&
-         a->atslab__rejects.atslab__text_clip == b->atslab__rejects.atslab__text_clip;
+         a->atslab__rejects.atslab__text_clip == b->atslab__rejects.atslab__text_clip &&
+         a->atslab__scale == b->atslab__scale && a->atslab__dock_pal == b->atslab__dock_pal &&
+         a->atslab__dock_tex == b->atslab__dock_tex;
 }
 static int same_pal(const float *a, const float *b) {
   for (int i = 0; i < 36; i++)
@@ -315,7 +317,7 @@ static void load_line_body(int lo, int hi) {
   ff_on = 1;
   int i = nondet_int(), n = nondet_int();
   MP_ASSUME_TYPE(i >= 0 && i < 4096 && n >= 0 && n <= i); /* {i,n:nat | n <= i; i < session_read_max} */
-  postiats_tyrec_7 rp = {.atslab__kind = 2, .atslab__body = i};
+  R_ui_session__kind__body rp = {.atslab__kind = 2, .atslab__body = i};
   int m = session_load_line(rp, line, n, rb, &u);
   spec_t s = spec(0, NKEY - 1, &e, pe);
   int rej = !s.matched || s.code != 0;
