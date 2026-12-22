@@ -40,7 +40,7 @@ from collections import Counter
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 COPY_ITEMS = ("src", "scripts", "tests", "cmake", "CMakeLists.txt")
-ID_RE = re.compile(r"^(?:PX\d+|[RGMBTECKS]\d+[a-z]?)$")
+ID_RE = re.compile(r"^(?:PX\d+|[RGMBTECKSP]\d+[a-z]?)$")
 
 # kapi -> (komut, PATSHOME/clang gerekir mi, engelleyici mi)
 GATES = {
@@ -52,6 +52,7 @@ GATES = {
     "check_paranoid": (["python3", "scripts/check_paranoid.py", "--all"], True, False),
     "check_counters": (["python3", "scripts/check_counters.py", "--strict"], True, True),
     "check_proof_coverage": (["python3", "scripts/check_proof_coverage.py"], False, True),
+    "check_posix": (["python3", "scripts/check_posix.py"], False, True),
     "check_settings": (["python3", "scripts/check_settings.py"], False, True),
 }
 
@@ -115,6 +116,11 @@ CASES = [
      "G28r src/brushes/ramon.dats: G14c"),
     ("check_rules", "G28s", [("r", "scripts/check_rules.py", '\nNONTERM_ALLOWED = (\n',
                               '\nNONTERM_ALLOWED = (\n    "src/zz/g28s.dats:zz",\n')], "g28s.dats:zz"),
+    # ---------------------------------------------------------------- check_posix
+    ("check_posix", "P001", [("a", "src/sys/libc.sats", 'fun zz_p001(s: ptr, t: ptr): ptr = "mac#strcasestr"')], None),
+    ("check_posix", "P002", [("r", "scripts/check_posix.py", '\nPOSIX_API = {\n', '\nPOSIX_API = {\n    "zz_p002": "x",\n')],
+     "zz_p002"),
+    ("check_posix", "P003", [("a", "cmake/c_sysflags.txt", "-D_GNU_SOURCE")], None),
     # ---------------------------------------------------------------- check_modules
     ("check_modules", "M001", [("a", U + "palette.dats", 'staload "canvas/tile_pure.dats"')], None),
     ("check_modules", "M002", [("a", C + "view_pure.dats", "implement pal_get(i, c, u) = 0.0f")], None),
@@ -303,12 +309,20 @@ def gate_ids(path):
     return ids
 
 
+# Kaynak agacinda mutasyonla sinanamayan kurallar (derlenmis ikili ister): kapinin kendi --selftest'i GERCEK bir ihlalli
+# ikiliyle sinar (verify.sh her kosuda calistirir). Bayat satir KAPSAM hatasidir.
+SELFTEST_RULES = {("check_posix", "P004"): "ikili sembol denetimi (--binary); check_posix.py --selftest clang ile derler"}
+
+
 def coverage(gates):
     errs = []
     for g in gates:
         want = gate_ids(os.path.join(ROOT, "scripts", g + ".py"))
         have = {c[1] for c in CASES if c[0] == g}
-        for r in sorted(want - have):
+        exempt = {r for (gg, r) in SELFTEST_RULES if gg == g}
+        for r in sorted(exempt - (want - have)):
+            errs.append("KAPSAM %s %s: SELFTEST_RULES bayat satir" % (g, r))
+        for r in sorted(want - have - exempt):
             errs.append("KAPSAM %s %s: kural kimligi icin mutasyon vakasi yok (yeni kurala vaka ekleyin)" % (g, r))
         for r in sorted(have - want):
             errs.append("KAPSAM %s %s: vaka var ama kapi bu kimligi uretmiyor" % (g, r))

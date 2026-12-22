@@ -1022,7 +1022,7 @@ büyümesi yalnız PX42 ile görünür, engellemez); `src/` altında C olmaması
   `XDefaultScreen`/`XRootWindow` (libX11 `Macros.c`: geçerli ekran no ve kök penceresi) ve `XResourceManagerString`
   (libX11 `Xrm.c`: `Display`'e ait, `XCloseDisplay`'e dek geçerli bellek ya da NULL; yalnız `resource_copy` (`read_ui_scale`, pencereden önce) NULL
   testinden sonra `xcopy_cstr` ile en çok n bayt kopyalar; HiDPI ölçeği `Xft.dpi` okuması, `ui/ui_scale.dats`).
-  Etki iddialarının C tarafı (`sscanf`/`snprintf` yalnız verilen yere yazar, `strcasestr` yerel ayara bağlı …)
+  Etki iddialarının C tarafı (`sscanf`/`snprintf` yalnız verilen yere yazar …)
   `EFFECT_CLAIMS` notlarındadır. XI2 dizi uzunlukları X sunucusunun bildirdiğine güvenir (`*_try` ile aralığa alınır).
   `sscanf` biçim dizeleri G18f dışındadır.
 - **Float sonuçlarının libmypaint'e denkliği (ilkesel: float değerleri ATS statiğinde yok):** kanıtlı değildir;

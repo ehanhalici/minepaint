@@ -6,6 +6,6 @@ SYSFLAGS_FILE = os.path.join(ROOT, "cmake", "c_sysflags.txt")
 
 
 def sysflags():
-    """Sistem basligi/ozellik makrosu bayraklari: ['-D_GNU_SOURCE', ..., '-include', 'math.h', ...]."""
+    """Sistem basligi/ozellik makrosu bayraklari: ['-D_XOPEN_SOURCE=700', ..., '-include', 'math.h', ...]."""
     with open(SYSFLAGS_FILE, encoding="utf-8") as fh:
         return [l.strip() for l in fh if l.strip() and not l.lstrip().startswith("#")]

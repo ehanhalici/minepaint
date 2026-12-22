@@ -112,7 +112,7 @@ SHELL_FACE_MODULES = ("gl", "x11", "window", "canvas", "ui", "app")
 # E01 (scripts/check_ast.py, etki annotasyonu; politika src/sys/EFFECTS.md): src/ altindaki her ATS dosyasi effect_class ile
 # siniflanir (None yok). PURE_MODULES altindaki her dosya ve asagidaki saf src/sys dosyalari saftir. Buralardaki her fun/fn/fnx bildirimi ve tanimi (extern, sablon, yerel dahil; prfun/
 # prfn haric) EFFECT_ALLOWED'den acik bir etki annotasyonu tasir; tip denetleyicisi cagri uyumunu denetler.
-PURE_SYS_FILES = ("src/sys/airlock.sats", "src/sys/airlock.hats", "src/sys/arena.hats", "src/sys/bounded_int.sats",
+PURE_SYS_FILES = ("src/sys/ascii_ci.sats", "src/sys/ascii_ci.dats", "src/sys/airlock.sats", "src/sys/airlock.hats", "src/sys/arena.hats", "src/sys/bounded_int.sats",
                   "src/sys/bounded_int.hats", "src/sys/bounded_uint.sats", "src/sys/bounded_uint.hats",
                   "src/sys/narrow.sats", "src/sys/narrow.hats", "src/sys/buf.sats", "src/sys/fmath.sats", "src/sys/fmath.dats",
                   "src/sys/libc.sats", "src/sys/nzfloat.sats",

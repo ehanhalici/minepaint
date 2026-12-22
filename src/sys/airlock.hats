@@ -18,6 +18,9 @@ implement{} airlock_ulint(u) = g1ofg0(u)
 
 implement{} airlock_size(z) = g1ofg0(z)
 
+implement{} airlock_string(s) = g1ofg0(s)
+implement{} airlock_char(c) = g1ofg0(c)
+
 // size_int_try (sys/narrow.hats, D4: strnlen sonucu dis kaynak)
 #include "sys/narrow.hats"
 

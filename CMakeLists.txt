@@ -7,7 +7,7 @@ endif()
 find_program(MINEPAINT_CLANG clang REQUIRED)
 set(CMAKE_C_COMPILER "${MINEPAINT_CLANG}" CACHE FILEPATH "clang" FORCE)
 set(CMAKE_EXE_LINKER_FLAGS "" CACHE STRING "" FORCE)
-# Sistem basliklari ve ozellik makrolari (_GNU_SOURCE, GL_GLEXT_PROTOTYPES, -include <baslik>): TEK liste
+# Sistem basliklari ve ozellik makrolari (_XOPEN_SOURCE, GL_GLEXT_PROTOTYPES, -include <baslik>): TEK liste
 # cmake/c_sysflags.txt (scripts/cflags.sh ve cflags.py de onu okur; -DATS_MEMALLOC_LIBC dahil).
 file(STRINGS "${CMAKE_SOURCE_DIR}/cmake/c_sysflags.txt" MINEPAINT_SYSFLAGS_LIST REGEX "^[^#]")
 list(FILTER MINEPAINT_SYSFLAGS_LIST EXCLUDE REGEX "^[ \t]*$")

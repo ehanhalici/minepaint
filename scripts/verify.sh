@@ -78,6 +78,9 @@ run_gate() {
   fi
 }
 run_gate "kural kapisi (scripts/check_rules.py)" python3 scripts/check_rules.py "${STRICT_FLAG[@]}"
+# Yalniz POSIX.1-2008 / C99 (glibc/GNU uzantisi yok): baglama tablosu ve ozellik makrosu; ikili denetimi asagida.
+run_gate "POSIX kapisi (scripts/check_posix.py)" python3 scripts/check_posix.py
+run_gate "POSIX kapisi oz-sinamasi" python3 scripts/check_posix.py --selftest
 # G24 modul sinirlari (M001..M004) + G21 ham dis dunya yuzleri (M005, yalniz kuculen ice alici tablosu),
 # etki koku / tek acilis (M006), saf cekirdek (M007: draw_engine/brushes/effect kabuk/etki yuzu ve *_IO kaniti yok) ve
 # kabuk modulu icinde saf/kabuk ayrimi (M008: canvas *_pure ve ui; GL kabugunda aritmetik yok).
@@ -183,6 +186,7 @@ BUILD_DIR="${BUILD_DIR:-build-verify}"
 cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Debug > /dev/null || exit 1
 # Bellek: paralel derleme tavani (MP_BUILD_JOBS, varsayilan 8).
 cmake --build "$BUILD_DIR" -j"${MP_BUILD_JOBS:-8}" || exit 1
+python3 scripts/check_posix.py --binary "$BUILD_DIR/minepaint" || exit 1
 # Ikinci ikili: ASan + LeakSanitizer (+ UBSan) derlemesi, AYRI dizinde ve birincinin derlemesi BITTIKTEN SONRA (ardisik;
 # ayni anda iki derleme bellegi ikiye katlar). src/ altinda elle yazilmis ayirici yoktur: sizinti denetimi bu ikilinin
 # LeakSanitizer cikis taramasidir (app_smoke.sh (e), (f2), (g)); "kare dongusunde tahsis yok" ise statik kanittir

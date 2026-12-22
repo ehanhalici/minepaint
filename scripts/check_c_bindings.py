@@ -106,8 +106,6 @@ EFFECT_CLAIMS = {
     "c_snprintf_ss": _SNPRINTF,
     "c_strnlen": (":<>", "NUL'la biten dizgeyi en cok cap bayt okur; yazmaz (ATS string her zaman NUL'ludur)"),
     "c_strncpy": (":<!wrt>", "en cok n bayt yazar, dizge n'den uzunsa NUL eklemez (ATS tarafi muhurler); yalniz dst'ye yazar"),
-    "strcasestr": (":<>", "yalniz okur; sonuc yerel ayara (locale) bagli buyuk/kucuk harf eslemesi; NUL'lu dizge ister"),
-    "strcasestr_buf": (":<>", "yalniz okur; yerel ayara bagli; Text(n) son bayti tipte NUL (sys/buf.sats text_v), okuma tamponu asmaz"),
     "c_memcpy": (":<!wrt>", "yalniz dst'ye n bayt yazar; src/dst ortusmez (G31 denetler)"),
     # ayirici
     "XIFreeDeviceInfo": (":<!wrt>", "istemci tarafi serbest birakma (sunucuya gitmez); DevListAt tuketilir"),

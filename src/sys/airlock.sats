@@ -19,6 +19,11 @@ fun{} airlock_int(int):<> [n:int] int(n)
 fun{} airlock_uint(uint):<> [n:nat] uint(n)
 fun{} airlock_ulint(ulint):<> [n:nat] ulint(n)
 fun{} airlock_size(size_t):<> [n:nat] size_t(n)
+// NUL'lu dizgeyi uzunluk indeksli bicimine yukseltir (kisit yok: n, C'deki ilk NUL'un konumudur ve yalniz prelude'un
+// string_is_atend denetimiyle ogrenilir). Deger degismez.
+fun{} airlock_string(string):<> [n:nat] string(n)
+// char'in kodu tipte [-128, 127] (prelude Char = [c:int8] char(c); x86-64'te char isaretlidir).
+fun{} airlock_char(c: char):<> [c:int8] char(c)
 
 // libc strnlen(3): s NUL'la biter (ATS `string`), sonuc <= cap.
 fun c_strnlen(s: string, cap: size_t):<> size_t = "mac#strnlen"

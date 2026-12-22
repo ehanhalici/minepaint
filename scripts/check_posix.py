@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""POSIX kapisi: uygulama libc'den YALNIZ POSIX.1-2008 / C99 islevlerini kullanir; glibc/GNU uzantisi yasaktir
+(kullanici karari 2026-12-23; doc/kararlar/tasinabilirlik-ve-gpusuz.md).
+
+Kaynak denetimi (varsayilan; ikili gerekmez):
+  P001 src/ altindaki her C baglamasi (`"mac#ad"`; X11/GL/prelude/derleyici yerlesigi disinda) POSIX_API tablosunda
+       olmali. Tablo her adin standart bolumunu yazar.
+  P002 POSIX_API'de artik baglanmayan (bayat) satir olamaz: tablo kullanilanla TAM esittir.
+  P003 ozellik makrosu: cmake/c_sysflags*.txt ve CMakeLists.txt'te tam bir `-D_XOPEN_SOURCE=700` (POSIX.1-2008 + XSI; XSI'yi
+       yalniz ATS2 prelude basligi ister: isascii); GNU/BSD yuzunu acan makro (GNU_MACROS) yok. Bu makroyla GNU islevleri basliklarda bildirilmez: kullanim derleme hatasidir ve glibc'nin
+       `sscanf` -> `__isoc23_sscanf` yonlendirmesi olmaz.
+Ikili denetimi (`--binary YOL`; sanitizer'siz derleme; statik ikilide dinamik sembol yoktur, bos gecer):
+  P004 ikilinin disaridan istedigi her sembol POSIX_API, COMPILER_CALLS (derleyicinin/ATS calisma zamaninin urettigi C99
+       cagrilari), CRT (C calisma zamani baslangici) ya da X11/GL'dir.
+`--selftest`: her kuralin ates ettigini gecici bir agacta sinar.
+"""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_rules  # noqa: E402
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+# Baglanan libc islevi -> standart. Yalniz POSIX.1-2008 (XSH) temel kumesi ya da ISO C99.
+POSIX_API = {
+    "clock_gettime": "POSIX.1-2008 XSH (CLOCK_MONOTONIC: Monotonic Clock secenegi)",
+    "nanosleep": "POSIX.1-2008 XSH",
+    "fileno": "POSIX.1-2008 XSH",
+    "fsync": "POSIX.1-2008 XSH (File Synchronization)",
+    "mkdir": "POSIX.1-2008 XSH",
+    "unlink": "POSIX.1-2008 XSH",
+    "strnlen": "POSIX.1-2008 XSH",
+    "getenv": "ISO C99 7.20.4.5",
+    "rename": "ISO C99 7.19.4.2 (atomik yer degistirme: POSIX.1-2008)",
+    "fopen": "ISO C99 7.19.5.3",
+    "fclose": "ISO C99 7.19.5.1",
+    "fflush": "ISO C99 7.19.5.2",
+    "ferror": "ISO C99 7.19.10.3",
+    "fgets": "ISO C99 7.19.7.2",
+    "fputs": "ISO C99 7.19.7.4",
+    "snprintf": "ISO C99 7.19.6.5",
+    "sscanf": "ISO C99 7.19.6.7",
+    "strncpy": "ISO C99 7.21.2.4",
+    "memcpy": "ISO C99 7.21.2.1",
+}
+# Kaynakta baglanmayan ama ikilide gorulen C99 cagrilari: derleyicinin urettikleri ve ATS calisma zamani basliklari.
+COMPILER_CALLS = {
+    "memset": "clang (sifirlama)", "memmove": "clang", "memcmp": "clang", "strlen": "clang (fputs -> fwrite)",
+    "fwrite": "clang (sabit dizgeli fputs/fprintf)", "fputc": "clang", "putc": "clang",
+    "fprintf": "ATS prelude fprint_string / libc ayiricisi hata satiri", "stderr": "ISO C99 7.19.1",
+    "malloc": "ATS libc ayiricisi", "calloc": "ATS libc ayiricisi", "realloc": "ATS libc ayiricisi",
+    "free": "ATS libc ayiricisi", "exit": "ATS libc ayiricisi (tahsis hatasi)",
+    "longjmp": "ISO C99 7.13.2.1: ATS calisma zamani istisna basligi (yalniz iyilestirmesiz derlemede kalir)",
+}
+# Standart bir islevin libc basligindaki baglama adi -> standart ad (POSIX_API'de olmali). glibc'de __isoc99_sscanf ISO C99
+# sscanf'inin KENDISIDIR; duz `sscanf` sembolu GNU %a uzantisini tasir. __isoc23_* (GLIBC_2.38, yalniz _GNU_SOURCE) yasaktir.
+LINK_NAMES = {"__isoc99_sscanf": "sscanf"}
+# C calisma zamani baslangici ve arac zinciri: her libc'nin kendi adlari; uygulama kodu bunlari cagirmaz (P001).
+CRT = {"__libc_start_main", "__cxa_finalize", "__gmon_start__", "_ITM_deregisterTMCloneTable",
+       "_ITM_registerTMCloneTable", "__stack_chk_fail"}
+GNU_MACROS = ("_GNU_SOURCE", "_DEFAULT_SOURCE", "_BSD_SOURCE", "_SVID_SOURCE", "_ALL_SOURCE")
+WANT_MACRO = "-D_XOPEN_SOURCE=700"
+# X11/GL adlari (kendi kutuphaneleri), prelude makrolari ve derleyici yerlesikleri libc degildir.
+NOT_LIBC = re.compile(r"^(?:X[A-Z]\w*|XC_\w+|gl[A-Z]\w*|GLX?_\w+|Success|atspre_\w+|__builtin_\w+)$")
+XGL_SYM = re.compile(r"^(?:X[A-Z]\w*|gl[A-Z]\w*)$")
+
+violations = []
+
+
+def report(rule, where, text):
+    violations.append((rule, where, "%s %s: %s" % (rule, where, text)))
+
+
+def check_source(root):
+    check_rules.SRC = os.path.join(root, "src")
+    used = set()
+    for path, s in sorted(check_rules.load_srcs().items()):
+        if not s.ats:
+            continue
+        for line, _name, kind, cname in check_rules.binding_decls(s):
+            if kind != "mac" or NOT_LIBC.match(cname):
+                continue
+            used.add(cname)
+            if cname not in POSIX_API:
+                report("P001", "%s:%d" % (os.path.relpath(path, root), line),
+                       "libc baglamasi `%s` POSIX_API tablosunda yok (yalniz POSIX.1-2008 / C99)" % cname)
+    for name in sorted(set(POSIX_API) - used):
+        report("P002", "scripts/check_posix.py", "POSIX_API bayat satir: `%s` artik baglanmiyor" % name)
+
+
+def flag_lines(root):
+    d = os.path.join(root, "cmake")
+    files = [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.startswith("c_sysflags") and f.endswith(".txt")]
+    for p in files + [os.path.join(root, "CMakeLists.txt")]:
+        with open(p, encoding="utf-8") as fh:
+            for n, l in enumerate(fh, 1):
+                if l.strip() and not l.lstrip().startswith("#"):
+                    yield "%s:%d" % (os.path.relpath(p, root), n), l.strip()
+
+
+def check_macros(root):
+    want = 0
+    for where, l in flag_lines(root):
+        want += l == WANT_MACRO
+        for m in GNU_MACROS:
+            if re.search(r"-D\s*%s\b" % m, l):
+                report("P003", where, "ozellik makrosu %s yasak (GNU/BSD yuzunu acar)" % m)
+        if ("_POSIX_C_SOURCE" in l or "_XOPEN_SOURCE" in l) and l != WANT_MACRO:
+            report("P003", where, "POSIX surumu yalniz `%s` ile secilir" % WANT_MACRO)
+    if want != 1:
+        report("P003", "cmake/c_sysflags.txt", "`%s` tam bir kez beklenir, bulundu: %d" % (WANT_MACRO, want))
+
+
+def check_symbols(where, names):
+    for n in sorted(names):
+        base = n.split("@")[0]
+        base = LINK_NAMES.get(base, base)
+        if base in POSIX_API or base in COMPILER_CALLS or base in CRT or XGL_SYM.match(base):
+            continue
+        report("P004", where, "ikili POSIX disi dis sembol istiyor: %s" % n)
+
+
+def undefined_symbols(binary):
+    r = subprocess.run(["nm", "-D", "--undefined-only", binary], capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit("check_posix: nm %s: %s" % (binary, r.stderr.strip()))
+    return {l.split()[-1] for l in r.stdout.splitlines() if l.strip()}
+
+
+def selftest():
+    ok = True
+
+    def want(rule, count, label):
+        nonlocal ok
+        got = sum(1 for r, _, _ in violations if r == rule)
+        good = got == count
+        ok = ok and good
+        print("selftest %s %-46s %d/%d %s" % (rule, label, got, count, "ok" if good else "HATA"))
+        violations.clear()
+
+    with tempfile.TemporaryDirectory() as t:
+        os.makedirs(os.path.join(t, "src", "sys"))
+        os.makedirs(os.path.join(t, "cmake"))
+        body = "\n".join('extern fun c_%s(x: int): int = "mac#%s"' % (n, n) for n in POSIX_API)
+        good = body + '\nextern fun x(x: int): int = "mac#XFree"\n// strcasestr yorumda sayilmaz: "mac#strcasestr"\n'
+        src = os.path.join(t, "src", "sys", "a.dats")
+
+        def put(p, s):
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(s)
+
+        put(src, good)
+        check_source(t)
+        want("P001", 0, "tam tablo + X islevi + yorum sessiz")
+        put(src, good + 'extern fun bad(x: ptr): ptr = "mac#strcasestr"\n')
+        check_source(t)
+        want("P001", 1, "GNU islevi baglamasi")
+        put(src, good.replace('"mac#fsync"', '"mac#XSync"'))
+        check_source(t)
+        want("P002", 1, "bayat tablo satiri")
+        flags, cml = os.path.join(t, "cmake", "c_sysflags.txt"), os.path.join(t, "CMakeLists.txt")
+        put(cml, "# -D_GNU_SOURCE yorumda\nproject(x C)\n")
+        put(flags, WANT_MACRO + "\n")
+        check_macros(t)
+        want("P003", 0, "dogru makro sessiz")
+        put(flags, WANT_MACRO + "\n-D_GNU_SOURCE\n")
+        check_macros(t)
+        want("P003", 1, "_GNU_SOURCE")
+        put(flags, "-D_POSIX_C_SOURCE=202405L\n")
+        check_macros(t)
+        want("P003", 2, "baska surum + eksik makro")
+    check_symbols("ikili", {"fopen@GLIBC_2.2.5", "__isoc99_sscanf@GLIBC_2.7", "XOpenDisplay", "glBegin", "__libc_start_main@GLIBC_2.34"})
+    want("P004", 0, "izinli semboller sessiz")
+    check_symbols("ikili", {"__isoc23_sscanf@GLIBC_2.38", "strcasestr@GLIBC_2.2.5", "alloca", "mmap"})
+    want("P004", 4, "GNU / tablo disi semboller")
+    # Gercek ikili: GNU islevi cagiran kucuk bir program derlenir ve sembolu yakalanmalidir.
+    with tempfile.TemporaryDirectory() as t:
+        c, exe = os.path.join(t, "p.c"), os.path.join(t, "p")
+        with open(c, "w", encoding="utf-8") as fh:
+            fh.write("extern char *strcasestr(const char *, const char *);\n"
+                     "int main(int n, char **v) { return n > 1 && strcasestr(v[1], v[0]) != 0; }\n")
+        r = subprocess.run(["clang", "-w", "-O0", "-fno-builtin", "-o", exe, c], capture_output=True, text=True)
+        if r.returncode != 0:
+            print("selftest P004 derleme: HATA %s" % r.stderr[-300:])
+            return 1
+        check_symbols(exe, undefined_symbols(exe))
+        want("P004", 1, "gercek ikilide GNU sembolu")
+    return 0 if ok else 1
+
+
+def main(argv):
+    if "--selftest" in argv:
+        return selftest()
+    if "--binary" in argv:
+        b = argv[argv.index("--binary") + 1]
+        names = undefined_symbols(b)
+        check_symbols(b, names)
+        print("check_posix: %s: %d dis sembol" % (b, len(names)))
+    else:
+        check_source(ROOT)
+        check_macros(ROOT)
+    for _, _, text in violations:
+        print(text)
+    print("check_posix: %d ihlal" % len(violations))
+    return 1 if violations else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

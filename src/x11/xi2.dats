@@ -2,6 +2,7 @@
 #include "share/atspre_staload.hats"
 #include "sys/narrow.hats"
 staload "sys/buf.sats"
+staload "sys/ascii_ci.sats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
 #include "sys/bounded_int.hats"
@@ -36,38 +37,27 @@ extern fun c_strncpy{l:addr}{n:pos}(
     n: size_t(n)
 ):<!wrt> ptr = "mac#strncpy"
 
-// POSIX string search helper (no pointer crawling required)
-extern fun strcasestr(haystack: string, needle: string):<> ptr = "mac#strcasestr"
-
 // --- Sabitler ---
 #define XI2_MAX_DEVICES 128
 
 #define XI2_LABEL_CAP 128
 
-extern fun strcasestr_buf{n:int}(haystack: !Text(n), needle: string):<> ptr = "mac#strcasestr"
+// --- Cihaz Adı Ayrıştırma (sys/ascii_ci.sats: saf ASCII arama, yerel ayardan bagimsiz) ---
+fn xi2_is_mouse_name(name: string):<> bool = str_has_ci(name, "mouse")
 
-fn buf_has_substr_ci{n:int}(haystack: !Text(n), needle: string):<> bool =
-    strcasestr_buf(haystack, needle) != the_null_ptr
-
-fn str_has_substr_ci(haystack: string, needle: string):<> bool =
-    strcasestr(haystack, needle) != the_null_ptr
-
-// --- Cihaz Adı Ayrıştırma ---
-fn xi2_is_mouse_name(name: string):<> bool = str_has_substr_ci(name, "mouse")
-
-fn xi2_is_eraser_name(name: string):<> bool = str_has_substr_ci(name, "eraser")
+fn xi2_is_eraser_name(name: string):<> bool = str_has_ci(name, "eraser")
 
 fn xi2_is_stylus_keyword(name: string):<> bool =
-    str_has_substr_ci(name, "pen")
-        || str_has_substr_ci(name, "stylus")
-        || str_has_substr_ci(name, "wacom")
-        || str_has_substr_ci(name, "tablet")
-        || str_has_substr_ci(name, "huion")
-        || str_has_substr_ci(name, "xp-pen")
-        || str_has_substr_ci(name, "xppen")
-        || str_has_substr_ci(name, "ugee")
-        || str_has_substr_ci(name, "gaomon")
-        || str_has_substr_ci(name, "digitizer")
+    str_has_ci(name, "pen")
+        || str_has_ci(name, "stylus")
+        || str_has_ci(name, "wacom")
+        || str_has_ci(name, "tablet")
+        || str_has_ci(name, "huion")
+        || str_has_ci(name, "xp-pen")
+        || str_has_ci(name, "xppen")
+        || str_has_ci(name, "ugee")
+        || str_has_ci(name, "gaomon")
+        || str_has_ci(name, "digitizer")
 
 fn xi2_is_stylus_name(name: string):<> bool =
     not(xi2_is_mouse_name(name)) && xi2_is_stylus_keyword(name)
@@ -368,7 +358,7 @@ fn xi2_label_is_pressure{ld:agz}(
             val () = note_ret(st, copied, did)
             val () = note_ret(st, ret_eq(XFree(xio | name), 1), did)
         in
-            buf_has_substr_ci(st.label, "pressure")
+            text_has_ci(st.label, XI2_LABEL_CAP, "pressure")
         end else
             false
     end

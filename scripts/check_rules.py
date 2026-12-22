@@ -405,7 +405,7 @@ def check_tokens(s):
             report("R6", path, n, "case- yasak", raw)
 
 
-TEXT_C_ALLOWED = ("sscanf", "fopen", "fputs", "rename", "mkdir", "strcasestr", "unlink")
+TEXT_C_ALLOWED = ("sscanf", "fopen", "fputs", "rename", "mkdir", "unlink")
 # R19 (bildirim duzeyinde, cok satirli): bir C baglamasi (mac#/ext#, ATS'te gerceklenmeyen) muhurlu metni (Text(n) /
 # TextAt(l, n) / text_v) yalniz odunc alabilir ve yalniz TEXT_C_ALLOWED'daki salt okurlar alir; hicbir C baglamasi
 # Text uretemez (`>> Text`/`>> TextAt` ya da donus tipi Text): muhur yalniz ATS'tedir (sys/libc.dats text_seal).
@@ -1314,7 +1314,7 @@ BIND_BOUNDARY = (
     "src/gl/gl_io.sats",        # GL cagrilari ve sabitleri (GL_IO)
     "src/gl/glx.sats",          # glX*
     "src/x11/x_io.sats",        # X11 sunucu cagrilari (X_IO)
-    "src/x11/xi2.dats",         # strcasestr, strncpy (atom adi -> muhursuz Text)
+    "src/x11/xi2.dats",         # strncpy (atom adi -> muhursuz Text)
     "src/x11/xlib_copy.dats",   # TEK memcpy okuma baglamasi (G31); strncpy (Xlib'in NUL'lu dizgesi -> muhursuz Text)
 )
 

@@ -6,7 +6,7 @@
 
 // --- Metin: tip durumu (typestate) ile NUL sonluluk KANITI (gercek gorunumler; assume YOK) ---
 // Text(n)    : n karakterlik dizinin ilk n-1 bayti `array_v(char, l, n-1)`, son bayti (indeks n-1) `char(0) @ ...`
-//              gorunumudur: NUL sonlandirici TIPTEDIR. Tuketiciler (sscanf/fopen/mkdir/rename/fputs/unlink/strcasestr)
+//              gorunumudur: NUL sonlandirici TIPTEDIR. Tuketiciler (sscanf/fopen/mkdir/rename/fputs/unlink)
 //              yalniz bunu odunc alir (`!Text(n)`: gorunum degismeden geri doner).
 // TextRaw(n) : n baytlik `array_v(char, l, n)`; bir C yazicisi (snprintf/fgets/strncpy) icerigi degistirdi, sonlandirici
 //              garantisi YOK; Text bekleyen tuketiciye verilemez (tip hatasi: gorunumler farkli).

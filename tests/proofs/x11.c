@@ -32,23 +32,6 @@ static int g_select;    /* XISelectEvents cagri sayisi */
 static Window g_root;
 static int g_root_calls;
 
-/* --- libc: strcasestr (string.h'taki bildirimle uyumlu). Sozlesme: iki arguman NUL ile biten dizgedir; sonuc NULL ya da
-   haystack icinde. ATS'in etiket tamponuna (st.label) uygulanmasi icin haystack'in NUL'u TAMPON ICINDE olmalidir:
-   strncpy 128 bayt yazar ve NUL koymayabilir; NUL'u text_seal (ATS) koyar. */
-char *strcasestr(const char *h, const char *n) {
-  /* sinirli tarama (__CPROVER_is_zero_string niceleyicileri CBMC'nin bellegini asar): ilk 129 bayttan biri NUL ve oraya kadar
-     her bayt okunabilir (tampon icinde); needle sabit dizgedir */
-  int nul = 0;
-  for (int i = 0; i < 129; i++) {
-    MP_CHECK(__CPROVER_r_ok(h + i, 1), "strcasestr: haystack NUL'a kadar tampon icinde okunabilir");
-    if (!__CPROVER_r_ok(h + i, 1)) break;
-    if (h[i] == 0) { nul = 1; break; }
-  }
-  MP_CHECK(nul, "strcasestr: haystack NUL ile biter (tampon icinde)");
-  MP_CHECK(n != NULL, "strcasestr: needle NULL degil");
-  return nondet_bool() ? NULL : (char *)h;
-}
-
 /* --- Xlib / XI2 --- */
 #define DPY_OK(d) MP_CHECK((d) != NULL, "Xlib: Display NULL degil")
 
@@ -259,7 +242,7 @@ void p_xi2_devices(void) {
 /* Etiket kopyalama (xi2_label_is_pressure; aygit taramasindan ayri, x11.xi2_label / x11.xi2_label_long): atom adi
    (XGetAtomName modeli: ATOM_MAX baytlik nesne, ilk NUL herhangi bir yerde) 128 baytlik etiket tamponuna strncpy ile
    kopyalanir (en cok 128 bayt: tampon icinde), text_seal son bayta NUL koyar (ATOM_MAX >= 129: ad tampondan uzun,
-   strncpy NUL koymaz), strcasestr NUL'a kadar tampon icinde okur (modelin MP_CHECK'leri), ad XFree ile tam bir kez
+   strncpy NUL koymaz), gercek text_has_ci (sys/ascii_ci.dats) NUL'a kadar tampon icinde okur (--pointer-check), ad XFree ile tam bir kez
    birakilir (CBMC --memory-leak-check / cift birakma). */
 void p_xi2_label(void) {
   void *d = new_display();
