@@ -7,7 +7,7 @@
 #    derlenmez. Senaryo her GL cagrisini tam
 #    float bitleriyle yazar; izin satir sayisi ve SHA-256'si tests/ui/golden.txt ile ayni olmali. Altin deger,
 #    cizimin saf yerlesim + yorumlayici olarak ayrilmasindan ONCEKI agactan (HEAD b79c565) uretilmistir.
-# 2. Yerlesim testi (tests/ui/layout_test.dats): GL'siz. Yorumlayici birimi (src/ui/render_gl.dats) ve sahte GL
+# 2. Yerlesim testi (tests/ui/layout_test.dats): GL'siz. Yorumlayici birimi (src/ui/render.dats) ve sahte GL
 #    BAGLANMAZ; saf sahnenin imleci (ui/scene.sats SceneCur) test icinde GL'siz cekilir. Isabet testi <-> cizim uyumu: her widget'in
 #    cizilen dikdortgeninin icindeki noktalar o widget'a isabet eder; sahnedeki dolgu komutlari yerlesim
 #    islevlerinin dikdortgenleriyle aynidir; her yazi (ui/text_art vektor parcalari) komut cercevesine uyar ve
@@ -52,7 +52,9 @@ BASE_UNITS=(src/draw_engine/brush.dats src/draw_engine/draw_engine.dats src/draw
 UI_UNITS=()
 while IFS= read -r f; do UI_UNITS+=("$f"); done < <(find src/ui -name '*.dats' | sort)
 # Yerlesim testi yorumlayicisiz baglanir: GL'e dokunan tek ui birimi budur.
-INTERP=src/ui/render_gl.dats
+INTERP=src/ui/render.dats
+GFX_UNITS=(src/gfx_gl/gl.dats src/gfx_gl/gl_names_pure.dats src/gfx_gl/gl_store.dats src/gfx_gl/gl_ui.dats
+           src/canvas/dab_pure.dats src/canvas/tile_pure.dats src/canvas/view_pure.dats)
 
 fail=0
 declare -A CFILE
@@ -72,7 +74,7 @@ compile_ats() {   # $1 = .dats; C yolunu CFILE'a yazar, dynload adini $WORK/dl_<
   return 0
 }
 
-for u in "${BASE_UNITS[@]}" "${UI_UNITS[@]}" src/gl/gl.dats tests/ui/ui_trace.dats tests/ui/layout_test.dats; do
+for u in "${BASE_UNITS[@]}" "${UI_UNITS[@]}" "${GFX_UNITS[@]}" tests/ui/ui_trace.dats tests/ui/layout_test.dats; do
   [ -f "$u" ] || continue
   compile_ats "$u" || exit 1
 done
@@ -87,8 +89,8 @@ dl_header() {   # $1 = cikti, kalan = birimler
 }
 
 # --- 1. GL izi ---
-# gl/gl.dats: tekil GL nesne sarmalayicilari (render_gl.dats dock onbellegi gl_gen_texture).
-TRACE_UNITS=("${BASE_UNITS[@]}" "${UI_UNITS[@]}" src/gl/gl.dats tests/ui/ui_trace.dats)
+# Cizim ara katmaninin OpenGL arka ucu (gl_win.dats haric: GLX) ve onun okudugu saf canvas geometrisi.
+TRACE_UNITS=("${BASE_UNITS[@]}" "${UI_UNITS[@]}" "${GFX_UNITS[@]}" tests/ui/ui_trace.dats)
 mkdir -p "$WORK/trace"
 dl_header "$WORK/trace/ui_dl.h" "${TRACE_UNITS[@]}"
 CS=()

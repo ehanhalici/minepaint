@@ -683,7 +683,7 @@ HEAD'e göre büyümesi engeller; `VERIFY_ALLOW_GROWTH=1` görünür bir satırl
 | Kapı | Ne denetler | Garanti |
 |---|---|---|
 | `patsopt -tc` | her `.sats`, her `.dats`, her `.hats` tek başına | G07, G09, G11, G23 |
-| `scripts/check_rules.py` | R1–R19 (R12 ve R17 yok) ve garanti adlı kaynak-metni kuralları: G01–G06b, G03 (`assume` adı → sahip), G03f (kayan literal tablosu), G03d (kayan bölme metin ikizi), G08, G11, G12, G13, G14b/c, G15, G16, G17 (`src/` altında `.c`/`.cats`/`.h` yok), G18f (`snprintf` biçimi), G26, G31 (`memcpy` tek sahipte), G32 (ATS-gerçekli C adı tek bildirimli), G35 (ham `glBlendFunc` yalnız `gl/gl_io.sats`, `canvas/gl_surface.dats`, `ui/render_gl.dats`'ta; tuval karışımı tek `gl_blend(BlendEq)` yolundan), G28 (büyüme, bayat satır, ratchet); "burada izinli" listeleri dosyanın içinde (`ASSUME_OWNERS`, `EXT_BOUNDARY`, `BIND_BOUNDARY`, `CAP_SITES`, `TEXT_C_ALLOWED`, `NONTERM_ALLOWED` tek satır; `R16_LOOP_ALLOWED`, `BOUNDED_RECURSION` boş), donmuş sayılar `scripts/rules.toml`'da | aşağıdaki tablo |
+| `scripts/check_rules.py` | R1–R19 (R12 ve R17 yok) ve garanti adlı kaynak-metni kuralları: G01–G06b, G03 (`assume` adı → sahip), G03f (kayan literal tablosu), G03d (kayan bölme metin ikizi), G08, G11, G12, G13, G14b/c, G15, G16, G17 (`src/` altında `.c`/`.cats`/`.h` yok), G18f (`snprintf` biçimi), G26, G31 (`memcpy` tek sahipte), G32 (ATS-gerçekli C adı tek bildirimli), G35 (ham `glBlendFunc` yalnız `gfx_gl/gl_io.sats`, `gfx_gl/gl_store.dats`, `gfx_gl/gl_ui.dats`'ta; tuval karışımı tek `gl_blend(BlendEq)` yolundan), G28 (büyüme, bayat satır, ratchet); "burada izinli" listeleri dosyanın içinde (`ASSUME_OWNERS`, `EXT_BOUNDARY`, `BIND_BOUNDARY`, `CAP_SITES`, `TEXT_C_ALLOWED`, `NONTERM_ALLOWED` tek satır; `R16_LOOP_ALLOWED`, `BOUNDED_RECURSION` boş), donmuş sayılar `scripts/rules.toml`'da | aşağıdaki tablo |
 | `scripts/check_modules.py` | M001–M009: modül sınırları, ham yüz içe alanlar (M005, tablo boş), etki kökü ve tek açılış (M006), saf çekirdek modülleri (M007), kabuk modülü içinde saf/kabuk ayrımı (M008, `src/sys` için M008s), kanıt tutan kabuk fonksiyonu yalnız yorumlar (M009) | G21, G22, G24 |
 | `scripts/check_ast.py` | `patsopt --jsonize-2` AST'sinde aynı yasaklar; regex kapısının kaçırdığı (`gate=MISSED`) hatadır; tüm ağaç çağrı grafında metriksiz çevrim (G11x); E01 etki annotasyonu; regex kurallarının AST ikizleri (R1, R3, R4, R7–R11, R13–R15, R18, G05b, G08, G13, G15, G16, G26, G31). AST'ye inmeyen "metin kuralları" `check_rules.py` üst açıklamasındaki kapsam tablosunda | G19, G11 |
 | `scripts/check_c_bindings.py` | B001–B010: her `mac#`/`ext#` bağlamasının parametre sayısı, tip sınıfı ve genişliği clang AST'siyle (B001–B006; derleyici yerleşikleri yalnız `C_BUILTINS`: `__builtin_fma`, `__builtin_sqrt`, `__builtin_sqrtf`); `$extval` sabitleri (B007; `sizeof(int) == 4` dahil); `$extype_struct` alanları C yapısıyla (B008); etki eki "tüm etkiler"den az olan her bağlama `EFFECT_CLAIMS`'te ATS adı + birebir ek + C sözleşmesiyle (B009); bilinen tekil güvenler `KNOWN_TRUST`'ta (B010; tablo dışı dosyada bağlama ve bayat satır ihlal) | G18 |
@@ -736,10 +736,10 @@ biçimlendirilmez (kapıların girdisidir).
 - **Aksiyom yok (G02):** `praxi`, genel kanıt üreticisi (`cap_mint`/`cap_burn`) ve yetki önermesi
   (`CAP_AUTH_*`, `CAP_OWNER`) yoktur; `sys/capability.dats` silindi. Etki kanıtları iki soyut
   view'dur (`sys/capability.sats`): `WIN_IO(k)` (sahibi `window/window.dats`; `X_IO = WIN_IO(0)`,
-  `GL_IO = WIN_IO(1)`) ve `ENV_IO(k)` (sahibi `sys/effect_root.dats`; `LOG_IO = ENV_IO(0)`,
+  `GFX_IO = WIN_IO(1)`) ve `ENV_IO(k)` (sahibi `sys/effect_root.dats`; `LOG_IO = ENV_IO(0)`,
   `CLOCK_IO = ENV_IO(1)`, `FS_IO = ENV_IO(2)`). Temsil yalnız sahipte yerel bir dataview'dur
   (`EFF_X`/`EFF_GL`, `EFF_LOG`/`EFF_CLOCK`/`EFF_FS`); kanıtı yalnız açılış işlevleri
-  (`display_open`, `glctx_create`, `env_open`) üretir, kapanışlar tüketir. Sahip dışında uydurmak,
+  (`display_open`, `gfx_start`, `env_open`) üretir, kapanışlar tüketir. Sahip dışında uydurmak,
   düşürmek ya da türleri karıştırmak `patsopt -tc` hatasıdır (`effect_forge_fs`, `effect_forge_gl`,
   `effect_drop_outside_owner`, `effect_kind_mix`, `effect_owner_wrong_view`, `x_io_with_fs_io`,
   `gl_without_cap`). R18 ikinci savunma hattıdır (`EFF_*` yalnız `CAP_SITES`'ta; eski adlar hiçbir
@@ -755,7 +755,7 @@ biçimlendirilmez (kapıların girdisidir).
   |---|---|---|---|---|
   | `NzF(s) = float` | `sys/nzfloat.dats` | s ≥ 0: x ≠ ±0; s ≥ 1: ayrıca ¬(x ≤ 0); s ≥ 2: ayrıca ¬(x < 1); s = −1/−2 aralık sınıfları (NaN her sınıfta olabilir) | ATS statikleri float değeri bilmez; olgu yalnız soyut tipin tek sahibinde kurulabilir | CBMC P1 (`tests/proofs` `nzf.*`: kurucu son koşulları), G03f (`FLit` metin ↔ indeks), T004 (kayan bölme yalnız sahipte), negatif `float_*`, `link_fixtures/assume_dup_nzf.dats` |
   | `ENV_IO(k)` | `sys/effect_root.dats` | LOG/CLOCK/FS kanıtları süreç başına bir kez `env_open`'da üretilir, `env_close`'da tüketilir | Ortamı "açan" bir C çağrısı yok; kanıtı döndüren bağlama uydurulmuş olurdu. Gizli temsil yalnız abstype + assume ile | `effect_forge_fs`, `effect_kind_mix`, `effect_owner_wrong_view`, `effect_drop_outside_owner`, R18, G32 (yeniden bildirimle kanıt uydurma), T005 |
-  | `WIN_IO(k)` | `window/window.dats` | X_IO var ⇔ ekran açık; GL_IO var ⇔ GL bağlamı geçerli | Kaldırılabilirdi (XOpenDisplay/glXCreateContext kanıt döndürür), ama güven tipten bağlama satırlarına taşınırdı: kullanıcı kararıyla kalır (2026-12-12) | `effect_forge_gl`, `gl_without_cap`, `x_io_with_fs_io`, `effect_drop_outside_owner`, R18, G32, T005 |
+  | `WIN_IO(k)` | `window/window.dats` | X_IO var ⇔ ekran açık; GFX_IO var ⇔ çizim yüzeyi açık | Kaldırılabilirdi (XOpenDisplay/glXCreateContext kanıt döndürür), ama güven tipten bağlama satırlarına taşınırdı: kullanıcı kararıyla kalır (2026-12-12) | `effect_forge_gl`, `gl_without_cap`, `x_io_with_fs_io`, `effect_drop_outside_owner`, R18, G32, T005 |
   | `CanvasId(c) = int(c)` | `canvas/canvas.dats` | değer c'dir; yalnız `canvas_create` üretir | Geçerlilik indekste; korunan şey köken. Saydam tip (int, kayıt sarmalayıcı, fantom indeks) tamsayıdan uydurmayı, tür karıştırmayı ve tutamaç aritmetiğini kabul eder (denendi) | `handle_int_forge`, `handle_canvas_as_brush`, `handle_canvas_beyond_count`, `handle_layer_forge`, `handle_layer_as_brush`, T005 |
   | `BrushId(b) = int(b)` | `draw_engine/brush.dats` | değer b'dir; yalnız `minepaint_brush_new` ve `brush_first` üretir | aynı (köken) | `handle_brush_as_canvas`, `handle_brush_beyond_count`, `handle_int_forge`, T005 |
   | `CanvasArena(n, nb)` | `canvas/canvas.dats` | c < n ⇒ kayıt `canvas_create` ile kurulmuş; katman yuvası c bu canvas'ın; `g_brushes` kayıtlardaki tutamaçların arenası | Alanların hepsi dışarıda üretilebilir; saydam kurucu keyfi n ile kutu uydurmaya izin verirdi | `arena_count_forge`, `arena_leak`, `arena_use_after_free`, T005 |
@@ -783,15 +783,15 @@ biçimlendirilmez (kapıların girdisidir).
   - saf modüller (M007): `src/draw_engine`, `src/brushes`, `src/effect`: kabuk/etki yüzü içe
     almaz, `*_IO` adı geçmez;
   - kabuk modüllerinde saf dosyalar (M008): `canvas/*_pure.{sats,dats}` (`view_pure`,
-    `tile_pure`, `dab_pure`, `stroke_pure`, `history_pure`), `ui`'nin `render_gl.dats` ve `ui.sats` dışındaki
+    `tile_pure`, `dab_pure`, `stroke_pure`, `history_pure`), `ui`'nin `render.dats` ve `ui.sats` dışındaki
     tüm dosyaları (`layout`, `scene`, `text_art`, `widgets`, `sidebar_state`, `state`, `palette`,
     `session`, `slider_id`), `window/step_pure.*`, `x11/xi2_pure.*`: etki yüzü, başka kabuk
     dosyası ve `*_IO` adı yok;
-  - kabuk dosyaları: canvas GL kabuğu (`canvas.dats`, `layer.dats`, `gl_surface.dats`,
-    `stroke_queue.dats`, `dab_driver.dats`), `ui/render_gl.dats` (tek GL yorumlayıcısı; sahne düz
-    `DrawCmd` akışını `scene$emit<v>` şablonuyla verir, yorumlayıcı `scene$emit<GL_IO>`),
+  - kabuk dosyaları: canvas kabuğu (`canvas.dats`, `layer.dats`, `dab_surface.dats`,
+    `stroke_queue.dats`, `dab_driver.dats`), `ui/render.dats` (saf sahnenin `DrawCmd` imlecini çeker,
+    her komutu `gfx_ui_cmd`'ye verir), çizim arka uçları (`src/gfx_gl`, `src/gfx_cpu`; saf dosyaları `*_pure.*`),
     `window/events.dats` (olay döngüsü yorumlayıcısı), `window/effects.dats`, `window/window.dats`,
-    `x11/xi2.dats`, `x11/xi2_axis.dats`. Bunlarda bir etki kanıtı (`*_IO`; canvas/ui'de `GL_IO`)
+    `x11/xi2.dats`, `x11/xi2_axis.dats`. Bunlarda bir etki kanıtı (`*_IO`; canvas/ui'de `GFX_IO`)
     tutan fonksiyonun gövdesinde aritmetik işleç ve matematik yardımcısı yoktur; tek izin kendi
     özyinelemeli çağrısında `ad ± 1` metrik adımıdır (M008b). Hesap ve karar saf dosyadadır;
     saf adım düz planlar döndürür (`DrainPlan`, `EventPlan`, `FramePlan`, `CanvasCmd`, `QuitSave` …).
@@ -912,12 +912,17 @@ biçimlendirilmez (kapıların girdisidir).
 - **C sınırı:** `src/` altında elle yazılmış C yoktur (G17: her `.c`/`.cats`/`.h` ihlal; satır içi C `%{` R1). C
   kütüphanesi çağrıları `BIND_BOUNDARY` dosyalarındaki `mac#` bağlamalarıdır (G16); bilgi taşımayan sabit Xlib
   dönüşleri karşılaştırılır, başka değer tipli `XlibRet` sonucu ve tek satır logdur (B010). `gl*` yalnız
-  `gl/gl_io.sats`, `glX*` yalnız `gl/glx.sats`, X11/dosya/zaman bildirimleri tek yerde (R9, R11); `malloc`/`free`/
-  `memset` çağrısı yoktur (R10); ekran/bağlam yaşam döngüsü yalnız `window/window.dats` (R14).
+  `gfx_gl/gl_io.sats`, `glX*` yalnız `gfx_gl/glx.sats`, X11/dosya/zaman bildirimleri tek yerde (R9, R11); `malloc`/`free`/
+  `memset` çağrısı yoktur (R10); ekran yaşam döngüsü yalnız `window/window.dats`, GLX bağlamınınki yalnız
+  `gfx_gl/gl_win.dats` (R14).
+- **Çizim ara katmanı:** `canvas`, `ui` ve `window` yalnız `gfx/gfx.sats`, `gfx/gfx_win.sats` ve
+  `gfx/draw_cmd.sats` yüzlerini bilir. Arka uç derleme zamanında seçilir (`MINEPAINT_BACKEND=gl|cpu`: CMake
+  seçeneği, betiklerde ortam değişkeni); çalışma zamanında dal ya da dolaylı çağrı yoktur. Arka uç dizinleri
+  (`src/gfx_<ad>`) kapalıdır: içindeki hiçbir dosya `gfx` modülü dışından içe alınamaz (M005).
 - **Modüller (G24):** modül = `src/` altındaki dizin; açık yüz = o dizindeki `.sats`. Herkese açık
   `.hats`: `sys/airlock.hats`, `sys/arena.hats`, `sys/bounded_int.hats`, `sys/bounded_uint.hats`, `sys/narrow.hats`,
   `draw_engine/minepaint_types.hats`. Ham dış dünya yüzlerini (`sys/fs_io`, `sys/clock_io`,
-  `x11/x_io`, `x11/event`, `x11/raw_box`, `gl/glx`) yalnız sahibi ve kabuk (`main.dats`, `app`,
+  `x11/x_io`, `x11/event`, `x11/raw_box`) yalnız sahibi ve kabuk (`main.dats`, `app`,
   `window`) içe alır (M005, tablo boş); `sys/effect_root.sats` yalnız kabuktan içe alınır ve
   `env_open` tam bir kez çağrılır (M006); testler sınadıkları modülü `// modul: <ad>` ile bildirir
   (M004).
@@ -962,7 +967,7 @@ biçimlendirilmez (kapıların girdisidir).
 | G30 | Çift aşamalı derleme | Var: CMake her birimi C üretiminden önce `-tc` ile denetler; üretilen C `-Werror` almaz; `.hats` yalnız `verify.sh`'te tek başına denetlenir. |
 | G31 | Xlib belleğinin tek okuma bağlaması | Var: `c_memcpy`/`mac#memcpy` yalnız `x11/xlib_copy.dats`, imza uzunluğu hedef tipe bağlar. |
 | G32 | ATS-gerçekli C adı tek bildirimli | Var: ikinci `ext#`/`mac#` bildirimi engellenir (yeniden bildirim etki kanıtını yoktan üretirdi); fikstür `tests/rule_fixtures/g32_redecl.dats`. |
-| G35 | Anlam tipleri: birim, renk kodlaması, karışım, çerçeve | Var: `sys/units.sats` (`Deg`, `WorldPx`, `StraightRgb`, `PremulRgba`, `BlendEq(src, dst)`, `WorldPt`/`FboPt`/`TexCoord`); dab açısı derece, yarıçap dünya pikseli, renk düz girer ve yelpazeye yalnız `premul_of` ile önceden çarpılmış geçer; karo kodlaması `TILE_ENC`, düz rengi karoya karıştıran denklem tip hatası; tuval karışımı tek `gl_blend` (`canvas/gl_surface.dats`), ham `glBlendFunc` sahip listesi dışında yasak (fikstür `tests/rule_fixtures/g35_blend.dats`); dünya → FBO tek `world_to_fbo` (`tile_ortho_of` ve `dab_blocks` ortak). Negatif: `unit_deg_as_rad`, `dab_angle_rad`, `dab_fan_straight`, `blend_straight_on_premul_tile`, `dab_blocks_world_y`, `input_frame_missing`. |
+| G35 | Anlam tipleri: birim, renk kodlaması, karışım, çerçeve | Var: `sys/units.sats` (`Deg`, `WorldPx`, `StraightRgb`, `PremulRgba`, `BlendEq(src, dst)`, `WorldPt`/`FboPt`/`TexCoord`); dab açısı derece, yarıçap dünya pikseli, renk düz girer ve yelpazeye yalnız `premul_of` ile önceden çarpılmış geçer; karo kodlaması `TILE_ENC`, düz rengi karoya karıştıran denklem tip hatası; tuval karışımı tek `gl_blend` (`gfx_gl/gl_store.dats`), ham `glBlendFunc` sahip listesi dışında yasak (fikstür `tests/rule_fixtures/g35_blend.dats`); dünya → FBO tek `world_to_fbo` (`tile_ortho_of` ve `dab_blocks` ortak). Negatif: `unit_deg_as_rad`, `dab_angle_rad`, `dab_fan_straight`, `blend_straight_on_premul_tile`, `dab_blocks_world_y`, `input_frame_missing`. |
 
 ### Makinece kanıtlanan
 

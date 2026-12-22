@@ -146,7 +146,7 @@ typedef DrainPlan = [n:nat | n <= MAX_EVENTS_PER_FRAME] @{
 fun app_drain_plan(r: Reply(nk_pending, PendingCount)):<> DrainPlan = "ext#app_drain_plan"
 
 // --- Olay ---
-// Canvas'a GL ile cizen eylem (kabuk GL_IO ile yapar): koordinatlar float tuval yerel konumu, gesture tutulan jest,
+// Canvas'a GL ile cizen eylem (kabuk GFX_IO ile yapar): koordinatlar float tuval yerel konumu, gesture tutulan jest,
 // pressure etkin basinc (UnitF; window/input.sats input_get_pressure), now = CanvasDown/CanvasMove/CanvasUp'ta X olay
 // zamani (XInput.xtime; XSec: saat ornegi buraya tipte giremez, tests/negative/time_clock_as_xtime.dats). CanvasTick
 // (bekleme tiki, yalniz app_tick_plan uretir): now = X zaman tabaninda tik zamani, diger alanlar okunmaz. CanvasIdle,

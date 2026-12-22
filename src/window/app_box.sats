@@ -1,25 +1,25 @@
 // src/window/app_box.sats
 // Pencere uygulamasi: sahipli (dogrusal) kutu. app_create bir Option_vt dondurur (basarisizsa None), app_destroy
 // tuketir; diger islemler kutuyu odunc alir (!MpApp). Kutu SAYDAM bir datavtype'tir (assume yok): alanlari sahipli
-// tutamaclardir (Display, GlCtx: C tutamaclari, temsilleri yalniz window.dats'ta acik; Xi2State). Kutuyu kurmak icin
-// bir Display ve GlCtx gerekir ve onlari yalniz window.dats uretir (display_open / glctx_create), yani MpApp baska
+// tutamaclardir (Display, GfxWin: C kaynaklari; Xi2State). Kutuyu kurmak icin bir Display ve GfxWin gerekir ve onlari
+// yalniz window.dats edinir (display_open / gfx_start), yani MpApp baska
 // modulde uydurulamaz; kutudan alinan dogrusal tutamac yalniz window.dats'taki kapatma islemleriyle tuketilebilir.
 
 staload "x11/x_io.sats"
 staload "x11/event.sats"
-staload "gl/gl_io.sats"
+staload "gfx/gfx.sats"
 staload "sys/log_io.sats"
 staload "window/input.sats"
 staload "sys/time_units.sats"
 staload "x11/display_box.sats"
-staload "gl/glctx_box.sats"
+staload "gfx/gfx_win.sats"
 staload "ui/ui.sats"
 
 datavtype MpApp =
     | APP_BOX of (
           Display (* dpy *),
           ulint (* win *),
-          GlCtx (* glc *),
+          GfxWin (* gfx: cizim yuzeyi *),
           ulint (* cursor *),
           ulint (* wm_delete *),
           Xi2State (* xi2 *),
@@ -30,10 +30,10 @@ fun app_create{w,h:pos}(
     logio: !LOG_IO | w: int(w),
     h: int(h),
     title: string
-):<!exn,!ref,!wrt> [ok:bool] (option_v(@(GL_IO, X_IO), ok) | option_vt(MpApp, ok)) = "ext#app_create"
-// GL baglaminin birakilmasi (glXMakeCurrent(dpy, None, NULL)) basarisizsa tek satir loglanir; baglam yine yikilir.
+):<!exn,!ref,!wrt> [ok:bool] (option_v(@(GFX_IO, X_IO), ok) | option_vt(MpApp, ok)) = "ext#app_create"
+// Cizim yuzeyi, pencere ve ekran edinilisin tersi sirada birakilir.
 fun app_destroy(
-    logio: !LOG_IO, gio: GL_IO, xio: X_IO | app: MpApp
+    logio: !LOG_IO, gio: GFX_IO, xio: X_IO | app: MpApp
 ):<!exn,!ref,!wrt> void = "ext#app_destroy"
 fun app_wm_delete(app: !MpApp):<!wrt> ulint = "ext#app_wm_delete"
 // HiDPI olcegi ve ayristirma karari: app_create pencereyi olusturmadan once X kaynak dizgesinden (XResourceManagerString,
@@ -53,7 +53,7 @@ fun app_next_event(
     xio: !X_IO | app: !MpApp,
     ev: &XEvent? >> XEvent
 ):<!exn,!ref,!wrt> XlibRet = "ext#app_next_event"
-fun app_swap(pf: !GL_IO | app: !MpApp):<!exn,!ref,!wrt> void = "ext#app_swap"
+fun app_present(gio: !GFX_IO | app: !MpApp, gfx: !Gfx):<!exn,!ref,!wrt> void = "ext#app_present"
 fun app_peek_event(
     xio: !X_IO | app: !MpApp,
     ev: &XEvent? >> XEvent

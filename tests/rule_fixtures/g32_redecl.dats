@@ -1,7 +1,7 @@
 // check_rules.py --selftest fiksturu (G32): ATS'te implement edilen bir C adi tek bildirimlidir. `beklenen: KURAL`
 // isaretli satirlar raporlanmali. Bildirim fiksturde de ayni dosyada: ilk bildirim sahibindir, sonrakiler ihlaldir.
 staload "sys/capability.sats"
-staload "gl/gl_io.sats"
+staload "gfx_gl/gl_io.sats"
 staload "sys/effect_root.sats"
 
 extern fun fx_env_open():<> void = "ext#fx_env_open"

@@ -1,8 +1,8 @@
 // src/canvas/dab_driver.sats
 // Emirli kabuk: saf firca motorunun (draw_engine/brush_view.sats adim arayuzu) bir girdi ornegini isler ve
-// urettigi her dab'i GL ile hedefe basar (canvas/gl_surface.sats draw_dab_on). Firca yolunda `!GL_IO` tutan tek
+// urettigi her dab'i GL ile hedefe basar (canvas/dab_surface.sats draw_dab_on). Firca yolunda `!GFX_IO` tutan tek
 // yer burasidir; motor etki kaniti gormez. Gerceklemesi canvas/dab_driver.dats.
-staload "gl/gl_io.sats"
+staload "gfx/gfx.sats"
 staload "draw_engine/brush_view.sats"
 staload "canvas/surface_target.sats"
 staload "canvas/layer_view.sats"
@@ -21,7 +21,7 @@ staload "canvas/history_pure.sats"
 
 // Ornek: yeniden baslatma (dab yok) ya da hareket (motorun istedigi her dab sirayla cizilir, tavana kadar).
 fun brush_stroke_draw{b,nb:nat | b < nb}(
-    gio: !GL_IO | b: BrushId(b),
+    gio: !GFX_IO | b: BrushId(b),
     tgt: MpTarget,
     x: float,
     y: float,
@@ -32,5 +32,5 @@ fun brush_stroke_draw{b,nb:nat | b < nb}(
     ba: !BrushArena(nb),
     la: !LayerArena,
     hs: !Hist,
-    hg: HistGl
+    gfx: !Gfx
 ):<!exn,!ref,!wrt> DabLimit

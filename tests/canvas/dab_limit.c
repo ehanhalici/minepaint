@@ -27,18 +27,21 @@ int minepaint_brush_new(void *ba);
 void minepaint_brush_apply_startup(int b, void *ba);
 void *canvas_arena_new(void *ba);
 void canvas_arena_free(void *ca);
+/* cizim ara katmani (gfx/gfx.sats; GFX_IO kaniti silinir) */
+void *gfx_new(void);
+void gfx_free(void *g);
 /* canvas_create: CanvasId(n) = int; havuz kapasitesi ve firca tutamaci ATS tarafinda statik on kosuldur. */
 int canvas_create(int brush, void *ca);
-void cv_render(int raw, int w, int h, void *ca);
-void cv_on_mouse_down(int raw, float mx, float my, void *g, float pressure, double now, void *ca);
-void cv_on_mouse_move(int raw, float mx, float my, void *g, float pressure, double now, void *ca);
-void cv_on_mouse_up(int raw, float mx, float my, void *g, double now, void *ca);
+void cv_render(int raw, int w, int h, void *ca, void *gfx);
+void cv_on_mouse_down(int raw, float mx, float my, void *g, float pressure, double now, void *ca, void *gfx);
+void cv_on_mouse_move(int raw, float mx, float my, void *g, float pressure, double now, void *ca, void *gfx);
+void cv_on_mouse_up(int raw, float mx, float my, void *g, double now, void *ca, void *gfx);
 /* canvas/canvas.sats Gesture: argumansiz kurucu = (void *)etiket (bildirim sirasi). */
 #define G_PAN ((void *)1)
 #define G_PAINT ((void *)2)
 #define G_ERASE ((void *)3)
 void cv_set_brush_setting(int raw, int id, float v, void *ca);
-void cv_stroke_tick(int raw, double now, void *ca);
+void cv_stroke_tick(int raw, double now, void *ca, void *gfx);
 float cv_get_brush_setting(int raw, int id, void *ca);
 typedef struct {
   float x, y;
@@ -60,6 +63,7 @@ CanvasRejects cv_take_rejects(void *ca);
 enum { S_RADIUS_LOG = 3, S_HARDNESS = 4, S_ANTI_ALIASING = 6, S_DABS_BASIC = 7, S_DABS_ACTUAL = 8, S_DABS_SECOND = 9,
        S_SLOW_TRACKING = 31 };
 
+static void *g_gfx;
 static int g_total, g_fail;
 static void check(int cond, const char *what, long got) {
   g_total++;
@@ -74,7 +78,7 @@ static double g_now = 50.0;
 static long moved(float x, float y) {
   long t0 = gl_record_translates;
   g_now += 0.005;
-  cv_on_mouse_move(g_raw, x, y, G_PAINT, 0.5f, g_now, g_ca);
+  cv_on_mouse_move(g_raw, x, y, G_PAINT, 0.5f, g_now, g_ca, g_gfx);
   return gl_record_translates - t0;
 }
 
@@ -84,7 +88,7 @@ static long moved(float x, float y) {
 static long tick_dabs(double dt) {
   long t0 = gl_record_translates;
   g_now += dt;
-  cv_stroke_tick(g_raw, g_now, g_ca);
+  cv_stroke_tick(g_raw, g_now, g_ca, g_gfx);
   return gl_record_translates - t0;
 }
 
@@ -99,15 +103,15 @@ static long fast_release(float smooth, double *gap, double *after) {
   int i;
   cv_set_brush_setting(g_raw, S_SLOW_TRACKING, smooth, g_ca);
   g_now += 0.5;
-  cv_on_mouse_down(g_raw, 100.0f, 400.0f, G_PAINT, 0.5f, g_now, g_ca);
+  cv_on_mouse_down(g_raw, 100.0f, 400.0f, G_PAINT, 0.5f, g_now, g_ca, g_gfx);
   for (i = 1; i <= 8; i++) {
     g_now += 0.004;
-    cv_on_mouse_move(g_raw, 100.0f + 40.0f * (float)i, 400.0f, G_PAINT, 0.5f, g_now, g_ca);
+    cv_on_mouse_move(g_raw, 100.0f + 40.0f * (float)i, 400.0f, G_PAINT, 0.5f, g_now, g_ca, g_gfx);
   }
   *gap = dist_to(420.0f, 400.0f);
   t0 = gl_record_translates;
   g_now += 0.004;
-  cv_on_mouse_up(g_raw, 420.0f, 400.0f, G_PAINT, g_now, g_ca);
+  cv_on_mouse_up(g_raw, 420.0f, 400.0f, G_PAINT, g_now, g_ca, g_gfx);
   d = gl_record_translates - t0;
   *after = dist_to(420.0f, 400.0f);
   return d;
@@ -149,10 +153,10 @@ static void tick_checks(void) {
   cv_set_brush_setting(g_raw, S_DABS_SECOND, 40.0f, g_ca);
   cv_set_brush_setting(g_raw, S_SLOW_TRACKING, 3.0f, g_ca);
   g_now += 0.5;
-  cv_on_mouse_down(g_raw, 100.0f, 500.0f, G_PAINT, 0.5f, g_now, g_ca);
+  cv_on_mouse_down(g_raw, 100.0f, 500.0f, G_PAINT, 0.5f, g_now, g_ca, g_gfx);
   for (i = 1; i <= 8; i++) {
     g_now += 0.004;
-    cv_on_mouse_move(g_raw, 100.0f + 40.0f * (float)i, 500.0f, G_PAINT, 0.5f, g_now, g_ca);
+    cv_on_mouse_move(g_raw, 100.0f + 40.0f * (float)i, 500.0f, G_PAINT, 0.5f, g_now, g_ca, g_gfx);
   }
   sum = 0;
   sum_last = 0;
@@ -166,30 +170,30 @@ static void tick_checks(void) {
   check(dist_to(420.0f, 500.0f) <= 0.5, "SMOOTH 3: tiklerden sonra firca imlecin 0.5 px icinde", (long)(dist_to(420.0f, 500.0f) * 1000.0));
   d = tick_dabs(2.0); /* uzun ara tek tikte: segment tavani 100 adim, sonlu ve sinirli */
   check(d >= 0 && d < MAX_DABS_PER_MOTION && gl_record_bad_translates == 0, "uzun aralikli tik sonlu ve sinirli", d);
-  cv_on_mouse_up(g_raw, 420.0f, 500.0f, G_PAINT, g_now, g_ca);
+  cv_on_mouse_up(g_raw, 420.0f, 500.0f, G_PAINT, g_now, g_ca, g_gfx);
   check(cv_get_brush_setting(g_raw, S_DABS_SECOND, g_ca) == 40.0f, "tik ve yetisme dab/saniye degerini geri yazar", (long)cv_get_brush_setting(g_raw, S_DABS_SECOND, g_ca));
   cv_set_brush_setting(g_raw, S_DABS_SECOND, 0.0f, g_ca);
   /* tik: pan'da islemsiz */
-  cv_on_mouse_down(g_raw, 300.0f, 300.0f, G_PAN, 0.0f, g_now, g_ca);
+  cv_on_mouse_down(g_raw, 300.0f, 300.0f, G_PAN, 0.0f, g_now, g_ca, g_gfx);
   d = tick_dabs(0.01);
   check(d == 0, "pan'da tik dab cizmez", d);
-  cv_on_mouse_up(g_raw, 300.0f, 300.0f, G_PAN, g_now, g_ca);
+  cv_on_mouse_up(g_raw, 300.0f, 300.0f, G_PAN, g_now, g_ca, g_gfx);
   cv_set_brush_setting(g_raw, S_SLOW_TRACKING, 0.0f, g_ca);
 
   /* tik: dab tavani normal yoldan: yogun firca, ilk segment tikle hazir olur ve tavanda kesilir */
   cv_set_brush_setting(g_raw, S_RADIUS_LOG, -1.0f, g_ca);
   cv_set_brush_setting(g_raw, S_DABS_ACTUAL, 1e6f, g_ca);
   g_now += 0.5;
-  cv_on_mouse_down(g_raw, 600.0f, 100.0f, G_PAINT, 0.5f, g_now, g_ca);
+  cv_on_mouse_down(g_raw, 600.0f, 100.0f, G_PAINT, 0.5f, g_now, g_ca, g_gfx);
   g_now += 0.005;
-  cv_on_mouse_move(g_raw, 600.5f, 100.0f, G_PAINT, 0.5f, g_now, g_ca);
+  cv_on_mouse_move(g_raw, 600.5f, 100.0f, G_PAINT, 0.5f, g_now, g_ca, g_gfx);
   g_now += 0.005;
-  cv_on_mouse_move(g_raw, 601.0f, 100.0f, G_PAINT, 0.5f, g_now, g_ca);
+  cv_on_mouse_move(g_raw, 601.0f, 100.0f, G_PAINT, 0.5f, g_now, g_ca, g_gfx);
   d = tick_dabs(0.005);
   check(d == MAX_DABS_PER_MOTION, "tik tavanda kesilir (tam MAX_DABS_PER_MOTION dab)", d);
   rj = cv_take_rejects(g_ca);
   check(rj.dab_limit != 0, "tik dab_limit ret verisi uretir", rj.dab_limit);
-  cv_on_mouse_up(g_raw, 601.0f, 100.0f, G_PAINT, g_now, g_ca);
+  cv_on_mouse_up(g_raw, 601.0f, 100.0f, G_PAINT, g_now, g_ca, g_gfx);
   (void)cv_take_rejects(g_ca);
   check(gl_record_bad_translates == 0, "tik ve yetisme sonrasi tum otelemeler sonlu", gl_record_bad_translates);
 }
@@ -208,18 +212,19 @@ int main(void) {
   minepaint_brush_apply_startup(b, ba);
   brush = b; /* tutamac tipte yasayan firca: stash/claim yok */
   g_ca = canvas_arena_new(ba);
+  g_gfx = gfx_new();
   c = canvas_create(brush, g_ca);
   g_raw = c;
   g_brush = brush;
   g_ba = ba;
-  cv_render(g_raw, 800, 600, g_ca); /* katman */
+  cv_render(g_raw, 800, 600, g_ca, g_gfx); /* katman */
 
   /* yogun firca: kucuk yaricap, yaricap basina 1e6 dab */
   cv_set_brush_setting(g_raw, S_RADIUS_LOG, -1.0f, g_ca);
   cv_set_brush_setting(g_raw, S_DABS_BASIC, 0.0f, g_ca);
   cv_set_brush_setting(g_raw, S_DABS_SECOND, 0.0f, g_ca);
   cv_set_brush_setting(g_raw, S_DABS_ACTUAL, 1e6f, g_ca);
-  cv_on_mouse_down(g_raw, 100.0f, 100.0f, G_PAINT, 0.5f, g_now, g_ca);
+  cv_on_mouse_down(g_raw, 100.0f, 100.0f, G_PAINT, 0.5f, g_now, g_ca, g_gfx);
   d = moved(100.5f, 100.0f);
   check(d == 0, "pencere dolmadan dab yok (1)", d);
   d = moved(101.0f, 100.0f);
@@ -239,16 +244,16 @@ int main(void) {
   normal = 0;
   for (i = 1; i <= 20; i++) normal += moved(102.0f + 6.0f * (float)i, 100.0f + 2.0f * (float)i);
   check(normal > 0 && normal < MAX_DABS_PER_MOTION, "sonraki ornekler normal boyar", normal);
-  cv_on_mouse_up(g_raw, 220.0f, 140.0f, G_PAINT, g_now, g_ca);
+  cv_on_mouse_up(g_raw, 220.0f, 140.0f, G_PAINT, g_now, g_ca, g_gfx);
   rj = cv_take_rejects(g_ca);
   check(rj.dab_limit == 0, "normal boyamada ret yok", rj.dab_limit);
 
   /* yeni vurus */
   g_now += 0.1;
-  cv_on_mouse_down(g_raw, 300.0f, 300.0f, G_PAINT, 0.5f, g_now, g_ca);
+  cv_on_mouse_down(g_raw, 300.0f, 300.0f, G_PAINT, 0.5f, g_now, g_ca, g_gfx);
   normal = 0;
   for (i = 1; i <= 20; i++) normal += moved(300.0f + 5.0f * (float)i, 300.0f - 3.0f * (float)i);
-  cv_on_mouse_up(g_raw, 400.0f, 240.0f, G_PAINT, g_now, g_ca);
+  cv_on_mouse_up(g_raw, 400.0f, 240.0f, G_PAINT, g_now, g_ca, g_gfx);
   check(normal > 0 && normal < MAX_DABS_PER_MOTION, "yeni vurus normal boyar", normal);
   rj = cv_take_rejects(g_ca);
   check(rj.dab_limit == 0, "yeni vurusta ret yok", rj.dab_limit);
@@ -259,7 +264,7 @@ int main(void) {
   cv_set_brush_setting(g_raw, S_HARDNESS, 1.0f, g_ca);
   cv_set_brush_setting(g_raw, S_ANTI_ALIASING, 1e-5f, g_ca);
   g_now += 0.1;
-  cv_on_mouse_down(g_raw, 500.0f, 500.0f, G_PAINT, 0.5f, g_now, g_ca);
+  cv_on_mouse_down(g_raw, 500.0f, 500.0f, G_PAINT, 0.5f, g_now, g_ca, g_gfx);
   normal = 0;
   for (i = 1; i <= 20; i++) normal += moved(500.0f + 5.0f * (float)i, 500.0f + 3.0f * (float)i);
   check(normal == 0, "sinirsiz dab (anti-alias paydasi 0) hicbir sey cizmez", normal);
@@ -270,13 +275,14 @@ int main(void) {
   cv_set_brush_setting(g_raw, S_RADIUS_LOG, 2.0f, g_ca);
   normal = 0;
   for (i = 21; i <= 40; i++) normal += moved(500.0f + 5.0f * (float)i, 500.0f + 3.0f * (float)i);
-  cv_on_mouse_up(g_raw, 700.0f, 620.0f, G_PAINT, g_now, g_ca);
+  cv_on_mouse_up(g_raw, 700.0f, 620.0f, G_PAINT, g_now, g_ca, g_gfx);
   check(normal > 0 && normal < MAX_DABS_PER_MOTION, "sinirsiz dab'dan sonra ayni vurus normal boyar", normal);
   check(gl_record_bad_translates == 0, "sinirsiz dab sonrasi tum otelemeler sonlu", gl_record_bad_translates);
 
   tick_checks();
 
   canvas_arena_free(g_ca);
+  gfx_free(g_gfx);
   printf("dab_limit: %d iddia, %d FAIL\n", g_total, g_fail);
   return g_fail ? 1 : 0;
 }

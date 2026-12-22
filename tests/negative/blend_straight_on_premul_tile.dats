@@ -6,7 +6,7 @@
 // beklenen: unsolved constraint: C3NSTRprop\(C3TKmain\(\); S2Eeqeq\(S2Eintinf\(1\); S2Eintinf\(0\)\)\)
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
-staload "gl/gl_io.sats"
+staload "gfx/gfx.sats"
 staload "sys/units.sats"
 staload "canvas/layer_box.sats"
 staload "canvas/tile_pure.sats"
@@ -14,7 +14,9 @@ staload "canvas/canvas_id.sats"
 staload "canvas/layer_view.sats"
 
 fn bad{l:nat | l < LAYER_CAP}(
-    gio: !GL_IO | c: CanvasId(l),
+    gio: !GFX_IO | c: CanvasId(l),
     view: ViewRect,
-    la: !LayerArena
-):<!exn,!ref,!wrt> void = layer_draw_tiles(gio | BlendStraightOnto(), c, view, la)
+    v: CanvasView,
+    la: !LayerArena,
+    g: !Gfx
+):<!exn,!ref,!wrt> void = layer_draw_tiles(gio | BlendStraightOnto(), c, view, v, la, g)

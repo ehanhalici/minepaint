@@ -2,7 +2,7 @@
 # Olay dongusunun saf adimi icin basliksiz altin test (X sunucusu, libX11, libGL GEREKMEZ; her zaman kosar).
 #
 # Saf adim (src/window/step_pure.dats), girdi durumu (src/window/input.dats), XI2 saf kararlari
-# (src/x11/xi2_pure.dats), arayuzun saf birimleri (src/ui/*.dats; GL yorumlayicisi render_gl.dats HARIC) + saf
+# (src/x11/xi2_pure.dats), arayuzun saf birimleri (src/ui/*.dats; GL yorumlayicisi render.dats HARIC) + saf
 # moduller (draw_engine, brushes, effect) + sys birimleri, uygulama ile ayni bayraklarla ve ASan + LeakSanitizer ile derlenir ve
 # tests/app/app_main.c senaryosuna baglanir. Yorumlayici (window/events.dats), pencere (window/window.dats), XI2
 # kabugu (x11/xi2.dats), canvas ve gl birimleri DERLENMEZ; baglama komutunda -lX11/-lGL yoktur: saf adim bir etki
@@ -47,13 +47,13 @@ UNITS=(src/draw_engine/brush.dats src/draw_engine/draw_engine.dats src/draw_engi
        src/brushes/art_experimental.dats src/brushes/art_tanda.dats src/brushes/art_kaerhon.dats
        src/sys/libc.dats src/sys/ret.dats src/sys/text_io.dats src/sys/nzfloat.dats src/sys/fmath.dats)
 while IFS= read -r f; do
-  [ "$f" = src/ui/render_gl.dats ] || UNITS+=("$f")
+  [ "$f" = src/ui/render.dats ] || UNITS+=("$f")
 done < <(find src/ui -name '*.dats' | sort)
 UNITS+=(src/window/step_pure.dats src/window/input.dats src/x11/xi2_pure.dats tests/app/app_trace.dats)
 for u in "${UNITS[@]}"; do
   case "$u" in
     src/window/step_pure.dats|src/window/input.dats|src/x11/xi2_pure.dats|tests/app/*) ;;
-    src/window/*|src/x11/*|src/canvas/*|src/gl/*|src/app/*|src/ui/render_gl.dats)
+    src/window/*|src/x11/*|src/canvas/*|src/gfx*|src/app/*|src/ui/render.dats)
       echo "FAIL birim listesinde kabuk birimi: $u"; exit 1 ;;
   esac
 done

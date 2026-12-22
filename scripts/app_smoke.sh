@@ -65,7 +65,7 @@
 #      tiklamasi dock'u degistirdi, ARKA PLAN sayfasi acildi: renk alani tiklamasi arkaplani degistirdi); q = 8'de
 #      ayni tiklamalar mantiksal koordinatlarla (x2'siz) verilince dosya farklidir; her kosu rc=0, bos stderr. Sayfa
 #      goruntuleri (xwd) iki sayfada farklidir. APP_SMOKE_KEEP=1 ile goruntuler s3_<q>_page<n>.xwd olarak kalir.
-#  (k) dock onbellegi (xwd varsa; ui/render_gl.dats widgets_render_dock): pencere 1000x900, her arayuz degisikliginden
+#  (k) dock onbellegi (xwd varsa; ui/render.dats widgets_render_dock): pencere 1000x900, her arayuz degisikliginden
 #      sonra goruntu X1, ardindan pencere boyutu gidis-donusu (1001x901 -> 1000x900; dock anahtarindaki yerlesim degisir,
 #      onbellek her zaman yeniden kurulur) sonrasi X2. Iddia: X1 bir onceki X2'den farkli (degisiklik gorunur) ve X1 == X2
 #      bayt bayt (onbellek bayat degil). Degisiklikler: (k4) q = 4'te kaydirici surukleme, ton cubugu, hex alani

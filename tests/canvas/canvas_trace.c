@@ -1,7 +1,7 @@
 /* tests/canvas/canvas_trace.c
  * Canvas GL iz testi (tests/canvas/run.sh derler, kosar ve altin degerle karsilastirir).
  *
- * GERCEK canvas kabugu (src/canvas altindaki tum .dats: canvas, canvas_borrow, layer, gl_surface, stroke_queue, dab_driver ve
+ * GERCEK canvas kabugu (src/canvas altindaki tum .dats: canvas, canvas_borrow, layer, dab_surface, stroke_queue, dab_driver ve
  * saf dosyalari) + gl/gl.dats + firca motoru + katalog + sys birimleri baglanir; libGL BAGLANMAZ, yerine kaydedici
  * GL (tests/canvas/gl_record.c) her GL cagrisini tam arguman bitleriyle stdout'a yazar. Bu dosya yalniz canvas'in
  * acik yuzunu (canvas/canvas.sats `cv_*`, canvas/canvas_view.sats olusturma) kullanir; senaryo deterministiktir:
@@ -30,21 +30,24 @@ int minepaint_brush_new(void *ba);
 void minepaint_brush_apply_startup(int b, void *ba);
 void *canvas_arena_new(void *ba);
 void canvas_arena_free(void *ca);
+/* cizim ara katmani (gfx/gfx.sats; GFX_IO kaniti silinir) */
+void *gfx_new(void);
+void gfx_free(void *g);
+void gfx_init(void *g);
 /* canvas_create: CanvasId(n) = int; havuz kapasitesi ve firca tutamaci ATS tarafinda statik on kosuldur. */
 int canvas_create(int brush, void *ca);
-void cv_history_init(void *ca); /* GL_IO kaniti silinir: yalniz arena */
-void cv_undo(int raw, void *ca);
-void cv_redo(int raw, void *ca);
-void cv_render(int raw, int w, int h, void *ca);
+void cv_undo(int raw, void *ca, void *gfx);
+void cv_redo(int raw, void *ca, void *gfx);
+void cv_render(int raw, int w, int h, void *ca, void *gfx);
 void cv_on_wheel(int raw, int mx, int my, int dy, void *ca);
-void cv_on_mouse_down(int raw, float mx, float my, void *g, float pressure, double now, void *ca);
-void cv_on_mouse_move(int raw, float mx, float my, void *g, float pressure, double now, void *ca);
-void cv_on_mouse_up(int raw, float mx, float my, void *g, double now, void *ca);
+void cv_on_mouse_down(int raw, float mx, float my, void *g, float pressure, double now, void *ca, void *gfx);
+void cv_on_mouse_move(int raw, float mx, float my, void *g, float pressure, double now, void *ca, void *gfx);
+void cv_on_mouse_up(int raw, float mx, float my, void *g, double now, void *ca, void *gfx);
 /* canvas/canvas.sats Gesture: argumansiz kurucu = (void *)etiket (bildirim sirasi). */
 #define G_PAN ((void *)1)
 #define G_PAINT ((void *)2)
 #define G_ERASE ((void *)3)
-void cv_stroke_tick(int raw, double now, void *ca);
+void cv_stroke_tick(int raw, double now, void *ca, void *gfx);
 typedef struct {
   int dab_limit; /* ATS bool = int */
 } CanvasRejects;
@@ -69,11 +72,12 @@ enum { S_OPAQUE = 0, S_RADIUS_LOG = 3, S_HARDNESS = 4, S_DABS_BASIC = 7, S_DABS_
 
 static int g_raw;
 static void *g_ca;
+static void *g_gfx;
 static double g_now;
 
 static void render(int w, int h) {
   printf("# render %d %d\n", w, h);
-  cv_render(g_raw, w, h, g_ca);
+  cv_render(g_raw, w, h, g_ca, g_gfx);
 }
 /* Senaryo (tus, pan bayragi, ham basinc) olarak yazilir; canvas siniri jest ve UnitF basinc alir (canvas/canvas.sats
  * CanvasGesture). Esleme pencerenin (window/step_pure.dats) yaptigi ve canvas'in eski yonlendirmesiyle (route_down/move/up)
@@ -85,16 +89,16 @@ static void *gesture_press(int btn, int pan) { return (pan > 0 || btn == 2) ? G_
 static float unit_pressure(float p) { return p > 0.0f ? p : 0.8f; }
 static void down(float x, float y, int btn, int pan, float p) {
   printf("# down %a %a %d %d %a %a\n", x, y, btn, pan, p, g_now);
-  cv_on_mouse_down(g_raw, x, y, gesture_press(btn, pan), unit_pressure(p), g_now, g_ca);
+  cv_on_mouse_down(g_raw, x, y, gesture_press(btn, pan), unit_pressure(p), g_now, g_ca, g_gfx);
 }
 static void move(float x, float y, int btn, int pan, float p) {
   printf("# move %a %a %d %d %a %a\n", x, y, btn, pan, p, g_now);
-  if (pan > 0 || btn == 2) cv_on_mouse_move(g_raw, x, y, G_PAN, unit_pressure(p), g_now, g_ca);
-  else if (btn == 1 || btn == 3) cv_on_mouse_move(g_raw, x, y, G_PAINT, unit_pressure(p), g_now, g_ca);
+  if (pan > 0 || btn == 2) cv_on_mouse_move(g_raw, x, y, G_PAN, unit_pressure(p), g_now, g_ca, g_gfx);
+  else if (btn == 1 || btn == 3) cv_on_mouse_move(g_raw, x, y, G_PAINT, unit_pressure(p), g_now, g_ca, g_gfx);
 }
 static void up(float x, float y, int btn, int pan) {
   printf("# up %a %a %d %d\n", x, y, btn, pan);
-  cv_on_mouse_up(g_raw, x, y, gesture_press(btn, pan), g_now, g_ca);
+  cv_on_mouse_up(g_raw, x, y, gesture_press(btn, pan), g_now, g_ca, g_gfx);
 }
 static void wheel(int x, int y, int dy) {
   printf("# wheel %d %d %d\n", x, y, dy);
@@ -245,7 +249,7 @@ static long h_swap(int redo, long *calls) {
   long c0 = gl_record_calls, k, i;
   gl_copy_reset();
   printf("# %s\n", redo ? "redo" : "undo");
-  if (redo) cv_redo(g_raw, g_ca); else cv_undo(g_raw, g_ca);
+  if (redo) cv_redo(g_raw, g_ca, g_gfx); else cv_undo(g_raw, g_ca, g_gfx);
   *calls = gl_record_calls - c0;
   k = gl_copy_n;
   HCHECK(k < GL_COPY_LOG_CAP, k, 0);
@@ -390,7 +394,7 @@ static long tick_dabs(double dt) {
   long t0 = gl_record_translates;
   g_now += dt;
   printf("# tick %a\n", g_now);
-  cv_stroke_tick(g_raw, g_now, g_ca);
+  cv_stroke_tick(g_raw, g_now, g_ca, g_gfx);
   return gl_record_translates - t0;
 }
 
@@ -593,9 +597,10 @@ int main(void) {
   minepaint_brush_apply_startup(b, ba);
   brush = b; /* tutamac tipte yasayan firca: stash/claim yok */
   g_ca = canvas_arena_new(ba);
+  g_gfx = gfx_new();
   c = canvas_create(brush, g_ca);
   g_raw = c;
-  cv_history_init(g_ca); /* geri al GPU havuzu (acilista bir kez): 5 doku + 5 FBO */
+  gfx_init(g_gfx); /* geri al GPU havuzu (acilista bir kez): 5 doku + 5 FBO */
 
   render(800, 600);
   stroke(1, 40, 100.0f, 120.0f, 9.0f, 2.0f, 0.012);
@@ -671,6 +676,7 @@ int main(void) {
   seam_scenarios();
 
   canvas_arena_free(g_ca);
+  gfx_free(g_gfx);
   fflush(stdout);
   fprintf(stderr, "canvas_trace gl_calls=%ld\n", gl_record_calls);
   return (g_tick_fail || g_seam_fail) ? 1 : 0;

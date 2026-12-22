@@ -21,7 +21,7 @@ Kurallar (eski, hepsi engelleyici):
      Listede olmayan ikinci bir metriksiz ozyineleme R5'tir; listede olup artik metriksiz/ozyinelemeli olmayan satir G28s
   R6 fonksiyon govdesi icinde `case-` yok (duz `case` icin G05)
   R8 ptr tabanli sinir hava kilidi ailesi (airlock_*_n, airlock_alloc) yok: tamponlar tipli arrayref + Ix(n)
-  R9 `gl*` (GL) bildirimleri yalniz src/gl/gl_io.sats icinde (GL_IO efekt kaniti); glX* yalniz src/gl/glx.sats
+  R9 `gl*` (GL) bildirimleri yalniz src/gfx_gl/gl_io.sats icinde (GL_IO efekt kaniti); glX* yalniz src/gfx_gl/glx.sats
   R10 malloc/free/memset/realloc cagrilari yalniz src/sys/libc.dats (bugun hic yok: tek tahsis prelude array_ptr_alloc; ayirici arac zincirinin
       ATS libc ayiricisidir, src/ altinda elle yazilmis ayirici yoktur: G17)
   R11 etki bildirimleri tek yerde: X11 sunucu cagrilari (X*, mp_x_*, c_xi2_query_*/cookie_get|free_data...; salt veri okuyucular serbest) x11/x_io.sats; dosya/ortam (fopen..getenv) sys/fs_io.sats; zaman (gettimeofday, usleep) sys/libc.dats + clock_io.sats
@@ -32,11 +32,12 @@ Kurallar (eski, hepsi engelleyici):
   R19 Text(n) NUL kaniti (tip durumu; bildirim duzeyinde): `Text`/`TextAt`/`text_v` alan C baglamalari yalniz
       TEXT_C_ALLOWED salt okurlaridir; hicbir C baglamasi Text uretemez (`>> Text`, donus Text); yazicilar muhursuz
       `!TextRaw(n)`/`!TextRawAt(l, n)` odunc alir ve Text'e donus yalniz ATS text_seal iledir
-  R18 etki kaniti kuruculari (EFF_X/EFF_GL/EFF_LOG/EFF_CLOCK/EFF_FS) yalniz kanit ureten kaynak modullerde
+  R18 etki kaniti kuruculari (EFF_X/EFF_GFX/EFF_LOG/EFF_CLOCK/EFF_FS) yalniz kanit ureten kaynak modullerde
       (CAP_SITES: window, effect_root). Ikinci savunma hattidir: asil sinir tiptedir (WIN_IO/ENV_IO yalniz sahip
       dosyada yerel dataview'a assume edilir, G03; baska dosyada kurucu gorunmez). Eski genel uretim adlari
       (cap_mint, cap_burn, CAP_AUTH_*) hicbir yerde gecemez.
-  R14 ekran/baglam yasam dongusu cagrilari (XOpenDisplay, XCloseDisplay, glXCreateContext, glXDestroyContext) yalniz window.dats
+  R14 ekran/baglam yasam dongusu cagrilari (XOpenDisplay, XCloseDisplay, glXCreateContext, glXDestroyContext) yalniz window/window.dats ve
+     OpenGL arka ucunun pencere yarisi gfx_gl/gl_win.dats (LIFECYCLE_OWNERS)
   R7 duz `Option(`/`Some(`/`None()` yok: kutulu kurucu her cagrida bellek ayirir ve GC yoktur
      (Option_vt / option_v / duz demet @(bool, x) kullanin)
 
@@ -100,12 +101,12 @@ Kurallar (garanti adli; .agents/skills/ats2-safety-guarantees/SKILL.md G01..G30)
        (`extern fun forge_gl():<> (GL_IO | void) = "ext#env_open"`). Muafiyet tablosu yok. C kutuphanesi baglamalari (iki ATS adi,
        ayni `mac#glXMakeCurrent`, ATS'te gerceklenmeyen) etkilenmez. ext# olmayan ATS islevlerinin uretilen C adlari
        (`_057_..._056_sats__ad__N`) hic baglanamaz. Fikstur: tests/rule_fixtures/g32_redecl.dats
-  G33  ekranda dize yok: cizim dosyalari (DRAW_FILES: ui/scene.dats, ui/render_gl.dats) dize literali tasimaz ve
+  G33  ekranda dize yok: cizim dosyalari (DRAW_FILES: ui/scene.dats, ui/render.dats, gfx_gl/gl_ui.dats) dize literali tasimaz ve
        `string` tipini anmaz; her ekran yazisi uretilmis vektor resim tablosundan (ui/text_art) gelir. Tek istisna
        dinamik sayi/hex metninin bicim dizesi: ayni satirdaki `mp_snprintf_f(`/`mp_snprintf_i(` cagrisi (bicim dizesi
        G18f ile ayrica denetlenir). Fikstur: tests/rule_fixtures/g33_draw.dats
-  G35  karisim denklemi tek yoldan: `glBlendFunc` adi yalniz BLEND_RAW_FILES'ta gecer (bildirimi gl/gl_io.sats, tipli
-       sarmalayici gl_blend'in gerceklemesi canvas/gl_surface.dats, arayuz yorumlayicisi ui/render_gl.dats). Canvas ve baska her
+  G35  karisim denklemi tek yoldan: `glBlendFunc` adi yalniz BLEND_RAW_FILES'ta gecer (bildirimi gfx_gl/gl_io.sats, tipli
+       sarmalayici gl_blend'in gerceklemesi gfx_gl/gl_store.dats, arayuz yorumlayicisi gfx_gl/gl_ui.dats). Canvas ve baska her
        yer karisimi gl_blend(BlendEq(s, d)) ile kurar: kaynak/hedef renk kodlamasi tipte (sys/units.sats), on-carpilmis
        tile'a duz alfa denklemi derlenmez. Fikstur: tests/rule_fixtures/g35_blend.dats
   G34  uretilmis yazi resmi tazeligi: src/ui/text_art.sats ve .dats basligindaki `// list_sha256:` degeri
@@ -372,9 +373,9 @@ def check_tokens(s):
             report("R4", path, n, "mp_id_ptr yalniz .sats", raw)
         if re.search(r"\bOption\(|\bSome\(|\bNone\(\)", b):
             report("R7", path, n, "kutulu Option/Some/None yasak (bellek sizintisi)", raw)
-        if re.search(r"\bfun\s+gl(?!X)[A-Z]\w*\s*[({]", b) and not path.endswith("gl/gl_io.sats"):
+        if re.search(r"\bfun\s+gl(?!X)[A-Z]\w*\s*[({]", b) and not path.endswith("gfx_gl/gl_io.sats"):
             report("R9", path, n, "GL bildirimi yalniz gl_io.sats", raw)
-        if re.search(r"\bfun\s+glX\w*\s*[({]", b) and not path.endswith("gl/glx.sats"):
+        if re.search(r"\bfun\s+glX\w*\s*[({]", b) and not path.endswith("gfx_gl/glx.sats"):
             report("R9", path, n, "glX bildirimi yalniz glx.sats", raw)
         if re.search(r"\b(malloc|free|memset|realloc)\(", b) and not path.endswith("sys/libc.dats"):
             report("R10", path, n, "ham bellek cagrisi yalniz libc.dats", raw)
@@ -388,10 +389,10 @@ def check_tokens(s):
             report("R11", path, n, "stderr/stdout yazimi yalniz libc.dats (LOG_IO)", raw)
         if re.search(r"\b(MpText|MpXEvent|MpSwa|MpHints|MpDisplay|MpVisual|MpXVisual|MpGlCtx)\b|\b(text_of|xev_of|swa_of|hints_of|buf_ptr|dpy_of|text_str)\(", b):
             report("R13", path, n, "odunc gorunum tipi yasak (sahipli Text/XEvent degeri/Display kullanin)", raw)
-        if re.search(r"\b(XOpenDisplay|XCloseDisplay|glXCreateContext|glXDestroyContext)\(", b) and path.endswith((".dats", ".hats")) and not path.endswith(("window/window.dats",)):
-            report("R14", path, n, "yasam dongusu cagrisi yalniz window.dats", raw)
+        if re.search(r"\b(XOpenDisplay|XCloseDisplay|glXCreateContext|glXDestroyContext)\(", b) and path.endswith((".dats", ".hats")) and not path.endswith(LIFECYCLE_OWNERS):
+            report("R14", path, n, "yasam dongusu cagrisi yalniz window.dats (GLX baglami: gfx_gl/gl_win.dats)", raw)
         # Etki kaniti kuruculari yalniz kaynagi acan sahip dosyada (yerel dataview; disarida zaten gorunmez).
-        if path.endswith((".dats", ".hats")) and re.search(r"\bEFF_(X|GL|LOG|CLOCK|FS)\b", b):
+        if path.endswith((".dats", ".hats")) and re.search(r"\bEFF_(X|GFX|LOG|CLOCK|FS)\b", b):
             if not path.endswith(CAP_SITES):
                 report("R18", path, n, "etki kaniti kurucusu (EFF_*) yalniz kaynagi acan sahip modulde (CAP_SITES)", raw)
             else:
@@ -437,6 +438,9 @@ def check_memcpy_binding(srcs):
             if decls != 1 or good != 1:
                 report("G31", path, 1, "c_memcpy tek bildirim ve tam imza olmali (bildirim=%d, imza uyan=%d)" % (decls, good))
 
+
+# R14: ekran ve cizim baglami yasam dongusunun sahipleri.
+LIFECYCLE_OWNERS = ("window/window.dats", "gfx_gl/gl_win.dats")
 
 def check_text_bindings(srcs):
     impl = ats_implemented(srcs)
@@ -1311,8 +1315,8 @@ BIND_BOUNDARY = (
     "src/sys/libc.dats",        # heap, zaman (clock_gettime, nanosleep), getenv, stderr
     "src/sys/text_io.dats",     # snprintf (arguman turu basina bir baglama)
     "src/sys/fs_io.sats",       # dosya/ortam (FS_IO)
-    "src/gl/gl_io.sats",        # GL cagrilari ve sabitleri (GL_IO)
-    "src/gl/glx.sats",          # glX*
+    "src/gfx_gl/gl_io.sats",    # GL cagrilari ve sabitleri (GL_IO)
+    "src/gfx_gl/glx.sats",      # glX*
     "src/x11/x_io.sats",        # X11 sunucu cagrilari (X_IO)
     "src/x11/xi2.dats",         # strncpy (atom adi -> muhursuz Text)
     "src/x11/xlib_copy.dats",   # TEK memcpy okuma baglamasi (G31); strncpy (Xlib'in NUL'lu dizgesi -> muhursuz Text)
@@ -1393,7 +1397,7 @@ def check_single_decl(srcs):
 # G17: src/ altinda elle yazilmis C YOKTUR. Muafiyet listesi yoktur: .c/.cats/.h uzantili her dosya ihlaldir
 # (tests/rule_fixtures/g17_hand_c.c bunu oz-sinamada sinar).
 # G33: ekrana giden yol dize tasimaz. Cizim dosyalari ve fikstur oneki.
-DRAW_FILES = ("src/ui/scene.dats", "src/ui/render_gl.dats")
+DRAW_FILES = ("src/ui/scene.dats", "src/ui/render.dats", "src/gfx_gl/gl_ui.dats")
 DRAW_FIXTURE = "tests/rule_fixtures/g33_draw"
 FMT_CALL_RE = re.compile(r"\bmp_snprintf_[fi]\(")
 
@@ -1413,8 +1417,8 @@ def check_draw_strings(s):
             report("G33", s.path, n, "ekran yolunda `string` tipi (yazi ui/text_art resim tablosundan gelir)", raw)
 
 
-# G35: GL karisim denklemi tek yoldan (canvas/gl_surface.sats gl_blend, BlendEq(s, d)); ham glBlendFunc yalniz burada.
-BLEND_RAW_FILES = ("src/gl/gl_io.sats", "src/canvas/gl_surface.dats", "src/ui/render_gl.dats")
+# G35: GL karisim denklemi tek yoldan (gfx_gl/gl_store.dats gl_blend, BlendEq(s, d)); ham glBlendFunc yalniz burada.
+BLEND_RAW_FILES = ("src/gfx_gl/gl_io.sats", "src/gfx_gl/gl_store.dats", "src/gfx_gl/gl_ui.dats")
 BLEND_RAW_RE = re.compile(r"\bglBlendFunc\b")
 
 

@@ -1,6 +1,6 @@
-// src/gl/gl_io.sats
-// GL "IO" etkisi: her GL cagrisi GL_IO kanitini ODUNC alir. Kanit yalniz baglam aktifken var
-// (window.dats: glXMakeCurrent basarisindan sonra uretilir, baglam birakilmadan once tuketilir).
+// src/gfx_gl/gl_io.sats
+// GL "IO" etkisi: her GL cagrisi GL_IO kanitini ODUNC alir (OpenGL arka ucunda GFX_IO'nun, gfx/gfx.sats, ayni view'u).
+// Kanit yalniz baglam aktifken var (window.dats gfx_start: glXMakeCurrent basarisindan sonra uretilir, gfx_stop tuketir).
 // Boylece GL temasi imzada gorunur; saf fonksiyonlarin imzasinda GL_IO yoktur. Kanitlar derlemede
 // silinir: calisma zamani maliyeti sifirdir. `gl*` bildirimleri YALNIZ bu dosyadadir (kural R9).
 staload "sys/capability.sats"

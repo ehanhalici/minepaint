@@ -2,7 +2,7 @@
 // Vurus kuyrugu GL KABUGU (M008): saf vurus penceresinin (canvas/stroke_pure.sats StrokeWindow; duz kayit, canvas
 // kaydinda tutulur) hazir segmentlerini alt adimlar halinde fircaya verir. Pencere ve alt adim hesabi saftir; bu
 // yuz yalniz fircayi (br_stroke_to) sirayla cagirir. Tek tuketici canvas/canvas.dats.
-staload "gl/gl_io.sats"
+staload "gfx/gfx.sats"
 staload "canvas/surface_target.sats"
 staload "draw_engine/brush_view.sats"
 staload "canvas/layer_view.sats"
@@ -13,20 +13,20 @@ staload "canvas/history_pure.sats"
 
 // Vurus basi: firca isinlanir (slow tracking gecici olarak 0, sifir sureli ornek), yeni vurus baslar.
 fun stroke_queue_teleport{nb:int}(
-    gio: !GL_IO | tgt: MpTarget,
+    gio: !GFX_IO | tgt: MpTarget,
     brush: BrushIx(nb),
     x: float,
     y: float,
     ba: !BrushArena(nb),
     la: !LayerArena,
     hs: !Hist,
-    hg: HistGl
+    gfx: !Gfx
 ):<!exn,!ref,!wrt> DabLimit = "ext#stroke_queue_teleport"
 // Noktayi pencereye ekler; segment hazirsa alt adimlarini fircaya verir. Yeni pencere ve dab tavani sonucu doner.
 // `step` motor adimlarinin zamanidir (draw_engine/brush_view.sats StepTime): hareket StepReal; bekleme tiki StepSynthetic
 // (durgun imlecte zamana bagli dab basilmaz; yalniz yumusatma ve spline bosalmasi cizer; ayar degismez).
 fun stroke_queue_push{nb:int}(
-    gio: !GL_IO | tgt: MpTarget,
+    gio: !GFX_IO | tgt: MpTarget,
     brush: BrushIx(nb),
     zoom: float,
     w: StrokeWindow,
@@ -35,14 +35,14 @@ fun stroke_queue_push{nb:int}(
     ba: !BrushArena(nb),
     la: !LayerArena,
     hs: !Hist,
-    hg: HistGl
+    gfx: !Gfx
 ):<!exn,!ref,!wrt> @(StrokeWindow, DabLimit) = "ext#stroke_queue_push"
 // Vurus sonu (canvas/stroke_pure.sats stroke_window_finish): birakma noktasi ve pencerede kalan segment fircaya verilir;
 // spline penceresi birakma noktasina ulasir. `inp` birakma konumunun dunya girdisi, `elapsed` birakma olayinin vurus
 // basindan beri suresidir. Yumusatilmis firca konumu (slow tracking, SMOOTH) birakma noktasinin gerisinde kalabilir; ona
 // stroke_queue_settle yetistirir (cagiran finish'ten sonra cagirir). Pencereyi cagiran sifirlar; dab tavani sonucu doner.
 fun stroke_queue_finish{nb:int}(
-    gio: !GL_IO | tgt: MpTarget,
+    gio: !GFX_IO | tgt: MpTarget,
     brush: BrushIx(nb),
     zoom: float,
     w: StrokeWindow,
@@ -51,7 +51,7 @@ fun stroke_queue_finish{nb:int}(
     ba: !BrushArena(nb),
     la: !LayerArena,
     hs: !Hist,
-    hg: HistGl
+    gfx: !Gfx
 ):<!exn,!ref,!wrt> DabLimit = "ext#stroke_queue_finish"
 
 // Birakmada yetisme (SPESIFIKASYON): yumusatilmis firca konumu birakma noktasina SETTLE_RADIUS (0.5 dunya pikseli,
@@ -61,7 +61,7 @@ fun stroke_queue_finish{nb:int}(
 #define SETTLE_MAX_STEPS 32
 #define SETTLE_STEP_DTIME 0.016
 fun stroke_queue_settle{nb:int}(
-    gio: !GL_IO | tgt: MpTarget,
+    gio: !GFX_IO | tgt: MpTarget,
     brush: BrushIx(nb),
     zoom: float,
     w: StrokeWindow,
@@ -69,6 +69,6 @@ fun stroke_queue_settle{nb:int}(
     ba: !BrushArena(nb),
     la: !LayerArena,
     hs: !Hist,
-    hg: HistGl
+    gfx: !Gfx
 ):<!exn,!ref,!wrt> DabLimit = "ext#stroke_queue_settle"
 

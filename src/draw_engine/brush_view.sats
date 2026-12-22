@@ -10,9 +10,9 @@
 // hatasidir. Tutamaci yalniz minepaint_brush_new (yeni firca; arena kapasitesi statik on kosul) ve brush_first (bos
 // olmayan arenanin ilk fircasi) uretir; ham int'ten tutamaca ayristirma (ve calisma zamani denetimi) yoktur.
 //
-// Saf cekirdek / emirli kabuk: motor hicbir etki kaniti (GL_IO, X_IO, ...) tutmaz ve hicbir sey cizmez. Bir girdi
+// Saf cekirdek / emirli kabuk: motor hicbir etki kaniti (GFX_IO, X_IO, ...) tutmaz ve hicbir sey cizmez. Bir girdi
 // ornegi (x, y, basinc, dtime) su adimlarla islenir; her karar veri olarak doner, cizimi kabuk yapar
-// (canvas/dab_driver.dats, tek `!GL_IO` tutan surucu):
+// (canvas/dab_driver.dats, tek `!GFX_IO` tutan surucu):
 //   minepaint_brush_stroke_kind     -> StrokeRestart | StrokeMotion
 //   StrokeRestart: minepaint_brush_restart (dab yok)
 //   StrokeMotion : m = minepaint_brush_motion_begin(...)

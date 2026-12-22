@@ -38,7 +38,7 @@ void p_calc_tile_bounds(void) {
   MP_END();
 }
 
-/* dab_plan -> GL kabugu (canvas/gl_surface.dats draw_dab_on): glTranslatef/glRotatef/glColor4f yalniz verdict DabDraw
+/* dab_plan -> GL kabugu (gfx_gl/gl_store.dats gfx_dab): glTranslatef/glRotatef/glColor4f yalniz verdict DabDraw
    iken cagrilir (DabRejected/DabNoop kollari bos). Dab TAM SIMGESEL (her alan her float; motorun dab_of'u ureticidir,
    kern_dab.c), hedef her MpTarget. Kurucu etiketleri (bildirim sirasi): DabExtent DabFinite 0 / DabUnbounded 1;
    DrawMode DrawPaint 0 / DrawErase 1; DabVerdict DabRejected 0 / DabNoop 1 / DabDraw 2.

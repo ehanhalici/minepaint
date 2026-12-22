@@ -28,6 +28,7 @@ staload "ui/palette.sats"
 staload "ui/sidebar_state.sats"
 staload "ui/layout.sats"
 staload "ui/text_art.sats"
+staload "gfx/draw_cmd.sats"
 staload "ui/scene.sats"
 staload "sys/nzfloat.sats"
 

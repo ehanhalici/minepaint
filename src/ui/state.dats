@@ -208,7 +208,7 @@ implement ui_state_new() = let
         scale = 4,
         dock_seen = dock_key0(0.0f, 0),
         dock_pal = pal_new(),
-        dock_tex = 0u
+        dock_ready = false
     }
     val () = ui_session_defaults(u)
 in

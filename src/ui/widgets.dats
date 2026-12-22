@@ -3,7 +3,7 @@
 //   1. yerlesim ve isabet testi: ui/layout.dats (cizim sahnesiyle ayni yerlesim islevleri);
 //   2. tiklama siniflandirma: isabet testlerinden duz SidebarClick kaydi (etiket + alanlar; tahsis yok);
 //   3. durum eylemleri: UI durumunu ve firçayi gunceller;
-//   4. cizim burada DEGIL: saf sahne ui/scene.dats, tek GL yorumlayicisi ui/render_gl.dats.
+//   4. cizim burada DEGIL: saf sahne ui/scene.dats, tek GL yorumlayicisi ui/render.dats.
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
@@ -354,7 +354,7 @@ in
         0
 end
 
-// Cizimden once (render_gl.dats widgets_render): panel yuksekligini kaydeder ve kaydirmayi yeni yukseklige gore
+// Cizimden once (render.dats widgets_render): panel yuksekligini kaydeder ve kaydirmayi yeni yukseklige gore
 // oturtur (durum guncelleme; GL yok).
 implement sync_panel_layout(sh, u) = let
     val () = u.panel_h := sh
@@ -665,7 +665,7 @@ fn dock_fits(g: DockGeom):<> bool =
 fn dock_cache_of(g: DockGeom, u: &UiState):<> DockCache =
     if not(dock_fits(g)) then
         DockDirect()
-    else if u.dock_tex = 0u then
+    else if not(u.dock_ready) then
         DockCreate()
     else if dock_key_same(dock_key(g, u), u.dock_seen) && pal_snapshot_same(u) then
         DockReuse()
@@ -676,6 +676,7 @@ implement widgets_dock_plan(g, u) = @{cache = dock_cache_of(g, u), g = g}
 
 implement widgets_dock_mark(g, u) = let
     val () = u.dock_seen := dock_key(g, u)
+    val () = u.dock_ready := true
 in
     pal_snapshot_take(u)
 end

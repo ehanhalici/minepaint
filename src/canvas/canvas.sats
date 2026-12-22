@@ -4,7 +4,7 @@
 // gecersiz (henuz olusturulmamis / aralik disi) tutamac DERLENMEZ, calisma zamani "yasiyor" denetimi yoktur.
 // Tuketiciler (window/events, ui/widgets, ui/sidebar_state, window/step_pure) tutamaci kabukta (World kutusu)
 // olusturuldugu andaki indeksiyle tasir (app/ui.dats ui_init -> canvas_create). Gerceklemesi canvas/canvas.dats.
-staload "gl/gl_io.sats"
+staload "gfx/gfx.sats"
 staload "brushes/brush_group.sats"
 staload "draw_engine/brush_view.sats"
 staload "draw_engine/setting_id.sats"
@@ -43,23 +43,25 @@ fun canvas_arena_free{n,nb:int}(ca: CanvasArena(n, nb)):<!wrt> void = "ext#canva
 // tekerlek adimi [-1, 1] (sys/screen_px.sats WheelStep). Aralik disi deger olayi islemez ve cv_take_input_reject ile
 // raporlanir.
 fun cv_render{n,nb:int}(
-    gio: !GL_IO | c: CanvasIn(n),
+    gio: !GFX_IO | c: CanvasIn(n),
     canvas_w: int,
     canvas_h: int,
-    ca: !CanvasArena(n, nb)
+    ca: !CanvasArena(n, nb),
+    gfx: !Gfx
 ):<!exn,!ref,!wrt> void = "ext#cv_render"
 // Ayarlanabilir konum ve arkaplan: tuval pencere icinde x = view_x'ten baslayan canvas_w x canvas_h bolgesine cizilir
 // (sol dock'ta dock genisligi kadar kayar) ve arkaplan (bg_r, bg_g, bg_b) ile temizlenir. cv_render ayni cizimdir
 // (view_x = 0, arkaplan 0.07 gri).
 fun cv_render_at{n,nb:int}(
-    gio: !GL_IO | c: CanvasIn(n),
+    gio: !GFX_IO | c: CanvasIn(n),
     view_x: int,
     canvas_w: int,
     canvas_h: int,
     bg_r: float,
     bg_g: float,
     bg_b: float,
-    ca: !CanvasArena(n, nb)
+    ca: !CanvasArena(n, nb),
+    gfx: !Gfx
 ):<!exn,!ref,!wrt> void = "ext#cv_render_at"
 fun cv_on_wheel{n,nb:int}(
     c: CanvasIn(n),
@@ -71,22 +73,24 @@ fun cv_on_wheel{n,nb:int}(
 // Isaretci olaylari: jest (CanvasGesture: pan, boya ya da silgi) pencerenin basmada sectigi ve
 // birakmaya dek tuttugu degerdir; tus numarasi ya da pan bayragi yoktur. Basinc UnitF (pencerenin girdi durumundan).
 fun cv_on_mouse_down{n,nb:int}(
-    gio: !GL_IO | c: CanvasIn(n),
+    gio: !GFX_IO | c: CanvasIn(n),
     mx: float,
     my: float,
     g: CanvasGesture,
     pressure: UnitF,
     now: double,
-    ca: !CanvasArena(n, nb)
+    ca: !CanvasArena(n, nb),
+    gfx: !Gfx
 ):<!exn,!ref,!wrt> void = "ext#cv_on_mouse_down"
 fun cv_on_mouse_move{n,nb:int}(
-    gio: !GL_IO | c: CanvasIn(n),
+    gio: !GFX_IO | c: CanvasIn(n),
     mx: float,
     my: float,
     g: CanvasGesture,
     pressure: UnitF,
     now: double,
-    ca: !CanvasArena(n, nb)
+    ca: !CanvasArena(n, nb),
+    gfx: !Gfx
 ):<!exn,!ref,!wrt> void = "ext#cv_on_mouse_move"
 // Bekleme tiki (zaman surucusu): vurus tutulurken (boya ya da silgi; pan degil) ve bu karede hareket yokken kabuk karede bir
 // kez cagirir. Penceredeki son girdi noktasi (ayni dunya konumu, son basinc) `now` zamaniyla yeniden normal vurus yoluna
@@ -94,17 +98,19 @@ fun cv_on_mouse_move{n,nb:int}(
 // `now` vurus zaman tabanindadir (cv_on_mouse_down'a verilen X olay zamani ile ayni taban). Vurus yoksa (pencere bos: pan,
 // birakilmis, hic basilmamis) islemsizdir.
 fun cv_stroke_tick{n,nb:int}(
-    gio: !GL_IO | c: CanvasIn(n),
+    gio: !GFX_IO | c: CanvasIn(n),
     now: double,
-    ca: !CanvasArena(n, nb)
+    ca: !CanvasArena(n, nb),
+    gfx: !Gfx
 ):<!exn,!ref,!wrt> void = "ext#cv_stroke_tick"
 fun cv_on_mouse_up{n,nb:int}(
-    gio: !GL_IO | c: CanvasIn(n),
+    gio: !GFX_IO | c: CanvasIn(n),
     mx: float,
     my: float,
     g: CanvasGesture,
     now: double,
-    ca: !CanvasArena(n, nb)
+    ca: !CanvasArena(n, nb),
+    gfx: !Gfx
 ):<!exn,!ref,!wrt> void = "ext#cv_on_mouse_up"
 fun cv_set_brush_color{n,nb:int}(
     c: CanvasIn(n),
@@ -155,23 +161,20 @@ fun cv_take_rejects{n,nb:int}(ca: !CanvasArena(n, nb)):<!wrt> CanvasRejects = "e
 // "fallback":"skip_event"}
 fun cv_take_input_reject{n,nb:int}(ca: !CanvasArena(n, nb)):<!wrt> bool = "ext#cv_take_input_reject"
 
-// Geri al / yinele gecmisi (canvas/history_pure.sats defteri + GPU havuzu). Gecmis TEK ve duzdur (vurus = kayit, en cok
-// HIST_CAP kayit, havuz PATCH_CAP yama); tutamac yalniz arenaya erisim sozlesmesidir. Havuz (4 atlas dokusu 4096x4096
-// RGBA8 + FBO'lari ve 1 karalama dokusu 64x64 + FBO'su, toplam ~256 MB GPU) acilista BIR kez, GL baglami etkinken
-// cv_history_init ile kurulur; calisma boyunca ne yeniden ayrilir ne birakilir (baglamla gider). cv_history_init'ten
-// once cizim yapilirsa GL adlari 0'dir ve gecmis kopyalari baglamasiz doku/FBO'ya gider (yalniz test suruculeri).
-fun cv_history_init{n,nb:int}(
-    gio: !GL_IO | ca: !CanvasArena(n, nb)
-):<!exn,!ref,!wrt> void = "ext#cv_history_init"
+// Geri al / yinele gecmisi (canvas/history_pure.sats defteri + gfx havuzu). Gecmis TEK ve duzdur (vurus = kayit, en cok
+// HIST_CAP kayit, havuz PATCH_CAP yama); tutamac yalniz arenaya erisim sozlesmesidir. Havuzun pikselleri (~256 MB) cizim
+// ara katmanindadir (gfx/gfx.sats gfx_new / gfx_init: acilista BIR kez).
 // Son vurusu geri al / yinele: her yamada tile bloku ile atlas yuvasi takas edilir (takas kendi tersidir). Geri alinacak
 // ya da yinelenecek kayit yoksa (ya da vurus aciksa: yama alinmis) islemsizdir.
 fun cv_undo{n,nb:int}(
-    gio: !GL_IO | c: CanvasIn(n),
-    ca: !CanvasArena(n, nb)
+    gio: !GFX_IO | c: CanvasIn(n),
+    ca: !CanvasArena(n, nb),
+    gfx: !Gfx
 ):<!exn,!ref,!wrt> void = "ext#cv_undo"
 fun cv_redo{n,nb:int}(
-    gio: !GL_IO | c: CanvasIn(n),
-    ca: !CanvasArena(n, nb)
+    gio: !GFX_IO | c: CanvasIn(n),
+    ca: !CanvasArena(n, nb),
+    gfx: !Gfx
 ):<!exn,!ref,!wrt> void = "ext#cv_redo"
 // Gecmis tasma reti (ayri okuyucu): son cagridan beri en az bir vurus havuza sigmadi (tek vurusun degistirdigi 64x64
 // blok sayisi PATCH_CAP'i asti); vurus geri alinamaz ve gecmisin tamami silindi. Okuma bayragi temizler. Kabuk bir kez

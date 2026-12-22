@@ -11,21 +11,20 @@ staload "x11/display_box.sats"
 staload "sys/time_units.sats"
 staload "window/app_box.sats"
 staload "x11/visual_box.sats"
-staload "gl/glctx_box.sats"
 staload "x11/x_io.sats"
-staload "gl/glx.sats"
 staload "sys/capability.sats"
 staload "sys/log_io.sats"
-staload "gl/gl_io.sats"
+staload "gfx/gfx.sats"
+staload "gfx/gfx_win.sats"
 staload "x11/xlib_copy.sats"
 staload "sys/buf.sats"
 staload "ui/ui.sats"
 
-// Sahipli (dogrusal) C kaynaklari: ekran (DisplayAt), GLX baglami (GlCtxAt), GLX gorsel bilgisi (VisAt). `assume` YOKTUR:
-// tipler soyut ve adres indekslidir; kurucu C baglamalari `[l:agez]` verir (x11/x_io.sats, gl/glx.sats), NULL olmama
+// Sahipli (dogrusal) C kaynaklari: ekran (DisplayAt), cizim yuzeyi (gfx/gfx_win.sats GfxWin), gorsel bilgisi (VisAt):
+// tipler soyut ve adres indekslidir; kurucu C baglamalari `[l:agez]` verir (x11/x_io.sats), NULL olmama
 // prelude C testiyle (`*_isnot_null`, bool(l > null)) ayrilir, NULL tutamac `*_drop_null` ile tuketilir, yikicilar
 // `{l:agz}` tuketir. Kayit (MpApp) dogrusal tutamaclari tutar; odunc islemleri kutuyu `@APP_BOX` ile acip `!` verir.
-// GUVENILEN (tipte degil): baglanan C islevlerinin sozlesmesi (XOpenDisplay/glXChooseVisual/glXCreateContext NULL ya da
+// GUVENILEN (tipte degil): baglanan C islevlerinin sozlesmesi (XOpenDisplay NULL ya da
 // gecerli tutamac dondurur; yikicilar tutamaci birakir). Hata yollarinda kaynak sizdirmak derleme hatasidir.
 
 // Uygulama kutusu (MpApp, window/app_box.sats) saydam bir datavtype'tir. app_assemble kutuyu ayirir, app_destroy
@@ -33,16 +32,16 @@ staload "ui/ui.sats"
 // (Xi2State) dogrusal alandir: kutuyla birlikte yasar ve app_destroy'da xi2_state_free ile birakilir (G25).
 
 // Pencere etki kanitlari (sys/capability.sats WIN_IO): temsil yalniz bu dosyada acik (G03 tek sahip) ve yerel bir
-// dataview'dur: EFF_X yalniz display_open'da (ekran gercekten acildiginda), EFF_GL yalniz glctx_create'te (baglam
-// gercekten olustugunda) uretilir; display_close / glctx_destroy tuketir. Tur indeksi dataview'dadir: bu dosyada da
-// X_IO ile GL_IO birbirinin yerine gecmez.
-// DEGISMEZ: WIN_IO(0) (X_IO) var <=> ekran acik; WIN_IO(1) (GL_IO) var <=> GL baglami olusturulmus ve gecerli.
+// dataview'dur: EFF_X yalniz display_open'da (ekran gercekten acildiginda), EFF_GFX yalniz gfx_start'ta (cizim
+// yuzeyi gercekten acildiginda) uretilir; display_close / gfx_stop tuketir. Tur indeksi dataview'dadir: bu dosyada da
+// X_IO ile GFX_IO birbirinin yerine gecmez.
+// DEGISMEZ: WIN_IO(0) (X_IO) var <=> ekran acik; WIN_IO(1) (GFX_IO) var <=> cizim yuzeyi acik.
 // INDIRGENEMEZ: kanitin yalniz kaynagi acan islevde uretilebilmesi icin view'un temsili sahip disinda gizli olmalidir;
 // .sats'ta adlandirilan bir tipin kuruculari ATS'te ancak abstype + assume ile gizlenir (saydam dataview'un
 // kurucusu her ice alana acik olurdu). Iki sahip (window, effect_root) icin iki view, ikisi icin iki assume.
 dataview win_eff(int) =
     | EFF_X(0) of ()
-    | EFF_GL(1) of ()
+    | EFF_GFX(1) of ()
 
 assume WIN_IO(k:int) = win_eff(k)
 
@@ -239,42 +238,26 @@ in
     )
 end
 
-fn vis_choose(d: !Display, screen: int):<!exn,!ref,!wrt> Option_vt(Vis) = let
-    var att = @[int][5] (GLX_RGBA, GLX_DEPTH_SIZE, 16, GLX_DOUBLEBUFFER, 0)
-    val vi = glXChooseVisual(d, screen, addr@ att)
-in
-    if vis_isnot_null(vi) then
-        Some_vt(vi)
-    else if vis_drop_null(vi) then
-        None_vt()
-    else
-        None_vt()
-end
-
 fn vis_release(logio: !LOG_IO, xio: !X_IO | v: Vis):<!exn,!ref,!wrt> void =
     report_xlib_ret(
         logio | xlib_ret_one(vis_free(xio | v)),
         "{\"level\":\"warn\",\"event\":\"x_free\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
     )
 
-// Claim: GL_IO kaniti yalniz baglam gercekten olusturuldugunda uretilir; glctx_destroy kaniti tuketir.
-fn glctx_create(
-    d: !Display,
-    v: !Vis
-):<!exn,!ref,!wrt> [ok:bool] (option_v(GL_IO, ok) | option_vt(GlCtx, ok)) = let
-    val c = glXCreateContext(d, v, the_null_ptr, GL_TRUE)
-in
-    if glctx_isnot_null(c) then
-        (Some_v(EFF_GL()) | Some_vt(c))
-    else if glctx_drop_null(c) then
-        (None_v() | None_vt())
-    else
-        (None_v() | None_vt())
-end
+// Claim: GFX_IO kaniti yalniz cizim yuzeyi gercekten acildiginda uretilir (gfx_win_open; basarisizligi arka uc loglar);
+// gfx_stop kaniti yuzeyle birlikte tuketir.
+fn gfx_start(
+    logio: !LOG_IO | d: !Display,
+    v: !Vis,
+    win: ulint
+):<!exn,!ref,!wrt> [ok:bool] (option_v(GFX_IO, ok) | option_vt(GfxWin, ok)) =
+    case+ gfx_win_open(logio | d, v, win) of
+    | ~Some_vt(w) => (Some_v(EFF_GFX()) | Some_vt(w))
+    | ~None_vt() => (None_v() | None_vt())
 
-fn glctx_destroy(gio: GL_IO | d: !Display, c: GlCtx):<!exn,!ref,!wrt> void = let
-    val () = glXDestroyContext(d, c)
-    prval EFF_GL() = gio
+fn gfx_stop(logio: !LOG_IO, gio: GFX_IO | d: !Display, w: GfxWin):<!exn,!ref,!wrt> void = let
+    val () = gfx_win_close(logio | d, w)
+    prval EFF_GFX() = gio
 in
     ()
 end
@@ -313,7 +296,7 @@ fn xi2_report(logio: !LOG_IO | r: Xi2Init):<!exn,!ref,!wrt> void =
             "{\"level\":\"warn\",\"event\":\"xi2_init\",\"status\":\"failed\",\"reason\":\"select_events\",\"fallback\":\"core_pointer\"}"
         )
 
-vtypedef AppResult = [ok:bool] (option_v(@(GL_IO, X_IO), ok) | option_vt(MpApp, ok))
+vtypedef AppResult = [ok:bool] (option_v(@(GFX_IO, X_IO), ok) | option_vt(MpApp, ok))
 
 // --- app_create hata yollari: her yol o ana kadar edinilen kaynaklari ters sirada birakir ---
 fn app_fail(logio: !LOG_IO | xio: X_IO, d: Display):<!exn,!ref,!wrt> AppResult = let
@@ -322,46 +305,22 @@ in
     (None_v() | None_vt())
 end
 
-fn app_fail_ctx(
+fn app_fail_win(
     logio: !LOG_IO | xio: X_IO,
     d: Display,
-    vi: Vis,
     win: ulint
 ):<!exn,!ref,!wrt> AppResult = let
-    val () = log_error(
-        logio |
-        "{\"level\":\"error\",\"event\":\"glx_context\",\"status\":\"failed\",\"reason\":\"create_failed\",\"fallback\":\"app_create_aborted\"}"
-    )
-    val () = vis_release(logio, xio | vi)
     val () = destroy_window(logio, xio | d, win)
 in
     app_fail(logio | xio, d)
 end
 
-// Baglam olustu ama etkinlestirilemedi: GL cagrilari gecersiz olurdu; baglam ve pencere birakilir.
-fn app_fail_current(
-    logio: !LOG_IO | xio: X_IO,
-    gio: GL_IO,
-    d: Display,
-    c: GlCtx,
-    win: ulint
-):<!exn,!ref,!wrt> AppResult = let
-    val () = log_error(
-        logio |
-        "{\"level\":\"error\",\"event\":\"glx_make_current\",\"status\":\"failed\",\"reason\":\"make_current_failed\",\"fallback\":\"app_create_aborted\"}"
-    )
-    val () = glctx_destroy(gio | d, c)
-    val () = destroy_window(logio, xio | d, win)
-in
-    app_fail(logio | xio, d)
-end
-
-// Baglam etkin: imlec, XInput2 ve sahipli uygulama kaydi.
+// Yuzey acik: imlec, XInput2 ve sahipli uygulama kaydi.
 fn app_assemble(
     logio: !LOG_IO | xio: X_IO,
-    gio: GL_IO,
+    gio: GFX_IO,
     d: Display,
-    c: GlCtx,
+    c: GfxWin,
     win: ulint,
     wm: ulint,
     sr: ScaleRead
@@ -372,25 +331,6 @@ fn app_assemble(
     val app = APP_BOX(d, win, c, cursor, wm, xs, sr)
 in
     (Some_v(@(gio, xio)) | Some_vt(app))
-end
-
-fn app_finish(
-    logio: !LOG_IO | xio: X_IO,
-    gio: GL_IO,
-    d: Display,
-    c: GlCtx,
-    vi: Vis,
-    win: ulint,
-    wm: ulint,
-    sr: ScaleRead
-):<!exn,!ref,!wrt> AppResult = let
-    val current = ret_nonzero(glXMakeCurrent(d, win, c))
-    val () = vis_release(logio, xio | vi)
-in
-    if current then
-        app_assemble(logio | xio, gio, d, c, win, wm, sr)
-    else
-        app_fail_current(logio | xio, gio, d, c, win)
 end
 
 fn app_with_visual{w,h:pos}(
@@ -406,18 +346,19 @@ fn app_with_visual{w,h:pos}(
     val sr = read_ui_scale(d)
     val win = create_window_with_hints(logio, xio | d, root, vi, w, h, ui_min_window_w(sr.q), title)
     val wm = setup_wm_protocols(logio, xio | d, win)
-    val (pf | r) = glctx_create(d, vi)
+    val (pf | r) = gfx_start(logio | d, vi, win)
+    val () = vis_release(logio, xio | vi)
 in
     case+ r of
     | ~None_vt() => let
             prval None_v() = pf
         in
-            app_fail_ctx(logio | xio, d, vi, win)
+            app_fail_win(logio | xio, d, win)
         end
     | ~Some_vt(c) => let
             prval Some_v(gio) = pf
         in
-            app_finish(logio | xio, gio, d, c, vi, win, wm, sr)
+            app_assemble(logio | xio, gio, d, c, win, wm, sr)
         end
 end
 
@@ -431,15 +372,8 @@ fn app_with_display{w,h:pos}(
     val screen = XDefaultScreen(d)
     val root = XRootWindow(d, screen)
 in
-    case+ vis_choose(d, screen) of
-    | ~None_vt() => let
-            val () = log_error(
-                logio |
-                "{\"level\":\"error\",\"event\":\"glx_visual\",\"status\":\"failed\",\"reason\":\"no_matching_visual\",\"fallback\":\"app_create_aborted\"}"
-            )
-        in
-            app_fail(logio | xio, d)
-        end
+    case+ gfx_win_visual(logio | d, screen) of
+    | ~None_vt() => app_fail(logio | xio, d)
     | ~Some_vt(vi) => app_with_visual(logio | xio, d, vi, root, w, h, title)
 end
 
@@ -470,18 +404,7 @@ implement app_destroy(logio, gio, xio | app) = let
         logio | xlib_ret_one(XFreeCursor(xio | d, cursor)),
         "{\"level\":\"warn\",\"event\":\"x_free_cursor\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
     )
-    // glXMakeCurrent(dpy, None, NULL) basarisizligi (Bool False: baglanti/surucu hatasi) gorunur ret olarak loglanir;
-    // geri donus yolu yoktur, baglam yine yikilir (glXDestroyContext baglami gecerli olmayinca erteler).
-    val released = ret_nonzero(glXMakeCurrentNone(d, 0UL, the_null_ptr))
-    val () =
-        if released then
-            ()
-        else
-            log_error(
-                logio |
-                "{\"level\":\"warn\",\"event\":\"glx_release\",\"status\":\"rejected\",\"reason\":\"make_current_none_failed\",\"fallback\":\"destroy_context\"}"
-            )
-    val () = glctx_destroy(gio | d, c)
+    val () = gfx_stop(logio, gio | d, c)
     val () = destroy_window(logio, xio | d, win)
 in
     display_close(logio, xio | d)
@@ -544,9 +467,9 @@ in
     ()
 end
 
-implement app_swap(pf | app) = let
-    val+ @APP_BOX(d, w, _, _, _, _, _) = app
-    val () = glXSwapBuffers(d, w)
+implement app_present(gio | app, gfx) = let
+    val+ @APP_BOX(d, win, w, _, _, _, _) = app
+    val () = gfx_win_present(gio | d, win, w, gfx)
     prval () = fold@(app)
 in
     ()

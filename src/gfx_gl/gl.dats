@@ -1,7 +1,7 @@
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
-staload "gl/gl_io.sats"
+staload "gfx_gl/gl_io.sats"
 
 // --- Tekil nesne uretim sarmalayicilari (C cikis parametresi sinirda kalir) ---
 implement gl_gen_texture(pf | ) = let

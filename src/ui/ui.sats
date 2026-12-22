@@ -3,7 +3,8 @@
 // Olay girislerinin donusu 0/1 bayragidir (1 = olay kenar cubugunda tuketildi / surukleme suruyor); aralik tiptedir.
 staload "canvas/canvas_id.sats"
 staload "canvas/canvas.sats"
-staload "gl/gl_io.sats"
+staload "gfx/gfx.sats"
+staload "gfx/draw_cmd.sats"
 staload "effect/need.sats"
 staload "ui/widget_drag.sats"
 staload "brushes/brush_group.sats"
@@ -142,7 +143,7 @@ datatype SettingsMode =
 
 // --- Dock onbellegi (kare basina tek dortgen kopya) ---
 // Kenar cubugu sahnesi yalniz gorunur girdisi degisince yeniden cizilir; arada dock'un fiziksel dikdortgeni bir dokudan
-// tek dokulu dortgenle pencereye kopyalanir (ui/render_gl.dats widgets_render_dock; sahne ui/scene.sats
+// tek dokulu dortgenle pencereye kopyalanir (ui/render.dats widgets_render_dock; sahne ui/scene.sats
 // scene_dock_copy_begin). Karar SAFTIR (widgets_dock_plan): kabugun kare
 // plani (window/step_pure.dats app_frame_plan) DockGeom'u kurar ve karari plana yazar; GL kabugu yalniz uygular.
 //   DockDirect : onbellek yok (dikdortgen pencereye sigmiyor ya da doku siniri asildi): her kare cizilir (eski yol).
@@ -164,7 +165,6 @@ datatype DockCache =
 // ly1 = ph * 4 / q), `phys` FIZIKSEL (dikdortgen [px0, px1) x [0, ph), px1 - px0 = pw; pencere genisligi win_w; GL
 // doku/kopya boyutlari). Bir cercevenin alani digerinin yerine yazilamaz (alan yolu g.log.* / g.phys.*).
 typedef DockLog = @{sx = float, sw = float, lx1 = float, ly1 = float, sh = ScreenExtent}
-typedef DockPhys = @{px0 = int, px1 = int, pw = int, ph = int, win_w = int}
 typedef DockGeom = @{log = DockLog, phys = DockPhys}
 
 typedef DockPlan = @{cache = DockCache, g = DockGeom}
@@ -247,10 +247,11 @@ vtypedef UiState = @{
     rejects = UiRejects,
     // HiDPI olcegi (acilista bir kez yazilir; varsayilan 4 = %100)
     scale = ScaleQ,
-    // Dock onbellegi: son kopyanin anahtari ve palet kopyasi (acilista bir kez ayrilir), doku adi (0 = henuz yok).
+    // Dock onbellegi: son kopyanin anahtari ve palet kopyasi (acilista bir kez ayrilir); dock_ready: cizim ara
+    // katmaninda gecerli bir kopya var (widgets_dock_mark yazar).
     dock_seen = DockKey,
     dock_pal = arrayptr(float, 36),
-    dock_tex = uint
+    dock_ready = bool
 }
 
 fun ui_state_new():<!wrt> UiState = "ext#ui_state_new"
@@ -260,16 +261,17 @@ fun widgets_take_rejects(u: &UiState):<!wrt> UiRejects = "ext#widgets_take_rejec
 
 // Dock onbellegi karari (saf): DockReuse yalniz doku varken ve anahtar + palet kaydedilenle ayniyken.
 fun widgets_dock_plan(g: DockGeom, u: &UiState):<> DockPlan = "ext#widgets_dock_plan"
-// Yeniden kurulumdan sonra anahtari ve paleti kaydeder (GL kabugu cagirir).
+// Kopyadan (gfx_dock_capture) sonra anahtari ve paleti kaydeder, kopyayi gecerli isaretler (kabuk cagirir).
 fun widgets_dock_mark(g: DockGeom, u: &UiState):<!wrt> void = "ext#widgets_dock_mark"
 // Kenar cubugu, onbellek planiyla (ayar dugmesi ayri cizilir: widgets_render_gear).
-fun widgets_render_dock(gio: !GL_IO | p: DockPlan, u: &UiState):<!exn,!ref,!wrt> void = "ext#widgets_render_dock"
+fun widgets_render_dock(gio: !GFX_IO | p: DockPlan, u: &UiState, gfx: !Gfx):<!exn,!ref,!wrt> void = "ext#widgets_render_dock"
 fun widgets_render(
-    gio: !GL_IO | sx: float,
+    gio: !GFX_IO | sx: float,
     sy: float,
     sw: float,
     sh: int,
-    u: &UiState
+    u: &UiState,
+    gfx: !Gfx
 ):<!exn,!ref,!wrt> void = "ext#widgets_render"
 // Fare basma/hareket: uygulama yuzu (void; yonlendirme kabukta zaten yapildi, "tuketildi" bilgisi gerekmez) ve test
 // yuzu (*_consumed: ayni etki, ek olarak 1 = olay bir arayuz ogesine dustu / surukleme suruyordu; tests/ui ui_trace).
@@ -364,11 +366,12 @@ fun widgets_try_click_gear(
     gx: ScreenPos,
     u: &UiState
 ):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_try_click_gear"
-fun widgets_render_gear(gio: !GL_IO | gx: float, u: &UiState):<!exn,!ref,!wrt> void = "ext#widgets_render_gear"
+fun widgets_render_gear(gio: !GFX_IO | gx: float, u: &UiState, gfx: !Gfx):<!exn,!ref,!wrt> void = "ext#widgets_render_gear"
 fun widgets_render_settings(
-    gio: !GL_IO | win_w: int,
+    gio: !GFX_IO | win_w: int,
     win_h: int,
-    u: &UiState
+    u: &UiState,
+    gfx: !Gfx
 ):<!exn,!ref,!wrt> void = "ext#widgets_render_settings"
 fun widgets_on_edge_hover(
     mx: LogPos,
@@ -385,9 +388,10 @@ fun widgets_try_click_floating_toggle(
     u: &UiState
 ):<!wrt> [b:nat | b <= 1] int(b) = "ext#widgets_try_click_floating_toggle"
 fun widgets_render_floating_toggle(
-    gio: !GL_IO | win_w: float,
+    gio: !GFX_IO | win_w: float,
     cur_time: double,
-    u: &UiState
+    u: &UiState,
+    gfx: !Gfx
 ):<!exn,!ref,!wrt> void = "ext#widgets_render_floating_toggle"
 
 // Oturum (G22): ui dosyaya ve gunluge dokunmaz; kabuk (window/effects.dats) satirlari cagiranin sabit tamponuna okur

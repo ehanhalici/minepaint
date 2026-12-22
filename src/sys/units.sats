@@ -42,7 +42,7 @@ stadef ENC_STRAIGHT = 1
 stadef ENC_OPAQUE = 2
 
 // Karisim denklemi BlendEq(s, d): kaynak kodlamasi s olan rengi hedef kodlamasi d olan yuzeye bindirir. Kurucu basina
-// bir glBlendFunc cifti; GL'e tek yol canvas/gl_surface.sats gl_blend (check_rules G35: ham glBlendFunc yalniz onun gerceklemesinde).
+// bir glBlendFunc cifti; OpenGL arka ucunda tek yol gfx_gl/gl_store.dats gl_blend (check_rules G35: ham glBlendFunc yalniz onun gerceklemesinde).
 // Kodlamasi uymayan karisim tip hatasidir: on-carpilmis tile'i duz alfa denklemiyle (GL_SRC_ALPHA) birlestirmek
 // derlenmez (tests/negative/blend_straight_on_premul_tile.dats; eski hata rengi ikinci kez a ile carpiyordu).
 datatype BlendEq(int, int) =
@@ -52,7 +52,7 @@ datatype BlendEq(int, int) =
     | BlendEraseScale(ENC_PREMUL, ENC_PREMUL)
     // GL_ONE, 1 - src_a: on-carpilmis kaynak opak hedefe (tile dokusu -> pencere; ekran = doku + arka plan (1 - a)).
     | BlendPremulOnto(ENC_PREMUL, ENC_OPAQUE)
-    // GL_SRC_ALPHA, 1 - src_a: duz renk opak hedefe (arayuz renkleri; ui/render_gl.dats).
+    // GL_SRC_ALPHA, 1 - src_a: duz renk opak hedefe (arayuz renkleri; ui/render.dats).
     | BlendStraightOnto(ENC_STRAIGHT, ENC_OPAQUE)
 
 // --- Cerceveler (canvas/tile_pure.sats) ---

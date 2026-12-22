@@ -58,23 +58,23 @@ Bir `mac#`/`ext#` C baglamasinin annotasyonu denetlenmez; C govdesi hakkinda bir
 `c_nanosleep`, `c_getenv`, `c_fclose`, `c_ferror`, `c_unlink`, `c_fprint_string`, `c_fprint_newline`
 (`atspre_fprint_*`, eski `fprintln!(stderr_ref, ..)`'in actigi C).
 
-## canvas, ui ve GL baglamalari (saf/kabuk siniflari)
+## canvas, ui ve cizim ara katmani (saf/kabuk siniflari)
 
 `check_modules.effect_class` src/ altindaki HER ATS dosyasini siniflar (None yok); E01 sinifa gore izinli kumeyi denetler
 (annotasyonsuz fonksiyon hicbir sinifta yoktur; `ntm` yalniz `NTM_CHAIN` girdilerinde, asagida):
 
 | Sinif | Dosyalar | Izinli |
 |---|---|---|
-| saf | canvas/window/x11/app `*_pure.*` (`window/step_pure.*`, `x11/xi2_pure.*`), `window/input.{sats,dats}`, `layer_box.sats`, `surface_target.sats`, `canvas_id.sats`; ui'nin kabuk disindaki tum dosyalari (sahne `ui/scene.{sats,dats}` dahil) | `:<>`, `:<!wrt>` |
-| kabuk | window/x11/app'in kalani (`window/{events,window,effects}.dats`, `window/{app_box,effects,window}.sats`, `x11/x_io.sats`, `x11/xi2*.dats`, `app/*`), `gl/glx.sats`, `src/main.dats`, `src/sys`'in saf listesi disindakiler; canvas'in kalani (`canvas`, `layer`, `gl_surface`, `stroke_queue`, `dab_driver` ve yuzleri, `canvas_view.sats`, `layer_view.sats`), `ui/render_gl.dats`, `ui/ui.sats`, `gl/gl_io.sats`, `gl/gl.dats` | `:<>`, `:<!wrt>`, `:<!exn,!ref,!wrt>` |
+| saf | canvas/gfx*/window/x11/app `*_pure.*` (`window/step_pure.*`, `x11/xi2_pure.*`), `window/input.{sats,dats}`, `layer_box.sats`, `surface_target.sats`, `canvas_id.sats`; ui'nin kabuk disindaki tum dosyalari (sahne `ui/scene.{sats,dats}` dahil) | `:<>`, `:<!wrt>` |
+| kabuk | window/x11/app'in kalani (`window/{events,window,effects}.dats`, `window/{app_box,effects,window}.sats`, `x11/x_io.sats`, `x11/xi2*.dats`, `app/*`), `gfx_gl/glx.sats`, `src/main.dats`, `src/sys`'in saf listesi disindakiler; canvas'in kalani (`canvas`, `layer`, `dab_surface`, `stroke_queue`, `dab_driver` ve yuzleri, `canvas_view.sats`, `layer_view.sats`), `ui/render.dats`, `ui/ui.sats`, `gfx_gl/gl_io.sats`, `gfx_gl/gl.dats` | `:<>`, `:<!wrt>`, `:<!exn,!ref,!wrt>` |
 
-Kabukta etki kaniti (`!GL_IO`, `!X_IO`, `!LOG_IO`, ...) tutan fonksiyon G/C kumesini tasir; ayni kural window/x11/app icin de gecerlidir. Kabukta `!GL_IO` tutan fonksiyon G/C kumesini, kanit tutmayan fonksiyon (`cput`, `commit_tile`, `after_motion`, ...)
-saf kumeleri tasir. `gl/glx.sats` (pencere/baglam yasam dongusu) kabuk sinifindadir: `glX*` baglamalari G/C kumesi, `glctx_isnot_null`/`glctx_drop_null` `:<>`.
+Kabukta etki kaniti (`!GFX_IO`, `!X_IO`, `!LOG_IO`, ...) tutan fonksiyon G/C kumesini tasir; ayni kural window/x11/app icin de gecerlidir. Kabukta `!GFX_IO` tutan fonksiyon G/C kumesini, kanit tutmayan fonksiyon (`cput`, `commit_tile`, `after_motion`, ...)
+saf kumeleri tasir. `gfx_gl/glx.sats` (pencere/baglam yasam dongusu) kabuk sinifindadir: `glX*` baglamalari G/C kumesi, `glctx_isnot_null`/`glctx_drop_null` `:<>`.
 
 ## Kabuk yorumlayicidir (M009)
 
 Kural (`scripts/check_modules.py` M009, engelleyici): etki kaniti tutan kabuk fonksiyonu (basliginda `!X_IO`, `!LOG_IO`,
-`!FS_IO`, `!CLOCK_IO`, `!GL_IO`, ... ya da `:<!exn,!ref,!wrt>` G/C kumesi) YALNIZ YORUMLAR. Govdesinde su ogeler vardir:
+`!FS_IO`, `!CLOCK_IO`, `!GFX_IO`, ... ya da `:<!exn,!ref,!wrt>` G/C kumesi) YALNIZ YORUMLAR. Govdesinde su ogeler vardir:
 saf plan/yanit uzerinde `case+`, baglama cagrilari, saf islev cagrilari, kanit tasima (kanit parametreleri cagrilara
 gecirilir) ve metrik bekcili kendi ozyinelemesi. `if`/`case+` yalniz bir islev cagrisinin sonucu, bir kayit alani ya da
 bir degisken uzerinde olur (`if ret_zero(fflush(..)) then ..`, `if file_is_open(f) then ..`, `not(..)` serbest).
@@ -99,7 +99,7 @@ Karsilastirma (`= != <> < <= > >=`) ve mantik (`&& || andalso orelse`) islecleri
 
 - Saf: `window/step_pure.*` (olay dongusunun karari; yalniz `:<>`/`:<!wrt>`), `x11/xi2_pure.*`, `window/input.*` (kanitsiz girdi durumu).
   `step_pure` saf adimi bir G/C islevi cagiramaz (`tests/negative/effect_step_pure_calls_xio.dats`: `[exn, ref, wrt]`).
-- Kabuk: kalan window/x11/app dosyalari, `gl/glx.sats`, `main.dats`. Etki kaniti (`!X_IO`, `!GL_IO`, `!LOG_IO`, `!CLOCK_IO`, `!FS_IO`, `!WIN_IO`)
+- Kabuk: kalan window/x11/app dosyalari, `gfx_gl/glx.sats`, `main.dats`. Etki kaniti (`!X_IO`, `!GFX_IO`, `!LOG_IO`, `!CLOCK_IO`, `!FS_IO`, `!WIN_IO`)
   tutan ya da dis kaynaga dokunan baglamalar `:<!exn,!ref,!wrt>`; kanitsizlar `:<>`/`:<!wrt>`.
 - `NTM_CHAIN` (`check_modules.py`): ATS `ntm` etkisini her cagirana tasir (cagiranin kumesi `ntm` icermiyorsa
   `disallowed effects may be incurred: [ntm]`; `$effmask*` yasak). Uygulamanin TEK sonlanmayan fonksiyonu `app_drive`'dir
@@ -129,12 +129,12 @@ bir imlecle CEKER (firca motorunun `motion_begin`/`motion_pending`/`motion_step`
   cikar. Olcu `m = (SCENE_NB - g) * (SCENE_LMAX + 1) + l - p` her komutta kesin azalir; imlec hep bir komutta ya da
   sonda durur (`m > 0` = bekleyen komut). `SCENE_LEFT(m)` (`text_cap` gibi yalniz etiket olan dataprop) m'yi imlec
   acildiktan sonra da tipte tutar: ATS2 bir varolussal tipi baglarken acar ve `m == ..` esitliginden `S2EVar` cozmez.
-- Tek GL kodu `ui/render_gl.dats`'tir: `scene_pump{m:nat} .<m>.` (`!GL_IO`, G/C kumesi) `scene_pending`/`scene_next`'i
-  cagirir ve her komutu sabit bir GL dizisiyle yapar (M008: aritmetik yok, imlec ilerlemesi saf sahnededir). Testler
+- ui'nin tek cizim kodu `ui/render.dats`'tir: `scene_pump{m:nat} .<m>.` (`!GFX_IO`, G/C kumesi) `scene_pending`/`scene_next`'i
+  cagirir ve her komutu cizim ara katmanina verir (`gfx_ui_cmd`) (M008: aritmetik yok, imlec ilerlemesi saf sahnededir). Testler
   (`tests/ui/layout_test.dats`) ayni imleci GL'siz ceker.
 - Negatif testler: `tests/negative/effect_scene_calls_io.dats` (sahnenin `implement` govdesi G/C kumeli bir islevi
-  cagiramaz: `[exn, ref, wrt]`), `effect_ui_layout_calls_scene_gl.dats` (saf `:<!wrt>` dosyada cekme dongusu + GL
-  baglamasi: `[exn, ref]`).
+  cagiramaz: `[exn, ref, wrt]`), `effect_ui_layout_calls_scene_gl.dats` (saf `:<!wrt>` dosyada cekme dongusu +
+  `gfx_ui_cmd`: `[exn, ref]`).
 
 Neden sablon alicisi degil: onceki tasarimda sahne `scene$emit<v>(pf: !v | DrawCmd)` sablonuna komut veriyordu; ATS bir
 `implement` govdesini bildirimin etkisine gore denetledigi icin `scene$emit` (ve onu cagiran her sahne sablonu) G/C kumesini

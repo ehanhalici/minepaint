@@ -1,5 +1,5 @@
 // G03/G27: uygulama kutusu (MpApp) saydam datavtype'tir ama uydurulamaz: alanlari sahipli C tutamaclaridir (Display,
-// GlCtx) ve onlar yalniz window/window.dats'ta (display_open / glctx_create) uretilir; ham ptr Display yerine gecmez.
+// GfxWin) ve onlari yalniz window/window.dats edinir (display_open / gfx_start); ham ptr Display yerine gecmez.
 // modul: window
 // beklenen: The needed term is: S2Eapp\(S2Ecst\(DisplayAt\)
 #include "share/atspre_define.hats"

@@ -343,8 +343,8 @@ implement apptest_scale_frame(q) =
 
 // --- Dock onbellegi karari (iz ciktisina yazilmaz; app_main.c dock_checks) ---
 // Kare plani: 0 DockDirect, 1 DockCreate / DockRebuild, 2 DockReuse, 3 kenar cubugu kapali (dock cizilmez). Yeniden kurulumda GL
-// kabugunun (ui/render_gl.dats widgets_render_dock) saf yarisi taklit edilir: widgets_render'in yerlesim oturtmasi
-// (panel_layout_try), doku adi (1, kaydedici yok) ve anahtarin kaydi (widgets_dock_mark).
+// kabugunun (ui/render.dats widgets_render_dock) saf yarisi taklit edilir: widgets_render'in yerlesim oturtmasi
+// (panel_layout_try) ve anahtarin kaydi (widgets_dock_mark; kopyayi gecerli isaretler).
 extern fun apptest_dock(b: !AppBox, now: double): int = "ext#apptest_dock"
 
 implement apptest_dock(b, now) = let
@@ -365,7 +365,6 @@ implement apptest_dock(b, now) = let
     val () =
         if shown && code = 1 then let
             val _fit = panel_layout_try(f.dock.g.log.sh, t.ui)
-            val () = t.ui.dock_tex := 1u
         in
             widgets_dock_mark(f.dock.g, t.ui)
         end

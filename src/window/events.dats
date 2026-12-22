@@ -1,5 +1,5 @@
 // src/window/events.dats
-// Olay dongusunun YORUMLAYICISI (kabuk, G21/G22): X_IO / CLOCK_IO / LOG_IO / FS_IO / GL_IO kanitlarini bu modulde
+// Olay dongusunun YORUMLAYICISI (kabuk, G21/G22): X_IO / CLOCK_IO / LOG_IO / FS_IO / GFX_IO kanitlarini bu modulde
 // yalniz bu dosya ve pencere yasam dongusu (window.dats) tutar. Bir kare: bekleyen olay sayisi okunur, her olay ham
 // XEvent'ten bir kez cozulur (XInput) ve saf adima (window/step_pure.sats) tipli yanit olarak verilir; saf adimin
 // dondurdugu duz plan (canvas GL eylemi, XI2 isleme, bosluk otomatik tekrari bakisi, cizim duzeni, uyku, log)
@@ -16,7 +16,7 @@
 #include "sys/bounded_int.hats"
 #include "sys/narrow.hats"
 staload "sys/fs_io.sats"
-staload "gl/gl_io.sats"
+staload "gfx/gfx.sats"
 staload "sys/clock_io.sats"
 staload "sys/time_units.sats"
 staload "sys/nzfloat.sats"
@@ -336,27 +336,29 @@ vtypedef WorldRec(n:int,nb:int) = @{
     ca = CanvasArena(n, nb),
     canvas = CanvasIn(n),
     ui = UiState,
+    gfx = Gfx,
     model = AppModel,
     policy = SavePolicy
 }
 
 datavtype World(int,int) =
-    {n,nb:nat} WORLD(n, nb) of (GL_IO, X_IO, LOG_IO, CLOCK_IO, FS_IO | WorldRec(n, nb))
+    {n,nb:nat} WORLD(n, nb) of (GFX_IO, X_IO, LOG_IO, CLOCK_IO, FS_IO | WorldRec(n, nb))
 
 // --- Planlarin yerine getirilmesi ---
 fn perform_canvas{n,nb:int}(
-    gio: !GL_IO | canvas: CanvasIn(n),
+    gio: !GFX_IO | canvas: CanvasIn(n),
     ca: !CanvasArena(n, nb),
-    c: CanvasCmd
+    c: CanvasCmd,
+    gfx: !Gfx
 ):<!exn,!ref,!wrt> void =
     case+ c.act of
     | CanvasIdle() => ()
-    | CanvasDown() => cv_on_mouse_down(gio | canvas, c.x, c.y, c.gesture, c.pressure, c.now.xsec, ca)
-    | CanvasMove() => cv_on_mouse_move(gio | canvas, c.x, c.y, c.gesture, c.pressure, c.now.xsec, ca)
-    | CanvasUp() => cv_on_mouse_up(gio | canvas, c.x, c.y, c.gesture, c.now.xsec, ca)
-    | CanvasUndo() => cv_undo(gio | canvas, ca)
-    | CanvasRedo() => cv_redo(gio | canvas, ca)
-    | CanvasTick() => cv_stroke_tick(gio | canvas, c.now.xsec, ca)
+    | CanvasDown() => cv_on_mouse_down(gio | canvas, c.x, c.y, c.gesture, c.pressure, c.now.xsec, ca, gfx)
+    | CanvasMove() => cv_on_mouse_move(gio | canvas, c.x, c.y, c.gesture, c.pressure, c.now.xsec, ca, gfx)
+    | CanvasUp() => cv_on_mouse_up(gio | canvas, c.x, c.y, c.gesture, c.now.xsec, ca, gfx)
+    | CanvasUndo() => cv_undo(gio | canvas, ca, gfx)
+    | CanvasRedo() => cv_redo(gio | canvas, ca, gfx)
+    | CanvasTick() => cv_stroke_tick(gio | canvas, c.now.xsec, ca, gfx)
 
 fn perform_peek_space(
     xio: !X_IO, logio: !LOG_IO | app: !MpApp,
@@ -390,7 +392,7 @@ fn perform_follow(
     | FollowRejectInput() => (log_error(logio | event_reject_line()); PeekKeep())
 
 fn handle_event{n,nb:int}(
-    gio: !GL_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | r: &WorldRec(n, nb)
+    gio: !GFX_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | r: &WorldRec(n, nb)
 ):<!exn,!ref,!wrt> PeekOutcome = let
     val p = app_on_event(
         r.model,
@@ -400,7 +402,7 @@ fn handle_event{n,nb:int}(
         r.inp,
         r.ui
     )
-    val () = perform_canvas(gio | r.canvas, r.ca, p.canvas)
+    val () = perform_canvas(gio | r.canvas, r.ca, p.canvas, r.gfx)
 in
     perform_follow(xio, logio | r.app, r.ev, r.peek, r.model, r.inp, p)
 end
@@ -410,7 +412,7 @@ end
 // sayilmasaydi karenin son XNextEvent'i bos kuyrukta bloklar, bosluk basili tutulurken kare sonraki otomatik tekrari
 // (~33 ms) beklerdi.
 fun drain{n,nb:int}{k:nat | k <= MAX_EVENTS_PER_FRAME}{i:nat | i <= k} .<k-i>. (
-    gio: !GL_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | i: int(i),
+    gio: !GFX_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | i: int(i),
     k: int(k),
     r: &WorldRec(n, nb)
 ):<!exn,!ref,!wrt> void =
@@ -438,40 +440,29 @@ fn report_sleep(logio: !LOG_IO | f: SleepFate):<!exn,!ref,!wrt> void =
             "{\"level\":\"warn\",\"event\":\"frame_sleep\",\"status\":\"rejected\",\"reason\":\"interrupted\",\"fallback\":\"short_frame\"}"
         )
 
-// Fiziksel izdusum; arayuz gecisi mantiksal koordinatla cizer: modelview glScalef(q / 4) (q = 4'te birim olcek, cizim
-// bit bit ayni). Tuval bir sonraki karede kendi modelview'unu yukler (canvas.dats glLoadIdentity).
-fn setup_screen_projection(gio: !GL_IO | p: FramePlan):<!exn,!ref,!wrt> void = let
-    val () = glViewport(gio | 0, 0, p.win_w, p.win_h)
-    val () = glMatrixMode(gio | GL_PROJECTION)
-    val () = glLoadIdentity(gio | )
-    val () = glOrtho(gio | 0.0, p.ortho_w, p.ortho_h, 0.0, ~1.0, 1.0)
-    val () = glMatrixMode(gio | GL_MODELVIEW)
-    val () = glLoadIdentity(gio | )
-in
-    glScalef(gio | p.ui_scale, p.ui_scale, 1.0f)
-end
-
-fn render_overlay(gio: !GL_IO | p: FramePlan, u: &UiState):<!exn,!ref,!wrt> void =
+fn render_overlay(gio: !GFX_IO | p: FramePlan, u: &UiState, gfx: !Gfx):<!exn,!ref,!wrt> void =
     case+ p.mode of
     | RenderWithSidebar() => (
-            widgets_render_dock(gio | p.dock, u);
-            widgets_render_gear(gio | p.gear_x, u)
+            widgets_render_dock(gio | p.dock, u, gfx);
+            widgets_render_gear(gio | p.gear_x, u, gfx)
         )
-    | RenderFloatingToggle() => widgets_render_floating_toggle(gio | p.win_wf, p.now.clk, u)
+    | RenderFloatingToggle() => widgets_render_floating_toggle(gio | p.win_wf, p.now.clk, u, gfx)
 
 // Cizim: canvas, ekran izdusumu, kenar cubugu ya da yuzen dugme, takas.
-fn present{n,nb:int}(gio: !GL_IO | r: &WorldRec(n, nb), p: FramePlan):<!exn,!ref,!wrt> void = let
+fn present{n,nb:int}(gio: !GFX_IO | r: &WorldRec(n, nb), p: FramePlan):<!exn,!ref,!wrt> void = let
     val bg = widgets_bg_color(r.ui)
-    val () = cv_render_at(gio | r.canvas, p.canvas_x, p.canvas_w, p.canvas_h, bg.r, bg.g, bg.b, r.ca)
-    val () = setup_screen_projection(gio | p)
-    val () = render_overlay(gio | p, r.ui)
+    val () = cv_render_at(gio | r.canvas, p.canvas_x, p.canvas_w, p.canvas_h, bg.r, bg.g, bg.b, r.ca, r.gfx)
+    val () = gfx_ui_begin(
+        gio | @{w = p.win_w, h = p.win_h, ortho_w = p.ortho_w, ortho_h = p.ortho_h, scale = p.ui_scale}, r.gfx
+    )
+    val () = render_overlay(gio | p, r.ui, r.gfx)
     val () =
         if widgets_settings_open(r.ui) then
-            widgets_render_settings(gio | p.ui_w, p.ui_h, r.ui)
+            widgets_render_settings(gio | p.ui_w, p.ui_h, r.ui, r.gfx)
         else
             ()
 in
-    app_swap(gio | r.app)
+    app_present(gio | r.app, r.gfx)
 end
 
 fn report_reject(logio: !LOG_IO | rj: FrameRejects, k: RejectKind):<!exn,!ref,!wrt> void =
@@ -503,14 +494,14 @@ fn take_frame_rejects{n,nb:int}(r: &WorldRec(n, nb)):<!wrt> FrameRejects =
 
 // Tek kare: olaylari bosalt, ciz, retleri raporla, kare hizini sabitle. Toplam adim; donus devam/cik.
 fn step_frame{n,nb:int}(
-    gio: !GL_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | r: &WorldRec(n, nb)
+    gio: !GFX_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | r: &WorldRec(n, nb)
 ):<!exn,!ref,!wrt> bool = let
     val d = app_drain_plan(perform_pending(xio | r.app))
     val () = report_drain(logio | d.verdict)
     val () = drain(gio, clk, xio, logio | 0, d.count, r)
     val fp = app_frame_plan(r.model, perform_clock(logio, clk |), r.ui)
     // Zaman surucusu: tutulan vurus hareketsiz karede bir tik alir (yumusatilmis firca imlece gercek zamanda yaklasir).
-    val () = perform_canvas(gio | r.canvas, r.ca, app_tick_plan(r.model, fp.now))
+    val () = perform_canvas(gio | r.canvas, r.ca, app_tick_plan(r.model, fp.now), r.gfx)
     val () = present(gio | r, fp)
     val () = report_frame_rejects(logio | take_frame_rejects(r), 0)
     val () = report_sleep(logio | sleep_usec(clk | fp.sleep_usec))
@@ -574,14 +565,15 @@ fn save_session(
 // alir, kabuk effects.dats ile yerine getirir (G22). Yukleme sonucunun kaydetmeye etkisi tipli bir degerdir
 // (SavePolicy; yukleme oncesi kutuda SaveAllowed durur ve yukleme onu yazar).
 fn run_app{c,n,nb:nat | c < n}(
-    gio: GL_IO, xio: X_IO, logio: LOG_IO, clk: CLOCK_IO, fsio: FS_IO | app: MpApp,
+    gio: GFX_IO, xio: X_IO, logio: LOG_IO, clk: CLOCK_IO, fsio: FS_IO | app: MpApp,
     canvas_ptr: CanvasId(c),
     ca: CanvasArena(n, nb),
     u: UiState
 ):<!ntm,!exn,!ref,!wrt>(LOG_IO, CLOCK_IO, FS_IO | WindowRun(n, nb)) = let
     var sb: SessionBufs = session_bufs_new()
-    // Geri al GPU havuzu: GL baglami etkinken (app_create) olay dongusunden once BIR kez kurulur; sonra ne ayrilir ne birakilir.
-    val () = cv_history_init(gio | ca)
+    // Cizim ara katmaninin bellegi ve geri al havuzu: yuzey acikken (app_create) olay dongusunden once BIR kez kurulur.
+    val gfx = gfx_new()
+    val () = gfx_init(gio | gfx)
     // Olay degerleri kutunun icinde, tanimsiz baslar (XEvent?): ilk okuma XNextEvent/XPeekEvent'tir.
     var ev0: XEvent?
     val w = WORLD{n,nb}(
@@ -593,6 +585,7 @@ fn run_app{c,n,nb:nat | c < n}(
             ca = ca,
             canvas = canvas_ptr,
             ui = u,
+            gfx = gfx,
             model = app_model_init(),
             policy = SaveAllowed()
         }
@@ -606,6 +599,7 @@ fn run_app{c,n,nb:nat | c < n}(
     val () = ui_state_free(ui1)
     val () = session_bufs_free(sb)
     val () = input_state_free(r.inp)
+    val () = gfx_free(r.gfx)
     val () = app_destroy(logio1, gio1, xio1 | r.app)
 in
     (logio1, clk1, fsio1 | @(0, r.ca))

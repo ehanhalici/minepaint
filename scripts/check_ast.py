@@ -61,7 +61,7 @@ regex kurallarinin AST karsiligi; kimlik ve anlam ayni, kapsam regex'inkine esit
   R10 malloc/free/memset/realloc libc.dats disinda
   R11 stderr/stdout yazim adlari libc.dats disinda; X*/mp_x_/c_xi2_ bildirimi x_io.sats, dosya/ortam bildirimi
       fs_io.sats, gettimeofday/clock_gettime/usleep bildirimi libc.dats disinda
-  R13 odunc gorunum adlari (text_of, dpy_of, ...) R14 yasam dongusu adlari window.dats disinda
+  R13 odunc gorunum adlari (text_of, dpy_of, ...) R14 yasam dongusu adlari cr.LIFECYCLE_OWNERS disinda
   R15 tek P2Tany kolu (.dats/.hats)               R18 EFF_* kurucusu (D2Econ) cr.CAP_SITES disinda; cap_mint/cap_burn/CAP_*
   G05b joker kol: P2Tvar (true/false degil) ya da >=2 degisken/joker alanli demet/kayit/coklu kalip, diger kollar sabit degilse
   G08 yuklu kurucu iceren `datatype` (D2Cdatdecs knd 0, kurucu tipinde arguman)
@@ -409,7 +409,7 @@ TWIN_NAME_RULES = (
     ("R13", re.compile(r"text_of|xev_of|swa_of|hints_of|buf_ptr|dpy_of|text_str"), lambda r: True,
      "odunc gorunum erisicisi yasak"),
     ("R14", re.compile(r"XOpenDisplay|XCloseDisplay|glXCreateContext|glXDestroyContext"),
-     lambda r: _ats_impl(r) and not r.endswith("window/window.dats"), "yasam dongusu cagrisi yalniz window.dats"),
+     lambda r: _ats_impl(r) and not r.endswith(cr.LIFECYCLE_OWNERS), "yasam dongusu cagrisi yalniz window.dats / gfx_gl/gl_win.dats"),
     ("R18", re.compile(r"cap_mint|cap_burn|CAP_AUTH_\w+|CAP_OWNER"), lambda r: True, "kaldirilan etki kaniti adi"),
     ("G13", re.compile(r"airlock_(?:below|span|word|cstr_at)"), lambda r: not r.startswith("src/sys/"),
      "calisma zamani airlock cagrisi src/sys disinda"),
@@ -418,8 +418,8 @@ TWIN_NAME_RULES = (
 )
 # Yalniz bildirim/tanim adi (fun/fn/fnx/extern fun; regex `\bfun\s+AD\s*[({]`): etki yuzlerinin tek yeri.
 TWIN_DECL_RULES = (
-    ("R9", re.compile(r"gl(?!X)[A-Z]\w*"), lambda r: not r.endswith("gl/gl_io.sats"), "GL bildirimi yalniz gl_io.sats"),
-    ("R9", re.compile(r"glX\w*"), lambda r: not r.endswith("gl/glx.sats"), "glX bildirimi yalniz glx.sats"),
+    ("R9", re.compile(r"gl(?!X)[A-Z]\w*"), lambda r: not r.endswith("gfx_gl/gl_io.sats"), "GL bildirimi yalniz gl_io.sats"),
+    ("R9", re.compile(r"glX\w*"), lambda r: not r.endswith("gfx_gl/glx.sats"), "glX bildirimi yalniz glx.sats"),
     ("R11", re.compile(r"X[A-Z]\w*|mp_x_\w+|mp_XCreateWindow|c_xi2_\w+"), lambda r: not r.endswith("x11/x_io.sats"),
      "X11 bildirimi yalniz x_io.sats"),
     ("R11", re.compile(r"fopen|fclose|fgets|fputs|fflush|fileno|fsync|rename|perror|fseek|ftell|rewind|getenv|mkdir"),
@@ -429,7 +429,7 @@ TWIN_DECL_RULES = (
 TWIN_FUN_DCK = ("DCKfun", "DCKfn", "DCKfnx")
 CON_RULES = (   # D2Econ (jsonize: ignored; ad uyari satirindan): kurucu kurallari
     ("R7", re.compile(r"Some|None"), lambda r: True, "kutulu Option/Some/None yasak (bellek sizintisi)"),
-    ("R18", re.compile(r"EFF_(?:X|GL|LOG|CLOCK|FS)"), lambda r: _ats_impl(r) and not r.endswith(cr.CAP_SITES),
+    ("R18", re.compile(r"EFF_(?:X|GFX|LOG|CLOCK|FS)"), lambda r: _ats_impl(r) and not r.endswith(cr.CAP_SITES),
      "etki kaniti kurucusu (EFF_*) yalniz kaynagi acan sahip modulde (CAP_SITES)"),
 )
 

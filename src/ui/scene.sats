@@ -1,56 +1,18 @@
 // src/ui/scene.sats
-// Kenar cubugu sahnesi (SAF, etki tipiyle): cizim, duz cizim komutlarinin (DrawCmd) sirali akisi olarak tanimlanir ve
+// Kenar cubugu sahnesi (SAF, etki tipiyle): cizim, duz cizim komutlarinin (gfx/draw_cmd.sats DrawCmd) sirali akisi olarak tanimlanir ve
 // kabuk bu akisi bir imlecle (SceneCur + yuk SceneData) CEKER: scene_*_begin imleci kurar, scene_pending bekleyen
 // komut var mi der, scene_next siradaki komutu ve ilerlemis imleci verir (firca motorunun motion_begin/pending/step
 // deseni). Bu yuzdeki her islev `:<>` ya da `:<!wrt>`'dir (yalniz kabugun odunc verdigi yuku, arayuz durumunun metin
 // tamponlarini ve UiRejects'i yazar): sahne GL'i ve hicbir etki kanitini tanimaz ve G/C kumesindeki bir islevi
 // cagiramaz (tip denetleyicisi reddeder). Ekranda yazi yoktur: her metin derleme zamaninda uretilmis vektor resimdir
 // (ui/text_art.sats, uretici scripts/gen_text_art.py): sahne yalniz parcalarin ucgenlerini ve kenar seritlerini
-// komut olarak verir. Tek GL yorumlayicisi ui/render_gl.dats'taki cekme dongusudur: her komutu
-// sabit bir GL cagri dizisine cevirir ve aritmetik yapmaz. Testler ayni imleci GL'siz ceker (tests/ui layout_test).
+// komut olarak verir. Tek tuketici ui/render.dats'taki cekme dongusudur: her komutu cizim ara
+// katmanina verir (gfx_ui_cmd) ve aritmetik yapmaz. Testler ayni imleci GL'siz ceker (tests/ui layout_test).
 // Komutlar ve imlec duz kayittir (G08: yuklu datatype yok); komut basina ve kare basina tahsis yoktur.
 staload "ui/ui.sats"
+staload "gfx/draw_cmd.sats"
 staload "ui/layout.sats"
 staload "ui/text_art.sats"
-
-// Komut turu. Fill/Frame (x0, y0)-(x1, y1) koseli dolu dortgen / cerceve (renk r, g, b, a); Begin ilkel turunu
-// (prim) acar, Vertex (x0, y0) koseyi, Color3/Color4 rengi verir, VertexC once rengi (r, g, b, a) sonra koseyi
-// (x0, y0) verir (yazi kenar seridi: kose basina alfa), End ilkeli kapatir; State2D 2B cizim durumunu (derinlik/doku
-// kapali, alfa karisimi acik) kurar. TexOn dock onbellek dokusunu (UiState.dock_tex) acar ve baglar, VertexT once doku
-// koordinatini (r, g) sonra koseyi (x0, y0) verir (dock kopyasi; doku State2D ile kapanir).
-datatype CmdTag =
-    | CmdState2D
-    | CmdFill
-    | CmdFrame
-    | CmdBegin
-    | CmdColor3
-    | CmdColor4
-    | CmdVertex
-    | CmdVertexC
-    | CmdEnd
-    | CmdTexOn
-    | CmdVertexT
-
-datatype Prim =
-    | PrimQuads
-    | PrimQuadStrip
-    | PrimTriangleFan
-    | PrimTriangles
-    | PrimTriangleStrip
-
-// Kullanilmayan alanlar 0 (prim: PrimQuads) ile doldurulur ve yorumlayicida okunmaz.
-typedef DrawCmd = @{
-    tag = CmdTag,
-    prim = Prim,
-    x0 = float,
-    y0 = float,
-    x1 = float,
-    y1 = float,
-    r = float,
-    g = float,
-    b = float,
-    a = float
-}
 
 // Sekme ve liste satirinin vurgu durumu: etkin (secili) ya da bos; renkler bu duruma gore secilir.
 datatype Emphasis =

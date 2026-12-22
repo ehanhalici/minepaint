@@ -3,12 +3,12 @@
    URETTIGI C uzerinde (window_window_dats.c; x11/xlib_copy.dats, sys/ret.dats ayri birimler). Hedefler window.dats'in yerel
    islevleridir: create_window_with_hints (XCreateColormap, XCreateWindow, set_min_size
    XSetWMNormalHints (olcekli genislik, XMapWindow'dan once, S9), XMapWindow, XStoreName), setup_wm_protocols (XInternAtom, XSetWMProtocols),
-   vis_choose (glXChooseVisual), init_cursor.
+   init_cursor. GLX gorsel listesi: gfx_gl_win.c.
    GUVENILEN TABAN: Xlib/GLX, C sembol duzeyinde BELGELENMIS sozlesmeleriyle modellenir. Ornegin XCreateWindow yalniz
    valuemask'taki alanlari okur (burada: maske yalniz CWColormap | CWEventMask iken swa'nin o iki alani okunur); atoms dizisi
-   n eleman okunabilir; glXChooseVisual attrib listesi 0 ile biter ve her anahtar belgelenmis bir GLX anahtaridir.
+   n eleman okunabilir.
    Her model on kosulu IDDIA eder (ATS'in verdigi argumanin dogrulugu ispatlanan seydir), sonucu belirlenimsiz birakir.
-   Karsilastirma degerleri (olay maskesi, ipucu alanlari, GLX listesi) ATS kaynagindan bagimsiz, burada ayrica yazilmistir. */
+   Karsilastirma degerleri (olay maskesi, ipucu alanlari) ATS kaynagindan bagimsiz, burada ayrica yazilmistir. */
 #include "proof.h"
 
 #define DPY_OK(d) MP_CHECK((d) != NULL, "Xlib: Display NULL degil")
@@ -23,7 +23,6 @@ static Window g_root, g_win, g_created;
 static Atom g_atom;
 static int g_protocols, g_map, g_store, g_hints, g_cursor_made;
 static Cursor g_cursor;
-static int g_choose_screen = -1;
 static int g_minw; /* create_window_with_hints'e verilen en kucuk genislik */
 
 Colormap XCreateColormap(Display *d, Window w, Visual *v, int alloc) {
@@ -94,34 +93,6 @@ Status XSetWMProtocols(Display *d, Window w, Atom *atoms, int n) {
   g_proto_ret = nondet_int();
   return g_proto_ret;
 }
-/* glXChooseVisual: attrib listesi 0 ile biter (5 int icinde); anahtarlar GLX_RGBA (degersiz), GLX_DEPTH_SIZE (degerli),
-   GLX_DOUBLEBUFFER (degersiz). Sonuc NULL ya da XVisualInfo (Xlib ayirir). */
-XVisualInfo *glXChooseVisual(Display *d, int screen, int *attrib) {
-  DPY_OK(d);
-  MP_CHECK(screen == g_choose_screen, "glXChooseVisual: ekran = XDefaultScreen");
-  int i = 0, rgba = 0, dbl = 0, depth = 0;
-  for (;;) {
-    MP_CHECK(i < 5 && __CPROVER_r_ok(&attrib[i], sizeof(int)), "glXChooseVisual: liste 5 int icinde 0 ile biter");
-    if (i >= 5) break;
-    int k = attrib[i];
-    if (k == 0) break;
-    if (k == GLX_RGBA) { rgba++; i += 1; }
-    else if (k == GLX_DOUBLEBUFFER) { dbl++; i += 1; }
-    else if (k == GLX_DEPTH_SIZE) {
-      MP_CHECK(i + 1 < 5 && __CPROVER_r_ok(&attrib[i + 1], sizeof(int)), "glXChooseVisual: GLX_DEPTH_SIZE degeri listede");
-      if (i + 1 < 5) depth = attrib[i + 1];
-      i += 2;
-    } else {
-      MP_CHECK(0, "glXChooseVisual: bilinmeyen anahtar");
-      break;
-    }
-  }
-  MP_CHECK(rgba == 1 && dbl == 1 && depth == 16, "glXChooseVisual: {RGBA, DEPTH_SIZE 16, DOUBLEBUFFER}");
-  if (nondet_bool()) return NULL;
-  XVisualInfo *v = malloc(sizeof *v);
-  __CPROVER_assume(v != NULL);
-  return v;
-}
 Cursor XCreateFontCursor(Display *d, unsigned int shape) {
   DPY_OK(d);
   MP_CHECK(shape == XC_crosshair, "XCreateFontCursor: XC_crosshair");
@@ -140,7 +111,7 @@ int XDefineCursor(Display *d, Window w, Cursor c) {
 void p_window_adapters(void) {
   void *d = malloc(1);
   __CPROVER_assume(d != NULL);
-  XVisualInfo *vi = malloc(sizeof *vi); /* glXChooseVisual'in verdigi: XVisualInfo (visual, depth Xlib'in) */
+  XVisualInfo *vi = malloc(sizeof *vi); /* cizim arka ucunun verdigi: XVisualInfo (visual, depth Xlib'in) */
   __CPROVER_assume(vi != NULL);
   g_vi_visual = (void *)vi->visual;
   g_vi_depth = vi->depth;
@@ -155,9 +126,6 @@ void p_window_adapters(void) {
   MP_CHECK(wm == g_atom && g_protocols == 1, "setup_wm_protocols: atom doner, XSetWMProtocols bir kez");
   unsigned long cur = L_window_window__init_cursor(d, g_win);
   MP_CHECK(cur == g_cursor && g_cursor_made == 1, "init_cursor: imleci doner");
-  int screen = nondet_int();
-  g_choose_screen = screen;
-  (void)L_window_window__vis_choose(d, screen);
   MP_CHECK(g_logs == (g_proto_ret == 0 ? 1 : 0), "log: yalniz XSetWMProtocols 0 dondururse tek satir (baska ret yok)");
   MP_END();
 }

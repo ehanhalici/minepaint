@@ -2,7 +2,7 @@
 // SAF (etki kaniti yok, GL yok; M008): bir dab'in cizim karari ve tam cizim komutu. Motorun dab'i
 // (draw_engine/brush_view.sats `Dab`) ve hedef (MpTarget) buradan DUZ bir kayda (DabPlan) cevrilir: kapladigi tile
 // dikdortgeni, donusum parametreleri (oteleme, derece cinsinden aci, elips olcegi), karisim kipi, iki ucgen
-// yelpazesinin yaricapi ve on-carpilmis renkleri. GL kabugu (canvas/gl_surface.dats) bu kaydi yorumlar: tile basina
+// yelpazesinin yaricapi ve on-carpilmis renkleri. GL kabugu (canvas/dab_surface.dats) bu kaydi yorumlar: tile basina
 // GL durumunu kurar ve yelpaze koselerini fan_vertex ile alir; kendisi hesap yapmaz. Tahsis yoktur (dab basina duz
 // kayit). Hareket basina dab tavaninin sonucu (DabLimit) da buradadir. Gerceklemesi canvas/dab_pure.dats.
 staload "canvas/layer_box.sats"
@@ -11,7 +11,7 @@ staload "draw_engine/brush_view.sats"
 staload "sys/units.sats"
 
 // Duz rengi (StraightRgb, motorun Dab.rgb'si) a alfasiyla ON-CARPILMIS renge (PremulRgba: pr = r * a, ..., pa = a)
-// cevirir. Tile dokusu on-carpilmis tutar (gl/gl_io.sats BlendEq(ENC_PREMUL, ENC_PREMUL)); yelpazeye giden her renk
+// cevirir. Tile dokusu on-carpilmis tutar (sys/units.sats BlendEq(ENC_PREMUL, ENC_PREMUL)); yelpazeye giden her renk
 // YALNIZ buradan gelir (silginin rengi siyahin on-carpimidir). Duz renk yelpazeye verilemez: etiketler farkli
 // (sr/sg/sb/sa <-> pr/pg/pb/pa; tests/negative/dab_fan_straight.dats).
 fun premul_of(c: StraightRgb, a: float):<> PremulRgba

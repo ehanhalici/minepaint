@@ -15,7 +15,7 @@
 # Ucuncu surucu (tests/canvas/dab_limit_report.c + limit_report.dats): dab_limit uctan uca: ayni gercek canvas'ta tek dev
 # hareket tavana ulasir ve kare sonu raporu kabugun saf yolundan (window/step_pure.sats frame_reject_kind_at /
 # frame_reject_due / frame_reject_line) TAM bir dab_limit satiri yazar, sonraki kare bos. Bu surucu icin ek olarak
-# effect/need, ui (render_gl haric), window/step_pure, window/input ve x11/xi2_pure baglanir (X/GL kabugu yok).
+# effect/need, ui (render haric), window/step_pure, window/input ve x11/xi2_pure baglanir (X/GL kabugu yok).
 #
 # Altin deger, canvas'in saf cekirdek / GL kabugu ayrimindan ONCEKI agactan (HEAD b79c565) ayni senaryoyla
 # uretilmistir. GL davranisi bilerek degistirilirse yeni deger `tests/canvas/run.sh --print` ile alinir ve gerekcesiyle
@@ -46,7 +46,7 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-canvas.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 # canvas + gl sarmalayicilari + motor + katalog + sys. ui/window/x11/app birimi YOKTUR.
-UNITS=(src/canvas/*.dats src/gl/gl.dats
+UNITS=(src/canvas/*.dats src/gfx_gl/gl.dats src/gfx_gl/gl_names_pure.dats src/gfx_gl/gl_store.dats src/gfx_gl/gl_ui.dats
        src/draw_engine/brush.dats src/draw_engine/draw_engine.dats src/draw_engine/mapping.dats
        src/draw_engine/rng.dats src/draw_engine/helpers.dats src/draw_engine/color.dats
        src/draw_engine/setting_id.dats src/draw_engine/state_id.dats src/draw_engine/input_id.dats
@@ -58,7 +58,7 @@ UNITS=(src/canvas/*.dats src/gl/gl.dats
        src/brushes/art_experimental.dats src/brushes/art_tanda.dats src/brushes/art_kaerhon.dats
        src/sys/libc.dats src/sys/ret.dats src/sys/text_io.dats src/sys/nzfloat.dats src/sys/fmath.dats)
 for u in "${UNITS[@]}"; do
-  case "$u" in src/canvas/*|src/gl/gl.dats|src/draw_engine/*|src/brushes/*|src/sys/*) ;;
+  case "$u" in src/canvas/*|src/gfx_gl/gl*.dats|src/draw_engine/*|src/brushes/*|src/sys/*) ;;
     *) echo "FAIL birim listesi kapsam disi: $u"; exit 1 ;; esac
 done
 
@@ -81,14 +81,14 @@ done
 # window/window.dats, x11/xi2.dats, ui/render_gl.dats) bu listeye giremez.
 EXTRA=(src/effect/need.dats src/window/step_pure.dats src/window/input.dats src/x11/xi2_pure.dats)
 while IFS= read -r f; do
-  [ "$f" = src/ui/render_gl.dats ] || EXTRA+=("$f")
+  [ "$f" = src/ui/render.dats ] || EXTRA+=("$f")
 done < <(find src/ui -name '*.dats' | sort)
 EXTRA+=(tests/canvas/limit_report.dats)
 CS_EXTRA=()
 cp "$WORK/canvas_dl.h" "$WORK/limit_dl.h"
 if [ "${CANVAS_TEST_ONLY_TRACE:-0}" != "1" ]; then
   for d in "${EXTRA[@]}"; do
-    case "$d" in src/window/events.dats|src/window/window.dats|src/x11/xi2.dats|src/ui/render_gl.dats)
+    case "$d" in src/window/events.dats|src/window/window.dats|src/x11/xi2.dats|src/ui/render.dats)
       echo "FAIL ek birim listesinde kabuk birimi: $d"; exit 1 ;; esac
     b="x_$(echo "$d" | sed 's|^src/||; s|^tests/|t_|; s|/|_|g; s|\.dats$||')"
     if ! patsopt "${INCLUDES[@]}" -o "$WORK/${b}_dats.c" -d "$d" > "$WORK/out" 2>&1; then

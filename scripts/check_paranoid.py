@@ -587,7 +587,7 @@ def rule_lines(s):
         if re.search(r"\bpraxi\b", b):
             ok = r in ACCEPTED_AXIOMS and any(a in b for a in ACCEPTED_AXIOMS[r])
             add("PX02", "YUKSEK", "{izinli}" if ok else "{acik}", idx, "aksiyom: " + snippet(s, idx))
-        for m in re.finditer(r"\bEFF_(X|GL|LOG|CLOCK|FS)\b", b):
+        for m in re.finditer(r"\bEFF_(X|GFX|LOG|CLOCK|FS)\b", b):
             if re.match(r"^\s*\|\s*EFF_", b):
                 continue   # yerel dataview bildirimi (kurucu tanimi, uretim degil)
             ok = r in CAP_SITES

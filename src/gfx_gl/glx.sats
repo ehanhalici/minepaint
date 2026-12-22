@@ -1,4 +1,4 @@
-// src/gl/glx.sats
+// src/gfx_gl/glx.sats
 // GLX sinir yuzu: `glX*` bildirimleri ve GLX_* sabitleri YALNIZ burada (kural R9). Ekran/baglam yasam dongusu
 // cagrilari (glXCreateContext, glXDestroyContext) yalniz window.dats'tan yapilir (kural R14).
 // Kuruculari dogrudan sahipli tutamac tiplerinde baglanir (assume yok): glXChooseVisual `[l:agez] VisAt(l)`,
@@ -6,7 +6,7 @@
 // NULL olmayan GlCtx'i tuketir, digerleri `!Display` / `!GlCtx` odunc alir.
 staload "x11/display_box.sats"
 staload "x11/visual_box.sats"
-staload "gl/glctx_box.sats"
+staload "gfx_gl/glctx_box.sats"
 
 // GLX gorsel secim ozellikleri ve glXCreateContext'in "dogrudan baglam" bayragi (C makrolari).
 val GLX_RGBA: int = "mac#GLX_RGBA"

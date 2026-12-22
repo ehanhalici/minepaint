@@ -27,7 +27,7 @@ RGB3 mp_session_hsv_to_rgb(float h, float s, float v) {
   return r;
 }
 
-typedef R_ui_session__edge_hover_time__dock_tex UI; /* UiState (uretilen yerlesim; ad tests/proofs/gen_names.py) */
+typedef R_ui_session__edge_hover_time__dock_ready UI; /* UiState (uretilen yerlesim; ad tests/proofs/gen_names.py) */
 typedef R_ui_session__matched__why LR; /* LineResult */
 
 /* ---- sscanf modeli + iz ---- */
@@ -116,7 +116,7 @@ static int same_ui(const UI *a, const UI *b) {
          a->atslab__rejects.atslab__wheel_input == b->atslab__rejects.atslab__wheel_input &&
          a->atslab__rejects.atslab__text_clip == b->atslab__rejects.atslab__text_clip &&
          a->atslab__scale == b->atslab__scale && a->atslab__dock_pal == b->atslab__dock_pal &&
-         a->atslab__dock_tex == b->atslab__dock_tex;
+         a->atslab__dock_ready == b->atslab__dock_ready;
 }
 static int same_pal(const float *a, const float *b) {
   for (int i = 0; i < 36; i++)

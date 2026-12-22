@@ -266,9 +266,12 @@ ALLOC_SITES = {
                                   "read_ui_scale (app_create'te pencereden once bir kez; gecici, hemen birakilir)",
     "src/effect/need.dats:reject_buf_new": "oturum ret tamponu; yalniz session_bufs_new (run_app basinda bir kez)",
     "src/window/window.dats:display_open": "Some_vt(Display) kutusu; app_create, bir kez",
-    "src/window/window.dats:vis_choose": "Some_vt(Vis) kutusu; app_with_display, bir kez",
-    "src/window/window.dats:glctx_create": "Some_vt(GlCtx) kutusu; app_with_visual, bir kez",
-    "src/window/window.dats:app_assemble": "APP_BOX (MpApp) kutusu; app_finish, bir kez",
+    "src/gfx_gl/gl_store.dats:gfx_new": "Gfx kutusu ve tile basina GL adi dizileri; run_app, dongu oncesi bir kez",
+    "src/x11/visual_box.dats:vis_opt": "Some_vt(Vis) kutusu; gfx_win_visual (app_with_display), bir kez",
+    "src/gfx_gl/gl_win.dats:gfx_win_visual": "Some_vt(Vis) kutusu; app_with_display, bir kez",
+    "src/gfx_gl/gl_win.dats:context_activate": "Some_vt(GfxWin) kutusu; yalniz gfx_win_open",
+    "src/window/window.dats:gfx_start": "Some_vt(GfxWin) kutusu (kanitla birlikte); app_with_visual, bir kez",
+    "src/window/window.dats:app_assemble": "APP_BOX (MpApp) kutusu; app_with_visual, bir kez",
     "src/x11/xi2.dats:xi2_state_new": "Xi2State kutusu ve dizileri; yalniz app_assemble",
     "src/window/input.dats:input_state_new": "InputState kutusu; run_app, dongu oncesi bir kez",
     "src/window/events.dats:run_app": "WORLD kutusu (datavtype kurucusu); window_create_and_run, dongu oncesi bir kez",
@@ -472,7 +475,7 @@ def stack_usage(cfile, tmp, base):
         if p.returncode != 0:
             sys.stderr.write(p.stderr.decode(errors="replace")[-3000:])
             raise RuntimeError("clang -fstack-usage (%s) %s basarisiz" % (name, cfile))
-        # govdeli islevi olmayan birimde (yalniz bildirim, ornegin src/gl/glx.dats) clang .su yazmaz
+        # govdeli islevi olmayan birimde (yalniz bildirim, ornegin src/gfx_gl/glx.dats) clang .su yazmaz
         res[name] = parse_su(su, cfile) if os.path.exists(su) else []
         for f in (obj, su):
             try:
@@ -1004,6 +1007,12 @@ def check_alloc_sites(sites, table):
     return msgs
 
 
+def backend_sites(table):
+    """ALLOC_SITES'in bu kosunun arka ucunda (MINEPAINT_BACKEND) derlenen birimlerine ait satirlari."""
+    b = backend()
+    return {s: why for s, why in table.items() if in_backend(s.split(":")[0], b)}
+
+
 # ---------------------------------------------------------------- T010/T011: is parcacigi ve sinyal yok
 
 def check_forbidden(results, extras, units=None):
@@ -1377,7 +1386,7 @@ def main(argv):
         print("T006 %s: kok tahsis eden bir cagriya ulasiyor: %s" % (root, " -> ".join(path)))
     msgs8, info8 = check_stack(results, extras, STACK_ROOT, STACK_BOUND)
     sites9 = alloc_sites(results, extras)
-    rest = msgs8 + check_alloc_sites(sites9, ALLOC_SITES) + check_forbidden(results, extras) + \
+    rest = msgs8 + check_alloc_sites(sites9, backend_sites(ALLOC_SITES)) + check_forbidden(results, extras) + \
         check_link_threads(build_texts()) + check_float_flags(build_texts(), sysflags_text())
     for m in rest:
         print(m)

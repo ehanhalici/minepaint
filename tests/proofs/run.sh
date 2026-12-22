@@ -60,7 +60,8 @@ UNITS=(src/sys/nzfloat.dats src/sys/fmath.dats src/draw_engine/color.dats src/dr
        src/ui/slider_id.dats src/ui/sidebar_state.dats src/brushes/catalog.dats src/effect/need.dats
        src/x11/xi2.dats src/x11/xi2_axis.dats src/x11/xlib_copy.dats src/sys/ret.dats src/sys/libc.dats src/sys/ascii_ci.dats
        src/window/events.dats src/window/step_pure.dats src/window/window.dats src/ui/ui_scale.dats
-       src/draw_engine/setting_id.dats src/draw_engine/state_id.dats)
+       src/draw_engine/setting_id.dats src/draw_engine/state_id.dats
+       src/x11/visual_box.dats src/gfx_gl/gl_win.dats)
 INCLUDES=("${MP_IATS[@]}")   # scripts/cflags.sh
 gen_unit() {
   local d="$1" b

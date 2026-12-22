@@ -1,5 +1,5 @@
 /* tests/ui/layout_main.c
- * GL'siz yerlesim testi (tests/ui/run.sh derler ve kosar). Baglananlar: GL yorumlayicisi (src/ui/render_gl.dats)
+ * GL'siz yerlesim testi (tests/ui/run.sh derler ve kosar). Baglananlar: GL yorumlayicisi (src/ui/render.dats)
  * DISINDAKI ui birimleri + saf moduller + sys + tests/ui/layout_test.dats + bu dosya. GL kaydedicisi ve -lGL YOKTUR:
  * saf bir ui birimi bir gl* simgesi isteseydi baglama basarisiz olurdu. ui'nin cagirdigi cv_* islevleri burada
  * yalniz sayilir (canvas birimi yok).

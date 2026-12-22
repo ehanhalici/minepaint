@@ -3,7 +3,7 @@
 // beklenen: disallowed effects may be incurred: \[exn, ref\]
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
-staload "gl/gl_io.sats"
+staload "gfx_gl/gl_io.sats"
 staload "sys/units.sats"
 staload "canvas/dab_pure.sats"
 

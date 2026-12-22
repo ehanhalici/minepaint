@@ -4,4 +4,4 @@ staload "sys/capability.sats"
 
 praxi forged_axiom(): ENV_IO(2) // beklenen: R3
 fun leak_auth(): CAP_AUTH_WINDOW // beklenen: R18
-fn forge(): (WIN_IO(1) | void) = (EFF_GL() | ()) // beklenen: R18
+fn forge(): (WIN_IO(1) | void) = (EFF_GFX() | ()) // beklenen: R18

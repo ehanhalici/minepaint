@@ -2,7 +2,7 @@
 // modul: ui
 // GL'siz yerlesim testinin ATS tarafi (tests/ui/run.sh derler; denetimler tests/ui/layout_main.c'dedir).
 // Saf sahnenin (ui/scene.dats) imleci burada GL'siz cekilir: her komut C kaydedicisine (lt_emit) yazilir. GL
-// yorumlayicisi (ui/render_gl.dats) ve kaydedici GL baglanmaz.
+// yorumlayicisi (ui/render.dats) ve kaydedici GL baglanmaz.
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
@@ -18,6 +18,7 @@ staload "ui/state.sats"
 staload "ui/sidebar_state.sats"
 staload "ui/layout.sats"
 staload "ui/text_art.sats"
+staload "gfx/draw_cmd.sats"
 staload "ui/scene.sats"
 
 extern fun lt_emit(
@@ -55,7 +56,7 @@ fn prim_code(p: Prim):<> int =
     | PrimTriangles() => 3
     | PrimTriangleStrip() => 4
 
-// Cekme dongusu (render_gl.dats scene_pump'in GL'siz esi): olcu m her komutta kesin azalir.
+// Cekme dongusu (render.dats scene_pump'in GL'siz esi): olcu m her komutta kesin azalir.
 fun lt_pump{m:nat} .<m>. (c: SceneCur(m), d: &SceneData, u: &UiState):<!exn,!ref,!wrt> void =
     if scene_pending(c) then let
         val @(cmd, next) = scene_next(c, d, u)

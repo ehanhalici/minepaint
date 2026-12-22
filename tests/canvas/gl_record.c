@@ -1,7 +1,7 @@
 /* tests/canvas/gl_record.c
  * Kaydedici GL: canvas GL iz testinin (tests/canvas/run.sh) libGL yerine gecen sahte kutuphanesi.
  *
- * Projenin bagladigi her GL islevi (src/gl/gl_io.sats: `mac#gl*`; uretilen C bunlari <GL/gl.h> / <GL/glext.h>
+ * Projenin bagladigi her GL islevi (src/gfx_gl/gl_io.sats: `mac#gl*`; uretilen C bunlari <GL/gl.h> / <GL/glext.h>
  * bildirimleriyle cagirir) burada ayni C imzasiyla tanimlidir (baglama zamani ikamesi; -lGL BAGLANMAZ, yani canvas
  * listede olmayan bir GL simgesi isteseydi baglama basarisiz olurdu). Her cagri stdout'a tek satir yazar: islev adi
  * ve argumanlar TAM BITLERIYLE (float/double `%a`, tamsayi/GLenum ondalik, isaretsiz `%u`). Doku ve FBO adlari
