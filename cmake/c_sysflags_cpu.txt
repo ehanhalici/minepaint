@@ -1,0 +1,3 @@
+# cmake/c_sysflags_cpu.txt: CPU arka ucunun (src/gfx_cpu, MINEPAINT_BACKEND=cpu) ek bayraklari; bicim c_sysflags.txt ile
+# ayni. Ek baslik ya da makro gerekmez: XImage/XPutImage X11/Xlib.h ve X11/Xutil.h'tedir (ortak liste). GL basligi YOKTUR:
+# bu arka ucla derlenen bir birim GL adi kullanirsa derleme hatasidir.

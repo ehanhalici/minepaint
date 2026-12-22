@@ -39,7 +39,7 @@ if [ "$stale" -eq 1 ] && [ "${1:-}" != "--full" ]; then
   exit 1
 fi
 
-INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/share")
+INCLUDES=("${MP_IATS[@]}")   # scripts/cflags.sh
 CFLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O2 -g
         -I src -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
         "${MP_SYSFLAGS[@]}")

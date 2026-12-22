@@ -7,7 +7,7 @@ ok   fm_floorf  inputs=4294967296 mismatches=0
 ok   fm_sqrtf   inputs=4294967296 mismatches=0
 ok   fm_expf    inputs=4294967296 mismatches=0
 ok   fm_logf    inputs=2155872256 mismatches=0
-sure_sn 2187
+sure_sn 2084
 sha256 33155cdb01491661dd4ce28735f528e5fba75177c4d3dac58d996047a0546383 src/sys/fmath.dats
 sha256 fd5623328eb09ce7cb700e6a4eeb0d72b4a86d4747d7ae09cbc6d6a3e345cc77 src/sys/fmath.sats
 sha256 d0d1d4a706f14baafa98b027095b1f1f2255ef07379a1d7314865c725413df79 src/sys/nzfloat.dats

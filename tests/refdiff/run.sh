@@ -40,7 +40,7 @@ MP_CFLAGS=($(pkg-config --cflags libmypaint))
 MP_LIBS=($(pkg-config --libs libmypaint))
 MP_LIBDIR="$(pkg-config --variable=libdir libmypaint)"
 
-INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/share")
+INCLUDES=("${MP_IATS[@]}")   # scripts/cflags.sh
 CFLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -U_FORTIFY_SOURCE -O${REFDIFF_OPT:-2} -g
         -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
         "${MP_SYSFLAGS[@]}")

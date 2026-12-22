@@ -117,7 +117,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cflags import sysflags  # noqa: E402  (cmake/c_sysflags.txt: tek bayrak listesi)
+from cflags import ats_flags, backend, in_backend, sysflags  # noqa: E402  (cmake/c_sysflags.txt: tek bayrak listesi)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SRC = os.path.join(ROOT, "src")
@@ -483,11 +483,7 @@ def stack_usage(cfile, tmp, base):
 
 
 def patsopt_flags():
-    ph = patshome()
-    f = []
-    for d in (SRC, os.path.join(SRC, "draw_engine"), ph, os.path.join(ph, "share")):
-        f += ["-IATS", d]
-    return f
+    return ats_flags(root=ROOT)
 
 
 def ats_name(cname):
@@ -701,7 +697,7 @@ def collect_units():
     for d, _, fs in os.walk(SRC):
         for f in sorted(fs):
             p = os.path.relpath(os.path.join(d, f), ROOT)
-            if f.endswith(".dats"):
+            if f.endswith(".dats") and in_backend(p, backend()):
                 units.append(("ats", p))
     units.sort(key=lambda u: u[1])
     return units

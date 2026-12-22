@@ -17,6 +17,7 @@ find_program(ATS_PATSOPT patsopt REQUIRED)
 set(ATS_INCLUDE_FLAGS
   -IATS ${CMAKE_SOURCE_DIR}/src
   -IATS ${CMAKE_SOURCE_DIR}/src/draw_engine
+  -IATS ${CMAKE_SOURCE_DIR}/src/gfx_${MINEPAINT_BACKEND}
   -IATS ${PATSHOME}
   -IATS ${PATSHOME}/share)
 

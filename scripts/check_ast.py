@@ -119,6 +119,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_rules as cr  # noqa: E402
 from check_tailcall import tarjan  # noqa: E402  (ayni SCC; tek gerceklesme)
 import check_modules as cm  # noqa: E402
+from cflags import ats_flags, unit_backend  # noqa: E402
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 FIXTURES = os.path.join(ROOT, "tests", "ast_fixtures")
@@ -241,12 +242,9 @@ def units(roots):
     return sorted(set(out))
 
 
-def includes():
-    home = os.environ.get("PATSHOME")
-    if not home:
-        print("HATA: PATSHOME tanimli degil (nix-shell icinde calistirin)", file=sys.stderr)
-        sys.exit(2)
-    return ["-IATS", "src", "-IATS", "src/draw_engine", "-IATS", home, "-IATS", os.path.join(home, "share")]
+def includes(rel):
+    """Birim kendi arka ucunun yollariyla cozulur (src/gfx_<b>); ortak birimler gl ile."""
+    return ats_flags(unit_backend(rel) or "gl")
 
 
 def jsonize(unit, work):
@@ -261,7 +259,7 @@ def jsonize(unit, work):
                      '#include "draw_engine/minepaint_types.hats"\n#include "sys/airlock.hats"\n'
                      '#include "%s"\n' % unit)
     mode = "-s" if unit.endswith(".sats") else "-d"
-    cmd = ["patsopt", "--jsonize-2"] + includes() + ["-o", out, mode, target]
+    cmd = ["patsopt", "--jsonize-2"] + includes(relp(unit)) + ["-o", out, mode, target]
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     err = (r.stderr or "").splitlines()
     if r.returncode != 0 or not os.path.exists(out):

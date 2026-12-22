@@ -38,7 +38,7 @@ fi
 ONLY_RUNTIME=0
 if [ "${1:-}" = "--runtime" ]; then ONLY_RUNTIME=1; fi
 
-INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/share")
+INCLUDES=("${MP_IATS[@]}")   # scripts/cflags.sh
 WORK="$(mktemp -d)"
 # ro/ dizinleri 0555'tir: silmeden once yazma izni geri verilir.
 trap 'chmod -R u+w "$WORK" 2> /dev/null; rm -rf "$WORK"' EXIT

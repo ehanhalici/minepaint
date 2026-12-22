@@ -55,6 +55,7 @@ ROOT = os.path.abspath(os.path.join(HERE, ".."))
 sys.path.insert(0, HERE)
 from check_rules import mask_source  # noqa: E402
 import check_paranoid  # noqa: E402
+from cflags import ats_flags, unit_backend  # noqa: E402
 
 BASE = os.path.join(HERE, "counters.toml")
 KEYS = ("etki_cagrisi", "kanitsiz_aritmetik", "cast_airlock", "olamaz_dali", "bool_bayrak", "yakit", "if_derinligi",
@@ -206,18 +207,14 @@ def c_sites(ctext, root):
     return out
 
 
-def patsopt_flags():
-    ph = os.environ["PATSHOME"]
-    f = []
-    for d in (os.path.join(ROOT, "src"), os.path.join(ROOT, "src", "draw_engine"), ph, os.path.join(ph, "share")):
-        f += ["-IATS", d]
-    return f
+def patsopt_flags(rel):
+    return ats_flags(unit_backend(rel) or "gl", ROOT)
 
 
 def c_unit(job):
     rel, tmp = job
     cfile = os.path.join(tmp, re.sub(r"[^A-Za-z0-9]", "_", rel) + ".c")
-    p = subprocess.run(["patsopt", "--debug", "--debug2"] + patsopt_flags() + ["-o", cfile, "-d", rel],
+    p = subprocess.run(["patsopt", "--debug", "--debug2"] + patsopt_flags(rel) + ["-o", cfile, "-d", rel],
                        cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     if p.returncode != 0 or not os.path.exists(cfile):
         return rel, None, p.stderr.decode(errors="replace").strip().splitlines()[-1:] or ["?"]

@@ -24,7 +24,7 @@ if [ -z "${PATSHOME:-}" ]; then
   exit 1
 fi
 
-INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/share")
+INCLUDES=("${MP_IATS[@]}")   # scripts/cflags.sh
 # shellcheck disable=SC2206
 SAN=("${MP_ASAN_FLAGS[@]}" ${ALLOC_TEST_SANITIZE:-})
 CFLAGS=(-std=gnu99 -O0 -g -w -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"

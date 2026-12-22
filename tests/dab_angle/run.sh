@@ -18,7 +18,7 @@ if [ -z "${PATSHOME:-}" ]; then
   exit 1
 fi
 
-INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/share")
+INCLUDES=("${MP_IATS[@]}")   # scripts/cflags.sh
 CFLAGS=(-std=gnu99 -O2 -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime" "${MP_SYSFLAGS[@]}")
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-dab-angle.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT

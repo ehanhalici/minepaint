@@ -29,7 +29,7 @@ fi
 
 # shellcheck disable=SC2206
 SAN=("${MP_ASAN_FLAGS[@]}" ${ENGINE_TEST_SANITIZE:-${RUNTIME_TEST_SANITIZE:-}})
-INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/share")
+INCLUDES=("${MP_IATS[@]}")   # scripts/cflags.sh
 CFLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O0 -g
         -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
         "${MP_SYSFLAGS[@]}"

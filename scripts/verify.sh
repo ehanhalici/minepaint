@@ -14,7 +14,7 @@ if [ -z "${PATSHOME:-}" ]; then
   exit 1
 fi
 
-INCLUDES=(-IATS src -IATS src/draw_engine -IATS "$PATSHOME" -IATS "$PATSHOME/share")
+INCLUDES=("${MP_IATS[@]}")   # scripts/cflags.sh (asagida arka uc basina yeniden okunur)
 TC_LOG="$(mktemp)"
 trap 'rm -f "$TC_LOG"' EXIT
 
@@ -36,8 +36,9 @@ check_file() {
   fi
 }
 
-while IFS= read -r f; do check_file -s "$f"; done < <(find src -name '*.sats' | sort)
-while IFS= read -r f; do check_file -d "$f"; done < <(find src -name '*.dats' | sort)
+# Her arka uc (src/gfx_<ad>) kendi yollariyla: ortak birimler her birinin durum tipine karsi ayrica denetlenir.
+use_backend() { MINEPAINT_BACKEND="$1"; . "$ROOT/scripts/cflags.sh"; INCLUDES=("${MP_IATS[@]}"); }
+DEFAULT_BACKEND="$MP_BACKEND"
 
 
 # .hats dosyalari tek basina da tip denetiminden gecmeli (include edenlerin ortak on ekiyle).
@@ -60,7 +61,13 @@ check_hats() {
   fi
   rm -f "$wrapper"
 }
-while IFS= read -r f; do check_hats "$f"; done < <(find src -name '*.hats' | sort)
+for be in "${MP_BACKENDS[@]}"; do
+  use_backend "$be"
+  while IFS= read -r f; do check_file -s "$f"; done < <(mp_src_files '*.sats')
+  while IFS= read -r f; do check_file -d "$f"; done < <(mp_src_files '*.dats')
+  while IFS= read -r f; do check_hats "$f"; done < <(mp_src_files '*.hats')
+done
+use_backend "$DEFAULT_BACKEND"
 
 # Kural kapisi (.agents/skills/ats2-safety-guarantees/SKILL.md G01..G30 + eski R1..R19): yasakli simgeler,
 # assume sahipleri, praxi yeri, metriksiz ozyineleme, kacis yapilari, sinir listeleri. Rapor kipindeki kurallar
@@ -93,7 +100,9 @@ if command -v clang > /dev/null 2>&1; then
 fi
 # G12 (C tarafi): uretilen C'nin cagri grafiginde cevrim kalmamali (patsopt kuyruk cagrilarini goto'ya cevirmeli).
 if command -v clang > /dev/null 2>&1; then
-  run_gate "kuyruk-cagri kapisi (scripts/check_tailcall.py)" python3 scripts/check_tailcall.py
+  for be in "${MP_BACKENDS[@]}"; do   # cagri cizgesi tum programindir: arka uc basina bir kosu
+    run_gate "kuyruk-cagri kapisi (scripts/check_tailcall.py, $be)" env MINEPAINT_BACKEND="$be" python3 scripts/check_tailcall.py
+  done
 fi
 
 # G27 negatif tip testleri + G13/G20 calisma zamani durma testleri.

@@ -1,0 +1,8 @@
+# cmake/c_sysflags_gl.txt: OpenGL arka ucunun (src/gfx_gl, MINEPAINT_BACKEND=gl) ek bayraklari; bicim c_sysflags.txt ile ayni.
+-DGL_GLEXT_PROTOTYPES
+-include
+GL/gl.h
+-include
+GL/glext.h
+-include
+GL/glx.h

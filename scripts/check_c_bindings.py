@@ -59,7 +59,7 @@ from collections import Counter
 sys.dont_write_bytecode = True   # scripts/__pycache__ birakma
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from check_rules import mask_source  # noqa: E402
-from cflags import sysflags  # noqa: E402  (cmake/c_sysflags.txt: tek bayrak listesi)
+from cflags import BACKENDS, sysflags  # noqa: E402  (cmake/c_sysflags.txt: tek bayrak listesi)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SRC = os.path.join(ROOT, "src")
@@ -608,7 +608,7 @@ def check_extype_structs(decls, tmpdir, extra=()):
 def clang_flags():
     ph = os.environ.get("PATSHOME", "")
     f = ["-std=gnu99", "-Wno-unused-command-line-argument", "-I", os.path.join(ROOT, "src"),
-         "-I", os.path.join(ROOT, "src/draw_engine")] + sysflags()
+         "-I", os.path.join(ROOT, "src/draw_engine")] + sysflags(*BACKENDS)   # iki arka ucun baglamalari tek sondada
     if ph:
         f += ["-I", ph, "-I", os.path.join(ph, "ccomp/runtime")]
     return f
