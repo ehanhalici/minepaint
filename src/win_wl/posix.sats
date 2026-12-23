@@ -96,10 +96,21 @@ fun c_shm_open{n:int}(
     cio: !WIN_IO(0) | name: !Text(n), flags: int, mode: uint
 ):<!exn,!ref,!wrt> FdSlot = "mac#shm_open"
 fun c_shm_unlink{n:int}(cio: !WIN_IO(0) | name: !Text(n)):<!exn,!ref,!wrt> int = "mac#shm_unlink"
+// FILE_SIZE(i, r, s): i taniticisi icin dosya cagrisi r dondurdu; r = 0 ise dosyada en az s bayt vardir. Butun eslemeler r = 0 ve
+// boy <= s ister: dosyanin otesini eslemek (dokununca SIGBUS) derlenmez. Kaniti yalniz posix_fallocate (kendi dosyamiz: yeri ayrilmistir)
+// ve fstat (disaridan gelen dosya: boyu olculmustur) verir.
+// GUVENILEN: dosya kanittan sonra kisaltilmaz (bilesimci paylastigi dosyayi, biz de kendimizinkini kisaltmayiz).
+absprop FILE_SIZE(i:int, r:int, s:int)
 // Yer gercekten ayrilir: sonraki yazmalar yer yoklugundan cokemez. Donus 0 ya da hata kodu (errno degil).
-fun c_posix_fallocate{i:nat}(
-    cio: !WIN_IO(0) | f: !FdAt(i), ofs: lint(0), len: [n:pos] lint(n)
-):<!exn,!ref,!wrt> int = "mac#posix_fallocate"
+fun c_posix_fallocate{i:nat}{n:pos}(
+    cio: !WIN_IO(0) | f: !FdAt(i), ofs: lint(0), len: lint(n)
+):<!exn,!ref,!wrt> [r:int] (FILE_SIZE(i, r, n) | int(r)) = "mac#posix_fallocate"
+// st_size cagridan once yazilidir (FileStat0): basarisiz cagridan sonra da tanimlidir.
+typedef FileStat0 = $extype_struct "struct stat" of { st_size = lint }
+typedef FileStat(s:int) = $extype_struct "struct stat" of { st_size = lint(s) }
+fun c_fstat{i:nat}(
+    cio: !WIN_IO(0) | f: !FdAt(i), st: &FileStat0 >> FileStat(s)
+):<!exn,!ref,!wrt> #[r,s:int] (FILE_SIZE(i, r, s) | int(r)) = "mac#fstat"
 fun c_getpid():<!exn,!ref,!wrt> int = "mac#getpid"
 
 // mmap'in hata degeri NULL degil MAP_FAILED'dir: map_failed o adresin statik adidir. Donen adres ona esit degilse esleme (dizi
@@ -108,8 +119,8 @@ stacst map_failed : addr
 absview unmap_v(l:addr, n:int)
 viewdef shm_v(l:addr, n:int) = @(array_v(Byte, l, n), unmap_v(l, n))
 macdef MAP_FAILED = $extval(ptr(map_failed), "MAP_FAILED")
-fun c_mmap{i:nat}{n:pos}(
-    cio: !WIN_IO(0) | at: ptr(null), n: size_t(n), prot: int, flags: int, f: !FdAt(i), ofs: lint(0)
+fun c_mmap{i:nat}{n:pos}{s:int | n <= s}(
+    has: FILE_SIZE(i, 0, s), cio: !WIN_IO(0) | at: ptr(null), n: size_t(n), prot: int, flags: int, f: !FdAt(i), ofs: lint(0)
 ):<!exn,!ref,!wrt> [l:addr] (option_v(shm_v(l, n), l != map_failed) | ptr(l)) = "mac#mmap"
 fun c_munmap{l:addr}{n:pos}(
     cio: !WIN_IO(0), pf: shm_v(l, n) | p: ptr(l), n: size_t(n)
@@ -118,8 +129,8 @@ fun c_munmap{l:addr}{n:pos}(
 // Yeni acilmis, posix_fallocate ile ayrilmis nesnenin yazilabilir eslemesi: butun baytlari sifirdir (POSIX), sifir baytlar da
 // gecerli siyah pikseldir (win/image_box.sats WinPixelI(0, 0, 0)): dizi dogrudan piksel tipiyle dogar. Boy 4 n bayttir.
 viewdef px_map_v(l:addr, n:int) = @(array_v(WinPixel, l, n), unmap_v(l, 4 * n))
-fun c_mmap_px{i:nat}{n:pos}(
-    cio: !WIN_IO(0) | at: ptr(null), bytes: size_t(4 * n), prot: int, flags: int, f: !FdAt(i), ofs: lint(0)
+fun c_mmap_px{i:nat}{n:pos}{s:int | 4 * n <= s}(
+    has: FILE_SIZE(i, 0, s), cio: !WIN_IO(0) | at: ptr(null), bytes: size_t(4 * n), prot: int, flags: int, f: !FdAt(i), ofs: lint(0)
 ):<!exn,!ref,!wrt> [l:addr] (option_v(px_map_v(l, n), l != map_failed) | ptr(l)) = "mac#mmap"
 fun c_munmap_px{l:addr}{n:pos}(
     cio: !WIN_IO(0), pf: px_map_v(l, n) | p: ptr(l), bytes: size_t(4 * n)

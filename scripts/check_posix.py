@@ -51,7 +51,7 @@ POSIX_API = {
     # Wayland arka ucu (win_wl/posix.sats)
     "socket": "POSIX.1-2008 XSH", "connect": "POSIX.1-2008 XSH", "close": "POSIX.1-2008 XSH", "poll": "POSIX.1-2008 XSH",
     "sendmsg": "POSIX.1-2008 XSH (MSG_NOSIGNAL, SCM_RIGHTS)", "recvmsg": "POSIX.1-2008 XSH (SCM_RIGHTS)",
-    "getpid": "POSIX.1-2008 XSH", "mmap": "POSIX.1-2008 XSH", "munmap": "POSIX.1-2008 XSH",
+    "getpid": "POSIX.1-2008 XSH", "fstat": "POSIX.1-2008 XSH", "mmap": "POSIX.1-2008 XSH", "munmap": "POSIX.1-2008 XSH",
     "shm_open": "POSIX.1-2008 XSH (Shared Memory Objects)", "shm_unlink": "POSIX.1-2008 XSH (Shared Memory Objects)",
     "posix_fallocate": "POSIX.1-2008 XSH (Advisory Information)",
     # Ekran karti dugumu (surf_gl_wl/gbm.sats)

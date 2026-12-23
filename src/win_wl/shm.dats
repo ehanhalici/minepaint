@@ -13,6 +13,7 @@ staload "win/image_box.sats"
 staload "win_wl/posix.sats"
 staload "win_wl/shm.sats"
 staload "win_wl/link_pure.sats"
+staload "win_wl/sock_pure.sats"
 
 // 4 n: piksel -> bayt (n <= IMAGE_N, carpim int'e sigar).
 fn bytes_of{n:pos | n <= IMAGE_N}(n: int(n)):<> size_t(4 * n) = i2sz(bounded_mul(4, n))
@@ -24,8 +25,8 @@ implement shm_unmap(cio, pf | p, b) = unmap_ignored(c_munmap_px(cio, pf | p, b))
 
 fn shm_none{n:pos}(b: size_t(4 * n)):<!exn,!ref,!wrt> ShmGot(n) = @(None_v() | false, fd_absent(~1), the_null_ptr, b)
 
-fn map_fd{i:nat}{n:pos | n <= IMAGE_N}(cio: !WIN_IO(0) | f: FdAt(i), b: size_t(4 * n)):<!exn,!ref,!wrt> ShmGot(n) = let
-    val (pf | p) = c_mmap_px(cio | the_null_ptr, b, MAP_RW, MAP_BOTH, f, 0L)
+fn map_fd{i:nat}{n:pos | n <= IMAGE_N}(has: FILE_SIZE(i, 0, 4 * n), cio: !WIN_IO(0) | f: FdAt(i), b: size_t(4 * n)):<!exn,!ref,!wrt> ShmGot(n) = let
+    val (pf | p) = c_mmap_px(has, cio | the_null_ptr, b, MAP_RW, MAP_BOTH, f, 0L)
 in
     if eq_ptr1_ptr1(p, MAP_FAILED) then let
         prval None_v() = pf
@@ -68,27 +69,40 @@ fun open_try{k:nat | k <= NAME_TRIES} .<NAME_TRIES-k>. (
         fd_absent(~1)
 
 // Yeri gercekten ayiran tek cagri (T006 NOALLOC_ALLOWED).
-fn sized{i:nat}{m:pos}(mio: !MEM_IO, cio: !WIN_IO(0) | f: FdAt(i), bytes: lint(m)):<!exn,!ref,!wrt> FdSlot =
-    if ret_zero(c_posix_fallocate(cio | f, 0L, bytes)) then
-        f
+fn sized{i:nat}{m:pos}(
+    mio: !MEM_IO, cio: !WIN_IO(0) | f: FdAt(i), bytes: lint(m)
+):<!exn,!ref,!wrt> [j:int | ~1 <= j] (FILE_HAS(j, m) | FdAt(j)) = let
+    val (ps | r) = c_posix_fallocate(cio | f, 0L, bytes)
+in
+    if call_ok(r) then
+        (HasBytes(ps) | f)
     else let
         val () = unmap_ignored(c_close(f))
     in
-        fd_absent(~1)
+        (HasNone() | fd_absent(~1))
     end
+end
 
 implement shm_object(mio, cio | name, bytes) = let
     val f = open_try(cio | name, 0, c_getpid())
 in
-    if fd_ok(f) then sized(mio, cio | f, bytes) else f
+    if fd_ok(f) then
+        sized(mio, cio | f, bytes)
+    else let
+        val () = if fd_none(f) then () else ()
+    in
+        (HasNone() | fd_absent(~1))
+    end
 end
 
 implement shm_make(mio, cio | name, n) = let
-    val f = shm_object(mio, cio | name, len_of(n))
+    val (has | f) = shm_object(mio, cio | name, len_of(n))
 in
-    if fd_ok(f) then
-        map_fd(cio | f, bytes_of(n))
-    else let
+    if fd_ok(f) then let
+        prval HasBytes(ps) = has
+    in
+        map_fd(ps, cio | f, bytes_of(n))
+    end else let
         val () = if fd_none(f) then () else ()
     in
         shm_none(bytes_of(n))

@@ -55,6 +55,10 @@ end
 
 implement some_bytes(n) = n > 0
 
+implement call_ok(r) = r = 0
+
+implement size_holds(r, s, n) = if r = 0 then g1int2int_int_lint(n) <= s else false
+
 implement has_room(e, n) = e < n
 
 implement poll_ready(r) = r > 0

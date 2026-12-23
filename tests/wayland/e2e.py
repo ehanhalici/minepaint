@@ -476,7 +476,7 @@ def key_repeat(ctx):
 
 @scenario
 def keymap_faults(ctx):
-    # wl_keymap: unknown_format, map_failed, no_escape_or_space; hepsinde ABD duzeni calisir
+    # wl_keymap: unknown_format, size_not_confirmed, map_failed, no_escape_or_space; hepsinde ABD duzeni calisir
     want = []
     r = opened(ctx, keymap=None)
     c = r.c
@@ -487,9 +487,20 @@ def keymap_faults(ctx):
     want.append(line("warn", "wl_keymap", "rejected", "unknown_format", "us_layout"))
     c.keymap(KEYMAP, size=1 << 30)
     want.append(line("warn", "wl_keymap", "rejected", "unknown_format", "us_layout"))
+    # Bildirilenden kisa dosya: dosyanin otesindeki sayfaya dokunmak SIGBUS'tir, hic eslenmez.
+    for data, size in ((KEYMAP.encode(), 200000), (KEYMAP.encode(), len(KEYMAP) + 1), (b"", 1), (b"x" * 4096, 4097)):
+        c.keymap(memfile_raw(data), size=size)
+        want.append(line("warn", "wl_keymap", "rejected", "size_not_confirmed", "us_layout"))
     rd, wr = os.pipe()
     os.close(wr)
-    c.keymap(rd, size=100)
+    c.keymap(rd, size=100)                                                                    # borunun boyu yoktur
+    want.append(line("warn", "wl_keymap", "rejected", "size_not_confirmed", "us_layout"))
+    path = os.path.join(r.dir, "yalniz-yazma")
+    c.keymap(os.open(path, os.O_CREAT | os.O_WRONLY), size=0)
+    want.append(line("warn", "wl_keymap", "rejected", "unknown_format", "us_layout"))
+    with open(path, "wb") as f:
+        f.write(KEYMAP.encode() + b"\0")
+    c.keymap(os.open(path, os.O_WRONLY), size=len(KEYMAP) + 1)                                # boyu yeter, okuma izni yok
     want.append(line("warn", "wl_keymap", "failed", "map_failed", "us_layout"))
     c.keymap("bu bir tus haritasi degil")
     want.append(line("warn", "wl_keymap", "rejected", "no_escape_or_space", "us_layout"))
@@ -500,6 +511,19 @@ def keymap_faults(ctx):
     c.tap(KEY_Z, CTRL)
     check(c.screen == a, "ABD duzeninde Ctrl+Z calismadi")
     r.quit(lines=want)
+
+
+@cpu_only   # GL'de surucunun kendi fstat cagrilari da bozulurdu
+def keymap_size_unknown(ctx):
+    """fstat basarisiz: yazdigi boya bakilmaz, harita eslenmez; ABD duzeni calisir."""
+    if not ctx["shim"]:
+        return
+    r = opened(ctx, plain=True, preload=ctx["shim"], env={"WL_FAULT": "fstat"})
+    a = r.c.screen
+    r.c.stroke(200, 200, 12, 8)
+    r.c.tap(KEY_Z, CTRL)
+    check(r.c.screen == a, "ABD duzeninde Ctrl+Z calismadi")
+    r.quit(lines=[line("warn", "wl_keymap", "rejected", "size_not_confirmed", "us_layout")])
 
 
 @scenario
@@ -1113,6 +1137,8 @@ def gpu_bad_feedback(ctx):
     refused(ctx, fine("window_surface_failed"), gpu=feed())                                    # hicbir kademe yok
     refused(ctx, fine("window_surface_failed"), gpu=feed(idx=struct.pack("<3H", 1, 9, 65535)))  # satirlar tablonun disinda
     refused(ctx, fine("window_surface_failed"), gpu=feed(idx=row, table=b""))
+    refused(ctx, fine("window_surface_failed"), gpu=feed(idx=row, size=65536))                  # dosya bildirilenden kisa
+    refused(ctx, fine("window_surface_failed"), gpu=feed(idx=row, table=b"", size=16))
     refused(ctx, fine("window_surface_failed"), gpu=feed(idx=row, table=b"\x58\x52\x32"))        # yarim satir
     refused(ctx, fine("window_surface_failed"), gpu=feed(idx=row, table=struct.pack("<IIQ", 0x34325241, 0, 0)))   # baska bicim
     r = opened(ctx, gpu=feed(idx=b"\0\0\0"))                                                   # tek baytlik artik satir atlanir
@@ -1268,7 +1294,7 @@ def main(argv):
             subprocess.run([os.environ.get("CC", "clang"), "-shared", "-fPIC", "-o", shim, os.path.join(ROOT, "tests/wayland/fault_shim.c")],
                            check=True)
         else:
-            print("ATLANDI no_socket icinde socket_failed: ikili statik, LD_PRELOAD calismaz")
+            print("ATLANDI socket_failed ve keymap_size_unknown: ikili statik, LD_PRELOAD calismaz")
         gpu = os.path.join(work, "gpu_shim.so") if shim and node else None
         if gpu:
             subprocess.run([os.environ.get("CC", "clang"), "-shared", "-fPIC", "-o", gpu, os.path.join(ROOT, "tests/wayland/gpu_shim.c")],

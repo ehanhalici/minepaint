@@ -10,4 +10,4 @@ staload "win/image_box.sats"
 staload "win_wl/posix.sats"
 staload "win_wl/shm.sats"
 
-fn bad(cio: !WIN_IO(0) | name: !Text(SHM_NAME_CAP)):<!exn,!ref,!wrt> FdSlot = shm_object(cio | name, 100L)
+fn bad(cio: !WIN_IO(0) | name: !Text(SHM_NAME_CAP)):<!exn,!ref,!wrt> [i:int | ~1 <= i] (FILE_HAS(i, 100) | FdAt(i)) = shm_object(cio | name, 100L)

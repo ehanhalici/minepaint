@@ -8,6 +8,9 @@ fun sun_path_set(p: &(@[char][SUN_PATH_N])? >> @[char][SUN_PATH_N], dir: string,
 
 // C donuslerinin ve boylarin siniflari (kabuk yalniz yorumlar; sonuc tipte kanittir).
 fun some_bytes{n:int}(n: int(n)):<> bool(n > 0) = "ext#wl_some_bytes"
+fun call_ok{r:int}(r: int(r)):<> bool(r == 0) = "ext#wl_call_ok"           // 0 donen C cagrisi
+// Olcum basarili ve dosyada en az n bayt var.
+fun size_holds{r,s,n:int}(r: int(r), s: lint(s), n: int(n)):<> bool(r == 0 && n <= s) = "ext#wl_size_holds"
 fun has_room{e,n:int}(e: int(e), n: int(n)):<> bool(e < n) = "ext#wl_has_room"
 fun poll_ready(r: int):<> bool = "ext#wl_poll_ready"                    // poll > 0: cagri beklemez
 fun rights_cut(flags: int, bit: int):<> bool = "ext#wl_rights_cut"                 // MSG_CTRUNC: tanitici sigmadi, cekirdek kapatti

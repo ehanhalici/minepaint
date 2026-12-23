@@ -36,26 +36,55 @@ fn report_keymap(logio: !LOG_IO | f: KeymapFate):<!exn,!ref,!wrt> void =
             "{\"level\":\"warn\",\"event\":\"wl_keymap\",\"status\":\"rejected\",\"reason\":\"no_escape_or_space\",\"fallback\":\"us_layout\"}"
         )
 
-// GUVENILEN (wl_keyboard.keymap): tanitici en az map_size baytlik bir dosyadir.
+// Disaridan gelen dosyanin eslemesi: once boyu olculur (fstat), bildirilenden kisa dosya hic eslenmez.
+datatype MapFate(bool) =
+    | MapDone(true)
+    | MapShort(false)     // boy olculemedi ya da dosya kisa
+    | MapRefused(false)
+vtypedef FileMap(n:int) = [b:bool][l:addr] @(option_v(shm_v(l, n), b) | MapFate(b), ptr(l), size_t(n))
+
+fn file_map{i:nat}{n:pos}(cio: !WIN_IO(0) | f: !FdAt(i), n: int(n)):<!exn,!ref,!wrt> FileMap(n) = let
+    var st: FileStat0
+    val () = st.st_size := 0L
+    val (ps | r) = c_fstat(cio | f, st)
+    val b = i2sz(n)
+in
+    if size_holds(r, st.st_size, n) then let
+        val (pf | p) = c_mmap(ps, cio | the_null_ptr, b, MAP_READ, MAP_COPY, f, 0L)
+    in
+        if eq_ptr1_ptr1(p, MAP_FAILED) then @(pf | MapRefused(), p, b) else @(pf | MapDone(), p, b)
+    end else
+        @(None_v() | MapShort(), the_null_ptr, b)
+end
+
 fn keymap_load{i:nat}{n:pos | n <= KEYMAP_MAX}(
     logio: !LOG_IO, cio: !WIN_IO(0) | r: &WlRec, f: !FdAt(i), n: int(n)
 ):<!exn,!ref,!wrt> void = let
-    val b = i2sz(n)
-    val (pf | p) = c_mmap(cio | the_null_ptr, b, MAP_READ, MAP_COPY, f, 0L)
+    val @(pf | fate, p, b) = file_map(cio | f, n)
 in
-    if eq_ptr1_ptr1(p, MAP_FAILED) then let
+    case+ fate of
+    | MapDone() => let
+        prval Some_v(@(pa, pu)) = pf
+        val used = keymap_parse(!p, n, r.names, r.keys)
+        val () = if ret_zero(c_munmap(cio, @(pa, pu) | p, b)) then () else ()
+    in
+        report_keymap(logio | used)
+    end
+    | MapShort() => let
+        prval None_v() = pf
+    in
+        keymap_fallback(
+            logio | r,
+            "{\"level\":\"warn\",\"event\":\"wl_keymap\",\"status\":\"rejected\",\"reason\":\"size_not_confirmed\",\"fallback\":\"us_layout\"}"
+        )
+    end
+    | MapRefused() => let
         prval None_v() = pf
     in
         keymap_fallback(
             logio | r,
             "{\"level\":\"warn\",\"event\":\"wl_keymap\",\"status\":\"failed\",\"reason\":\"map_failed\",\"fallback\":\"us_layout\"}"
         )
-    end else let
-        prval Some_v(@(pa, pu)) = pf
-        val fate = keymap_parse(!p, n, r.names, r.keys)
-        val () = if ret_zero(c_munmap(cio, @(pa, pu) | p, b)) then () else ()
-    in
-        report_keymap(logio | fate)
     end
 end
 
@@ -72,16 +101,13 @@ in
 end
 
 // --- Ekran karti bicim tablosu ---
-// GUVENILEN (zwp_linux_dmabuf_feedback_v1.format_table): tanitici en az gpu.tsize baytlik bir dosyadir. Tablo okunamazsa hicbir bicim
-// kabul edilmemis sayilir ve yuzey acilisi kendi nedeniyle reddeder (surf_gl_wl).
+// Tablo okunamazsa (dosya bildirilenden kisa olmasi dahil) hicbir bicim kabul edilmemis sayilir ve yuzey acilisi kendi nedeniyle
+// reddeder (surf_gl_wl).
 fn table_load{i:nat}{n:pos | n <= IN_CAP}(cio: !WIN_IO(0) | r: &WlRec, f: !FdAt(i), n: int(n)):<!exn,!ref,!wrt> void = let
-    val b = i2sz(n)
-    val (pf | p) = c_mmap(cio | the_null_ptr, b, MAP_READ, MAP_COPY, f, 0L)
+    val @(pf | fate, p, b) = file_map(cio | f, n)
 in
-    if eq_ptr1_ptr1(p, MAP_FAILED) then let
-        prval None_v() = pf
-    in
-    end else let
+    case+ fate of
+    | MapDone() => let
         prval Some_v(@(pa, pu)) = pf
         val (pfn | a) = arrayptr_objectify(pa | p)
         val () = r.gpu.n := gpu_scan(a, n, r.mods)
@@ -89,6 +115,8 @@ in
     in
         if ret_zero(c_munmap(cio, @(pa, pu) | p, b)) then () else ()
     end
+    | MapShort() => let prval None_v() = pf in end
+    | MapRefused() => let prval None_v() = pf in end
 end
 
 fn table_file{i:nat}(cio: !WIN_IO(0) | r: &WlRec, f: !FdAt(i)):<!exn,!ref,!wrt> void = let

@@ -18,9 +18,13 @@ fun shm_make{n:pos | n <= IMAGE_N}(
     mio: !MEM_IO, cio: !WIN_IO(0) | name: !Text(SHM_NAME_CAP), n: int(n)
 ):<!exn,!ref,!wrt> ShmGot(n) = "ext#wl_shm_make"
 // Yalniz nesne: bytes baytlik, sifirli, adsiz. "Yok": acilamadi ya da yer ayrilamadi.
-fun shm_object(
-    mio: !MEM_IO, cio: !WIN_IO(0) | name: !Text(SHM_NAME_CAP), bytes: [m:pos] lint(m)
-):<!exn,!ref,!wrt> FdSlot = "ext#wl_shm_object"
+// Acik nesnede yer ayrilmistir (HasBytes): esleyen bu kaniti verir.
+dataprop FILE_HAS(int, int) =
+    | {i:nat}{m:int} HasBytes(i, m) of FILE_SIZE(i, 0, m)
+    | {m:int} HasNone(~1, m)
+fun shm_object{m:pos}(
+    mio: !MEM_IO, cio: !WIN_IO(0) | name: !Text(SHM_NAME_CAP), bytes: lint(m)
+):<!exn,!ref,!wrt> [i:int | ~1 <= i] (FILE_HAS(i, m) | FdAt(i)) = "ext#wl_shm_object"
 fun shm_unmap{l:addr}{n:pos}(
     cio: !WIN_IO(0), pf: px_map_v(l, n) | p: ptr(l), b: size_t(4 * n)
 ):<!exn,!ref,!wrt> void = "ext#wl_shm_unmap"

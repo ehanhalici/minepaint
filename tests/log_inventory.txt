@@ -55,6 +55,7 @@ wl_protocol/malformed_message                tests/wayland/e2e.py#def malformed(
 wl_protocol/compositor_error                 tests/wayland/e2e.py#def compositor_error(ctx)
 wl_protocol/missing_descriptor               tests/wayland/e2e.py#def missing_descriptor(ctx)
 wl_keymap/unknown_format                     tests/wayland/e2e.py#def keymap_faults(ctx)
+wl_keymap/size_not_confirmed                 tests/wayland/e2e.py#def keymap_faults(ctx)
 wl_keymap/map_failed                         tests/wayland/e2e.py#def keymap_faults(ctx)
 wl_keymap/no_escape_or_space                 tests/wayland/e2e.py#def keymap_faults(ctx)
 wl_scale/out_of_range                        tests/wayland/e2e.py#def scale_rejected(ctx)

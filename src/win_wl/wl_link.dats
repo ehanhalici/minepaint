@@ -156,9 +156,9 @@ in
     | IoLost() => false
 end
 
-fn cursor_fill{j:nat}(cio: !CONN_IO | l: !WinLink, g: !FdAt(j)):<!exn,!ref,!wrt> bool = let
+fn cursor_fill{j:nat}(has: FILE_SIZE(j, 0, CURSOR_BYTES), cio: !CONN_IO | l: !WinLink, g: !FdAt(j)):<!exn,!ref,!wrt> bool = let
     val z = i2sz(CURSOR_BYTES)
-    val (pf | p) = c_mmap(cio | the_null_ptr, z, MAP_RW, MAP_BOTH, g, 0L)
+    val (pf | p) = c_mmap(has, cio | the_null_ptr, z, MAP_RW, MAP_BOTH, g, 0L)
 in
     if eq_ptr1_ptr1(p, MAP_FAILED) then let
         prval None_v() = pf
@@ -175,11 +175,12 @@ end
 
 fn cursor_open(mio: !MEM_IO, cio: !CONN_IO | l: !WinLink):<!exn,!ref,!wrt> bool = let
     val name = text_new(SHM_NAME_CAP)
-    val g = shm_object(mio, cio | name, 20736L)
+    val (has | g) = shm_object(mio, cio | name, 20736L)
     val () = text_free(name)
 in
     if fd_ok(g) then let
-        val ok = cursor_fill(cio | l, g)
+        prval HasBytes(ps) = has
+        val ok = cursor_fill(ps, cio | l, g)
         val () = fd_drop(g)
     in
         ok
