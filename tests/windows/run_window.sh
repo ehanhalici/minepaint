@@ -29,6 +29,7 @@ kill -0 "$XPID" 2> /dev/null || { echo "FAIL Xvfb acilmadi"; cat "$WORK/xvfb.log
 # Pencere yoneticisi yok: wine kendi masaustunde pencereleri cizer, odagi ve cerceveyi kendisi yonetir.
 "$MINEPAINT_WINE" reg add 'HKCU\Software\Wine\Explorer' /v Desktop /d Default /f > /dev/null 2>&1
 "$MINEPAINT_WINE" reg add 'HKCU\Software\Wine\Explorer\Desktops' /v Default /d 1024x768 /f > /dev/null 2>&1
+"$WINESERVER" -k; "$WINESERVER" -w   # masaustu sureci ayari yalniz acilirken okur: yeni onekte eskisi kapatilir
 
 OUT="$WORK/out.txt"
 "$MINEPAINT_WINE" "$EXE" 60 > "$OUT" 2> "$WORK/err.txt" &
