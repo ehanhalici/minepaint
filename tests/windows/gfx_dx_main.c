@@ -272,11 +272,18 @@ static int drawn(Gfx *g, int w, int h) {
 }
 
 /* Neden loga tam bir kez yazildi, yuzey yok, cizim durumu yine de zararsiz. */
-static void refused(const char *event, int k) {
+static int logged_once(const char *event, const char *reason, const char *fallback) {
+  char line[256];
+  snprintf(line, sizeof line, "{\"level\":\"error\",\"event\":\"%s\",\"status\":\"failed\",\"reason\":\"%s\",\"fallback\":\"%s\"}", event, reason, fallback);
+  int ok = g_logs == 1 && strncmp(g_log, line, strlen(line)) == 0 && strchr(g_log, '}')[1 + (g_log[strlen(line)] == '\n')] == 0;
+  if (!ok) fprintf(stderr, "  beklenen %s, loglar %d: %s\n", line, g_logs, g_log);
+  return ok;
+}
+#define ABORTED "app_create_aborted"
+static void refused(const char *event, const char *reason, int k) {
   Gfx *g = start();
   check(g_rig == NULL, event, k);
-  check(g_logs == 1 && strstr(g_log, event) != NULL, "neden loga bir kez yazilir", k);
-  if (g_rig == NULL && (g_logs != 1 || !strstr(g_log, event))) fprintf(stderr, "  beklenen %s, loglar %d: %s\n", event, g_logs, g_log);
+  check(logged_once(event, reason, ABORTED), "neden loga bir kez yazilir", k);
   check(gfx_tile_create(T, 1, g) == 0, "aygitsiz tile kurulmaz", k);
   draw_some(g);
   stop(g);
@@ -289,12 +296,12 @@ static void faults(void) {
   Gfx *g = gfx_new();
   draw_some(g);
   gfx_free(g);
-  g_hwnd = NULL; refused("no_window", 0);
+  g_hwnd = NULL; refused("dx_device", "no_window", 0);
   g_hwnd = keep;
-  g_no_chain = 1; refused("dx_swap_chain", 1); g_no_chain = 0;
-  g_no_device = 1; refused("dx_device", 2); g_no_device = 0;
-  g_no_dxgi = 1; refused("no_dxgi_factory", 3); g_no_dxgi = 0;
-  for (int k = 0; k < 3; k++) { g_no_compile = k; refused("dx_shader", 10 + k); }
+  g_no_chain = 1; refused("dx_swap_chain", "create_failed", 1); g_no_chain = 0;
+  g_no_device = 1; refused("dx_device", "create_failed", 2); g_no_device = 0;
+  g_no_dxgi = 1; refused("dx_device", "no_dxgi_factory", 3); g_no_dxgi = 0;
+  for (int k = 0; k < 3; k++) { g_no_compile = k; refused("dx_shader", "compile_failed", 10 + k); }
   g_no_compile = -1;
   g = start();
   int all = g_made;
@@ -305,12 +312,18 @@ static void faults(void) {
   g = start(); /* hic baglanmadan kapanan yuzey */
   stop(g);
   no_leak("baglanmamis yuzey", 0);
-  int refusals = 0;
+  int refusals = 0, objects = 0, pool = 0;
   for (int k = 0; k < all; k++) {
     g_break = k;
     g = start();
     g_break = -1;
-    if (!g_rig) { refusals++; check(g_logs == 1, "neden loga bir kez yazilir", 100 + k); }
+    if (!g_rig) {
+      refusals++;
+      /* golgelendiriciler ve duzenleri, durum nesneleri ve halka, geri al atlaslari: ucunun de satiri bilinir */
+      if (strstr(g_log, "dx_undo_pool")) { pool++; check(logged_once("dx_undo_pool", "out_of_video_memory", ABORTED), "atlas satiri", 100 + k); }
+      else if (strstr(g_log, "dx_objects")) { objects++; check(logged_once("dx_objects", "create_failed", ABORTED), "nesne satiri", 100 + k); }
+      else check(logged_once("dx_shader", "compile_failed", ABORTED), "golgelendirici satiri", 100 + k);
+    }
     else { /* pencere boyundaki nesneler: ilk boyutlandirmada yeniden kurulur */
       check(g_logs == 0, "geri gelen eksik loglanmaz", 100 + k);
       rig_attach(g_rig, g);
@@ -319,7 +332,8 @@ static void faults(void) {
     stop(g);
     no_leak("kurucu basarisizken sizinti", 100 + k);
   }
-  fprintf(stderr, "kurucu: %d, reddedilen acilis: %d\n", all, refusals);
+  check(objects >= 8 && pool == 5, "her nesne grubu denendi", objects * 100 + pool);
+  fprintf(stderr, "kurucu: %d, reddedilen acilis: %d (nesne %d, atlas %d)\n", all, refusals, objects, pool);
   /* kosarken */
   g = start();
   rig_attach(g_rig, g);
@@ -376,7 +390,7 @@ static void faults(void) {
       check(gfx_tile_create(T + 1, 1, g) == 0, "aygit gitti: tile kurulmaz", 300 + k);
       rig_present(NULL, g_rig, g);
     }
-    check(g_logs == 1 && strstr(g_log, "device_lost") != NULL, "aygitin gittigi bir kez loglanir", 300 + k);
+    check(logged_once("dx_device", "device_lost", "drawing_stopped"), "aygitin gittigi bir kez loglanir", 300 + k);
     g_present_hr = g_map_hr = S_OK;
     stop(g);
     no_leak("aygit gittikten sonra sizinti", 300 + k);

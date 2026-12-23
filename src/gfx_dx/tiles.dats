@@ -47,8 +47,8 @@ in
 end
 
 // Sifir oge ilerisi dizinin basidir (k carpani cozucuye dogrusal degildir: MUL ile acilir).
-prfn at_base{a:vt@ype}{l:addr}{k:int | k == 0}{n:int}(pf: array_v(a, l + k * sizeof(a), n)): array_v(a, l, n) = let
-    prval MULbas() = mul_make{k,sizeof(a)}()
+prfn rest_first{l:addr}{k:int | k == 0}{d:addr}{n:int}(pf: array_v(TileGpu(d)?, l + k * sizeof(TileGpu(d)), n)): array_v(TileGpu(d)?, l, n) = let
+    prval MULbas() = mul_make{k,sizeof(TileGpu(d))}()
 in
     pf
 end
@@ -56,7 +56,7 @@ end
 implement tileset_free{d}(s) = let
     val+ ~TILE_SET{d,l}(full, rest, pfm | p, _) = s
     prval () = array_v_unnil(full)
-    prval rest = at_base{TileGpu(d)?}{l}{0}(rest)
+    prval rest = rest_first{l}{0}{d}(rest)
 in
     array_ptr_free(rest, pfm | p)
 end

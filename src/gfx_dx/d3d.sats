@@ -326,7 +326,8 @@ fun chain_buffer{p:addr}{d:addr}{s:agz}{e,k,w,h:int}(
     s: ptr(s), index: uint(0), iid: &Guid, out: ptr(p)
 ):<!exn,!ref,!wrt> #[r,b:int | made(r, b)] int(r) = "mac#IDXGISwapChain1_GetBuffer"
 fun chain_view{p:addr}{d:agz}{s:agz}{n,e,k,w,h:int}(
-    io: !WIN_IO(e), pd: !dev_v(d, n) >> dev_v(d, n + b), ps: !chain_v(s, d, k, w, h) >> chain_v(s, d, k + b, w, h), pf: !BackView(d, s, 0)? @ p >> BackView(d, s, b) @ p |
+    io: !WIN_IO(e), pd: !dev_v(d, n) >> dev_v(d, n + b), ps: !chain_v(s, d, k, w, h) >> chain_v(s, d, k + b, w, h),
+    pf: !BackView(d, s, 0)? @ p >> BackView(d, s, b) @ p |
     d: ptr(d), tex: !BackAt(s, w, h, 1), desc: ptr(null), out: ptr(p)
 ):<!exn,!ref,!wrt> #[r,b:int | made(r, b)] int(r) = "mac#ID3D11Device_CreateRenderTargetView"
 // Arka tamponun hicbir nesnesi kalmamis (k = 0) ve baglamda bagli hedef olmamalidir (t = 0). Basarisizsa boyut degismez.
