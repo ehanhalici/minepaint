@@ -76,7 +76,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(SELF), ".."))
 # verify.sh / CMake -IATS ile ayni. Arka ucun durum yuzu (gfx_state.sats) iki dizinde de vardir; gfx/ dosyalarindan
 # ilk bulunan (GL) cozulur, arka uc dosyalarindan kendi dizinindeki (goreli yol once denenir).
 INCLUDE_DIRS = ("src", "src/draw_engine", "src/gfx_gl", "src/gfx_cpu", "src/win_x11", "src/win_wl", "src/surf_gl_x11",
-                "src/surf_cpu_x11", "src/surf_cpu_wl", "src/surf_gl_wl")
+                "src/surf_cpu_x11", "src/surf_cpu_wl", "src/surf_gl_wl", "src/gfx_dx", "src/win_win32", "src/surf_dx_win32",
+                "src/surf_cpu_win32")
 # M005: kapali arka uc dizinleri. gfx_* ve surf_* gfx, win_* win, os_* sys modulunun parcasidir; surf_<cizim>_<pencere>
 # ayrica kendi pencere arka ucunun dizinini gorur (WIN_DIR_OF).
 BACKEND_DIR_RE = re.compile(r"^src/(gfx|surf|win|os)_\w+/")

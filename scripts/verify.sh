@@ -89,6 +89,9 @@ run_gate "kural kapisi (scripts/check_rules.py)" python3 scripts/check_rules.py 
 # Yalniz POSIX.1-2008 / C99 (glibc/GNU uzantisi yok): baglama tablosu ve ozellik makrosu; ikili denetimi asagida.
 run_gate "POSIX kapisi (scripts/check_posix.py)" python3 scripts/check_posix.py
 run_gate "POSIX kapisi oz-sinamasi" python3 scripts/check_posix.py --selftest
+# Windows arka uclari: yalniz tablodaki Win32 islevleri ve COM yontemleri.
+run_gate "Windows kapisi (scripts/check_win32.py)" python3 scripts/check_win32.py
+run_gate "Windows kapisi oz-sinamasi" python3 scripts/check_win32.py --selftest
 # Wayland protokolu: win_wl'deki her istek/olay numarasi, arguman yeri ve surum resmi XML'e karsi.
 run_gate "Wayland protokol kapisi (scripts/check_wayland.py)" python3 scripts/check_wayland.py
 run_gate "Wayland protokol kapisi oz-sinamasi" python3 scripts/check_wayland.py --selftest
@@ -101,10 +104,19 @@ run_gate "AST kapisi (scripts/check_ast.py)" python3 scripts/check_ast.py "${STR
 # G18 C baglama imzalari (clang JSON AST).
 if command -v clang > /dev/null 2>&1; then
   run_gate "C baglama kapisi (scripts/check_c_bindings.py)" python3 scripts/check_c_bindings.py "${STRICT_FLAG[@]}"
+  # Windows baglamalari MinGW basliklarina karsi: nix-shell windows.nix.
+  if [ -n "${MINEPAINT_WINCC:-}" ]; then
+    run_gate "C baglama kapisi (Windows)" env MINEPAINT_BACKEND=cpu MINEPAINT_WINDOW=win32 python3 scripts/check_c_bindings.py "${STRICT_FLAG[@]}"
+  else
+    echo "ATLANDI C baglama kapisi (Windows): nix-shell windows.nix degil"
+  fi
 fi
 # G12 (C tarafi): uretilen C'nin cagri grafiginde cevrim kalmamali (patsopt kuyruk cagrilarini goto'ya cevirmeli).
 if command -v clang > /dev/null 2>&1; then
   for combo in "${MP_COMBOS[@]}"; do   # cagri cizgesi tum programindir: birlesim basina bir kosu
+    if [ "${combo#*:}" = win32 ] && [ -z "${MINEPAINT_WINCC:-}" ]; then
+      echo "ATLANDI kuyruk-cagri kapisi ($combo): nix-shell windows.nix degil"; continue
+    fi
     run_gate "kuyruk-cagri kapisi (scripts/check_tailcall.py, $combo)" env MINEPAINT_BACKEND="${combo%:*}" MINEPAINT_WINDOW="${combo#*:}" python3 scripts/check_tailcall.py
   done
 fi

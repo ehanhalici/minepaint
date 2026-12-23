@@ -117,7 +117,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cflags import ats_flags, backend, in_build, sysflags, window  # noqa: E402  (cmake/c_sysflags.txt: tek bayrak listesi)
+from cflags import ats_flags, backend, cc as target_cc, in_build, sysflags, window  # noqa: E402  (cmake/c_sysflags.txt: tek bayrak listesi)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SRC = os.path.join(ROOT, "src")
@@ -515,7 +515,7 @@ def stack_usage(cfile, tmp, base):
         raise RuntimeError("T008: CMakeLists.txt CMAKE_C_FLAGS_{DEBUG,RELEASE} okunamadi")
     for name, flags in cfgs:
         obj = os.path.join(tmp, "%s.%s.o" % (base, name))
-        p = subprocess.run(["clang"] + clang_flags() + flags + ["-c", "-fstack-usage", "-o", obj, cfile],
+        p = subprocess.run([target_cc()] + clang_flags() + flags + ["-c", "-fstack-usage", "-o", obj, cfile],
                            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         su = obj[:-2] + ".su"
         if p.returncode != 0:
@@ -552,7 +552,7 @@ def analyze_c(cfile, ours_suffix, label):
     kenarlar: {ad: set(callee_ad)}
     ekstra: {"ind": {ad: dolayli cagri sayisi} (bizim islevler), "hdr": {ad: (set(callee_ad), dolayli sayi)}
              (baska dosyalarda: baslik/prelude/sistem; govdeli static inline)} -- T006 icin"""
-    p = subprocess.run(["clang"] + clang_flags() + ["-fsyntax-only", "-Xclang", "-ast-dump=json", cfile],
+    p = subprocess.run([target_cc()] + clang_flags() + ["-fsyntax-only", "-Xclang", "-ast-dump=json", cfile],
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if p.returncode != 0:
         sys.stderr.write(p.stderr.decode(errors="replace")[-3000:])

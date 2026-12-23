@@ -59,7 +59,7 @@ from collections import Counter
 sys.dont_write_bytecode = True   # scripts/__pycache__ birakma
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from check_rules import mask_source  # noqa: E402
-from cflags import combos, sysflags  # noqa: E402  (cmake/c_sysflags.txt: tek bayrak listesi)
+from cflags import cc as target_cc, combos, os_name, os_of, sysflags  # noqa: E402  (cmake/c_sysflags.txt: tek bayrak listesi)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SRC = os.path.join(ROOT, "src")
@@ -119,6 +119,7 @@ EFFECT_CLAIMS = {
     "XIFreeDeviceInfo": (":<!wrt>", "istemci tarafi serbest birakma (sunucuya gitmez); DevListAt tuketilir"),
     # Wayland soketi (win_wl/posix.sats): tanitici sayisi
     "fd_ok": _FDCMP, "fd_none": _FDCMP, "fd_absent": _FDNUM, "fd_num": _FDNUM,
+    "hwnd_is_open": _NULLCMP,
     # EGL/GBM (surf_gl_wl): NULL sinamalari, acik birakilan tanitici, kilitli karenin degismeyen ozellikleri
     "gpu_abandon": _NULLCMP, "dev_drop_null": _NULLCMP, "fd_keep": _FDNUM,
     "gbm_bo_get_plane_count": _BOGET, "gbm_bo_get_stride": _BOGET, "gbm_bo_get_offset": _BOGET, "gbm_bo_get_modifier": _BOGET,
@@ -152,7 +153,7 @@ KNOWN_TRUST = {
                            "vis_addr/devlist_addr: dogrusal tutamacin adresi + 0 = Xlib'in verdigi dizinin basi"),
     "atspre_ptr_is_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/surf_gl_wl/gbm.sats", "src/os_posix/posix.sats"),
                            "*_drop_null: NULL tutamac kaynak tasimaz; testin dogru donusu tutamaci guvenle dusurur"),
-    "atspre_ptr_isnot_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/surf_gl_wl/egl.sats", "src/os_posix/posix.sats"),
+    "atspre_ptr_isnot_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/surf_gl_wl/egl.sats", "src/os_posix/posix.sats", "src/win_win32/hwnd.sats"),
                               "*_isnot_null: p != 0 testi; tipte l > null verir"),
     "atsruntime_calloc_libc_exn": (("src/gfx_cpu/mem.sats",),
                                    "sifir baytlar dort indeksli baytli pikselin (dolgusuz) gecerli degeridir: TilePixelI(0, 0, 0, 0), "
@@ -524,7 +525,7 @@ def check_extvals(extvals, tmpdir):
         lines.append("_Static_assert(MP_FITS((%s), %s, %s), \"mp_extval_%d\");" % (expr, lo, hi, k))
     with open(probe, "w") as fh:
         fh.write("\n".join(lines) + "\nint mp_c_extval_probe;\n")
-    cc = os.environ.get("CC_PROBE", "clang")
+    cc = os.environ.get("CC_PROBE") or target_cc()
     p = subprocess.run([cc] + clang_flags() + ["-fsyntax-only", "-Wno-c11-extensions", probe],
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     bad = set(int(k) for k in re.findall(r"mp_extval_(\d+):\d+:\d+: error", p.stderr.decode(errors="replace")))
@@ -625,7 +626,7 @@ def check_extype_structs(decls, tmpdir, extra=()):
             k += 1
     with open(probe, "w") as fh:
         fh.write("\n".join(lines) + "\nint mp_c_struct_probe;\n")
-    cc = os.environ.get("CC_PROBE", "clang")
+    cc = os.environ.get("CC_PROBE") or target_cc()
     p = subprocess.run([cc] + clang_flags() + list(extra) + ["-fsyntax-only", "-Wno-c11-extensions", "-ferror-limit=0",
                        probe], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     err = p.stderr.decode(errors="replace")
@@ -643,7 +644,7 @@ def check_extype_structs(decls, tmpdir, extra=()):
 def clang_flags():
     ph = os.environ.get("PATSHOME", "")
     f = ["-std=gnu99", "-Wno-unused-command-line-argument", "-I", os.path.join(ROOT, "src"),
-         "-I", os.path.join(ROOT, "src/draw_engine")] + sysflags(*combos())   # butun arka uclarin baglamalari tek sondada
+         "-I", os.path.join(ROOT, "src/draw_engine")] + sysflags(*combos(os_name()))   # bu isletim sisteminin butun arka uclari tek sondada
     if ph:
         f += ["-I", ph, "-I", os.path.join(ph, "ccomp/runtime")]
     return f
@@ -682,7 +683,7 @@ def check_int_width(tmpdir, extra=()):
                  '_Static_assert(__builtin_types_compatible_p(atstype_uint, unsigned int), "mp_b007_atstype_uint_is_uint");\n'
                  '_Static_assert(__builtin_types_compatible_p(atstype_uintptr, atstype_size), "mp_b007_uintptr_is_size");\n'
                  'int mp_c_int_width_probe;\n')
-    cc = os.environ.get("CC_PROBE", "clang")
+    cc = os.environ.get("CC_PROBE") or target_cc()
     p = subprocess.run([cc] + clang_flags() + list(extra) + ["-fsyntax-only", "-Wno-c11-extensions", probe],
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     err = p.stderr.decode(errors="replace")
@@ -712,7 +713,7 @@ def c_side(tmpdir):
         fh.write("/* G18 sonda birimi: cmake/c_sysflags.txt + ATS calisma zamani/prelude */\n")
         write_prelude_includes(fh)
         fh.write("int mp_c_bindings_probe;\n")
-    cc = os.environ.get("CC_PROBE", "clang")
+    cc = os.environ.get("CC_PROBE") or target_cc()
     ast = subprocess.run([cc] + clang_flags() + ["-fsyntax-only", "-Xclang", "-ast-dump=json", probe],
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if ast.returncode != 0:
@@ -863,13 +864,17 @@ def main(argv):
     ozet = "--ozet" in argv
     srcs = load_ats()
     ty = AtsTypes(srcs)
-    binds = collect_bindings(srcs)
-    extvals = collect_extvals(srcs)
-    structs = collect_extype_structs(srcs)
+    # C tarafi yalniz bu kosunun isletim sisteminde derlenen dosyalar icin sorulur; tablo denetimleri butun agactadir.
+    here = lambda r: os_of(r) in (None, os_name())   # noqa: E731
+    all_binds = collect_bindings(srcs)
+    binds = [b for b in all_binds if here(b[0])]
+    extvals = [e for e in collect_extvals(srcs) if here(e[0])]
+    structs = [s for s in collect_extype_structs(srcs) if here(s[0])]
+    bound_here = {b[4] for b in binds}
     with tempfile.TemporaryDirectory() as td:
         funcs, typedefs, macros = c_side(td)
         ext_res = check_extvals(extvals, td) + check_int_width(td) + check_extype_structs(structs, td)
-    out = list(ext_res) + check_effect_claims(binds, EFFECT_CLAIMS) + check_known_trust(binds, KNOWN_TRUST)
+    out = list(ext_res) + check_effect_claims(all_binds, EFFECT_CLAIMS) + check_known_trust(all_binds, KNOWN_TRUST)
     notes = []
 
     def add(rule, b, msg):
@@ -939,7 +944,7 @@ def main(argv):
     for cname in sorted(set(C_BUILTINS) - seen_builtin):
         out.append(("B001", "", "B001 C_BUILTINS bayat satir: %s eslesen baglama yok" % cname))
     for cname, why in C_MACRO_BINDINGS.items():
-        if macros.get(cname, ("", ""))[0] != "func":
+        if cname in bound_here and macros.get(cname, ("", ""))[0] != "func" or all(b[4] != cname for b in all_binds):
             out.append(("B002", "", "B002 C_MACRO_BINDINGS bayat satir: %s artik fonksiyon-benzeri makro degil" % cname))
     blocking = 0
     rapor = 0

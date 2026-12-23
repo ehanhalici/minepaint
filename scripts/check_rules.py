@@ -1331,6 +1331,7 @@ BIND_BOUNDARY = (
     "src/gfx_cpu/mem.sats",     # calloc (tile / goruntu / geri al dizileri; sifir bayt = saydam / siyah piksel)
     "src/win_x11/x_io.sats",        # X11 sunucu cagrilari (X_IO)
     "src/win_wl/posix.sats",        # POSIX soket, poll, paylasilan bellek (CONN_IO); Wayland arka ucunun tek C yuzu
+    "src/win_win32/hwnd.sats",      # pencere tutamacinin NULL sinamasi (prelude)
     "src/win_x11/xi2.dats",         # strncpy (atom adi -> muhursuz Text)
     "src/win_x11/xlib_copy.dats",   # TEK memcpy okuma baglamasi (G31); strncpy (Xlib'in NUL'lu dizgesi -> muhursuz Text)
 )

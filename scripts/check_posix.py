@@ -5,6 +5,7 @@
 Kaynak denetimi (varsayilan; ikili gerekmez):
   P001 src/ altindaki her C baglamasi (`"mac#ad"`; X11/GL/prelude/derleyici yerlesigi disinda) POSIX_API tablosunda
        olmali. Tablo her adin standart bolumunu yazar.
+       Windows arka uclari (WIN_DIRS) disaridadir: onlari check_win32.py denetler.
   P002 POSIX_API'de artik baglanmayan (bayat) satir olamaz: tablo kullanilanla TAM esittir.
   P003 ozellik makrosu: cmake/c_sysflags*.txt ve CMakeLists.txt'te tam bir `-D_XOPEN_SOURCE=700` (POSIX.1-2008 + XSI; XSI'yi
        yalniz ATS2 prelude basligi ister: isascii); GNU/BSD yuzunu acan makro (GNU_MACROS) yok. Bu makroyla GNU islevleri basliklarda bildirilmez: kullanim derleme hatasidir ve glibc'nin
@@ -60,6 +61,8 @@ POSIX_API = {
     # Ekran karti dugumu (surf_gl_wl/gbm.sats)
     "open": "POSIX.1-2008 XSH (O_CLOEXEC, O_DIRECTORY)",
 }
+# Windows arka uclari
+WIN_DIRS = re.compile(r"^src/(?:os_win|win_win32|gfx_dx|surf_[a-z]+_win32)/")
 # P005
 OS_DIRS = re.compile(r"^src/(?:os|win|surf)_\w+/")
 P005_EVERYWHERE = {"strnlen": "sys/airlock.sats: POSIX, Windows ve macOS'ta ayni ad ve anlam"}
@@ -97,7 +100,7 @@ def check_source(root):
     check_rules.SRC = os.path.join(root, "src")
     used, shared = set(), set()
     for path, s in sorted(check_rules.load_srcs().items()):
-        if not s.ats:
+        if not s.ats or WIN_DIRS.match(os.path.relpath(path, root)):
             continue
         for line, _name, kind, cname in check_rules.binding_decls(s):
             if kind != "mac" or NOT_LIBC.match(cname):

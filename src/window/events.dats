@@ -342,7 +342,7 @@ fn run_app{c,n,nb:nat | c < n}(
     var sb: SessionBufs = session_bufs_new()
     // Cizim ara katmaninin muhasebesi (GL: geri al havuzu da): yuzey acikken (app_create) olay dongusunden once BIR kez kurulur.
     val gfx = gfx_new()
-    val () = gfx_init(gio | gfx)
+    val () = gfx_win_attach(gio | surf, gfx)
     // Olay degerleri kutunun icinde, tanimsiz baslar (WinRaw?): ilk okuma win_next/win_peek'tir.
     var ev0: WinRaw?
     val w = WORLD{n,nb}(

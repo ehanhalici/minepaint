@@ -247,6 +247,8 @@ in
     if slot_real(k) then report_short(logio | o, slot_make(mio, cio | bs, name, c, k, d)) else ()
 end
 
+implement gfx_win_attach(gio | w, g) = gfx_init(gio | g)
+
 implement gfx_win_fit(mio, gio, cio, logio | c, s, w, h, g) = let
     val fate = gfx_resize(mio, gio | w, h, g)
     val+ @WL_SURF(bs, name, o) = s

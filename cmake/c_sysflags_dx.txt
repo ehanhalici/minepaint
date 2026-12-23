@@ -1,0 +1,11 @@
+# cmake/c_sysflags_dx.txt: Direct3D 11 arka ucunun (src/gfx_dx, MINEPAINT_BACKEND=dx) ek bayraklari; bicim c_sysflags.txt ile
+# ayni. COM yontemleri basligin satir ici C sarmalayicilaridir (WIDL_C_INLINE_WRAPPERS: makro degil, imzali islev): baglama
+# kapisi imzalarini denetler, elle C gerekmez.
+-DCOBJMACROS
+-DWIDL_C_INLINE_WRAPPERS
+-include
+d3d11.h
+-include
+dxgi1_3.h
+-include
+d3dcompiler.h

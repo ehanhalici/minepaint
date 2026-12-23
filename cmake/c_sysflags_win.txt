@@ -1,0 +1,17 @@
+# cmake/c_sysflags_win.txt: Windows isletim sistemi arka ucunun (src/os_win, MINEPAINT_OS=win) ek bayraklari; bicim
+# c_sysflags.txt ile ayni. Hedef Windows 10+ (0x0A00), C calisma zamani UCRT. Kapi: scripts/check_win32.py.
+-D_UCRT
+-DWIN32_LEAN_AND_MEAN
+-D_WIN32_WINNT=0x0A00
+# ATS2 prelude'unun POSIX tip adlari (libats/libc/CATS/sys/types.cats); uygulama kullanmaz.
+-Duid_t=int
+-Dgid_t=int
+# MinGW'nin malloc.h'i alinmaz (icerik korumasi onceden tanimli): `alloca` makrosu ATS calisma zamaninin ayni adli bildirimini
+# bozar. malloc/calloc/free stdlib.h'tedir.
+-D_MALLOC_H_
+-include
+windows.h
+-include
+io.h
+-include
+sys/stat.h

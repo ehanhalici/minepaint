@@ -119,7 +119,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_rules as cr  # noqa: E402
 from check_tailcall import tarjan  # noqa: E402  (ayni SCC; tek gerceklesme)
 import check_modules as cm  # noqa: E402
-from cflags import ats_flags, unit_axes  # noqa: E402
+from cflags import ats_flags, unit_combo  # noqa: E402
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 FIXTURES = os.path.join(ROOT, "tests", "ast_fixtures")
@@ -244,8 +244,8 @@ def units(roots):
 
 def includes(rel):
     """Birim kendi arka ucunun yollariyla cozulur (src/gfx_<b>); ortak birimler gl ile."""
-    b, w = unit_axes(rel)
-    return ats_flags(b or "gl", None, w or "x11")
+    b, w = unit_combo(rel)
+    return ats_flags(b, None, w)
 
 
 def jsonize(unit, work):

@@ -55,6 +55,8 @@ implement gfx_win_close(logio, xio | d, w) =
             "{\"level\":\"warn\",\"event\":\"x_free\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
         )
 
+implement gfx_win_attach(gio | w, g) = gfx_init(gio | g)
+
 // Bos dikdortgen gonderilmez.
 fn send_clip{w,h:pos | w <= IMAGE_SIDE; h <= IMAGE_SIDE}{n:nat}(
     xio: !WIN_IO(0) | d: !Display,

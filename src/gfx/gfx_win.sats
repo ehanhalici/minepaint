@@ -21,6 +21,9 @@ fun gfx_win_open(
     cfg: !WinCfg,
     id: WinId
 ):<!exn,!ref,!wrt> Option_vt(GfxWin) = "ext#gfx_win_open"
+// Yuzey acildiktan sonra, olay dongusunden once bir kez: cizim durumu yuzeyin aygitina baglanir ve acilista kurulacak
+// kaynaklarini kurar (gfx/gfx.sats gfx_init). OpenGL'de aygit gecerli baglamdir, CPU'da yoktur; Direct3D'de yuzeyindir.
+fun gfx_win_attach(gio: !GFX_IO | w: !GfxWin, g: !Gfx):<!exn,!ref,!wrt> void = "ext#gfx_win_attach"
 fun gfx_win_close(logio: !LOG_IO, cio: !CONN_IO | l: !WinLink, w: GfxWin):<!exn,!ref,!wrt> void = "ext#gfx_win_close"
 // Kare basinda, cizimden once: goruntu (gfx/gfx.sats gfx_resize; sonuc onundur) ve yuzeyin pencere boyutuna bagli bellegi
 // (Wayland + CPU: paylasilan ekran tamponlari; gelmezse ekranda eski goruntu kalir, arka uc bir kez loglar) boyuna getirilir.

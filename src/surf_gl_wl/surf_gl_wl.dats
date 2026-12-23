@@ -468,6 +468,8 @@ fn tell_frame(logio: !LOG_IO | c: !WinConn, o: &CardInfo):<!exn,!ref,!wrt> void 
     end else
         ()
 
+implement gfx_win_attach(gio | w, g) = gfx_init(gio | g)
+
 implement gfx_win_fit(mio, gio, cio, logio | c, s, w, h, g) = let
     val fate = gfx_resize(mio, gio | w, h, g)
     val z = @{w = extent_of(w), h = extent_of(h)}: Size

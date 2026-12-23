@@ -1,0 +1,2 @@
+# cmake/c_sysflags_win32.txt: Win32 pencere arka ucunun (src/win_win32, MINEPAINT_WINDOW=win32) ek bayraklari; bicim
+# c_sysflags.txt ile ayni. Ek baslik gerekmez: windows.h c_sysflags_win.txt'tedir.

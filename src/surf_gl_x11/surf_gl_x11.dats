@@ -81,6 +81,8 @@ in
     glXDestroyContext(d, w)
 end
 
+implement gfx_win_attach(gio | w, g) = gfx_init(gio | g)
+
 // Pencere tamponlari GLX'indir: pencereye bagli bellek yoktur.
 implement gfx_win_fit(mio, gio, xio, logio | c, s, w, h, g) = gfx_resize(mio, gio | w, h, g)
 

@@ -1,0 +1,2 @@
+# cmake/c_sysflags_dx_win32.txt: dx ciziminin Win32 yuzeyinin (src/surf_dx_win32) ek bayraklari; bicim c_sysflags.txt ile ayni.
+# Ek baslik gerekmez.
