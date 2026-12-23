@@ -93,7 +93,7 @@ def _flags(name):
         return [l.strip() for l in fh if l.strip() and not l.lstrip().startswith("#")]
 
 
-WIN_ENV = ("MINEPAINT_WINCC", "MINEPAINT_WIN_RESOURCE_DIR", "MINEPAINT_MINGW_INCLUDE")
+WIN_ENV = ("MINEPAINT_WINCC", "MINEPAINT_WIN_RESOURCE_DIR", "MINEPAINT_MINGW_INCLUDE", "MINEPAINT_ATS_LLP64")
 
 
 def toolchain_ready(os_):
@@ -116,7 +116,7 @@ def target_flags():
         return []
     cc()
     return ["--target=x86_64-w64-mingw32", "-resource-dir", os.environ["MINEPAINT_WIN_RESOURCE_DIR"], "-nostdlibinc",
-            "-isystem", os.environ["MINEPAINT_MINGW_INCLUDE"]]
+            "-isystem", os.environ["MINEPAINT_MINGW_INCLUDE"], "-I", os.environ["MINEPAINT_ATS_LLP64"]]
 
 
 def sysflags(*pairs):

@@ -681,6 +681,7 @@ def check_int_width(tmpdir, extra=()):
                  '_Static_assert(sizeof(unsigned int) == 4, "mp_b007_sizeof_uint");\n'
                  '_Static_assert(__builtin_types_compatible_p(atstype_uint32, unsigned int), "mp_b007_uint32_is_uint");\n'
                  '_Static_assert(__builtin_types_compatible_p(atstype_uint, unsigned int), "mp_b007_atstype_uint_is_uint");\n'
+                 '_Static_assert(__builtin_types_compatible_p(atstype_size, size_t), "mp_b007_size_is_size_t");\n'
                  '_Static_assert(__builtin_types_compatible_p(atstype_uintptr, atstype_size), "mp_b007_uintptr_is_size");\n'
                  'int mp_c_int_width_probe;\n')
     cc = os.environ.get("CC_PROBE") or target_cc()
@@ -697,6 +698,7 @@ def check_int_width(tmpdir, extra=()):
     for tag, what in (("mp_b007_sizeof_uint", "sizeof(unsigned int) != 4"),
                       ("mp_b007_uint32_is_uint", "atstype_uint32 `unsigned int` degil"),
                       ("mp_b007_atstype_uint_is_uint", "atstype_uint `unsigned int` degil"),
+                      ("mp_b007_size_is_size_t", "atstype_size C'nin size_t'si degil (LLP64: windows.nix atsLlp64)"),
                       ("mp_b007_uintptr_is_size", "atstype_uintptr atstype_size (size_t) ile ayni tur degil")):
         if tag in err:
             res.append(("B007", "src/sys/bounded_uint.hats", "B007 src/sys/bounded_uint.hats: uint_genislik: %s "

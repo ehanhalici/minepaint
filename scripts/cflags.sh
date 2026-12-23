@@ -33,7 +33,8 @@ mapfile -t MP_SYSFLAGS < <(grep -h -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$
 MP_CC=clang
 if [ "$MP_OS" = win ]; then
   MP_CC="${MINEPAINT_WINCC:-MINEPAINT_WINCC-yok-nix-shell-windows.nix}"
-  MP_SYSFLAGS=(--target=x86_64-w64-mingw32 -resource-dir "${MINEPAINT_WIN_RESOURCE_DIR:-}" -nostdlibinc -isystem "${MINEPAINT_MINGW_INCLUDE:-}" "${MP_SYSFLAGS[@]}")
+  MP_SYSFLAGS=(--target=x86_64-w64-mingw32 -resource-dir "${MINEPAINT_WIN_RESOURCE_DIR:-}" -nostdlibinc -isystem "${MINEPAINT_MINGW_INCLUDE:-}"
+               -I "${MINEPAINT_ATS_LLP64:-}" "${MP_SYSFLAGS[@]}")
 fi
 MP_IATS=(-IATS src -IATS src/draw_engine -IATS "src/gfx_$MP_BACKEND" -IATS "src/win_$MP_WINDOW"
          -IATS "src/surf_${MP_BACKEND}_$MP_WINDOW" -IATS "${PATSHOME:-}" -IATS "${PATSHOME:-}/share")

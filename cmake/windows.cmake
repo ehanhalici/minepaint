@@ -1,6 +1,6 @@
 # cmake/windows.cmake: MINEPAINT_WINDOW=win32 ayarlari (CMakeLists.txt C bayraklarini kurduktan sonra, project()'ten once alir).
 # Cikti: Windows 10+ x86-64 tek .exe (UCRT; yalniz sistem DLL'leri). Ortam windows.nix kabugundan gelir.
-foreach(_v MINEPAINT_WINCC MINEPAINT_WIN_RESOURCE_DIR MINEPAINT_MINGW_INCLUDE MINEPAINT_MINGW_LIB MINEPAINT_DLLTOOL)
+foreach(_v MINEPAINT_WINCC MINEPAINT_WIN_RESOURCE_DIR MINEPAINT_MINGW_INCLUDE MINEPAINT_MINGW_LIB MINEPAINT_DLLTOOL MINEPAINT_ATS_LLP64)
   if("$ENV{${_v}}" STREQUAL "")
     message(FATAL_ERROR "${_v} tanımlı değil: nix-shell windows.nix içinde derleyin (bash compile.sh -r dx win)")
   endif()
@@ -12,7 +12,7 @@ endif()
 
 # Sarmalanmamis clang: nixpkgs sarmalayicisi ev sahibinin glibc basliklarini ekler. Basliklar yalniz MinGW'den gelir.
 set(CMAKE_C_COMPILER "${MINEPAINT_WINCC}" CACHE FILEPATH "clang" FORCE)
-string(PREPEND CMAKE_C_FLAGS "--target=x86_64-w64-mingw32 -resource-dir ${MINEPAINT_WIN_RESOURCE_DIR} -nostdlibinc -isystem ${MINEPAINT_MINGW_INCLUDE} ")
+string(PREPEND CMAKE_C_FLAGS "--target=x86_64-w64-mingw32 -resource-dir ${MINEPAINT_WIN_RESOURCE_DIR} -nostdlibinc -isystem ${MINEPAINT_MINGW_INCLUDE} -I${MINEPAINT_ATS_LLP64} ")
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 
 set(_chk "${CMAKE_BINARY_DIR}/libchkstk.a")
