@@ -1323,6 +1323,7 @@ BIND_BOUNDARY = (
     "src/sys/fmath.dats",       # derleyici yerlesikleri __builtin_sqrt / __builtin_sqrtf (libm portlarinin tek C baglamalari)
     "src/sys/libc.sats",        # libm, sscanf
     "src/sys/libc.dats",        # heap, getenv
+    "src/sys/stdio.sats",       # acik dosyanin ISO C islevleri (FS_IO): arka uclarin ortak yarisi (os_posix, os_win)
     "src/os_posix/posix.sats",  # POSIX isletim sistemi: zaman (CLOCK_IO), dosya (FS_IO), stderr (LOG_IO); arka ucun tek C yuzu
     "src/os_win/win.sats",      # Windows isletim sistemi: ayni uc etki; arka ucun tek C yuzu
     "src/sys/text_io.dats",     # snprintf (arguman turu basina bir baglama)

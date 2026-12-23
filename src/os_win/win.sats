@@ -1,10 +1,11 @@
 // src/os_win/win.sats
-// Windows isletim sistemi arka ucunun TEK C yuzu: saat, uyku, gunluk, dosya (kural G16). Kapali dizindir (kural M005).
+// Windows isletim sistemi arka ucunun TEK C yuzu: saat, uyku, gunluk, dosya (kural G16; acik dosyanin ISO C yuzu sys/stdio.sats). Kapali dizindir (kural M005).
 // En dusuk surum Windows 10. Islevler, bulunduklari DLL ve sozlesmeleri scripts/check_win32.py WIN32_API tablosundadir.
 staload "sys/buf.sats"
 staload "sys/clock_io.sats"
 staload "sys/fs_io.sats"
 staload "sys/log_io.sats"
+staload "sys/stdio.sats"
 staload "os_win/os_win_pure.sats"
 
 // --- Saat ---
@@ -80,37 +81,15 @@ fun c_getenv_wide{q,l:addr}{m,w,n:int}{c:pos | c <= n}(
 fun c_wfopen{l,q:addr}{i,n,j,w:int}{k,m:int}(
     pf: !FS_IO, path: !wide_v(l, i, n), mode: !wide_v(q, j, w) | p: ptr(l), md: ptr(q)
 ):<!exn,!ref,!wrt> [f:agez] FileP(f, k, m) = "mac#_wfopen"
-fun file_is_open{l:addr}{k,m:int}(f: !FileP(l, k, m)):<> bool(l > null) = "mac#atspre_ptr_isnot_null"
-// Acilmamis (NULL) tutamaci prelude'un yan etkisiz `p == 0` testi tuketir: NULL bir kaynak degildir.
-fun c_file_drop_null{l:addr | l <= null}{k,m:int}(f: FileP(l, k, m)):<> bool(l <= null) = "mac#atspre_ptr_is_null"
 
-// Kalicilik zinciri: _commit (FlushFileBuffers) yalniz bosaltilmis tampondan (FLUSHED) ve ayni dosyanin taniticisiyla
-// (FD_OF) sonra cagrilir; 0 donusu FILE_SYNCED'dir. fclose tutamaci her durumda tuketir.
-absprop FLUSHED(l:addr, k:int)
+// Diske indirme: _commit (FlushFileBuffers) yalniz bosaltilmis tampondan (FLUSHED, sys/stdio.sats) ve ayni dosyanin
+// taniticisiyla (FD_OF) sonra cagrilir; 0 donusu FILE_SYNCED'dir.
 absprop FD_OF(l:addr, d:int)
-fun c_fflush{l:agz}{k:int}(
-    pf: !FS_IO | f: !FileP(l, k, fm_create)
-):<!exn,!ref,!wrt> [r:int] (option_p(FLUSHED(l, k), r == 0) | int(r)) = "mac#fflush"
 fun c_fileno{l:agz}{k,m:int}(pf: !FS_IO | f: !FileP(l, k, m)):<!exn,!ref,!wrt> [d:int] (FD_OF(l, d) | int(d)) = "mac#_fileno"
 fun c_commit{l:addr}{k,d:int}(
     pf: !FS_IO, flushed: FLUSHED(l, k), of_file: FD_OF(l, d) | d: int(d)
 ):<!exn,!ref,!wrt> [r:int] (option_p(FILE_SYNCED(l, k), r == 0) | int(r)) = "mac#_commit"
-fun c_fclose{l:agz}{k,m:int}(
-    pf: !FS_IO | f: FileP(l, k, m)
-):<!exn,!ref,!wrt> [r:int] (option_p(FILE_CLOSED(l, k), r == 0) | int(r)) = "mac#fclose"
 
-fun c_ferror{l:agz}{k,m:int}(pf: !FS_IO | f: !FileP(l, k, m)):<!exn,!ref,!wrt> int = "mac#ferror"
-fun c_fputs{n:int}{l:agz}{k:int}(
-    pf: !FS_IO | s: !Text(n),
-    f: !FileP(l, k, fm_create)
-):<!exn,!ref,!wrt> int = "mac#fputs"
-// Yalniz muhursuz TextRaw(n) odunc alir (en cok n-1 bayt + NUL yazar). Donus C'nin `char *`'idir (NULL = dosya sonu ya
-// da hata, aksi tampon).
-fun c_fgets_raw{b:addr}{n:pos}{l:agz}{k:int}(
-    pf: !FS_IO | buf: !TextRawAt(b, n),
-    cnt: int(n),
-    f: !FileP(l, k, fm_read)
-):<!exn,!ref,!wrt> ptr = "mac#fgets"
 fun c_create_dir{l:addr}{m,n:int}(
     pf: !FS_IO, path: !wide_v(l, m, n) | p: ptr(l), security: ptr null
 ):<!exn,!ref,!wrt> int = "mac#CreateDirectoryW"

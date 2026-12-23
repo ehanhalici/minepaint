@@ -284,6 +284,7 @@ int fflush(FILE *f) { MP_CHECK((void *)f == &file_obj && !closes, "acik dosya");
 int _fileno(void *f) { MP_CHECK(f == &file_obj && !closes, "acik dosya"); return 7; }
 int _commit(int d) { MP_CHECK(d == 7 && flushes == 1 && flush_r == 0 && !closes, "once bosaltma, sonra diske indirme, ayni dosya"); commits++; return commit_r; }
 int fclose(FILE *f) { MP_CHECK((void *)f == &file_obj, "ayni dosya"); closes++; return close_r; }
+void *file_commit(void *f);   /* sys/stdio.dats: iki arka ucun ortak zinciri; diske indirme os_win/os_files.dats */
 void p_win_commit(void) {
   flush_r = nondet_int(), commit_r = nondet_int(), close_r = nondet_int();
   void *fate = file_commit(&file_obj);

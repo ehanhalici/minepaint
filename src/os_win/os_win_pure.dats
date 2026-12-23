@@ -55,8 +55,6 @@ implement wait_ms(usec) = bounded_uadd(g1uint_div_uint(usec_top(usec), 1000u), 1
 // --- C donusleri ---
 implement win_true(r) = r != 0
 
-implement crt_ok(r) = r = 0
-
 implement units_written(r) = r > 0
 
 implement dword_zero(r) = r = 0u

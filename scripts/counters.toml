@@ -94,7 +94,7 @@ if_derinligi = 0
 kopya_pencere = 0
 
 [sayac.os_posix]
-etki_cagrisi = 25
+etki_cagrisi = 18
 kanitsiz_aritmetik = 0
 cast_airlock = 2
 olamaz_dali = 0
@@ -104,14 +104,14 @@ if_derinligi = 0
 kopya_pencere = 0
 
 [sayac.os_win]
-etki_cagrisi = 47
+etki_cagrisi = 40
 kanitsiz_aritmetik = 0
 cast_airlock = 9
 olamaz_dali = 0
 bool_bayrak = 0
 yakit = 0
 if_derinligi = 0
-kopya_pencere = 35
+kopya_pencere = 0
 
 [sayac.surf_cpu_wl]
 etki_cagrisi = 22
@@ -154,7 +154,7 @@ if_derinligi = 0
 kopya_pencere = 0
 
 [sayac.sys]
-etki_cagrisi = 0
+etki_cagrisi = 8
 kanitsiz_aritmetik = 0
 cast_airlock = 59
 olamaz_dali = 2

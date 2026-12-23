@@ -6,6 +6,7 @@
 staload "sys/clock_io.sats"
 staload "sys/fs_io.sats"
 staload "sys/log_io.sats"
+staload "sys/stdio.sats"
 staload "os_win/win.sats"
 staload "os_win/os_win_pure.sats"
 

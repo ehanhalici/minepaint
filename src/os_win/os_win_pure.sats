@@ -21,9 +21,8 @@ fun wait_due{u:nat}(usec: uint(u)):<> [d:int | d <= 0; u > UINT_TOP || (d <= ~10
 fun wait_ms{u:nat}(usec: uint(u)):<> [m:nat | m <= 4294984; u > UINT_TOP || (1000 * m >= u + 16000 && 1000 * m <= u + 17000)] uint(m)
 
 // --- C donusleri ---
-// Win32 BOOL: sifirdan farkli = basari. CRT: 0 = basari. Sonuc tipte r'ye baglidir (kanitlar bununla acilir).
+// Win32 BOOL: sifirdan farkli = basari. Sonuc tipte r'ye baglidir (kanitlar bununla acilir).
 fun win_true{r:int}(r: int(r)):<> bool(r != 0)
-fun crt_ok{r:int}(r: int(r)):<> bool(r == 0)
 // MultiByteToWideChar: 0 = basarisiz.
 fun units_written{r:nat}(r: int(r)):<> bool(r > 0)
 fun dword_zero{r:int}(r: uint(r)):<> bool(r == 0)

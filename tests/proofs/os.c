@@ -1,6 +1,9 @@
-/* tests/proofs/os.c: POSIX isletim sistemi arka ucunun saf hesaplari ve yolu (os_posix/os_pure.dats), patsopt'un URETTIGI C uzerinde. */
+/* tests/proofs/os.c: POSIX isletim sistemi arka ucunun saf hesaplari ve yolu (os_posix/os_pure.dats) ve kalicilik
+   sirasi (sys/stdio.dats + os_posix/os_files.dats), patsopt'un URETTIGI C uzerinde. */
 #include "proof.h"
 #include <stdarg.h>
+#include <stdio.h>
+#include <unistd.h>
 #include "os_posix_os_pure_dats.c"
 
 /* nanosleep istegi: butun 2^32 mikrosaniye degeri; EINVAL veren alan (tv_nsec disinda [0, 1e9)) kurulamaz. */
@@ -63,5 +66,21 @@ void p_os_path(void) {
     __CPROVER_assume(i <= h + t);
     MP_CHECK(b[i] == (i < h ? home[i] : SUFFIX[k][i - h]), "yol HOME + dosyanin yeridir, NUL ile biter");
   }
+  MP_END();
+}
+
+/* Kalicilik sirasi: dort C cagrisi sozlesmesiyle modellenir (on kosulu iddia, sonucu belirlenimsiz). */
+static int file_obj, flush_r, sync_r, close_r, flushes, syncs, closes;
+int fflush(FILE *f) { MP_CHECK((void *)f == &file_obj && !closes, "acik dosya"); flushes++; return flush_r; }
+int fileno(FILE *f) { MP_CHECK((void *)f == &file_obj && !closes, "acik dosya"); return 7; }
+int fsync(int d) { MP_CHECK(d == 7 && flushes == 1 && flush_r == 0 && !closes, "once bosaltma, sonra diske indirme, ayni dosya"); syncs++; return sync_r; }
+int fclose(FILE *f) { MP_CHECK((void *)f == &file_obj, "ayni dosya"); closes++; return close_r; }
+void *file_commit(void *f);
+void p_os_commit(void) {
+  flush_r = nondet_int(), sync_r = nondet_int(), close_r = nondet_int();
+  void *fate = file_commit(&file_obj);
+  MP_CHECK(closes == 1, "dosya her yolda tam bir kez kapanir");
+  MP_CHECK((fate == TAG(0)) == (flush_r == 0 && sync_r == 0 && close_r == 0) && (fate != TAG(0) || syncs == 1), "CommitOk: uc adim da basarili");
+  MP_CHECK((fate == TAG(1)) == (flush_r != 0 || sync_r != 0), "CommitSyncFailed: bosaltma ya da indirme basarisiz");
   MP_END();
 }

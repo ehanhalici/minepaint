@@ -104,6 +104,7 @@ PUBLIC_HATS = (
 # M005: ham dis dunya yuzu -> sahip modul. Yuz yalniz sahip modulden ve kabuktan ice alinir.
 RAW_FACES = {
     "src/sys/fs_io.sats": "sys",         # fopen/fgets/rename/mkdir/getenv (FS_IO)
+    "src/sys/stdio.sats": "sys",         # fputs/fgets/fflush/fclose (FS_IO); arka uclarin ortak yarisi
     "src/sys/clock_io.sats": "sys",      # saat okuma, uyuma (CLOCK_IO)
     "src/win_x11/x_io.sats": "win",          # X sunucusu cagrilari (X_IO)
     "src/win_x11/event.sats": "win",         # XEvent C yapisinin ham alan okuyuculari (dis veri)
@@ -186,7 +187,7 @@ def effect_allowed(r, name=None):
     return base
 
 
-EFFECT_FACES = ("src/sys/fs_io.sats", "src/sys/clock_io.sats", "src/sys/log_io.sats", "src/sys/effect_root.sats",
+EFFECT_FACES = ("src/sys/fs_io.sats", "src/sys/stdio.sats", "src/sys/clock_io.sats", "src/sys/log_io.sats", "src/sys/effect_root.sats",
                 "src/gfx/gfx.sats", "src/gfx/gfx_win.sats", "src/gfx_gl/gl_io.sats", "src/surf_gl_x11/glx.sats", "src/win/win.sats",
                 "src/win_x11/x_io.sats")
 EFFECT_PROOF_RE = re.compile(r"\b[A-Z][A-Z0-9]*_IO\b")

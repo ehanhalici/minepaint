@@ -6,12 +6,13 @@
 staload "sys/clock_io.sats"
 staload "sys/fs_io.sats"
 staload "sys/log_io.sats"
+staload "sys/stdio.sats"
 staload "os_win/win.sats"
 staload "os_win/os_win_pure.sats"
 
 fn bad{l:agz}(fsio: !FS_IO | f: FileP(l, cf_session_tmp, fm_create)): (option_v(COMMITTED(cf_session_tmp), true) | void) = let
     val (pc | c) = c_fclose(fsio | f)
-    val () = assertloc(crt_ok(c))
+    val () = assertloc(io_ok(c))
     prval Some_p(closed) = pc
 in
     (Some_v(COMMIT_OF(closed, closed)) | ())

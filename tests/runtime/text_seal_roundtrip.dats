@@ -9,6 +9,7 @@
 #include "sys/bounded_int.hats"
 staload "sys/buf.sats"
 staload "sys/fs_io.sats"
+staload "sys/stdio.sats"
 staload "os_posix/posix.sats"
 staload "os_posix/os_pure.sats"
 staload "sys/text_io.sats"

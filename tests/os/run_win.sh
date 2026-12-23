@@ -19,11 +19,12 @@ export MINEPAINT_BACKEND=cpu
 unset MINEPAINT_OS
 # shellcheck source=scripts/cflags.sh
 MINEPAINT_WINDOW=x11 . "$ROOT/scripts/cflags.sh"
-IATS=("${MP_IATS[@]}") P_FLAGS=("${MP_SYSFLAGS[@]}") NEUTRAL=() POSIX=()
-for d in "${MP_SYS_UNITS[@]}"; do case "$d" in src/os_*) POSIX+=("$d") ;; *) NEUTRAL+=("$d") ;; esac; done
+IATS=("${MP_IATS[@]}") P_FLAGS=("${MP_SYSFLAGS[@]}") NEUTRAL=() POSIX=(src/sys/stdio.dats)
+# sys/stdio.dats gercek arka uclarin ISO C yarisidir: sahte arka uc onun yuzlerini kendi gercekler.
+for d in "${MP_SYS_UNITS[@]}"; do case "$d" in src/sys/stdio.dats) ;; src/os_*) POSIX+=("$d") ;; *) NEUTRAL+=("$d") ;; esac; done
 # shellcheck source=scripts/cflags.sh
 MINEPAINT_WINDOW=win32 . "$ROOT/scripts/cflags.sh"
-W_FLAGS=("${MP_SYSFLAGS[@]}") W_CC="$MP_CC" WIN=()
+W_FLAGS=("${MP_SYSFLAGS[@]}") W_CC="$MP_CC" WIN=(src/sys/stdio.dats)
 for d in "${MP_SYS_UNITS[@]}"; do case "$d" in src/os_*) WIN+=("$d") ;; esac; done
 NEUTRAL+=(src/sys/effect_root.dats)
 FAKE=(tests/os/fake/fake_os.dats)
@@ -55,8 +56,9 @@ one() {
 spawn() { while [ "$(jobs -rp | wc -l)" -ge "${MP_TEST_JOBS:-5}" ]; do wait -n; done; one "$@" & }
 PROGS=(tests/os/contract.dats tests/os/pace.dats tests/os/ticks.dats)
 for d in "${NEUTRAL[@]}" "${APP[@]}" "${PROGS[@]}"; do spawn "$d" posix win; done
-for d in "${POSIX[@]}" "${FAKE[@]}"; do spawn "$d" posix; done
-for d in "${WIN[@]}"; do spawn "$d" win fault; done
+spawn src/sys/stdio.dats posix win fault
+for d in "${POSIX[@]:1}" "${FAKE[@]}"; do spawn "$d" posix; done
+for d in "${WIN[@]:1}"; do spawn "$d" win fault; done
 wait
 for d in "${PROGS[@]}"; do rm -f "$(base "$d").dl"; done
 cat "$WORK"/*.dl > "$WORK/os_dl.h" 2> /dev/null
