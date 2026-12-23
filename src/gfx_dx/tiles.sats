@@ -14,13 +14,13 @@ datavtype TileSet(addr, int) =
         ptr(l), int(k)
     )
 
-fun tiles_new{d:addr}():<!wrt> TileSet(d, 0)
-fun tiles_free{d:addr}(s: TileSet(d, 0)):<!wrt> void
-fun tiles_count{d:addr}{k:int}(s: !TileSet(d, k)):<> [0 <= k; k <= TILE_ARR] int(k)
-fun tiles_push{d:addr}{k:int | k < TILE_ARR}(s: !TileSet(d, k) >> TileSet(d, k + 1), t: TileGpu(d)):<!wrt> void
-fun tiles_pop{d:addr}{k:pos}(s: !TileSet(d, k) >> TileSet(d, k - 1)):<!wrt> TileGpu(d)
+fun tileset_new{d:addr}():<!wrt> TileSet(d, 0)
+fun tileset_free{d:addr}(s: TileSet(d, 0)):<!wrt> void
+fun tileset_count{d:addr}{k:int}(s: !TileSet(d, k)):<> [0 <= k; k <= TILE_ARR] int(k)
+fun tileset_push{d:addr}{k:int | k < TILE_ARR}(s: !TileSet(d, k) >> TileSet(d, k + 1), t: TileGpu(d)):<!wrt> void
+fun tileset_pop{d:addr}{k:pos}(s: !TileSet(d, k) >> TileSet(d, k - 1)):<!wrt> TileGpu(d)
 // Tile i odunc alinir: back, tile'i yerine koyar.
-fun tiles_at{d,l:addr}{k:int}{i:nat | i < k}(
+fun tileset_at{d,l:addr}{k:int}{i:nat | i < k}(
     full: array_v(TileGpu(d), l, k) | p: ptr(l), i: int(i)
 ):<> [m:addr] (TileGpu(d) @ m, TileGpu(d) @ m -<lin,prf> array_v(TileGpu(d), l, k) | ptr(m))
 

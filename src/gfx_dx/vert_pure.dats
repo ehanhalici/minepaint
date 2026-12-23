@@ -73,7 +73,7 @@ typedef DabMap = @{cx = float, cy = float, xx = float, xy = float, yx = float, y
 
 fn dab_map(xf: DabXform, tx: TileCoord, ty: TileCoord):<> DabMap = let
     val c = world_to_fbo(tile_frame(tx, ty), @{wx = xf.x, wy = xf.y})
-    val @(cs, sn) = deg_cos_sin(xf.angle_deg)
+    val @(cs, sn) = dx_cos_sin(xf.angle_deg)
 in
     @{
         cx = c.fx,
@@ -155,7 +155,7 @@ end
 
 implement dock_map(d, w, h) = @{u0 = part(d.px0, w), du = part(d.pw, w), dv = part(d.ph, h)}
 
-implement pen_begin(v, dock) =
+implement tri_begin(v, dock) =
     @{
         scale = v.scale,
         proj = proj_of(v.w, v.h),
@@ -172,7 +172,7 @@ implement pen_begin(v, dock) =
         dock = dock
     }
 
-implement pen_none() = pen_begin(@{w = 0, h = 0, ortho_w = 0.0, ortho_h = 0.0, scale = 1.0f}, dock_map_none())
+implement tri_none() = tri_begin(@{w = 0, h = 0, ortho_w = 0.0, ortho_h = 0.0, scale = 1.0f}, dock_map_none())
 
 // Beraberlikler GL'nin kuraliyla cozulur (belirtim: cizgi uclari -eps kaydirilir; y yukari oldugu icin satirda yon terstir).
 // Sonuclar piksel sinirlaridir; NaN -> 0.
@@ -361,7 +361,7 @@ in
     else (if on then @{draw = true, tex = was, m = n} else step_keep(was, n, n))
 end
 
-implement pen_cmd(p, vs, n, c) =
+implement tri_cmd(p, vs, n, c) =
     case+ c.tag of
     | CmdState2D() => pen_tex(p, n, false)
     | CmdFill() => step_keep(p.tex, n, pen_fill(p, vs, n, c))

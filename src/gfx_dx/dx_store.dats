@@ -33,7 +33,7 @@ implement gfx_new() =
         marks = arrayptr_make_elt<TileMark>(i2sz(TILE_ARR), 0),
         verts = verts_new(),
         n = 0,
-        pen = pen_none(),
+        pen = tri_none(),
         port = port_window(0, 0),
         dock = dock_none(),
         health = health_new()
@@ -158,8 +158,8 @@ fn gpu_tile(mio: !MEM_IO, gio: !GFX_IO | gpu: !GpuSlot, last: &int >> _):<!exn,!
                 var rgba: @[float][4]
                 val () = clear_rgba(0.0f, 0.0f, 0.0f, 0.0f, rgba)
                 val () = ctx_clear(gio, pc | c, y.rtv, rgba)
-                val () = tiles_push(tiles, y)
-                val k = tiles_count(tiles)
+                val () = tileset_push(tiles, y)
+                val k = tileset_count(tiles)
                 prval () = fold@(gpu)
             in
                 k
@@ -195,11 +195,11 @@ fn gpu_dab{i,s,e:int}{n:nat | n <= BATCH_N}(
     case+ gpu of
     | GPU_NONE() => 0
     | @GPU_ON(pd, pc, ps | d, c, s, shaders, states, mixes, pool, ring, tiles, w, h, back, dock) => let
-            val i = tile_seek(marks, t, tiles_count(tiles))
+            val i = tile_seek(marks, t, tileset_count(tiles))
         in
             if tile_here(i) then let
                 val+ @TILE_SET(full, rest, pfm | p, _) = tiles
-                val (at, put | q) = tiles_at(full | p, i)
+                val (at, put | q) = tileset_at(full | p, i)
                 val () = onto_tile(gio, pc | c, q->rtv)
                 prval () = full := put(at)
                 prval () = fold@(tiles)
@@ -302,11 +302,11 @@ fn gpu_patch{j:int}(gio: !GFX_IO | gpu: !GpuSlot, marks: !TileMap, p: PatchIn(j)
     case+ gpu of
     | GPU_NONE() => ()
     | @GPU_ON(pd, pc, ps | d, c, s, shaders, states, mixes, pool, ring, tiles, w, h, back, dock) => let
-            val i = tile_seek(marks, p.tile, tiles_count(tiles))
+            val i = tile_seek(marks, p.tile, tileset_count(tiles))
         in
             if tile_here(i) then let
                 val+ @TILE_SET(full, rest, pfm | l, _) = tiles
-                val (at, put | q) = tiles_at(full | l, i)
+                val (at, put | q) = tileset_at(full | l, i)
                 val () =
                     if swap then
                         atlas_swap(gio, pc | c, pool, p.atlas, patch_spot{j}(p), q->tex)
@@ -385,12 +385,12 @@ fn gpu_tile_draw{i,s,e:int}{n:nat | n <= BATCH_N}(
     case+ gpu of
     | GPU_NONE() => 0
     | @GPU_ON(pd, pc, ps | d, c, s, shaders, states, mixes, pool, ring, tiles, w, h, back, dock) => let
-            val i = tile_seek(marks, t, tiles_count(tiles))
+            val i = tile_seek(marks, t, tileset_count(tiles))
         in
             if back.view.ok then
                 if tile_here(i) then let
                     val+ @TILE_SET(full, rest, pfm | p, _) = tiles
-                    val (at, put | q) = tiles_at(full | p, i)
+                    val (at, put | q) = tileset_at(full | p, i)
                     val () = onto_window(gio, pc | c, back.view.x)
                     val () = use_texture(gio, pc | c, shaders, states.smooth.x, q->srv)
                     prval () = full := put(at)
@@ -505,7 +505,7 @@ implement gfx_ui_begin(gio | v, g) = let
     val+ @GFX_BOX(gs) = g
     val @(w, h) = gpu_size(gs.gpu)
     val () = gs.port := port_window(v.w, v.h)
-    val () = gs.pen := pen_begin(v, dock_map(gs.dock, w, h))
+    val () = gs.pen := tri_begin(v, dock_map(gs.dock, w, h))
     val () = gs.n := 0
     prval () = fold@(g)
 in
@@ -514,7 +514,7 @@ end
 
 implement gfx_ui_cmd(gio | c, g) = let
     val+ @GFX_BOX(gs) = g
-    val k = pen_cmd(gs.pen, gs.verts, gs.n, c)
+    val k = tri_cmd(gs.pen, gs.verts, gs.n, c)
     val () =
         if k.draw then let
             val () = ui_draw(gio | gs, k.tex, k.m)

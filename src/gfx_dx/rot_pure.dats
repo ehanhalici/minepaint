@@ -18,7 +18,7 @@ fn cos_poly(t: float):<> float =
 
 // h = |deg| < 360: k = floor(h / 90 + 1/2) in [0, 4]; r = h - 90 k KESINDIR (90 k kesin; sonuc h'nin ulp'unun kati ve |r| <= h).
 // Ceyrek k mod 4 bilesenleri yer degistirir; isaret sinuse geri verilir.
-implement deg_cos_sin(deg) = let
+implement dx_cos_sin(deg) = let
     val neg = deg < 0.0f
     val h = (if neg then 0.0f - deg else deg): float
     val k = float_trunc_sat(h * 0.011111111f + 0.5f, 4)

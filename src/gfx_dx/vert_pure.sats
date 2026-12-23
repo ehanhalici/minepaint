@@ -71,8 +71,8 @@ typedef UiPen = @{
     tex = bool,
     dock = DockMap
 }
-fun pen_none():<> UiPen
-fun pen_begin(v: UiView, dock: DockMap):<> UiPen
+fun tri_none():<> UiPen
+fun tri_begin(v: UiView, dock: DockMap):<> UiPen
 
 // Tek komut: dizideki n bekleyen koseye en cok CMD_VERTS eklenir (m). Koseler birikir: liste sirasi cizim sirasidir, yani
 // ayni durumdaki ilkeller tek cagriyla cizilse de sonuc aynidir. draw: m kose simdi, doku kipi tex ile cizilir ve dizi
@@ -83,7 +83,7 @@ typedef PenStep(n:int) = [b:bool][m:int | n <= m; m <= n + CMD_VERTS; b || m <= 
     tex = bool,
     m = int(m)
 }
-fun pen_cmd{n:nat | n <= BATCH_N - CMD_VERTS}(p: &UiPen, vs: !Verts, n: int(n), c: DrawCmd):<!wrt> PenStep(n)
+fun tri_cmd{n:nat | n <= BATCH_N - CMD_VERTS}(p: &UiPen, vs: !Verts, n: int(n), c: DrawCmd):<!wrt> PenStep(n)
 
 fun verts_any(n: int):<> bool
 // Dizinin ilk n kosesi eslenmis bellege.

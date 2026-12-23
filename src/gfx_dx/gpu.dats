@@ -461,14 +461,14 @@ fun tiles_drain{d:addr}{n:int}{k:nat | k <= TILE_ARR} .<k>. (
     pd: !dev_v(d, n + 3 * k) >> dev_v(d, n) | s: TileSet(d, k)
 ):<!wrt> void = let
     var sv = s
-    val k = tiles_count(sv)
+    val k = tileset_count(sv)
 in
     if k > 0 then let
-        val () = tile_free(pd | tiles_pop(sv))
+        val () = tile_free(pd | tileset_pop(sv))
     in
         tiles_drain(pd | sv)
     end else
-        tiles_free(sv)
+        tileset_free(sv)
 end
 
 // --- Aygitin tamami ---
@@ -560,7 +560,7 @@ in
         val @{ok = _, x = x} = ring
     in
         BuiltOk(GPU_ON(
-            pd, pc, ps | d, c, s, shaders, states, mixes, pool, @{used = RING_N, x = x}, tiles_new(), 1, 1, back, dock
+            pd, pc, ps | d, c, s, shaders, states, mixes, pool, @{used = RING_N, x = x}, tileset_new(), 1, 1, back, dock
         ))
     end else let
         val () = pool_free(pd | pool)
