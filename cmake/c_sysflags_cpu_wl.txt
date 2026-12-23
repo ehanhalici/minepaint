@@ -1,0 +1,2 @@
+# cmake/c_sysflags_cpu_wl.txt: CPU + Wayland yuzeyinin (src/surf_cpu_wl) ek bayraklari; bicim c_sysflags.txt ile ayni.
+# Ek baslik gerekmez: paylasilan bellek basliklari c_sysflags_wl.txt'tedir.

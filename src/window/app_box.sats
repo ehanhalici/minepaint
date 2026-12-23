@@ -4,6 +4,8 @@
 // Kutu SAYDAM bir datavtype'tir (assume yok): kurmak icin bir WinConn ve bir GfxWin gerekir ve onlari yalniz window.dats
 // edinir (win_link_open / gfx_win_open; check_modules M006), yani MpApp baska modulde uydurulamaz.
 staload "sys/log_io.sats"
+staload "sys/fs_io.sats"
+staload "sys/mem_io.sats"
 staload "gfx/gfx.sats"
 staload "gfx/gfx_win.sats"
 staload "win/win.sats"
@@ -17,9 +19,9 @@ datavtype MpApp =
       )
 
 fun app_create{w,h:pos}(
-    logio: !LOG_IO | w: int(w),
+    mio: !MEM_IO, logio: !LOG_IO, fsio: !FS_IO | w: int(w),
     h: int(h),
-    title: string
+    title: WinTitle
 ):<!exn,!ref,!wrt> [ok:bool] (option_v(@(GFX_IO, CONN_IO), ok) | option_vt(MpApp, ok)) = "ext#app_create"
 // Imlec ve kalem, cizim yuzeyi, pencere, baglanti: edinilisin tersi sirada birakilir.
 fun app_destroy(

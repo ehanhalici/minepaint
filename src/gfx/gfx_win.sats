@@ -6,6 +6,7 @@
 // yazar; pencere tarafi yalniz o ana kadar edindigi kaynaklari birakir.
 staload "sys/capability.sats"
 staload "sys/log_io.sats"
+staload "sys/mem_io.sats"
 staload "gfx/gfx.sats"
 staload "win/win.sats"
 staload "surf_state.sats"
@@ -21,6 +22,15 @@ fun gfx_win_open(
     id: WinId
 ):<!exn,!ref,!wrt> Option_vt(GfxWin) = "ext#gfx_win_open"
 fun gfx_win_close(logio: !LOG_IO, cio: !CONN_IO | l: !WinLink, w: GfxWin):<!exn,!ref,!wrt> void = "ext#gfx_win_close"
+// Kare basinda, cizimden once: goruntu (gfx/gfx.sats gfx_resize; sonuc onundur) ve yuzeyin pencere boyutuna bagli bellegi
+// (Wayland + CPU: paylasilan ekran tamponlari; gelmezse ekranda eski goruntu kalir, arka uc bir kez loglar) boyuna getirilir.
+fun gfx_win_fit(
+    mio: !MEM_IO, gio: !GFX_IO, cio: !CONN_IO, logio: !LOG_IO | c: !WinConn,
+    s: !GfxWin,
+    w: int,
+    h: int,
+    g: !Gfx
+):<!exn,!ref,!wrt> SurfaceFate = "ext#gfx_win_fit"
 // Cizilen kareyi pencereye tasir.
 fun gfx_win_present(
     gio: !GFX_IO, cio: !CONN_IO | c: !WinConn,

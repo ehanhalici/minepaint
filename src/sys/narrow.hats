@@ -23,9 +23,11 @@ implement{} ulint2int_exact(u) = airlock_int(g0uint2int_uint_int(g0uint2uint_uli
 
 implement{} uint2int_exact(u) = g1uint2int_uint_int(u)
 
+implement{} ssize2int_exact(z) = g1int2int_ssize_int(z)
+
 implement{} size2int_exact(z) = g1uint2int_size_int(z)
 
-implement{} card32_to_double(u) = g0int2float_lint_double(g0uint2int_uint_lint(g0uint2uint_ulint_uint(u)))
+implement{} card32_to_double(u) = lint2double_round(g0uint2int_uint_lint(g0uint2uint_ulint_uint(u)))
 
 implement{} uchar_of_byte(b) = mp_proved_byte(b)
 

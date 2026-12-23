@@ -93,8 +93,18 @@ yakit = 0
 if_derinligi = 0
 kopya_pencere = 0
 
+[sayac.surf_cpu_wl]
+etki_cagrisi = 23
+kanitsiz_aritmetik = 0
+cast_airlock = 4
+olamaz_dali = 0
+bool_bayrak = 8
+yakit = 0
+if_derinligi = 1
+kopya_pencere = 1
+
 [sayac.surf_cpu_x11]
-etki_cagrisi = 8
+etki_cagrisi = 9
 kanitsiz_aritmetik = 0
 cast_airlock = 0
 olamaz_dali = 0
@@ -104,7 +114,7 @@ if_derinligi = 0
 kopya_pencere = 0
 
 [sayac.surf_gl_x11]
-etki_cagrisi = 7
+etki_cagrisi = 8
 kanitsiz_aritmetik = 0
 cast_airlock = 0
 olamaz_dali = 0
@@ -144,14 +154,14 @@ if_derinligi = 0
 kopya_pencere = 0
 
 [sayac.win_wl]
-etki_cagrisi = 1
+etki_cagrisi = 84
 kanitsiz_aritmetik = 0
-cast_airlock = 13
-olamaz_dali = 8
-bool_bayrak = 7
+cast_airlock = 39
+olamaz_dali = 9
+bool_bayrak = 12
 yakit = 0
-if_derinligi = 17
-kopya_pencere = 13
+if_derinligi = 20
+kopya_pencere = 14
 
 [sayac.win_x11]
 etki_cagrisi = 94

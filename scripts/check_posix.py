@@ -48,6 +48,12 @@ POSIX_API = {
     "strncpy": "ISO C99 7.21.2.4",
     "memcpy": "ISO C99 7.21.2.1",
     "calloc": "ISO C99 7.20.3.1",
+    # Wayland arka ucu (win_wl/posix.sats)
+    "socket": "POSIX.1-2008 XSH", "connect": "POSIX.1-2008 XSH", "close": "POSIX.1-2008 XSH", "poll": "POSIX.1-2008 XSH",
+    "sendmsg": "POSIX.1-2008 XSH (MSG_NOSIGNAL, SCM_RIGHTS)", "recvmsg": "POSIX.1-2008 XSH (SCM_RIGHTS)",
+    "getpid": "POSIX.1-2008 XSH", "mmap": "POSIX.1-2008 XSH", "munmap": "POSIX.1-2008 XSH",
+    "shm_open": "POSIX.1-2008 XSH (Shared Memory Objects)", "shm_unlink": "POSIX.1-2008 XSH (Shared Memory Objects)",
+    "posix_fallocate": "POSIX.1-2008 XSH (Advisory Information)",
 }
 # ATS calisma zamaninin ince sarmalayicisina baglanan ad -> cagirdigi standart islev (POSIX_API'de olmali).
 BIND_NAMES = {"atsruntime_calloc_libc_exn": "calloc"}   # calloc + NULL'da ATS'in hata satiri ve exit(1)
@@ -180,7 +186,7 @@ def selftest():
         want("P003", 2, "baska surum + eksik makro")
     check_symbols("ikili", {"fopen@GLIBC_2.2.5", "__isoc99_sscanf@GLIBC_2.7", "XOpenDisplay", "glBegin", "__libc_start_main@GLIBC_2.34"})
     want("P004", 0, "izinli semboller sessiz")
-    check_symbols("ikili", {"__isoc23_sscanf@GLIBC_2.38", "strcasestr@GLIBC_2.2.5", "alloca", "mmap"})
+    check_symbols("ikili", {"__isoc23_sscanf@GLIBC_2.38", "strcasestr@GLIBC_2.2.5", "alloca", "epoll_wait"})
     want("P004", 4, "GNU / tablo disi semboller")
     # Gercek ikili: GNU islevi cagiran kucuk bir program derlenir ve sembolu yakalanmalidir.
     with tempfile.TemporaryDirectory() as t:

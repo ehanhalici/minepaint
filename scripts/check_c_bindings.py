@@ -70,6 +70,7 @@ RULE_MODE = {"B010": "block", "B001": "block", "B002": "block", "B003": "block",
 
 # Fonksiyon-benzeri makroya bilincli baglamalar: C adi -> gerekce. Artik makro olmayan satir hatadir.
 C_MACRO_BINDINGS = {
+    "atspre_g1int2int_int_int": "prelude: ((atstype_int)(x)); tek argumani bir kez degerlendirir (win_wl/posix.sats fd_num, fd_absent)",
 }
 
 # Derleyici yerlesiklerine (`__builtin_*`) baglamalar: clang AST'inde bildirimleri yoktur; imza ayni anlamli libm islevinin
@@ -92,6 +93,8 @@ _CALLOC = (":<!wrt>", "calloc (ATS libc ayiricisi): sifirli yeni blok ya da hata
 _PROVED = (":<>", "prelude atspre_g0int_*_int32: saf int32 aritmetigi; tasma/sifira bolme ATS tipinde onlenmis (sys/bounded_int.hats)")
 _PROVED_W = (":<>", "prelude atspre_g0int_{mul,sub}_lint: saf 64 bit (long, LP64) aritmetik; sonuc ATS tipinde [-2^53, 2^53], tasma yok (sys/bounded_int.hats)")
 _PROVED_U = (":<>", "prelude atspre_g0uint_*_uint32 / _uintptr: saf isaretsiz aritmetik; tasma (sarma) ve kaydirma genisligi ATS tipinde onlenmis (sys/bounded_uint.hats)")
+_FDCMP = (":<>", "prelude atspre_g1int_isgtez/isltz_int: yalniz dosya tanitici sayisinin isaretini sinar; dosyaya dokunmaz")
+_FDNUM = (":<>", "prelude atspre_g1int2int_int_int: int -> int kimlik donusumu; deger tipte ayni indekstedir, dosyaya dokunmaz")
 _NZF = (":<>", "prelude atspre_g0float_div_*: saf IEEE bolme; sifira bolmeyi NzF tipi onler, yazma yok")
 _SSCANF = (":<!wrt>", "yalniz &-argumanlara ve errno'ya yazar; bicim <-> arguman uyumu guvenilir (B003-B005 yalniz sayi/genislik denetler)")
 _SNPRINTF = (":<!wrt>", "yalniz verilen tampona (en cok n bayt) yazar; bicim <-> arguman uyumunu G18f denetler")
@@ -113,6 +116,8 @@ EFFECT_CLAIMS = {
     "tile_px_calloc": _CALLOC, "image_px_calloc": _CALLOC, "cells_calloc": _CALLOC,
     "mp_proved_byte": (":<>", "prelude atspre_int2uchar0: C (unsigned char) donusumu; 0 <= b <= 255 imzada, deger korunur"),
     "XIFreeDeviceInfo": (":<!wrt>", "istemci tarafi serbest birakma (sunucuya gitmez); DevListAt tuketilir"),
+    # Wayland soketi (win_wl/posix.sats): tanitici sayisi
+    "fd_ok": _FDCMP, "fd_none": _FDCMP, "fd_absent": _FDNUM, "fd_num": _FDNUM,
     # prelude makrolari / isaretci yardimcilari
     "file_is_open": _NULLCMP, "c_file_drop_null": _NULLCMP, "display_isnot_null": _NULLCMP, "display_drop_null": _NULLCMP,
     "vis_isnot_null": _NULLCMP, "vis_drop_null": _NULLCMP, "devlist_isnot_null": _NULLCMP, "devlist_drop_null": _NULLCMP,
@@ -478,7 +483,7 @@ EXTVAL_EXACT_RE = re.compile(r"^int\(\s*(~?\d+)\s*\)$")
 EXTVAL_RANGE = {
     "int": ("INT_MIN", "INT_MAX"), "uint": ("0", "UINT_MAX"), "lint": ("LONG_MIN", "LONG_MAX"),
     "ulint": ("0", "ULONG_MAX"), "llint": ("LLONG_MIN", "LLONG_MAX"), "ullint": ("0", "ULLONG_MAX"),
-    "size_t": ("0", "SIZE_MAX"),
+    "size_t": ("0", "SIZE_MAX"), "sint": ("SHRT_MIN", "SHRT_MAX"), "usint": ("0", "USHRT_MAX"),
 }
 
 
@@ -529,11 +534,14 @@ def check_extvals(extvals, tmpdir):
     return res
 
 
-EXTSTRUCT_RE = re.compile(r'typedef\s+(\w+)\s*=\s*\$extype_struct\s*"([^"]+)"\s*of\s*\{')
+# Indeksli bicim de (typedef PollFd(i:int) = ...): alan tipindeki indeksler sinifi degistirmez (int(i) -> int).
+EXTSTRUCT_RE = re.compile(r'typedef\s+(\w+)\s*(?:\([^()=]*\))?\s*=\s*\$extype_struct\s*"([^"]+)"\s*of\s*\{')
 # ATS tamsayi tipi -> (bayt, isaretli mi; None = isaret denetlenmez: C `char`in isareti uygulamaya bagli)
 STRUCT_INT = {"int": (4, True), "uint": (4, False), "lint": (8, True), "ulint": (8, False), "llint": (8, True),
               "ullint": (8, False), "sint": (2, True), "usint": (2, False), "char": (1, None), "schar": (1, True),
               "uchar": (1, False), "size_t": (8, False), "ssize_t": (8, True)}
+# Sayisal temsilli soyut dogrusal tipler: ad -> temsil (absvt@ype FdAt(i) = int, src/win_wl/posix.sats)
+STRUCT_ALIAS = {"FdSlot": "int"}
 STRUCT_FLT = {"float": 4, "double": 8}
 STRUCT_PTR = {"ptr", "Ptr0", "Ptr1", "string", "Stropt0", "Stropt1", "cPtr0"}
 
@@ -561,6 +569,9 @@ def collect_extype_structs(srcs):
 def struct_field_asserts(expr, aty, structs, tag):
     """ATS alan tipi aty icin C ifadesi expr uzerine _Static_assert satirlari; None = siniflandirilamadi."""
     aty = re.sub(r"\s+", "", aty)
+    am = re.match(r"^@\[(\w+)\([^()]*\)\](\[\d+\])$", aty)      # dizi ogesinin indeksi
+    aty = "@[%s]%s" % am.groups() if am else re.sub(r"^(\w+)\([^()]*\)$", r"\1", aty)
+    aty = re.sub(r"^@\[(\w+)\]", lambda m: "@[%s]" % STRUCT_ALIAS.get(m.group(1), m.group(1)), aty)
     t = "__typeof__(%s)" % expr
     notarr = "__builtin_types_compatible_p(%s, __typeof__(&*(%s)))" % (t, expr)
     if aty in STRUCT_INT:

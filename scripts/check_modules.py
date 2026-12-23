@@ -208,7 +208,9 @@ SPLIT_PURE_FACES = {"canvas": PURE_DATA_FACES, "ui": ("src/ui/ui.sats", "src/can
                             "src/canvas/tile_pure.sats", "src/canvas/history_pure.sats", "src/canvas/view_pure.sats",
                             "src/canvas/surface_target.sats", "src/win/image_box.sats",
                             # CPU arka ucunun piksel ve durum tipleri
-                            "src/gfx_cpu/px.sats", "src/gfx_cpu/gfx_state.sats"),
+                            "src/gfx_cpu/px.sats", "src/gfx_cpu/gfx_state.sats",
+                            # surf_*_wl: ekran tamponu yerlerinin saf tipleri
+                            "src/win_wl/wl_pure.sats"),
                     # window/win saf dosyalari: arayuz ve canvas'in kanitsiz yuzleri, girdi durumu yuzu (window/input.sats:
                     # kanitsiz, saf). Ham X yuzleri (x11/event, x11/raw_box, x11/x_io) ve etki yuzleri izinli DEGILDIR.
                     "window": ("src/ui/ui.sats", "src/canvas/canvas.sats", "src/window/input.sats",
@@ -225,6 +227,7 @@ DEF_RE = re.compile(r"^(fn|fun|fnx|implement|and)\s+(?:\{[^}]*\}\s*)*(\w+)")
 
 # --- M005 tablosu (--freeze uretir; yalniz kuculur) ---
 RAW_FACE_IMPORTERS = {
+    "src/win_wl/sock.dats": ("src/sys/fs_io.sats",),
 }
 # --- M005 tablosu sonu ---
 
@@ -274,8 +277,24 @@ def is_private(tgt):
     return tgt.endswith(".hats") and tgt not in PUBLIC_HATS
 
 
+def include_dirs(from_rel):
+    """Derlemenin -IATS yollari: arka uc dizinindeki dosya yalniz kendi birlesiminin dizinlerini gorur (ayni adli
+    win_state.sats / gfx_state.sats / surf_state.sats dosyalari baska birlesimindir)."""
+    m = re.match(r"^src/(?:surf_([a-z]+)_([a-z0-9]+)|win_([a-z0-9]+)|gfx_([a-z]+))/", from_rel)
+    if not m:
+        return INCLUDE_DIRS
+    draw, win = m.group(1) or m.group(4), m.group(2) or m.group(3)
+
+    def seen(d):
+        b = re.match(r"^src/(?:surf_([a-z]+)_([a-z0-9]+)|win_([a-z0-9]+)|gfx_([a-z]+))$", d)
+        if not b:
+            return True
+        return all(x is None or y is None or x == y for x, y in ((b.group(1) or b.group(4), draw), (b.group(2) or b.group(3), win)))
+    return [d for d in INCLUDE_DIRS if seen(d)]
+
+
 def resolve(from_rel, target):
-    cands = [os.path.join(os.path.dirname(from_rel), target)] + [os.path.join(d, target) for d in INCLUDE_DIRS]
+    cands = [os.path.join(os.path.dirname(from_rel), target)] + [os.path.join(d, target) for d in include_dirs(from_rel)]
     for c in cands:
         c = os.path.normpath(c)
         if os.path.isfile(os.path.join(ROOT, c)):

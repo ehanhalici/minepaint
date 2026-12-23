@@ -230,6 +230,22 @@ verify_backend() {
 }
 verify_backend gl "$BUILD_DIR" "$ASAN_DIR" || exit 1
 verify_backend cpu "$BUILD_DIR-cpu" "$ASAN_DIR-cpu" || exit 1
+# Wayland (CPU): ikili, sembol denetimi, ASan ikilisi, sahte bilesimciyle uctan uca, X11 ikilisiyle piksel karsilastirmasi ve weston.
+verify_wayland() {
+  local bin="$1" asan="$2" x11="$3"
+  cmake -S . -B "$bin" -DCMAKE_BUILD_TYPE=Debug -DMINEPAINT_BACKEND=cpu -DMINEPAINT_WINDOW=wayland > /dev/null || return 1
+  cmake --build "$bin" -j"${MP_BUILD_JOBS:-8}" || return 1
+  python3 scripts/check_posix.py --binary "$bin/minepaint" || return 1
+  if readelf -d "$bin/minepaint" | grep -Eq 'NEEDED.*lib(X|GL|OpenGL|EGL|wayland)'; then
+    echo "HATA: Wayland CPU ikilisi X, GL ya da libwayland bagliyor"; return 1
+  fi
+  cmake -S . -B "$asan" -DCMAKE_BUILD_TYPE=Debug -DMINEPAINT_SANITIZERS=ON -DMINEPAINT_BACKEND=cpu -DMINEPAINT_WINDOW=wayland > /dev/null || return 1
+  cmake --build "$asan" -j"${MP_BUILD_JOBS:-8}" || return 1
+  python3 tests/wayland/e2e.py "$bin/minepaint" "$asan/minepaint" || return 1
+  python3 tests/wayland/compare_x11.py "$x11/minepaint" "$bin/minepaint" || return 1
+  bash scripts/weston_smoke.sh "$bin/minepaint" "$asan/minepaint" || return 1
+}
+verify_wayland "$BUILD_DIR-cpu-wl" "$ASAN_DIR-cpu-wl" "$BUILD_DIR-cpu" || exit 1
 # Yeniden uretilebilir derleme (iki temiz Release dizini, strip edilmis ikililer ayni; ardisik derleme).
 bash scripts/repro_check.sh || exit 1
 # musl'e statik tek ikili (CPU arka ucu). Statik X kutuphaneleri ilk seferde kaynaktan derlendigi icin istege bagli.

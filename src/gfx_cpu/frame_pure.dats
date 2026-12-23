@@ -123,11 +123,11 @@ fun copy_row{m,k:nat | m <= IMAGE_N; k <= IMAGE_N}{b,a,n:nat | b + n <= m; a + n
         ()
 
 // Iki goruntunun satirlari ayri ilerler (genislikleri farkli olabilir); dikdortgen ikisinin de icindedir.
-fun carry_rows{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}{v,g,m:nat | m <= IMAGE_N}{x0,x1:nat | x0 <= x1; x1 <= w; x1 <= v}{y1:nat |
+fun carry_rows{l:addr}{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}{v,g,m:nat | m <= IMAGE_N}{x0,x1:nat | x0 <= x1; x1 <= w; x1 <= v}{y1:nat |
     y1 <= h;
     y1 <= g
 }{y:nat | y <= y1} .<y1-y>. (
-    dst: !ImagePx(n),
+    dst: !arrayptr(WinPixel, l, n),
     d: ImageDim(w, h, n),
     src: !ImagePx(m),
     e: ImageDim(v, g, m),

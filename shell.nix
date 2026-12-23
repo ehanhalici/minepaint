@@ -26,6 +26,8 @@ pkgs.mkShell {
     libmypaint
     # tests/wayland: tus haritasi ayristiricisinin karsilastirma referansi (uygulama baglamaz)
     libxkbcommon
+    # scripts/weston_smoke.sh: gercek Wayland bilesimcisi (yalniz test)
+    weston
   ];
 
   shellHook = ''

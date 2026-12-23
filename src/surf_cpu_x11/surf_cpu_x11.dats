@@ -73,6 +73,9 @@ in
     if edges_span(x0, x1, y0, y1) then image_put(xio | d, win, gc, px, dim, x0, y0, x1, y1) else true
 end
 
+// Goruntu XPutImage ile dogrudan gonderilir: pencereye bagli bellek yoktur.
+implement gfx_win_fit(mio, gio, xio, logio | c, s, w, h, g) = gfx_resize(mio, gio | w, h, g)
+
 implement gfx_win_present(gio, xio | c, w, g) = let
     val+ @WIN_X11(d, id, _, _) = c
     val+ @GFX_BOX(r) = g

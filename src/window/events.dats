@@ -271,7 +271,8 @@ fn step_frame{n,nb:int}(
     val () = perform_canvas(mio, gio | r.canvas, r.ca, app_tick_plan(r.model, fp.now), r.gfx)
     // Bellek yalniz buraya kadar istenir: present MEM_IO almaz. Boyut degisince gorunumun ortasi da degisir.
     val () = cv_settle_camera(mio, gio | r.canvas, r.ca, r.gfx)
-    val fate = gfx_resize(mio, gio | fp.win_w, fp.win_h, r.gfx)
+    val fate = gfx_win_fit(mio, gio, cio, logio | r.conn, r.surf, fp.win_w, fp.win_h, r.gfx)
+    val () = win_tick(r.conn, fp.now)
     val () = present(gio, cio | r, fp)
     val () = report_frame_rejects(logio | take_frame_rejects(r, fate), 0)
     val () = report_sleep(logio | sleep_usec(clk | fp.sleep_usec))
@@ -381,7 +382,7 @@ end
 // Ortam kanitlari (LOG/CLOCK/FS) ve canvas arenasi kabuktan (app/ui.dats) devralinir ve geri verilir; arayuz durumu
 // burada birakilir. env_close ve arenanin serbest birakilmasi kabukta (G25: canli blok raporu tum sahipler birakildiktan sonra).
 implement window_create_and_run(logio, clk, fsio, mio | canvas_ptr, ca, u) = let
-    val (pfo | opt) = app_create(logio | 1000, 600, "MinePaint")
+    val (pfo | opt) = app_create(mio, logio, fsio | 1000, 600, "MinePaint")
 in
     case+ opt of
     | ~None_vt() => let

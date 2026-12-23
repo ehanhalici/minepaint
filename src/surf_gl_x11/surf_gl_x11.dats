@@ -81,6 +81,9 @@ in
     glXDestroyContext(d, w)
 end
 
+// Pencere tamponlari GLX'indir: pencereye bagli bellek yoktur.
+implement gfx_win_fit(mio, gio, xio, logio | c, s, w, h, g) = gfx_resize(mio, gio | w, h, g)
+
 implement gfx_win_present(gio, xio | c, w, g) = let
     val+ @WIN_X11(d, id, _, _) = c
     val () = glXSwapBuffers(d, id.win)

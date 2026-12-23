@@ -49,8 +49,8 @@ fun{} row_at{w,h,n:nat | n <= IMAGE_N}{y:nat | y < h}(d: ImageDim(w, h, n), y: i
 fun xpixel_of(r: float, g: float, b: float):<> WinPixel
 fun rect_fill{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), c: Clip, p: WinPixel):<!wrt> void
 // Iki goruntu ayni boyuttadir.
-fun rect_copy{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(
-    dst: !ImagePx(n),
+fun rect_copy{l:addr}{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(
+    dst: !arrayptr(WinPixel, l, n),
     src: !ImagePx(n),
     d: ImageDim(w, h, n),
     c: Clip

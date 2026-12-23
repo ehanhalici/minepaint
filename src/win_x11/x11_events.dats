@@ -258,6 +258,8 @@ in
     nat_try(n)
 end
 
+implement win_tick(c, now) = ()
+
 // XNextEvent 0, XPeekEvent 1 dondurur (libX11 NextEvent.c, PeekEvent.c).
 implement win_next(xio, logio | c, ev) = let
     val+ @WIN_X11(d, _, _, _) = c

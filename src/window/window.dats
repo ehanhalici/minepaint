@@ -8,6 +8,8 @@
 
 staload "sys/capability.sats"
 staload "sys/log_io.sats"
+staload "sys/mem_io.sats"
+staload "sys/fs_io.sats"
 staload "gfx/gfx.sats"
 staload "gfx/gfx_win.sats"
 staload "win/win.sats"
@@ -29,8 +31,8 @@ dataview win_eff(int) =
 assume WIN_IO(k:int) = win_eff(k)
 
 // Claim: CONN_IO kaniti yalniz baglanti gercekten acildiginda uretilir; conn_close kaniti baglantiyla birlikte tuketir.
-fn conn_open(logio: !LOG_IO | ):<!exn,!ref,!wrt> [ok:bool] (option_v(CONN_IO, ok) | option_vt(WinLink, ok)) =
-    case+ win_link_open(logio | ) of
+fn conn_open(logio: !LOG_IO, fsio: !FS_IO | ):<!exn,!ref,!wrt> [ok:bool] (option_v(CONN_IO, ok) | option_vt(WinLink, ok)) =
+    case+ win_link_open(logio, fsio | ) of
     | ~Some_vt(l) => (Some_v(EFF_CONN()) | Some_vt(l))
     | ~None_vt() => (None_v() | None_vt())
 
@@ -65,12 +67,12 @@ in
 end
 
 fn app_with_cfg{w,h:pos}(
-    logio: !LOG_IO | cio: CONN_IO,
+    mio: !MEM_IO, logio: !LOG_IO | cio: CONN_IO,
     l: WinLink,
     cfg: WinCfg,
     w: int(w),
     h: int(h),
-    title: string
+    title: WinTitle
 ):<!exn,!ref,!wrt> AppResult = let
     val o = win_window_open(logio, cio | l, cfg, w, h, title)
     val (pf | r) = gfx_start(logio, cio | l, cfg, o)
@@ -85,14 +87,14 @@ in
         end
     | ~Some_vt(s) => let
             prval Some_v(gio) = pf
-            val c = win_start(logio, cio | l, o.id)
+            val c = win_start(mio, logio, cio | l, o.id)
         in
             (Some_v(@(gio, cio)) | Some_vt(APP_BOX(c, s, o.scale)))
         end
 end
 
-implement app_create(logio | w, h, title) = let
-    val (pf | r) = conn_open(logio | )
+implement app_create(mio, logio, fsio | w, h, title) = let
+    val (pf | r) = conn_open(logio, fsio | )
 in
     case+ r of
     | ~None_vt() => let
@@ -105,7 +107,7 @@ in
         in
             case+ gfx_win_config(logio | l) of
             | ~None_vt() => app_fail(logio | cio, l)
-            | ~Some_vt(cfg) => app_with_cfg(logio | cio, l, cfg, w, h, title)
+            | ~Some_vt(cfg) => app_with_cfg(mio, logio | cio, l, cfg, w, h, title)
         end
 end
 

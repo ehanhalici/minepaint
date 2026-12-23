@@ -236,14 +236,17 @@ NOALLOC_ALLOWED = {
     "src/sys/libc.dats:uint_try": "geri al parcasinin isaret sayfasi (tek cagiran canvas/dab_surface.dats undo_page, iki arka "
                                   "uc); olmazsa halka basa sarar",
     "src/gfx_cpu/cpu_store.dats:surf_fit": "pencere boyutunda goruntu ve dock yedegi; olmazsa eski boyut kalir",
+    "src/win_wl/shm.dats:sized": "pencere boyutunda ekran tamponu (surf_cpu_wl slot_make; acilista bir kez imlec); olmazsa eski "
+                                 "goruntu ekranda kalir",
 }
-NOALLOC_RUNTIME = "calloc"
+# posix_fallocate (Wayland): paylasilan bellegin yerini ayiran cagri; mmap yalniz ayrilmis yeri (ya da dosyayi) esler.
+NOALLOC_RUNTIME = frozenset(["calloc", "posix_fallocate"])
 # Tahsis eden son dugumler (ad regex'i, tam eslesme). Uretilen C'de gercekten gorulen adlar (--tahsis-ozet):
 #   ATS_MALLOC/ATS_CALLOC/ATS_REALLOC makrolari -DATS_MEMALLOC_LIBC ile atsruntime_{malloc,calloc,realloc}_libc_exn
 #   (pats_ccomp_memalloc_libc.h; govdeleri atsruntime_*_libc -> malloc/calloc/realloc), prelude CATS sarmalayicilari
 #   (atspre_array_ptr_alloc, atspre_arrayptr_make_*, atspre_malloc_gc ...) ve libc.
 ALLOC_SINKS = re.compile(
-    r"(?:malloc|calloc|realloc|reallocarray|strdup|strndup|asprintf|vasprintf|posix_memalign|aligned_alloc|memalign|"
+    r"(?:posix_fallocate|malloc|calloc|realloc|reallocarray|strdup|strndup|asprintf|vasprintf|posix_memalign|aligned_alloc|memalign|"
     r"valloc|pvalloc|__builtin_malloc|__builtin_calloc|__builtin_realloc|__builtin_strdup|"
     r"ATS_MALLOC|ATS_CALLOC|ATS_REALLOC|"
     r"atsruntime_(?:malloc|calloc|realloc)_\w+|"
@@ -287,6 +290,15 @@ ALLOC_SITES = {
     "src/win_x11/x11_window.dats:win_start": "WIN_X11 (WinConn) kutusu; app_with_cfg, bir kez",
     "src/gfx_gl/gl_store.dats:gfx_new": "Gfx kutusu ve tile basina GL adi dizileri; run_app, dongu oncesi bir kez",
     "src/win_x11/visual_box.dats:vis_opt": "Some_vt(Vis) kutusu; gfx_win_config (app_create), bir kez",
+    "src/win_wl/shm.dats:sized": "ekran tamponunun yeri; kare basinda, boyut degisince (ve acilista imlec)",
+    "src/win_wl/wl_pure.dats:arr_new": "WlRec dizileri (nesne tablosu, olay kuyrugu, okuma ve yazma tamponu); win_link_open, bir kez",
+    "src/win_wl/sock.dats:wl_fdq_new": "tanitici kuyrugu dizisi; win_link_open, bir kez",
+    "src/win_wl/sock.dats:wl_sock_open": "Some_vt(FdAt) kutusu; win_link_open, bir kez",
+    "src/win_wl/wl_link.dats:win_link_open": "Some_vt(WL_LINK) kutulari; conn_open, bir kez",
+    "src/surf_cpu_wl/surf_cpu_wl.dats:gfx_win_config": "Some_vt(WinCfg) kutusu; app_create, bir kez",
+    "src/surf_cpu_wl/surf_cpu_wl.dats:gfx_win_open": "Some_vt(GfxWin) kutusu; gfx_start, bir kez",
+    "src/surf_cpu_wl/surf_cpu_wl.dats:slots_new": "ekran tamponu yerlerinin dizisi; yalniz gfx_win_open",
+    "src/surf_cpu_wl/surf_cpu_wl.dats:slots_fill": "yer kutulari (SLOT); yalniz slots_new",
     "src/surf_gl_x11/surf_gl_x11.dats:gfx_win_config": "Some_vt(Vis) kutusu; app_create, bir kez",
     "src/surf_gl_x11/surf_gl_x11.dats:context_activate": "Some_vt(GfxWin) kutusu; yalniz gfx_win_open",
     "src/gfx_cpu/cpu_store.dats:gfx_new": "Gfx kutusu ve muhasebe dizileri; run_app, dongu oncesi bir kez",
@@ -766,9 +778,8 @@ def relsrc(rel):
 def short_name(cname):
     """Rapor icin kisa ad: `_057_home_..._056_dats__app_step` -> app_step; ATSLIB_056_prelude__x__3__1 -> prelude:x."""
     m = re.search(r"_056_dats__(\w+)$", cname)
-    if m:
-        return m.group(1)
-    return ats_name(cname)
+    # Birim ici sablonun ornegi (fn{a} arr_new -> arr_new_42__42_): sayilar patsopt damgasidir, ada ait degildir.
+    return re.sub(r"_\d+__\d+_$", "", m.group(1) if m else ats_name(cname))
 
 
 def root_matches(cname, fn):
@@ -825,7 +836,7 @@ def check_noalloc(results, extras, roots, allowed=()):
                 continue
             uname = "%s:%s" % (u[0] if u[0] is not None else owner.get(u[1], "?"), short_name(u[1]))
             for v in sorted(succ.get(u, ()), key=lambda x: (str(x[0]), x[1])):
-                if v[1] == NOALLOC_RUNTIME and uname in allowed:
+                if v[1] in NOALLOC_RUNTIME and uname in allowed:
                     used.add(uname)
                     continue
                 if v not in parent:
@@ -1240,8 +1251,8 @@ def selftest(jobs):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import check_rules as cr
     good = [(owner, "x_057_sats__" + name) for name, owner in cr.ASSUME_OWNERS.items()]
-    g0 = check_assumes(good)
-    g1 = check_assumes(good + [("src/ui/layout.dats", "x_057_sats__NzF")])
+    g0 = check_assumes(good, True)
+    g1 = check_assumes(good + [("src/ui/layout.dats", "x_057_sats__NzF")], True)
     st = "ok" if (g0, g1) == (0, 1) else "HATA"
     if st != "ok":
         ok = False
@@ -1361,8 +1372,9 @@ def uop_hits(intops):
     return out
 
 
-def check_assumes(found):
-    """T005: found = [(birim, ATSassume simgesi)]. Ihlal sayisini dondurur (satirlari yazar)."""
+def check_assumes(found, owners_all=False):
+    """T005: found = [(birim, ATSassume simgesi)]. Beklenen kume bu birlesimde derlenen sahiplerdir (owners_all: hepsi).
+    Ihlal sayisini dondurur (satirlari yazar)."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import check_rules as cr
     n = 0
@@ -1375,10 +1387,10 @@ def check_assumes(found):
         if len(rels) != 1 or owner not in rels:
             n += 1
             print("T005 %s: ATSassume %s birimlerde %s (beklenen tek sahip %s)" % (name, sym[-60:], sorted(rels), owner))
-    if len(by_sym) != len(cr.ASSUME_OWNERS):
+    want = [o for o in cr.ASSUME_OWNERS.values() if owners_all or in_build(o, backend(), window())]
+    if len(by_sym) != len(want):
         n += 1
-        print("T005 ATSassume simge sayisi %d, ASSUME_OWNERS %d (uretilen C'de eksik/fazla assume)" % (
-            len(by_sym), len(cr.ASSUME_OWNERS)))
+        print("T005 ATSassume simge sayisi %d, ASSUME_OWNERS %d (uretilen C'de eksik/fazla assume)" % (len(by_sym), len(want)))
     scan = [os.path.join(ROOT, "CMakeLists.txt")]
     for d in ("cmake", "scripts", "src", "tests"):
         for dp, _, fs in os.walk(os.path.join(ROOT, d)):

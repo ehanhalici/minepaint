@@ -1,0 +1,12 @@
+# cmake/c_sysflags_wl.txt: Wayland pencere arka ucunun (src/win_wl, MINEPAINT_WINDOW=wayland) ek bayraklari; bicim
+# c_sysflags.txt ile ayni. Yalniz POSIX basliklari: libwayland ve X basligi YOKTUR.
+-include
+sys/socket.h
+-include
+sys/un.h
+-include
+sys/mman.h
+-include
+poll.h
+-include
+fcntl.h

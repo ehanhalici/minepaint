@@ -40,6 +40,28 @@ ui_scale/xft_dpi_missing                     scripts/fault_tests.sh#x_case r1 " 
 ui_scale/xft_dpi_out_of_range                scripts/fault_tests.sh#x_case r3 " ; scripts/fault_tests.sh#x_case r4 "
 xlib_copy/unexpected_return                  ulasilamaz: clang memcpy'yi yerlesik isler ve donus degerini hedef sayar (uretilen ikilide memcpy@plt donusu atilir, karsilastirma hep esit); CopyOdd yolu yalniz xi2 kosumunda -Dmemcpy ile sinanir (xi2_scan/xi2_raw_event), window.dats kopyasi orada baglanmaz
 #
+# --- Wayland baglantisi (src/win_wl, src/surf_cpu_wl; tests/wayland/e2e.py: gercek ikili + sahte bilesimci) ---
+wl_connect/no_socket_path                    tests/wayland/e2e.py#def no_socket(ctx)
+wl_connect/connect_failed                    tests/wayland/e2e.py#def no_socket(ctx)
+wl_connect/socket_failed                     tests/wayland/e2e.py#def no_socket(ctx)
+wl_connect/no_globals                        tests/wayland/e2e.py#def silent_registry(ctx)
+wl_connect/no_configure                      tests/wayland/e2e.py#def silent_configure(ctx)
+wl_globals/required_interface_missing        tests/wayland/e2e.py#def required_globals(ctx)
+wl_globals/output_buffer_full                ulasilamaz: acilis istekleri bos 8192 baytlik yazma tamponuna yazilir ve en cok 1100 bayttir (wl_pure.sats OUT_CAP); dal tipin istedigi sinir denetimidir
+wl_globals/registry_not_sent                 ulasilamaz: yeni baglantida yazma tamponu ve nesne tablosu bostur (wl_rec_new); dal tipin istedigi sinir denetimidir
+wl_protocol/connection_closed                tests/wayland/e2e.py#def connection_closed(ctx)
+wl_protocol/send_failed                      tests/wayland/e2e.py#def send_failed(ctx)
+wl_protocol/malformed_message                tests/wayland/e2e.py#def malformed(ctx)
+wl_protocol/compositor_error                 tests/wayland/e2e.py#def compositor_error(ctx)
+wl_protocol/missing_descriptor               tests/wayland/e2e.py#def missing_descriptor(ctx)
+wl_keymap/unknown_format                     tests/wayland/e2e.py#def keymap_faults(ctx)
+wl_keymap/map_failed                         tests/wayland/e2e.py#def keymap_faults(ctx)
+wl_keymap/no_escape_or_space                 tests/wayland/e2e.py#def keymap_faults(ctx)
+wl_scale/out_of_range                        tests/wayland/e2e.py#def scale_rejected(ctx)
+wl_decoration/client_side_only               tests/wayland/e2e.py#def client_side_decoration(ctx)
+wl_buffer/shared_memory                      tests/wayland/e2e.py#def no_shared_memory(ctx)
+wl_buffer/cursor_image                       tests/wayland/e2e.py#def no_cursor_memory(ctx)
+#
 # --- Olay dongusu (window/events.dats) ---
 x_next_event/unexpected_return               scripts/fault_tests.sh#x_case x10 "
 x_peek_event/unexpected_return               scripts/fault_tests.sh#x_case x11 "

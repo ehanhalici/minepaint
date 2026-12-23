@@ -181,7 +181,7 @@ in
     None_vt()
 end
 
-implement win_link_open(logio | ) = let
+implement win_link_open(logio, fsio | ) = let
     val d = XOpenDisplay(the_null_ptr)
 in
     if display_isnot_null(d) then
@@ -248,7 +248,7 @@ in
     @{ok = true, id = @{win = win, wm_delete = wm}, scale = sr}
 end
 
-implement win_start(logio, xio | d, id) = let
+implement win_start(mio, logio, xio | d, id) = let
     val cursor = init_cursor(logio, xio | d, id.win)
     val xs = xi2_state_new()
     val () = xi2_report(logio | xi2_init(xio, logio | d, xs))

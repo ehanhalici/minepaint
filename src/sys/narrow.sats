@@ -30,6 +30,7 @@ stadef CARD32_MAX = 4294967295
 // (unsigned) -> (int).
 fun{} ulint2int_exact{k:nat | k <= NARROW_INT_MAX}(u: ulint(k)):<> [n:int] int(n)
 fun{} uint2int_exact{k:nat | k <= NARROW_INT_MAX}(u: uint(k)):<> int(k)
+fun{} ssize2int_exact{k:int | ~1 <= k; k <= NARROW_INT_MAX}(z: ssize_t(k)):<> int(k)
 fun{} size2int_exact{k:nat | k <= NARROW_INT_MAX}(z: size_t(k)):<> int(k)
 // CARD32 -> double (k <= 2^32 - 1 < 2^53: kesin); C zinciri (unsigned) -> (long) -> double.
 fun{} card32_to_double{k:nat | k <= CARD32_MAX}(u: ulint(k)):<> double

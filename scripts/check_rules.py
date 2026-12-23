@@ -406,7 +406,7 @@ def check_tokens(s):
             report("R6", path, n, "case- yasak", raw)
 
 
-TEXT_C_ALLOWED = ("sscanf", "fopen", "fputs", "rename", "mkdir", "unlink")
+TEXT_C_ALLOWED = ("sscanf", "fopen", "fputs", "rename", "mkdir", "unlink", "shm_open", "shm_unlink")
 # R19 (bildirim duzeyinde, cok satirli): bir C baglamasi (mac#/ext#, ATS'te gerceklenmeyen) muhurlu metni (Text(n) /
 # TextAt(l, n) / text_v) yalniz odunc alabilir ve yalniz TEXT_C_ALLOWED'daki salt okurlar alir; hicbir C baglamasi
 # Text uretemez (`>> Text`/`>> TextAt` ya da donus tipi Text): muhur yalniz ATS'tedir (sys/libc.dats text_seal).
@@ -1108,6 +1108,7 @@ EXT_BOUNDARY = (
     "src/sys/libc.dats",          # $extype_struct mp_timespec (clock_gettime, nanosleep), $extval CLOCK_MONOTONIC
     "src/win_x11/x11_window.dats",     # XC_crosshair, CW* maske sabitleri
     "src/win_x11/x11_events.dats",     # X11 olay turu / tus sabitleri
+    "src/win_wl/posix.sats",          # $extype_struct sockaddr_un, pollfd, iovec, msghdr, cmsghdr (B008); soket ve mmap sabitleri
     "src/win_x11/event.sats",         # $extype_struct XEvent, XSetWindowAttributes, XSizeHints (alanlar B008 ile denetlenir)
 )
 
@@ -1319,6 +1320,7 @@ BIND_BOUNDARY = (
     "src/surf_gl_x11/glx.sats",      # glX*
     "src/gfx_cpu/mem.sats",     # calloc (tile / goruntu / geri al dizileri; sifir bayt = saydam / siyah piksel)
     "src/win_x11/x_io.sats",        # X11 sunucu cagrilari (X_IO)
+    "src/win_wl/posix.sats",        # POSIX soket, poll, paylasilan bellek (CONN_IO); Wayland arka ucunun tek C yuzu
     "src/win_x11/xi2.dats",         # strncpy (atom adi -> muhursuz Text)
     "src/win_x11/xlib_copy.dats",   # TEK memcpy okuma baglamasi (G31); strncpy (Xlib'in NUL'lu dizgesi -> muhursuz Text)
 )
