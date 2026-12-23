@@ -1,16 +1,18 @@
 # musl ile statik tek ikili (MINEPAINT_MUSL=ON, yalniz CPU arka ucu): nix-shell musl.nix --run 'bash compile.sh -r musl'
 # (compile.sh bu kabugu kendisi acar). Statik X kutuphaneleri nix onbelleginde yoktur, ilk seferde kaynaktan derlenir.
+# --argstr window wayland: sysroot'ta yalniz musl vardir; hicbir X basligi ya da arsivi bulunmaz (musl-static.cmake denetler).
 #
 # Derleyici sarmalanmamis clang'dir: nixpkgs sarmalayicisi glibc basliklarini ve kutuphane yollarini kendisi ekler. Basliklar ve
 # kutuphaneler yalniz MINEPAINT_SYSROOT'tan gelir (cmake/musl-static.cmake -nostdlibinc / -nostdlib): glibc karisamaz.
-{ pkgs ? import <nixpkgs> {} }:
+{ pkgs ? import <nixpkgs> {}, window ? "x11" }:
+assert window == "x11" || window == "wayland";
 let
   static = pkgs.pkgsStatic;   # x86_64-unknown-linux-musl, yalniz .a
   clang = pkgs.llvmPackages.clang-unwrapped;
-  xlibs = with static; [ libx11 libxext libxfixes libxi libxcb libxau libxdmcp ];
+  xlibs = pkgs.lib.optionals (window == "x11") (with static; [ xorgproto libx11 libxext libxfixes libxi libxcb libxau libxdmcp ]);
   sysroot = pkgs.symlinkJoin {
-    name = "minepaint-musl-sysroot";
-    paths = pkgs.lib.concatMap (p: [ (pkgs.lib.getDev p) (pkgs.lib.getLib p) ]) ([ static.musl static.xorgproto ] ++ xlibs);
+    name = "minepaint-musl-sysroot-${window}";
+    paths = pkgs.lib.concatMap (p: [ (pkgs.lib.getDev p) (pkgs.lib.getLib p) ]) ([ static.musl ] ++ xlibs);
   };
 in
 pkgs.mkShellNoCC {

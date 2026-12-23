@@ -250,7 +250,8 @@ verify_wayland "$BUILD_DIR-cpu-wl" "$ASAN_DIR-cpu-wl" "$BUILD_DIR-cpu" || exit 1
 bash scripts/repro_check.sh || exit 1
 # musl'e statik tek ikili (CPU arka ucu). Statik X kutuphaneleri ilk seferde kaynaktan derlendigi icin istege bagli.
 if [ "${VERIFY_MUSL:-0}" = "1" ]; then
-  bash scripts/musl_check.sh || exit 1
+  bash scripts/musl_check.sh build-verify-musl x11 || exit 1
+  bash scripts/musl_check.sh build-verify-musl-wl wayland || exit 1
 else
   echo "ATLANDI musl statik ikili (scripts/musl_check.sh): VERIFY_MUSL=1 degil"
 fi

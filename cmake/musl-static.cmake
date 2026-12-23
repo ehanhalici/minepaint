@@ -23,5 +23,7 @@ set(MINEPAINT_STATIC_LIBS "")
 if(MINEPAINT_WIN STREQUAL "x11")
   list(APPEND MINEPAINT_STATIC_LIBS "${_l}/libXi.a" "${_l}/libXext.a" "${_l}/libXfixes.a" "${_l}/libX11.a" "${_l}/libxcb.a" "${_l}/libXau.a"
        "${_l}/libXdmcp.a")
+elseif(EXISTS "${MINEPAINT_SYSROOT}/include/X11" OR EXISTS "${_l}/libX11.a")
+  message(FATAL_ERROR "MINEPAINT_WINDOW=${MINEPAINT_WINDOW}: sysroot'ta X kütüphanesi var; nix-shell musl.nix --argstr window ${MINEPAINT_WINDOW}")
 endif()
 list(APPEND MINEPAINT_STATIC_LIBS "${_l}/libc.a" "${MINEPAINT_LIBGCC}" "${_l}/crtn.o")

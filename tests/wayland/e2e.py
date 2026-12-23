@@ -936,8 +936,9 @@ def no_socket(ctx):
     r.wait(rc=1, saved=False, lines=[no_open("wl_connect", "no_socket_path")])
     r = Run(ctx, listen=False)
     r.wait(rc=1, saved=False, lines=[no_open("wl_connect", "connect_failed")])
-    r = Run(ctx, plain=True, listen=False, preload=ctx["shim"])
-    r.wait(rc=1, saved=False, lines=[no_open("wl_connect", "socket_failed")])
+    if ctx["shim"]:
+        r = Run(ctx, plain=True, listen=False, preload=ctx["shim"])
+        r.wait(rc=1, saved=False, lines=[no_open("wl_connect", "socket_failed")])
 
 
 @scenario
@@ -1049,6 +1050,13 @@ def run_one(args):
     return f.__name__, res, time.monotonic() - t
 
 
+def has_interp(path):
+    """ELF64 program basliklarinda PT_INTERP (3) var mi."""
+    b = open(path, "rb").read(65536)
+    off, size, n = struct.unpack_from("<Q", b, 32)[0], *struct.unpack_from("<HH", b, 54)
+    return any(struct.unpack_from("<I", b, off + k * size)[0] == 3 for k in range(n))
+
+
 def main(argv):
     only, jobs, pos = None, min(8, os.cpu_count() or 1), []
     it = iter(argv)
@@ -1063,9 +1071,13 @@ def main(argv):
         sys.exit("kullanim: tests/wayland/e2e.py <ikili> [<asan-ikili>] [--only regex] [--jobs N]")
     work = tempfile.mkdtemp(prefix="mp-wl.")
     try:
-        shim = os.path.join(work, "shim.so")
-        subprocess.run([os.environ.get("CC", "clang"), "-shared", "-fPIC", "-o", shim, os.path.join(ROOT, "tests/wayland/fault_shim.c")],
-                       check=True)
+        # Statik ikilinin yorumlayicisi yoktur: LD_PRELOAD ona islemez.
+        shim = os.path.join(work, "shim.so") if has_interp(pos[0]) else None
+        if shim:
+            subprocess.run([os.environ.get("CC", "clang"), "-shared", "-fPIC", "-o", shim, os.path.join(ROOT, "tests/wayland/fault_shim.c")],
+                           check=True)
+        else:
+            print("ATLANDI no_socket icinde socket_failed: ikili statik, LD_PRELOAD calismaz")
         ctx = {"bin": pos[0], "asan": pos[-1], "work": work, "shim": shim}
         ks = [k for k, f in enumerate(SCENARIOS) if only is None or only.search(f.__name__)]
         fail = 0

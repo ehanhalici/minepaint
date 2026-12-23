@@ -53,7 +53,7 @@ OPTS+=("-DMINEPAINT_MARCH=$MARCH")
 bash "$ROOT/scripts/verify.sh" --no-build
 BUILD=(cmake -S "$ROOT" -B "$ROOT/$DIR" -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${OPTS[@]}")
 if [ "${TARGET:-gl}" = musl ]; then
-  nix-shell --pure "$ROOT/musl.nix" --run "$(printf '%q ' "${BUILD[@]}") && cmake --build $(printf '%q' "$ROOT/$DIR")"
+  nix-shell --pure "$ROOT/musl.nix" --argstr window "${WINDOW:-x11}" --run "$(printf '%q ' "${BUILD[@]}") && cmake --build $(printf '%q' "$ROOT/$DIR")"
 else
   "${BUILD[@]}"
   cmake --build "$ROOT/$DIR"

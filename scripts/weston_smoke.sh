@@ -96,7 +96,8 @@ run h "$WORK/h2" input_undo "$BIN"
 if clean h && [ -s "$WORK/A.xwd" ] && ! cmp -s "$WORK/A.xwd" "$WORK/B.xwd" && cmp -s "$WORK/A.xwd" "$WORK/C.xwd" && cmp -s "$WORK/B.xwd" "$WORK/D.xwd"
 then ok "(h) geri al ve yinele: ekran bayt bayt ayni"; else bad "(h) geri al ve yinele"; why h; fi
 run e "$WORK/h3" input_basic "$ASAN_BIN" "${MP_ASAN_ENV_APP[@]}"
-if clean e; then ok "(e) sanitizer ikilisi: rc=0, bos stderr"; else bad "(e) sanitizer ikilisi"; why e; fi
+what="sanitizer ikilisi: rc=0, bos stderr"; [ "$ASAN_BIN" != "$BIN" ] || what="ayni ikiliyle yineleme: rc=0, bos stderr (ASan ikilisi verilmedi: sanitizer iddiasi atlandi)"
+if clean e; then ok "(e) $what"; else bad "(e) $what"; why e; fi
 if ! grep -q 'wl_display[@#][0-9]*\.error' "$WORK/weston.log" && grep -q 'xdg_toplevel' "$WORK/weston.log"; then ok "(p) weston protokol hatasi bildirmedi"
 else bad "(p) weston protokol hatasi"; grep 'wl_display[@#][0-9]*\.error' "$WORK/weston.log" | head -n 3; fi
 echo "weston_smoke: total=$total fail=$fail"
