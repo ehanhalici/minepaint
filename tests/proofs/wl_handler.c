@@ -1,9 +1,9 @@
 /* tests/proofs/wl_handler.c: Wayland olay isleyicileri (win_wl/handler_pure.dats wl_dispatch, wl_zombie), patsopt'un URETTIGI C
    uzerinde. Durum, mesaj sozcukleri, islem numarasi ve boy KEYFIDIR; varsayim yalniz tip araliklaridir. IFACE: hedef nesnenin
-   arayuzu (proto_pure.sats K_ - 1); 26 kosu birlikte butun arayuzleri kapsar. */
+   arayuzu (proto_pure.sats K_ - 1); 29 kosu birlikte butun arayuzleri kapsar. */
 #include "proof.h"
 /* Kurucu sinamasi (p == (void *)tag) tamsayi esitligiyle yazilir: anlam aynidir (LP64), ama CBMC sabit IFACE icin otekilerin
-   dallarini acmadan budar; yoksa 26 kosunun her biri butun isleyicileri yeniden cozerdi. */
+   dallarini acmadan budar; yoksa 29 kosunun her biri butun isleyicileri yeniden cozerdi. */
 #include "pats_ccomp_instrset.h"
 #undef ATSCKpat_con0
 #define ATSCKpat_con0(pmv, tag) ((size_t)(pmv) == (size_t)(tag))
@@ -45,7 +45,7 @@ R_win_wl_handler_pure__name__ch wl_key_hit(atsrefarg0_type(atstkind_type(atstype
 }
 /* open_pure.dats glob_name: ad karsilastirmasi wl_bytes_are modelindedir. */
 atstkind_type(atstype_ptrk) wl_glob_name(atstkind_t0ype(atstype_int) i) {
-  MP_CHECK(i >= 0 && i < 9, "glob_name on kosulu");
+  MP_CHECK(i >= 0 && i < 10, "glob_name on kosulu");
   return (void *)"g";
 }
 /* present_pure.dats set_cursor (wl.set_cursor): ya hicbir sey ya 24 bayt. */
@@ -53,6 +53,13 @@ atstkind_t0ype(atstype_int) wl_set_cursor(atsrefarg1_type(Rec) r, atstkind_t0ype
   MP_CHECK(m == out_n && m + 24 <= OUT_CAP, "set_cursor on kosulu");
   if (nondet_bool()) out_n = m + 24;
   return out_n;
+}
+
+/* gpu_pure.dats gpu_mark (wl.gpu_mark): yalniz duzen tablosunu yazar. */
+static int marks, mark_at, mark_len;
+atsvoid_t0ype wl_gpu_mark(atsrefarg0_type(atstkind_type(atstype_ptrk)) b, atstkind_t0ype(atstype_int) at, atstkind_t0ype(atstype_int) len, atsrefarg0_type(atstkind_type(atstype_ptrk)) t, atstkind_t0ype(atstype_int) c) {
+  MP_CHECK(b == (void *)inb && t == (void *)mods && at >= msg_s && len >= 0 && at + len <= msg_s + msg_z && c >= 0 && c <= MOD_N, "gpu_mark: satir numaralari islenen mesajin icinde");
+  marks++, mark_at = at, mark_len = len;
 }
 
 void p_wl_dispatch(void) {
@@ -71,7 +78,8 @@ void p_wl_dispatch(void) {
   MP_CHECK(n2 == n + log_c && n2 >= n && n2 <= n + EV_ROOM, "olay sayisi = yazilan olaylar");
   MP_CHECK(m2 == out_n && m2 >= m && m2 <= m + OUT_STEP, "doluluk = yazilan son bayt: arada bosluk yok");
   MP_CHECK(act == WaNone || (act == WaKeymap && IFACE == K_keyboard && opc == 0) || (act == WaBareWindow && IFACE == K_deco)
-           || (act == WaError && IFACE == K_display && opc == 0) || act == WaBad, "kabuga birakilan is yalniz kendi olayindan");
+           || (act == WaError && IFACE == K_display && opc == 0) || (act == WaFormatTable && IFACE == K_feedback && opc == 1)
+           || (act == WaNoImport && IFACE == K_params && opc == 1) || act == WaBad, "kabuga birakilan is yalniz kendi olayindan");
   if (act == WaBad) MP_CHECK(n2 == n && m2 == m, "bicimsiz mesaj olay ve istek uretmez");
   MP_CHECK(r.atslab__q4 == o.atslab__q4 && r.atslab__lost == o.atslab__lost && r.atslab__olen == o.atslab__olen
            && r.atslab__rx.atslab__0 == o.atslab__rx.atslab__0 && r.atslab__rx.atslab__1 == o.atslab__rx.atslab__1
@@ -139,15 +147,34 @@ void p_wl_dispatch(void) {
     MP_CHECK(PENDING(r.atslab__pen) == 0 && !r.atslab__pen.atslab__moved, "kare birikenleri bitirir");
   }
 #endif
+#define GPU(f) (r.atslab__gpu.atslab__##f == o.atslab__gpu.atslab__##f)
+#if IFACE == 28 /* zwp_linux_dmabuf_feedback_v1 */
+  if (opc == 0) {
+    unsigned fb = o.atslab__ids.atslab__feedback.atslab__id;
+    MP_CHECK(r.atslab__gpu.atslab__done && r.atslab__ids.atslab__feedback.atslab__id == 0, "done: geri bildirim tamam, nesne birakildi");
+    MP_CHECK(fb == 0 ? m2 == m : m2 == m + 8 && OW[0] == fb && OW[1] == (8u << 16), "done: tek istek nesnenin kendi destroy'u");
+  } else {
+    MP_CHECK(m2 == m && GPU(done), "tamamlanmadan istek yok");
+  }
+  if (opc == 1) MP_CHECK(act == (z >= 12 ? WaFormatTable : WaBad) && (z < 12 || (r.atslab__gpu.atslab__tsize == W[2] && r.atslab__gpu.atslab__n == 0)), "yeni tablo: boyu mesajdan, eski satirlar gecersiz");
+  else MP_CHECK(GPU(tsize) && GPU(n), "tablo yalniz format_table ile degisir");
+  if (opc == 2 && z >= 20 && W[2] == 8) MP_CHECK(r.atslab__gpu.atslab__known && r.atslab__gpu.atslab__dlo == W[3] && r.atslab__gpu.atslab__dhi == W[4], "ana aygit: 8 baytlik dev_t");
+  else MP_CHECK(GPU(known) && GPU(dlo) && GPU(dhi), "aygit yalniz gecerli main_device ile degisir");
+  if (opc == 5 && act != WaBad) MP_CHECK(marks == 1 && mark_at == s + 12 && (unsigned)mark_len == W[2], "kademenin butun satir numaralari islenir");
+  else MP_CHECK(marks == 0, "duzenler yalniz tranche_formats ile kabul edilir");
+#else
+  MP_CHECK(marks == 0 && GPU(done) && GPU(tsize) && GPU(n) && GPU(known) && GPU(dlo) && GPU(dhi), "ekran karti bilgisi yalniz geri bildirimden");
+#endif
   MP_END();
 }
 
-/* Yok edilmis nesne: olay ve istek uretmez; yalniz klavye haritasinin dosya taniticisi kapatilir. */
+/* Yok edilmis nesne: olay ve istek uretmez; yalniz tasinan dosya taniticisi kapatilir ve alinamayan ekran karti tamponu bildirilir. */
 void p_wl_zombie(void) {
   int f = nondet_int(), opc = nondet_int(), n = nondet_int(), m = nondet_int();
-  MP_ASSUME_TYPE(0 <= f && f < 26 && 0 <= opc && opc <= 65535);
+  MP_ASSUME_TYPE(0 <= f && f < 29 && 0 <= opc && opc <= 65535);
   __typeof__(wl_zombie(TAG(f), opc, n, m)) a = wl_zombie(TAG(f), opc, n, m);
   MP_CHECK(a.atslab__n == n && a.atslab__m == m, "olay ve istek yok");
-  MP_CHECK((int)(size_t)a.atslab__act == (f == K_keyboard && opc == 0 ? WaDropFd : WaNone), "haritanin taniticisi kapatilir");
+  MP_CHECK((int)(size_t)a.atslab__act == ((f == K_keyboard && opc == 0) || (f == K_feedback && opc == 1) ? WaDropFd : f == K_params && opc == 1 ? WaNoImport : WaNone),
+           "harita ve tablo taniticisi kapatilir, alinamayan tampon bildirilir");
   MP_END();
 }

@@ -24,6 +24,7 @@ void p_wl_budget(void) {
 void p_wl_link_nums(void) {
   unsigned w = nondet_uint();
   MP_CHECK(wl_keymap_len(w) == (w <= 1048576u ? (int)w : 0), "harita boyu: butun 2^32 deger");
+  MP_CHECK(wl_table_len(w) == (w <= 65536u ? (int)w : 65536), "bicim tablosundan okunan boy: butun 2^32 deger");
   int n = nondet_int(), e = wl_extent_of(n);
   MP_CHECK(0 <= e && e <= 65535 && (n < 0 || n > 65535 || e == n), "pencere boyu aralikta; gecerli deger aynen");
   int p = nondet_int(), k = nondet_int(), j = nondet_int();

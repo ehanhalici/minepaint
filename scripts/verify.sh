@@ -246,6 +246,27 @@ verify_wayland() {
   bash scripts/weston_smoke.sh "$bin/minepaint" "$asan/minepaint" || return 1
 }
 verify_wayland "$BUILD_DIR-cpu-wl" "$ASAN_DIR-cpu-wl" "$BUILD_DIR-cpu" || exit 1
+# Wayland (GL): ikili X'siz (libOpenGL, libEGL, libgbm); acilabilen her ekran karti dugumunde sahte bilesimci ve ekransiz weston.
+verify_wayland_gl() {
+  local bin="$1" asan="$2" node seen=0
+  cmake -S . -B "$bin" -DCMAKE_BUILD_TYPE=Debug -DMINEPAINT_BACKEND=gl -DMINEPAINT_WINDOW=wayland > /dev/null || return 1
+  cmake --build "$bin" -j"${MP_BUILD_JOBS:-8}" || return 1
+  python3 scripts/check_posix.py --binary "$bin/minepaint" || return 1
+  if readelf -d "$bin/minepaint" | grep -Eq 'NEEDED.*lib(X|GL\.|GLX|wayland)'; then
+    echo "HATA: Wayland GL ikilisi X, GLX ya da libwayland bagliyor"; return 1
+  fi
+  cmake -S . -B "$asan" -DCMAKE_BUILD_TYPE=Debug -DMINEPAINT_SANITIZERS=ON -DMINEPAINT_BACKEND=gl -DMINEPAINT_WINDOW=wayland > /dev/null || return 1
+  cmake --build "$asan" -j"${MP_BUILD_JOBS:-8}" || return 1
+  for node in /dev/dri/renderD*; do
+    [ -r "$node" ] && [ -w "$node" ] || continue
+    seen=1
+    echo "wayland gl: $node"
+    python3 tests/wayland/e2e.py "$bin/minepaint" "$asan/minepaint" --gpu "$node" || return 1
+  done
+  [ "$seen" = 1 ] || { echo "ATLANDI Wayland GL kosulari: acilabilen /dev/dri/renderD* yok"; return 0; }
+  python3 tests/wayland/weston_gpu.py "$bin/minepaint" || return 1
+}
+verify_wayland_gl "$BUILD_DIR-gl-wl" "$ASAN_DIR-gl-wl" || exit 1
 # Yeniden uretilebilir derleme (iki temiz Release dizini, strip edilmis ikililer ayni; ardisik derleme).
 bash scripts/repro_check.sh || exit 1
 # musl'e statik tek ikili (CPU arka ucu). Statik X kutuphaneleri ilk seferde kaynaktan derlendigi icin istege bagli.

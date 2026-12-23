@@ -12,6 +12,7 @@ staload "win_wl/sock.sats"
 staload "win_wl/sock_pure.sats"
 staload "win_wl/wire_pure.sats"
 staload "win_wl/keymap_pure.sats"
+staload "win_wl/gpu_pure.sats"
 staload "win_wl/wl_pure.sats"
 staload "win_wl/link_pure.sats"
 staload "win_wl/pump.sats"
@@ -58,19 +59,58 @@ in
     end
 end
 
-fn take_keymap(logio: !LOG_IO, cio: !WIN_IO(0) | q: !FdQ, r: &WlRec):<!exn,!ref,!wrt> void = let
-    val f = fdq_take(q)
+fn keymap_file{i:nat}(logio: !LOG_IO, cio: !WIN_IO(0) | r: &WlRec, f: !FdAt(i)):<!exn,!ref,!wrt> void = let
     val n = keymap_len(r.kb.map_size)
+in
+    if some_bytes(n) then
+        keymap_load(logio, cio | r, f, n)
+    else
+        keymap_fallback(
+            logio | r,
+            "{\"level\":\"warn\",\"event\":\"wl_keymap\",\"status\":\"rejected\",\"reason\":\"unknown_format\",\"fallback\":\"us_layout\"}"
+        )
+end
+
+// --- Ekran karti bicim tablosu ---
+// GUVENILEN (zwp_linux_dmabuf_feedback_v1.format_table): tanitici en az gpu.tsize baytlik bir dosyadir. Tablo okunamazsa hicbir bicim
+// kabul edilmemis sayilir ve yuzey acilisi kendi nedeniyle reddeder (surf_gl_wl).
+fn table_load{i:nat}{n:pos | n <= IN_CAP}(cio: !WIN_IO(0) | r: &WlRec, f: !FdAt(i), n: int(n)):<!exn,!ref,!wrt> void = let
+    val b = i2sz(n)
+    val (pf | p) = c_mmap(cio | the_null_ptr, b, MAP_READ, MAP_COPY, f, 0L)
+in
+    if eq_ptr1_ptr1(p, MAP_FAILED) then let
+        prval None_v() = pf
+    in
+    end else let
+        prval Some_v(@(pa, pu)) = pf
+        val (pfn | a) = arrayptr_objectify(pa | p)
+        val () = r.gpu.n := gpu_scan(a, n, r.mods)
+        val (pa | _) = arrayptr_unobjectify(pfn | a)
+    in
+        if ret_zero(c_munmap(cio, @(pa, pu) | p, b)) then () else ()
+    end
+end
+
+fn table_file{i:nat}(cio: !WIN_IO(0) | r: &WlRec, f: !FdAt(i)):<!exn,!ref,!wrt> void = let
+    val n = table_len(r.gpu.tsize)
+in
+    if some_bytes(n) then table_load(cio | r, f, n) else ()
+end
+
+// --- Adimlar ---
+// Dosyali olay: tanitici kuyruktan alinir, okunur ve kapatilir; mesaj geldi ama tanitici gelmediyse baglanti bozuktur.
+datatype FileKind =
+    | FileKeymap
+    | FileTable
+
+fn take_file(logio: !LOG_IO, cio: !WIN_IO(0) | q: !FdQ, r: &WlRec, what: FileKind):<!exn,!ref,!wrt> void = let
+    val f = fdq_take(q)
 in
     if fd_ok(f) then let
         val () =
-            if some_bytes(n) then
-                keymap_load(logio, cio | r, f, n)
-            else
-                keymap_fallback(
-                    logio | r,
-                    "{\"level\":\"warn\",\"event\":\"wl_keymap\",\"status\":\"rejected\",\"reason\":\"unknown_format\",\"fallback\":\"us_layout\"}"
-                )
+            case+ what of
+            | FileKeymap() => keymap_file(logio, cio | r, f)
+            | FileTable() => table_file(cio | r, f)
     in
         fd_drop(f)
     end else let
@@ -80,11 +120,10 @@ in
     end
 end
 
-// --- Adimlar ---
 fn do_act(logio: !LOG_IO, cio: !WIN_IO(0) | q: !FdQ, r: &WlRec, a: WlAct):<!exn,!ref,!wrt> void =
     case+ a of
     | WaNone() => ()
-    | WaKeymap() => take_keymap(logio, cio | q, r)
+    | WaKeymap() => take_file(logio, cio | q, r, FileKeymap())
     | WaDropFd() => fd_drop(fdq_take(q))
     | WaBareWindow() => log_error(
             logio |
@@ -92,6 +131,8 @@ fn do_act(logio: !LOG_IO, cio: !WIN_IO(0) | q: !FdQ, r: &WlRec, a: WlAct):<!exn,
         )
     | WaBad() => link_lose(logio | r, LostMalformed())
     | WaError() => link_lose(logio | r, LostProtocol())
+    | WaFormatTable() => take_file(logio, cio | q, r, FileTable())
+    | WaNoImport() => link_lose(logio | r, LostImport())
 
 // Bir turda en cok IN_CAP / 8 mesaj vardir (en kisa mesaj 8 bayt); tekerlek adimlari da sayilir. Kalan sonraki turdadir.
 #define STEPS_MAX 8192

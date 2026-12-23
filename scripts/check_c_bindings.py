@@ -95,6 +95,7 @@ _PROVED_W = (":<>", "prelude atspre_g0int_{mul,sub}_lint: saf 64 bit (long, LP64
 _PROVED_U = (":<>", "prelude atspre_g0uint_*_uint32 / _uintptr: saf isaretsiz aritmetik; tasma (sarma) ve kaydirma genisligi ATS tipinde onlenmis (sys/bounded_uint.hats)")
 _FDCMP = (":<>", "prelude atspre_g1int_isgtez/isltz_int: yalniz dosya tanitici sayisinin isaretini sinar; dosyaya dokunmaz")
 _FDNUM = (":<>", "prelude atspre_g1int2int_int_int: int -> int kimlik donusumu; deger tipte ayni indekstedir, dosyaya dokunmaz")
+_BOGET = (":<>", "gbm_bo_v ile kilitli tamponun olusturulurken belirlenen ozelligini okur; durum degistirmez")
 _NZF = (":<>", "prelude atspre_g0float_div_*: saf IEEE bolme; sifira bolmeyi NzF tipi onler, yazma yok")
 _SSCANF = (":<!wrt>", "yalniz &-argumanlara ve errno'ya yazar; bicim <-> arguman uyumu guvenilir (B003-B005 yalniz sayi/genislik denetler)")
 _SNPRINTF = (":<!wrt>", "yalniz verilen tampona (en cok n bayt) yazar; bicim <-> arguman uyumunu G18f denetler")
@@ -118,6 +119,9 @@ EFFECT_CLAIMS = {
     "XIFreeDeviceInfo": (":<!wrt>", "istemci tarafi serbest birakma (sunucuya gitmez); DevListAt tuketilir"),
     # Wayland soketi (win_wl/posix.sats): tanitici sayisi
     "fd_ok": _FDCMP, "fd_none": _FDCMP, "fd_absent": _FDNUM, "fd_num": _FDNUM,
+    # EGL/GBM (surf_gl_wl): NULL sinamalari, acik birakilan tanitici, kilitli karenin degismeyen ozellikleri
+    "gpu_abandon": _NULLCMP, "dev_drop_null": _NULLCMP, "fd_keep": _FDNUM,
+    "gbm_bo_get_plane_count": _BOGET, "gbm_bo_get_stride": _BOGET, "gbm_bo_get_offset": _BOGET, "gbm_bo_get_modifier": _BOGET,
     # prelude makrolari / isaretci yardimcilari
     "file_is_open": _NULLCMP, "c_file_drop_null": _NULLCMP, "display_isnot_null": _NULLCMP, "display_drop_null": _NULLCMP,
     "vis_isnot_null": _NULLCMP, "vis_drop_null": _NULLCMP, "devlist_isnot_null": _NULLCMP, "devlist_drop_null": _NULLCMP,
@@ -146,9 +150,9 @@ KNOWN_TRUST = {
                       "True donusunde cookie.data XFreeEventData'ya kadar canli ve gecerlidir (RAW_LIVE yetkisi)"),
     "atspre_add_ptr_bsz": (("src/win_x11/x_io.sats",),
                            "vis_addr/devlist_addr: dogrusal tutamacin adresi + 0 = Xlib'in verdigi dizinin basi"),
-    "atspre_ptr_is_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/sys/libc.dats"),
+    "atspre_ptr_is_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/surf_gl_wl/gbm.sats", "src/sys/libc.dats"),
                            "*_drop_null: NULL tutamac kaynak tasimaz; testin dogru donusu tutamaci guvenle dusurur"),
-    "atspre_ptr_isnot_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/sys/fs_io.sats"),
+    "atspre_ptr_isnot_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/surf_gl_wl/egl.sats", "src/sys/fs_io.sats"),
                               "*_isnot_null: p != 0 testi; tipte l > null verir"),
     "atsruntime_calloc_libc_exn": (("src/gfx_cpu/mem.sats",),
                                    "sifir baytlar dort indeksli baytli pikselin (dolgusuz) gecerli degeridir: TilePixelI(0, 0, 0, 0), "

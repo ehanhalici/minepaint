@@ -36,8 +36,8 @@ Kurallar (eski, hepsi engelleyici):
       (CAP_SITES: window, effect_root). Ikinci savunma hattidir: asil sinir tiptedir (WIN_IO/ENV_IO yalniz sahip
       dosyada yerel dataview'a assume edilir, G03; baska dosyada kurucu gorunmez). Eski genel uretim adlari
       (cap_mint, cap_burn, CAP_AUTH_*) hicbir yerde gecemez.
-  R14 ekran/baglam yasam dongusu cagrilari (XOpenDisplay, XCloseDisplay, glXCreateContext, glXDestroyContext) yalniz window/window.dats ve
-     OpenGL arka ucunun pencere yarisi surf_gl_x11/surf_gl_x11.dats (LIFECYCLE_OWNERS)
+  R14 ekran/baglam yasam dongusu cagrilari (LIFECYCLE: XOpenDisplay, XCloseDisplay, glXCreateContext, eglCreateContext, gbm_create_device ...) yalniz window/window.dats ve
+     OpenGL arka ucunun pencere yarilari surf_gl_x11/surf_gl_x11.dats, surf_gl_wl/surf_gl_wl.dats (LIFECYCLE_OWNERS)
   R7 duz `Option(`/`Some(`/`None()` yok: kutulu kurucu her cagrida bellek ayirir ve GC yoktur
      (Option_vt / option_v / duz demet @(bool, x) kullanin)
 
@@ -389,8 +389,8 @@ def check_tokens(s):
             report("R11", path, n, "stderr/stdout yazimi yalniz libc.dats (LOG_IO)", raw)
         if re.search(r"\b(MpText|MpXEvent|MpSwa|MpHints|MpDisplay|MpVisual|MpXVisual|MpGlCtx)\b|\b(text_of|xev_of|swa_of|hints_of|buf_ptr|dpy_of|text_str)\(", b):
             report("R13", path, n, "odunc gorunum tipi yasak (sahipli Text/XEvent degeri/Display kullanin)", raw)
-        if re.search(r"\b(XOpenDisplay|XCloseDisplay|glXCreateContext|glXDestroyContext)\(", b) and path.endswith((".dats", ".hats")) and not path.endswith(LIFECYCLE_OWNERS):
-            report("R14", path, n, "yasam dongusu cagrisi yalniz x11_window.dats (GLX baglami: surf_gl_x11/surf_gl_x11.dats)", raw)
+        if re.search(r"\b(%s)\(" % LIFECYCLE, b) and path.endswith((".dats", ".hats")) and not path.endswith(LIFECYCLE_OWNERS):
+            report("R14", path, n, "yasam dongusu cagrisi yalniz x11_window.dats (GLX baglami: surf_gl_x11/surf_gl_x11.dats; EGL/GBM: surf_gl_wl/surf_gl_wl.dats)", raw)
         # Etki kaniti kuruculari yalniz kaynagi acan sahip dosyada (yerel dataview; disarida zaten gorunmez).
         if path.endswith((".dats", ".hats")) and re.search(r"\bEFF_(CONN|GFX|LOG|CLOCK|FS)\b", b):
             if not path.endswith(CAP_SITES):
@@ -406,7 +406,7 @@ def check_tokens(s):
             report("R6", path, n, "case- yasak", raw)
 
 
-TEXT_C_ALLOWED = ("sscanf", "fopen", "fputs", "rename", "mkdir", "unlink", "shm_open", "shm_unlink")
+TEXT_C_ALLOWED = ("sscanf", "fopen", "fputs", "rename", "mkdir", "unlink", "shm_open", "shm_unlink", "open")
 # R19 (bildirim duzeyinde, cok satirli): bir C baglamasi (mac#/ext#, ATS'te gerceklenmeyen) muhurlu metni (Text(n) /
 # TextAt(l, n) / text_v) yalniz odunc alabilir ve yalniz TEXT_C_ALLOWED'daki salt okurlar alir; hicbir C baglamasi
 # Text uretemez (`>> Text`/`>> TextAt` ya da donus tipi Text): muhur yalniz ATS'tedir (sys/libc.dats text_seal).
@@ -440,7 +440,9 @@ def check_memcpy_binding(srcs):
 
 
 # R14: ekran ve cizim baglami yasam dongusunun sahipleri.
-LIFECYCLE_OWNERS = ("win_x11/x11_window.dats", "surf_gl_x11/surf_gl_x11.dats")
+LIFECYCLE_OWNERS = ("win_x11/x11_window.dats", "surf_gl_x11/surf_gl_x11.dats", "surf_gl_wl/surf_gl_wl.dats")
+LIFECYCLE = (r"XOpenDisplay|XCloseDisplay|glXCreateContext|glXDestroyContext|eglCreateContext|eglDestroyContext|eglTerminate|"
+             r"gbm_create_device|gbm_device_destroy")
 
 def check_text_bindings(srcs):
     impl = ats_implemented(srcs)
@@ -1109,6 +1111,8 @@ EXT_BOUNDARY = (
     "src/win_x11/x11_window.dats",     # XC_crosshair, CW* maske sabitleri
     "src/win_x11/x11_events.dats",     # X11 olay turu / tus sabitleri
     "src/win_wl/posix.sats",          # $extype_struct sockaddr_un, pollfd, iovec, msghdr, cmsghdr (B008); soket ve mmap sabitleri
+    "src/surf_gl_wl/gbm.sats",        # GBM bicim ve kullanim, open(2) bayrak sabitleri
+    "src/surf_gl_wl/egl.sats",        # EGL sabitleri
     "src/win_x11/event.sats",         # $extype_struct XEvent, XSetWindowAttributes, XSizeHints (alanlar B008 ile denetlenir)
 )
 
@@ -1318,6 +1322,8 @@ BIND_BOUNDARY = (
     "src/sys/fs_io.sats",       # dosya/ortam (FS_IO)
     "src/gfx_gl/gl_io.sats",    # GL cagrilari ve sabitleri (GL_IO)
     "src/surf_gl_x11/glx.sats",      # glX*
+    "src/surf_gl_wl/gbm.sats",       # gbm_*, aygit dosyasi (open, close)
+    "src/surf_gl_wl/egl.sats",       # egl*, kare sirasinin glFinish'i
     "src/gfx_cpu/mem.sats",     # calloc (tile / goruntu / geri al dizileri; sifir bayt = saydam / siyah piksel)
     "src/win_x11/x_io.sats",        # X11 sunucu cagrilari (X_IO)
     "src/win_wl/posix.sats",        # POSIX soket, poll, paylasilan bellek (CONN_IO); Wayland arka ucunun tek C yuzu

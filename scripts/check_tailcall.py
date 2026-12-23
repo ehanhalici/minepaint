@@ -299,6 +299,8 @@ ALLOC_SITES = {
     "src/surf_cpu_wl/surf_cpu_wl.dats:gfx_win_open": "Some_vt(GfxWin) kutusu; gfx_start, bir kez",
     "src/surf_cpu_wl/surf_cpu_wl.dats:slots_new": "ekran tamponu yerlerinin dizisi; yalniz gfx_win_open",
     "src/surf_cpu_wl/surf_cpu_wl.dats:slots_fill": "yer kutulari (SLOT); yalniz slots_new",
+    "src/surf_gl_wl/surf_gl_wl.dats:gfx_win_config": "Some_vt(WinCfg) kutusu; app_create, bir kez",
+    "src/surf_gl_wl/surf_gl_wl.dats:open_screen": "Some_vt(GL_SURF) kutusu ve duzen listesi (64 oge); yalniz gfx_win_open, bir kez",
     "src/surf_gl_x11/surf_gl_x11.dats:gfx_win_config": "Some_vt(Vis) kutusu; app_create, bir kez",
     "src/surf_gl_x11/surf_gl_x11.dats:context_activate": "Some_vt(GfxWin) kutusu; yalniz gfx_win_open",
     "src/gfx_cpu/cpu_store.dats:gfx_new": "Gfx kutusu ve muhasebe dizileri; run_app, dongu oncesi bir kez",
@@ -1059,6 +1061,15 @@ def check_alloc_sites(sites, table):
     return msgs
 
 
+# Satirin islevine kosarken ulasan tek birim: o birim bu derlemede yoksa satir aranmaz (imlecin acilistaki cagrisi kosma degildir).
+NOALLOC_USER = {"src/win_wl/shm.dats:sized": "src/surf_cpu_wl/surf_cpu_wl.dats"}
+
+
+def noalloc_allowed():
+    b, w = backend(), window()
+    return {s: why for s, why in backend_sites(NOALLOC_ALLOWED).items() if in_build(NOALLOC_USER.get(s, s.split(":")[0]), b, w)}
+
+
 def backend_sites(table):
     """ALLOC_SITES'in bu kosunun arka ucunda (MINEPAINT_BACKEND) derlenen birimlerine ait satirlari."""
     b, w = backend(), window()
@@ -1443,7 +1454,7 @@ def main(argv):
                   "kurucularindan gecmeli" % (rel, where, op[5:], FLOAT_DIV_OWNER))
             continue
         print("T003 %s: %s (%s) tasmasi tipte kanitlanmamis int islemi; %s islemlerini kullanin" % (rel, where, op, BOUNDED_INT_HATS))
-    viol6, errs6, stats6 = check_noalloc(results, extras, NOALLOC_ROOTS, backend_sites(NOALLOC_ALLOWED))
+    viol6, errs6, stats6 = check_noalloc(results, extras, NOALLOC_ROOTS, noalloc_allowed())
     for e in errs6:
         n += 1
         print("T006 %s" % e)

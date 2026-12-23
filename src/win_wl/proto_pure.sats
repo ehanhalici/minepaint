@@ -35,6 +35,9 @@ staload "win_wl/wire_pure.sats"
 #define K_zwp_tablet_v2 24
 #define K_zwp_tablet_tool_v2 25
 #define K_zwp_tablet_pad_v2 26
+#define K_zwp_linux_dmabuf_v1 27
+#define K_zwp_linux_buffer_params_v1 28
+#define K_zwp_linux_dmabuf_feedback_v1 29
 
 datatype Iface(int) =
     | IF_wl_display(K_wl_display)
@@ -63,6 +66,9 @@ datatype Iface(int) =
     | IF_zwp_tablet_v2(K_zwp_tablet_v2)
     | IF_zwp_tablet_tool_v2(K_zwp_tablet_tool_v2)
     | IF_zwp_tablet_pad_v2(K_zwp_tablet_pad_v2)
+    | IF_zwp_linux_dmabuf_v1(K_zwp_linux_dmabuf_v1)
+    | IF_zwp_linux_buffer_params_v1(K_zwp_linux_buffer_params_v1)
+    | IF_zwp_linux_dmabuf_feedback_v1(K_zwp_linux_dmabuf_feedback_v1)
 
 // Nesne basvurusu, arayuzuyle indeksli: bir istek yalniz kendi arayuzundeki nesneye yazilabilir (isaretciye `commit`
 // derlenmez; tests/negative/wl_wrong_iface.dats). w = 0: NULL nesne. NULL kabul etmeyen arguman ObjId ister, yani once
@@ -235,6 +241,22 @@ typedef IfaceAny = [k:int] Iface(k)
 #define LEN_zwp_tablet_tool_v2_frame 12
 #define AT_zwp_tablet_tool_v2_frame_time 8
 
+#define EV_zwp_linux_buffer_params_v1_failed 1
+
+#define EV_zwp_linux_dmabuf_feedback_v1_done 0
+
+#define EV_zwp_linux_dmabuf_feedback_v1_format_table 1
+#define LEN_zwp_linux_dmabuf_feedback_v1_format_table 12
+#define AT_zwp_linux_dmabuf_feedback_v1_format_table_size 8
+
+#define EV_zwp_linux_dmabuf_feedback_v1_main_device 2
+#define LEN_zwp_linux_dmabuf_feedback_v1_main_device 12
+#define AT_zwp_linux_dmabuf_feedback_v1_main_device_device 8
+
+#define EV_zwp_linux_dmabuf_feedback_v1_tranche_formats 5
+#define LEN_zwp_linux_dmabuf_feedback_v1_tranche_formats 12
+#define AT_zwp_linux_dmabuf_feedback_v1_tranche_formats_indices 8
+
 #define EN_wl_shm_format_xrgb8888 1u
 #define EN_wl_shm_format_argb8888 0u
 #define EN_wl_seat_capability_pointer 1u
@@ -255,3 +277,8 @@ typedef IfaceAny = [k:int] Iface(k)
 #define BTN_MIDDLE 274u
 #define BTN_STYLUS 331u
 #define BTN_STYLUS2 332u
+
+// Cekirdegin piksel bicimi ve "duzen belirtilmedi" degeri (drm/drm_fourcc.h; 64 bitlik deger ust ve alt sozcuk olarak).
+#define DRM_FORMAT_XRGB8888 875713112u
+#define DRM_FORMAT_MOD_INVALID_HI 16777215u
+#define DRM_FORMAT_MOD_INVALID_LO 4294967295u

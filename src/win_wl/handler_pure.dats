@@ -16,6 +16,7 @@ staload "win_wl/proto_pure.sats"
 staload "win_wl/obj_pure.sats"
 staload "win_wl/req_pure.sats"
 staload "win_wl/keymap_pure.sats"
+staload "win_wl/gpu_pure.sats"
 staload "win_wl/wl_pure.sats"
 
 fn prog{n,m:int}(n: int(n), m: int(m)):<> Prog(n, m) = @{n = n, m = m, act = WaNone()}
@@ -830,6 +831,71 @@ fn on_tool{n:qroom}{m:oroom}{s,z:nat | 8 <= z; s + z <= IN_CAP}(
 
 // --- Dagitim ---
 // Canli nesnenin olayi arayuzunun isleyicisine gider (case+ her arayuzu kapsar).
+// --- linux-dmabuf geri bildirimi ---
+// dev_t: 8 baytlik dizi.
+fn on_main_device{n:qroom}{m:oroom}{s,z:nat | LEN_zwp_linux_dmabuf_feedback_v1_main_device <= z; s + z <= IN_CAP}(
+    r: &WlRec, s: int(s), z: int(z), n: int(n), m: int(m)
+):<!wrt> Prog(n, m) = let
+    val at = s + AT_zwp_linux_dmabuf_feedback_v1_main_device_device
+    val sp = arg_span(r.inb, at, s + z)
+in
+    if sp.ok * (sp.len = 8) then let
+        val () = r.gpu.dlo := wire_word(r.inb, at + 4)
+        val () = r.gpu.dhi := wire_word(r.inb, at + 8)
+        val () = r.gpu.known := true
+    in
+        prog(n, m)
+    end else
+        bad(n, m)
+end
+
+fn on_formats{n:qroom}{m:oroom}{s,z:nat | LEN_zwp_linux_dmabuf_feedback_v1_tranche_formats <= z; s + z <= IN_CAP}(
+    r: &WlRec, s: int(s), z: int(z), n: int(n), m: int(m)
+):<!wrt> Prog(n, m) = let
+    val at = s + AT_zwp_linux_dmabuf_feedback_v1_tranche_formats_indices
+    val sp = arg_span(r.inb, at, s + z)
+in
+    if sp.ok then let
+        val () = gpu_mark(r.inb, at + 4, sp.len, r.mods, r.gpu.n)
+    in
+        prog(n, m)
+    end else
+        bad(n, m)
+end
+
+// Tek geri bildirim okunur: tamamlaninca nesne birakilir (sonraki tablolarin taniticisi wl_zombie'de kapatilir).
+fn on_feedback{n:qroom}{m:oroom}{s,z:nat | 8 <= z; s + z <= IN_CAP}(
+    r: &WlRec, s: int(s), z: int(z), opc: int, n: int(n), m: int(m)
+):<!wrt> Prog(n, m) =
+    if opc = EV_zwp_linux_dmabuf_feedback_v1_done then let
+        val o = r.ids.feedback
+        val () = r.gpu.done := true
+    in
+        if obj_some(o) then let
+            val () = obj_retire(r.objs, o)
+            val () = r.ids.feedback := obj_null(IF_zwp_linux_dmabuf_feedback_v1())
+        in
+            prog_to(n, m, n, zwp_linux_dmabuf_feedback_v1_destroy(r.outb, m, o))
+        end else
+            prog(n, m)
+    end else if opc = EV_zwp_linux_dmabuf_feedback_v1_format_table then (
+        if z >= LEN_zwp_linux_dmabuf_feedback_v1_format_table then let
+            val () = r.gpu.tsize := arg(r, s, z, AT_zwp_linux_dmabuf_feedback_v1_format_table_size)
+            val () = r.gpu.n := 0
+        in
+            with_act(n, m, WaFormatTable())
+        end else
+            bad(n, m)
+    ) else if opc = EV_zwp_linux_dmabuf_feedback_v1_main_device then
+        (if z >= LEN_zwp_linux_dmabuf_feedback_v1_main_device then on_main_device(r, s, z, n, m) else bad(n, m))
+    else if opc = EV_zwp_linux_dmabuf_feedback_v1_tranche_formats then
+        (if z >= LEN_zwp_linux_dmabuf_feedback_v1_tranche_formats then on_formats(r, s, z, n, m) else bad(n, m))
+    else
+        prog(n, m)
+
+fn on_params{n,m:int}(opc: int, n: int(n), m: int(m)):<> Prog(n, m) =
+    if opc = EV_zwp_linux_buffer_params_v1_failed then with_act(n, m, WaNoImport()) else prog(n, m)
+
 implement wl_dispatch(r, f, id, s, z, opc, n, m) =
     case+ f of
     | IF_wl_display() => on_display(r, s, z, opc, n, m)
@@ -862,8 +928,12 @@ implement wl_dispatch(r, f, id, s, z, opc, n, m) =
     | IF_zwp_tablet_v2() => if id > 0u then on_tablet(r, @{iface = f, id = id}, opc, n, m) else prog(n, m)
     | IF_zwp_tablet_tool_v2() => if id > 0u then on_tool(r, @{iface = f, id = id}, s, z, opc, n, m) else prog(n, m)
     | IF_zwp_tablet_pad_v2() => if id > 0u then on_pad(r, @{iface = f, id = id}, opc, n, m) else prog(n, m)
+    | IF_zwp_linux_dmabuf_v1() => prog(n, m)
+    | IF_zwp_linux_buffer_params_v1() => on_params(opc, n, m)
+    | IF_zwp_linux_dmabuf_feedback_v1() => on_feedback(r, s, z, opc, n, m)
 
-// Yok edilmis nesnenin yoldaki olayi atlanir; yalniz klavye haritasinin dosya taniticisi kapatilir.
+// Yok edilmis nesnenin yoldaki olayi atlanir; yalniz tasidigi dosya taniticisi kapatilir (klavye haritasi, bicim tablosu) ve ekran
+// karti tamponunun alinamadigi bildirilir (params hep hemen birakilir).
 implement wl_zombie(f, opc, n, m) =
     case+ f of
     | IF_wl_keyboard() => if opc = EV_wl_keyboard_keymap then with_act(n, m, WaDropFd()) else prog(n, m)
@@ -892,3 +962,7 @@ implement wl_zombie(f, opc, n, m) =
     | IF_zwp_tablet_v2() => prog(n, m)
     | IF_zwp_tablet_tool_v2() => prog(n, m)
     | IF_zwp_tablet_pad_v2() => prog(n, m)
+    | IF_zwp_linux_dmabuf_v1() => prog(n, m)
+    | IF_zwp_linux_buffer_params_v1() => on_params(opc, n, m)
+    | IF_zwp_linux_dmabuf_feedback_v1() =>
+        if opc = EV_zwp_linux_dmabuf_feedback_v1_format_table then with_act(n, m, WaDropFd()) else prog(n, m)

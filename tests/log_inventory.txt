@@ -61,6 +61,15 @@ wl_scale/out_of_range                        tests/wayland/e2e.py#def scale_reje
 wl_decoration/client_side_only               tests/wayland/e2e.py#def client_side_decoration(ctx)
 wl_buffer/shared_memory                      tests/wayland/e2e.py#def no_shared_memory(ctx)
 wl_buffer/cursor_image                       tests/wayland/e2e.py#def no_cursor_memory(ctx)
+wl_buffer/gpu_surface                        tests/wayland/e2e.py#def gpu_faults(ctx)
+wl_buffer/gpu_frame_export                   tests/wayland/e2e.py#def gpu_faults(ctx)
+wl_gpu/no_dmabuf_feedback                    tests/wayland/e2e.py#def gpu_no_dmabuf(ctx)
+wl_gpu/feedback_incomplete                   tests/wayland/e2e.py#def gpu_bad_feedback(ctx)
+wl_gpu/device_not_opened                     tests/wayland/e2e.py#def gpu_bad_feedback(ctx)
+wl_gpu/egl_display_failed                    tests/wayland/e2e.py#def gpu_faults(ctx)
+wl_gpu/gl_context_failed                     tests/wayland/e2e.py#def gpu_faults(ctx)
+wl_gpu/window_surface_failed                 tests/wayland/e2e.py#def gpu_bad_feedback(ctx)
+wl_gpu/buffer_import_failed                  tests/wayland/e2e.py#def gpu_failed_import(ctx)
 #
 # --- Olay dongusu (window/events.dats) ---
 x_next_event/unexpected_return               scripts/fault_tests.sh#x_case x10 "

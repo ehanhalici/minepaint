@@ -232,6 +232,54 @@ fun zwp_tablet_pad_v2_destroy{m:nat | m + 8 <= OUT_CAP}(
     self: ObjId(K_zwp_tablet_pad_v2)
 ):<!wrt> int(m + 8) = "ext#mp_zwp_tablet_pad_v2_destroy"
 
+fun zwp_linux_dmabuf_v1_create_params{m:nat | m + 12 <= OUT_CAP}(
+    o: !Bytes(OUT_CAP),
+    m: int(m),
+    self: ObjId(K_zwp_linux_dmabuf_v1),
+    params_id: ObjId(K_zwp_linux_buffer_params_v1)
+):<!wrt> int(m + 12) = "ext#mp_zwp_linux_dmabuf_v1_create_params"
+
+fun zwp_linux_dmabuf_v1_get_default_feedback{m:nat | m + 12 <= OUT_CAP}(
+    o: !Bytes(OUT_CAP),
+    m: int(m),
+    self: ObjId(K_zwp_linux_dmabuf_v1),
+    id: ObjId(K_zwp_linux_dmabuf_feedback_v1)
+):<!wrt> int(m + 12) = "ext#mp_zwp_linux_dmabuf_v1_get_default_feedback"
+
+fun zwp_linux_buffer_params_v1_destroy{m:nat | m + 8 <= OUT_CAP}(
+    o: !Bytes(OUT_CAP),
+    m: int(m),
+    self: ObjId(K_zwp_linux_buffer_params_v1)
+):<!wrt> int(m + 8) = "ext#mp_zwp_linux_buffer_params_v1_destroy"
+
+fun zwp_linux_buffer_params_v1_add{m:nat | m + 28 <= OUT_CAP}(
+    o: !Bytes(OUT_CAP),
+    m: int(m),
+    self: ObjId(K_zwp_linux_buffer_params_v1),
+    plane_idx: Word,
+    offset: Word,
+    stride: Word,
+    modifier_hi: Word,
+    modifier_lo: Word
+):<!wrt> int(m + 28) = "ext#mp_zwp_linux_buffer_params_v1_add"
+
+fun zwp_linux_buffer_params_v1_create_immed{m:nat | m + 28 <= OUT_CAP}(
+    o: !Bytes(OUT_CAP),
+    m: int(m),
+    self: ObjId(K_zwp_linux_buffer_params_v1),
+    buffer_id: ObjId(K_wl_buffer),
+    width: Int32,
+    height: Int32,
+    format: Word,
+    flags: Word
+):<!wrt> int(m + 28) = "ext#mp_zwp_linux_buffer_params_v1_create_immed"
+
+fun zwp_linux_dmabuf_feedback_v1_destroy{m:nat | m + 8 <= OUT_CAP}(
+    o: !Bytes(OUT_CAP),
+    m: int(m),
+    self: ObjId(K_zwp_linux_dmabuf_feedback_v1)
+):<!wrt> int(m + 8) = "ext#mp_zwp_linux_dmabuf_feedback_v1_destroy"
+
 // Dizgeli istekler: boy dizgenin uzunluguna baglidir (NUL + dolgu), tipte 72 baytla sinirli.
 #define STR_MAX 40
 typedef WireStr = [n:nat | n <= STR_MAX] string(n)

@@ -1,0 +1,9 @@
+# cmake/c_sysflags_gl_wl.txt: OpenGL + Wayland yuzeyinin (src/surf_gl_wl) ek bayraklari; bicim c_sysflags.txt ile ayni.
+# EGL_NO_X11: EGL basligi X basliklarini cekmez.
+-DEGL_NO_X11
+-include
+EGL/egl.h
+-include
+EGL/eglext.h
+-include
+gbm.h

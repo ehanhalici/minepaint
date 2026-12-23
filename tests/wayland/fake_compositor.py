@@ -10,6 +10,7 @@ HER istegini denetler; her aykirilik `errors` listesine yazilir ve senaryoyu dus
   * hasar bolgesi degisen her pikseli kapsiyor: hasar disinda kalan pikseller onceki kareyle ayni.
 """
 import array
+import fcntl
 import mmap
 import os
 import select
@@ -19,11 +20,20 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 
-XML_FILES = ("stable/xdg-shell/xdg-shell.xml", "stable/tablet/tablet-v2.xml", "stable/viewporter/viewporter.xml",
+XML_FILES = ("stable/linux-dmabuf/linux-dmabuf-v1.xml", "stable/xdg-shell/xdg-shell.xml", "stable/tablet/tablet-v2.xml", "stable/viewporter/viewporter.xml",
              "staging/fractional-scale/fractional-scale-v1.xml", "unstable/xdg-decoration/xdg-decoration-unstable-v1.xml")
 SERVER_ID0 = 0xff000000
 GLOBALS = {"wl_compositor": 6, "wl_shm": 1, "xdg_wm_base": 6, "wl_seat": 9, "wl_output": 4, "zxdg_decoration_manager_v1": 1,
            "wp_viewporter": 1, "wp_fractional_scale_manager_v1": 1, "zwp_tablet_manager_v2": 1}
+
+
+DRM_XRGB8888, DRM_ARGB8888, MOD_INVALID, MOD_LINEAR = 0x34325258, 0x34325241, (1 << 56) - 1, 0
+DMA_BUF_SYNC = 0x40086200          # DMA_BUF_IOCTL_SYNC (linux/dma-buf.h)
+SYNC_READ, SYNC_END = 1, 4
+
+
+def dma_sync(fd, flags):
+    fcntl.ioctl(fd, DMA_BUF_SYNC, struct.pack("<Q", SYNC_READ | flags))
 
 
 class Gone(Exception):
@@ -67,10 +77,16 @@ def fixed(v):
 
 class Compositor:
     def __init__(self, path, globs=None, size=(1000, 600), scale120=0, output_scale=1, deco=2, release="next", configure=True,
-                 answer=True, chunk=0, caps=3):
+                 answer=True, chunk=0, caps=3, node=None, mods=(MOD_LINEAR,), gpu_ver=5, gpu=None):
         self.globs = dict(GLOBALS if globs is None else globs)
         self.size, self.scale120, self.output_scale, self.deco = size, scale120, output_scale, deco
         self.release, self.configure, self.answer, self.chunk, self.caps = release, configure, answer, chunk, caps
+        # Ekran karti: node verilirse linux-dmabuf duyurulur. mods: XRGB8888 icin kabul edilen duzenler. gpu: geri bildirimi degistiren
+        # islev (senaryolar bozuk/eksik geri bildirim icin kullanir).
+        self.node, self.layouts, self.gpu = node, tuple(mods), gpu
+        if node and gpu_ver:
+            self.globs["zwp_linux_dmabuf_v1"] = gpu_ver
+        self.imports, self.import_fail = 0, None
         self.lst = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         # sun_path 108 bayttir; uzun gecici dizinde de baglanabilmek icin dizin taniticisi uzerinden.
         dfd = os.open(os.path.dirname(path), os.O_PATH | os.O_DIRECTORY)
@@ -296,6 +312,53 @@ class Compositor:
                 self.ev(b, "scale", self.output_scale)
                 self.ev(b, "done")
 
+    # --- Ekran karti tamponlari ---
+    def table(self):
+        """Bicim tablosu: aranan satirlar baska bicimlerin arasina serpilir. Donus: baytlar, kabul edilen satir numaralari."""
+        rows, idx = [(DRM_ARGB8888, MOD_LINEAR), (0x20203852, 7)], []
+        for m in self.layouts:
+            idx.append(len(rows))
+            rows += [(DRM_XRGB8888, m), (DRM_ARGB8888, m)]
+        rows.append((DRM_XRGB8888, 0x0123456789abcdef))      # tabloda var, hicbir kademede yok: istemci kullanamaz
+        return b"".join(struct.pack("<IIQ", f, 0, m) for f, m in rows), idx
+
+    def feedback(self, fb):
+        tab, idx = self.table()
+        dev = struct.pack("<Q", os.stat(self.node).st_rdev)
+        fd = memfile_raw(tab)
+        self.ev(fb, "format_table", len(tab), fds=(fd,))
+        os.close(fd)
+        self.ev(fb, "main_device", dev)
+        half = (len(idx) + 1) // 2           # iki kademe
+        for part, flags in ((idx[:half], 1), (idx[half:], 0)):
+            self.ev(fb, "tranche_target_device", dev)
+            self.ev(fb, "tranche_flags", flags)
+            self.ev(fb, "tranche_formats", struct.pack("<%dH" % len(part), *part))
+            self.ev(fb, "tranche_done")
+        self.ev(fb, "done")
+
+    def on_zwp_linux_dmabuf_v1_get_default_feedback(self, o, fb):
+        (self.gpu or Compositor.feedback)(self, fb)
+
+    def on_zwp_linux_buffer_params_v1_add(self, o, fd, plane, off, stride, hi, lo):
+        if plane != 0 or "fd" in o.d:
+            self.err("duzlem %d" % plane)
+        if (hi << 32 | lo) not in self.layouts:
+            self.err("bildirilmeyen duzen %#x" % (hi << 32 | lo))
+        o.d.update(fd=fd, off=off, stride=stride, mod=hi << 32 | lo)
+
+    def on_zwp_linux_buffer_params_v1_create_immed(self, o, b, w, h, fmt, flags):
+        fd, off, stride = o.d["fd"], o.d["off"], o.d["stride"]
+        size = os.lseek(fd, 0, os.SEEK_END)
+        if fmt != DRM_XRGB8888 or flags or w <= 0 or h <= 0 or stride < w * 4 or off + stride * h > size:
+            self.err("dma tamponu: bicim %#x bayrak %d %dx%d adim %d yer %d boy %d" % (fmt, flags, w, h, stride, off, size))
+        self.imports += 1
+        if self.import_fail == self.imports:
+            self.ev(o, "failed")
+        # Yalniz dogrusal duzen islemciden okunabilir.
+        mem = mmap.mmap(fd, size, mmap.MAP_SHARED, mmap.PROT_READ) if o.d["mod"] == MOD_LINEAR else None
+        b.d.update(mem=mem, off=off, w=w, h=h, stride=stride, fmt=1, dma=fd)
+
     # --- Bellek ve yuzey ---
     def on_wl_shm_create_pool(self, o, pool, fd, size):
         have = os.fstat(fd).st_size
@@ -405,10 +468,20 @@ class Compositor:
 
     def pixels(self, b):
         d = b.d
-        return bytes(d["mem"][d["off"]:d["off"] + d["stride"] * d["h"]])
+        if d["mem"] is None:
+            return b""
+        if "dma" not in d:
+            return bytes(d["mem"][d["off"]:d["off"] + d["stride"] * d["h"]])
+        dma_sync(d["dma"], 0)
+        rows = [d["mem"][d["off"] + j * d["stride"]:d["off"] + j * d["stride"] + d["w"] * 4] for j in range(d["h"])]
+        dma_sync(d["dma"], SYNC_END)
+        # Ust bayt (X) tanimsizdir: karsilastirma icin 0xff yapilir.
+        out = bytearray(b"".join(rows))
+        out[3::4] = b"\xff" * (len(out) // 4)
+        return bytes(out)
 
     def show(self, b, dmg):
-        w, h, now, st = b.d["w"], b.d["h"], self.pixels(b), b.d["stride"]
+        w, h, now, st = b.d["w"], b.d["h"], self.pixels(b), b.d["w"] * 4 if "dma" in b.d else b.d["stride"]
         if self.screen and self.screen[:2] == (w, h):
             old = bytearray(self.screen[2])
             for (x, y, dw, dh) in dmg:
@@ -518,7 +591,10 @@ class Compositor:
 
 
 def memfile(text):
-    data = text.encode() + b"\0"
+    return memfile_raw(text.encode() + b"\0")
+
+
+def memfile_raw(data):
     f = tempfile.TemporaryFile()
     f.write(data)
     f.flush()

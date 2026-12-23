@@ -14,10 +14,10 @@
 #define PX 65535
 enum { FREE, LIVE, ZOMBIE };                   /* ObjLife */
 enum { StIdle, StBlocked, StDone, StBad };     /* StepFate */
-enum { WaNone, WaKeymap, WaDropFd, WaBareWindow, WaBad, WaError }; /* WlAct */
+enum { WaNone, WaKeymap, WaDropFd, WaBareWindow, WaBad, WaError, WaFormatTable, WaNoImport }; /* WlAct */
 enum { K_display, K_registry, K_callback, K_compositor, K_shm, K_pool, K_buffer, K_surface, K_seat, K_pointer, K_keyboard,
        K_output, K_wm_base, K_xdg_surface, K_toplevel, K_decomgr, K_deco, K_viewporter, K_viewport, K_fracmgr, K_frac,
-       K_tabmgr, K_tabseat, K_tablet, K_tool, K_pad }; /* Iface */
+       K_tabmgr, K_tabseat, K_tablet, K_tool, K_pad, K_dmabuf, K_params, K_feedback }; /* Iface */
 enum { XK_CONF, XK_CLIENT, XK_KPRESS, XK_KREL, XK_PEN, XK_BPRESS, XK_BREL, XK_MOTION, XK_OTHER, XK_OOR, XK_FOCUSOUT, XK_EXPOSE };
 
 typedef UNIT_REC(inb__lost) Rec;
@@ -25,7 +25,9 @@ static unsigned char inb[1], outb[1]; /* baytlari yalniz tel birimi okur/yazar: 
 static Ent objs[ALL];
 static unsigned char q[1]; /* yalniz evq_pure okur/yazar: burada model */
 static Buf bufs[4];
-static Glob globs[9];
+static Glob globs[10];
+#define MOD_N 64
+static unsigned char mods[1]; /* ekran karti duzenleri: yalniz gpu_pure okur/yazar */
 static unsigned char keys[1], names[1]; /* yalniz keymap_pure okur/yazar */
 
 /* --- Tel biriminin sozlesmesi (yalniz birimin kullandigi kadari: WIRE_IN okuma, WIRE_OUT yazma) --- */
@@ -91,7 +93,8 @@ static void any_rec(Rec *r) {
   __CPROVER_havoc_object(objs);
   *r = n;
   r->atslab__inb = inb, r->atslab__outb = outb, r->atslab__objs = objs, r->atslab__globs = globs, r->atslab__q = q;
-  r->atslab__keys = keys, r->atslab__names = names, r->atslab__bufs = bufs;
+  r->atslab__keys = keys, r->atslab__names = names, r->atslab__bufs = bufs, r->atslab__mods = mods;
+  MP_ASSUME_TYPE(0 <= n.atslab__gpu.atslab__n && n.atslab__gpu.atslab__n <= MOD_N);
   MP_ASSUME_TYPE(0 <= n.atslab__rx.atslab__0 && n.atslab__rx.atslab__0 <= n.atslab__rx.atslab__1 && n.atslab__rx.atslab__1 <= IN_CAP);
   MP_ASSUME_TYPE(0 <= n.atslab__qs.atslab__0 && n.atslab__qs.atslab__0 <= n.atslab__qs.atslab__1 && n.atslab__qs.atslab__1 <= EVQ_CAP);
   MP_ASSUME_TYPE(0 <= n.atslab__olen && n.atslab__olen <= OUT_CAP);

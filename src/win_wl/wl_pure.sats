@@ -16,11 +16,12 @@ staload "win_wl/proto_pure.sats"
 staload "win_wl/obj_pure.sats"
 staload "win_wl/req_pure.sats"
 staload "win_wl/keymap_pure.sats"
+staload "win_wl/gpu_pure.sats"
 
 #define EVQ_CAP 512
 #define EV_ROOM 8
 #define BUF_N 4            // ekran tamponu yeri (surf_* arka ucu kullanir)
-#define GLOB_N 9
+#define GLOB_N 10
 #define WHEEL_MAX 7680     // tekerlek birikimi: 64 adim * 120
 #define AXIS_MAX 1048576   // tek karedeki eksen toplami (24.8 ve 1/120 birim)
 #define CURSOR_PX 24       // arti imlecinin kenari (mantiksal piksel) ve ortasi
@@ -43,6 +44,7 @@ typedef Glob = @{name = Word, ver = Word}
 #define G_VIEWPORTER 6
 #define G_FRACTIONAL 7
 #define G_TABLET 8
+#define G_DMABUF 9         // yalniz ekran karti yuzeyi (surf_gl_wl) baglar
 
 typedef WlIds = @{
     registry = OptId(K_wl_registry),
@@ -56,6 +58,8 @@ typedef WlIds = @{
     viewporter = OptId(K_wp_viewporter),
     frac_mgr = OptId(K_wp_fractional_scale_manager_v1),
     tablet_mgr = OptId(K_zwp_tablet_manager_v2),
+    dmabuf = OptId(K_zwp_linux_dmabuf_v1),
+    feedback = OptId(K_zwp_linux_dmabuf_feedback_v1),
     pointer = OptId(K_wl_pointer),
     keyboard = OptId(K_wl_keyboard),
     tablet_seat = OptId(K_zwp_tablet_seat_v2),
@@ -120,6 +124,10 @@ typedef PenRec = @{
     down = BtnsDown
 }
 
+// Bilesimcinin ekran karti (linux-dmabuf geri bildirimi). n: mods'ta tutulan satir; dhi/dlo: ana aygitin dev_t'si (known: geldi);
+// tsize: siradaki tablonun bayt boyu; done: geri bildirim tamamlandi.
+typedef GpuRec = @{n = natLte(MOD_N), dhi = Word, dlo = Word, known = bool, tsize = Word, done = bool}
+
 typedef BufEnt = @{obj = OptId(K_wl_buffer), busy = bool}
 
 vtypedef WlRec = @{
@@ -135,6 +143,8 @@ vtypedef WlRec = @{
     keys = KeyTab,
     names = KeyNames,
     bufs = arrayptr(BufEnt, BUF_N),
+    mods = ModTab,
+    gpu = GpuRec,
     ids = WlIds,
     cfg = CfgRec,
     ptr = PtrRec,
@@ -168,12 +178,15 @@ datatype WlAct =
     | WaBareWindow      // bilesimci baslik cubugu cizmiyor
     | WaBad             // mesaj arayuzunun bicimine uymuyor
     | WaError           // wl_display.error
+    | WaFormatTable     // geri bildirim tablosu: siradaki fd eslenir ve taranir (boy gpu.tsize)
+    | WaNoImport        // bilesimci ekran karti tamponunu alamadi
 datatype WlLost =
     | LostClosed        // karsi taraf kapatti
     | LostIo            // soket hatasi
     | LostMalformed     // cozulemeyen mesaj
     | LostProtocol      // wl_display.error
     | LostFds           // beklenen dosya tanitici gelmedi ya da tasti
+    | LostImport        // bilesimci ekran karti tamponunu alamadi: gorunen bir pencere olamaz
 
 // StepIdle: tam mesaj yok; StepBlocked: olay kuyrugu ya da yazma tamponu dolu; StepDone: bir mesaj islendi (act: kabugun isi);
 // StepBad: baslik bozuk.
@@ -225,6 +238,8 @@ datatype OpenFate =
     | OpenMissing       // zorunlu arayuz yok ya da eski (wl_compositor 4, wl_shm, xdg_wm_base, wl_seat 5)
     | OpenFull
 fun wl_open_window(r: &WlRec, title: WireStr):<!wrt> OpenFate = "ext#wl_open_window"
+// Ekran karti sorulur: linux-dmabuf (en az surum 4) baglanir ve geri bildirimi istenir. false: bilesimcide yok ya da eski.
+fun wl_gpu_ask(r: &WlRec):<!wrt> bool = "ext#wl_gpu_ask"
 fun wl_synced(r: &WlRec):<> bool = "ext#wl_synced"             // istenen `sync` cevaplandi
 fun wl_configured(r: &WlRec):<> bool = "ext#wl_configured"     // ilk configure geldi
 fun wl_open_scale(r: &WlRec):<> ScaleChoice = "ext#wl_open_scale"
@@ -264,6 +279,10 @@ fun wl_slot_busy(r: &WlRec, k: Slot):<> bool = "ext#wl_slot_busy"
 fun wl_shm_buffer{w,h:pos | w <= IMAGE_SIDE; h <= IMAGE_SIDE}{n:pos | n <= IMAGE_N}(
     r: &WlRec, k: Slot, dim: ImageDim(w, h, n)
 ):<!wrt> bool = "ext#wl_shm_buffer"
+// Ekran karti tamponu (tek duzlemli XRGB8888 dma-buf): create_params, add, create_immed; fd ayni gonderimle gitmelidir. Yerdeki eski
+// tampon yok edilir. false: yer ya da numara yok, ya da linux-dmabuf baglanmadi (hicbir sey yazilmadi).
+typedef DmaBuf = @{size = Size, stride = Word, offset = Word, hi = Word, lo = Word}
+fun wl_dma_buffer(r: &WlRec, k: Slot, b: DmaBuf):<!wrt> bool = "ext#wl_dma_buffer"
 fun wl_drop_buffer(r: &WlRec, k: Slot):<!wrt> void = "ext#wl_drop_buffer"
 // Kareyi gonderir: bekleyen configure goruntunun boyutuna uyuyorsa onaylanir, tampon baglanir ve yer mesgul olur. false:
 // gonderilemedi (yer yok, configure hic gelmedi ya da baglanti koptu).

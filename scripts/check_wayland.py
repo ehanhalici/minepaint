@@ -2,8 +2,8 @@
 """Wayland protokol kapisi: src/win_wl'deki elle yazilmis her protokol sayisi resmi XML'e karsi denetlenir. Sayi XML'den
 uretilmez, XML ile KARSILASTIRILIR: kaynak okunur kalir, yanlis numara derlemeye giremez.
 
-  W001 proto_pure.sats sabiti (EV_ numara, LEN_ en kisa boy, AT_/ATI_/ATF_ yer ve tur, EN_ deger, BTN_ Linux numarasi) XML /
-       linux/input-event-codes.h ile ayni degil ya da orada yok.
+  W001 proto_pure.sats sabiti (EV_ numara, LEN_ en kisa boy, AT_/ATI_/ATF_ yer ve tur, EN_ deger, BTN_ Linux numarasi, DRM_ cekirdek bicimi) XML /
+       linux/input-event-codes.h / drm/drm_fourcc.h ile ayni degil ya da orada yok.
   W002 istek: req_pure.sats imzasi (argumanlarin adi, sirasi, turu, NULL izni; boy m + N) ya da req_pure.dats govdesi (islem
        numarasi, argumanlarin sirasi ve donusumu) XML ile ayni degil.
   W003 bayat ya da eksik satir: kullanilmayan sabit/istek, K_ <-> IF_ kurucu eslesmesi, sirasiz K_ numarasi.
@@ -28,8 +28,9 @@ DIR = "src/win_wl/"
 PROTO, REQ_S, REQ_D = DIR + "proto_pure.sats", DIR + "req_pure.sats", DIR + "req_pure.dats"
 PURE_S = DIR + "wl_pure.sats"
 HANDLER, OPEN, PRESENT, STEP = [DIR + f + "_pure.dats" for f in ("handler", "open", "present", "wl")]
-BODIES = (HANDLER, OPEN, PRESENT, STEP)   # protokol sabitlerini ve istekleri kullanan birimler
-XML_FILES = ("stable/xdg-shell/xdg-shell.xml", "stable/tablet/tablet-v2.xml", "stable/viewporter/viewporter.xml",
+GPU = DIR + "gpu_pure.dats"
+BODIES = (HANDLER, OPEN, PRESENT, STEP, GPU)   # protokol sabitlerini ve istekleri kullanan birimler
+XML_FILES = ("stable/linux-dmabuf/linux-dmabuf-v1.xml", "stable/xdg-shell/xdg-shell.xml", "stable/tablet/tablet-v2.xml", "stable/viewporter/viewporter.xml",
              "staging/fractional-scale/fractional-scale-v1.xml",
              "unstable/xdg-decoration/xdg-decoration-unstable-v1.xml")
 WORD_TYPES = {"uint": "AT_", "object": "AT_", "new_id": "AT_", "int": "ATI_", "fixed": "ATF_"}
@@ -65,7 +66,20 @@ def load_buttons():
                        capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit("check_wayland: linux/input-event-codes.h okunamadi: " + r.stderr.strip()[:200])
-    return {m.group(1): int(m.group(2), 0) for m in re.finditer(r"#define (BTN_\w+) (0x[0-9a-f]+|\d+)\s", r.stdout)}
+    out = {m.group(1): int(m.group(2), 0) for m in re.finditer(r"#define (BTN_\w+) (0x[0-9a-f]+|\d+)\s", r.stdout)}
+    out.update(load_formats())
+    return out
+
+
+def load_formats():
+    """DRM_ sabitleri drm/drm_fourcc.h'de ifadedir: deger derleyiciye hesaplatilir (enum sabiti -> LLVM metni)."""
+    exprs = {"DRM_FORMAT_XRGB8888": "DRM_FORMAT_XRGB8888", "DRM_FORMAT_MOD_INVALID_HI": "DRM_FORMAT_MOD_INVALID >> 32",
+             "DRM_FORMAT_MOD_INVALID_LO": "DRM_FORMAT_MOD_INVALID & 0xffffffff"}
+    c = "#include <drm/drm_fourcc.h>\n" + "".join("unsigned long long v_%s = %s;\n" % e for e in exprs.items())
+    r = subprocess.run(["clang", "-x", "c", "-S", "-emit-llvm", "-o", "-", "-"], input=c, capture_output=True, text=True)
+    if r.returncode != 0:
+        sys.exit("check_wayland: drm/drm_fourcc.h okunamadi: " + r.stderr.strip()[-200:])
+    return {m.group(1): int(m.group(2)) for m in re.finditer(r"@v_(\w+) = .*?global i64 (\d+)", r.stdout)}
 
 
 def fixed_len(args):
@@ -131,9 +145,9 @@ class Gate:
             kind = name.split("_", 1)[0]
             if kind == "K":
                 continue
-            if kind == "BTN":
+            if kind in ("BTN", "DRM"):
                 if self.btn.get(name) != val:
-                    self.err("W001", PROTO, line, "%s = %d, linux/input-event-codes.h %s" % (name, val, self.btn.get(name)))
+                    self.err("W001", PROTO, line, "%s = %d, cekirdek basligi %s" % (name, val, self.btn.get(name)))
             else:
                 self.proto_define(kind, name, name.split("_", 1)[1], val, line)
             if not re.search(r"\b%s\b" % name, body):
@@ -331,6 +345,9 @@ SELFTEST = [   # (beklenen kural, dosya, eski, yeni)
     ("W001", PROTO, "#define ATF_wl_pointer_motion_surface_x 12", "#define ATI_wl_pointer_motion_surface_x 12"),
     ("W001", PROTO, "#define EN_wl_shm_format_xrgb8888 1u", "#define EN_wl_shm_format_xrgb8888 2u"),
     ("W001", PROTO, "#define BTN_RIGHT 273u", "#define BTN_RIGHT 274u"),
+    ("W001", PROTO, "#define DRM_FORMAT_XRGB8888 875713112u", "#define DRM_FORMAT_XRGB8888 875713113u"),
+    ("W005", HANDLER, "if opc = EV_zwp_linux_dmabuf_feedback_v1_format_table then with_act(n, m, WaDropFd())",
+     "if opc = 0 then with_act(n, m, WaDropFd())"),
     ("W002", REQ_S, "    hotspot_x: Int32,\n    hotspot_y: Int32", "    hotspot_y: Int32,\n    hotspot_x: Int32"),
     ("W002", REQ_D, "= put0(o, m, self.id, 6)", "= put0(o, m, self.id, 7)"),
     ("W002", REQ_D, "    val () = wire_put(o, e, version)\n", "    val () = wire_put(o, e, name)\n"),

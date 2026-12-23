@@ -10,6 +10,8 @@ staload "win_wl/wl_pure.sats"
 
 // Haritanin boyu; 0: bicim taninmiyor ya da KEYMAP_MAX'i asiyor (harita okunmaz).
 fun keymap_len(w: Word):<> natLte(KEYMAP_MAX) = "ext#wl_keymap_len"
+// Bicim tablosunun okunan boyu: okuma tamponuyla ayni tavan (4096 satir); fazlasi okunmaz (win_wl/gpu_pure.sats).
+fun table_len(w: Word):<> natLte(IN_CAP) = "ext#wl_table_len"
 fun extent_of(n: int):<> ScreenExtent = "ext#wl_extent_of"
 // Olay, okundugu saatle.
 fun ev_input(e: WlEv, now: ClockSec):<!wrt> WinInput = "ext#wl_ev_input"
@@ -35,6 +37,7 @@ fun cursor_draw(b: !Bytes(CURSOR_BYTES), c: [c:nat | 24 <= c; c <= 72] int(c)):<
 datatype Goal =
     | GoalSynced        // globaller geldi
     | GoalConfigured    // ilk configure geldi
+    | GoalGpu           // ekran karti geri bildirimi tamamlandi
 datatype GoalFate =
     | GoalMet
     | GoalWaiting

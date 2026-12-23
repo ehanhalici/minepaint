@@ -16,6 +16,7 @@ staload "win_wl/proto_pure.sats"
 staload "win_wl/obj_pure.sats"
 staload "win_wl/req_pure.sats"
 staload "win_wl/keymap_pure.sats"
+staload "win_wl/gpu_pure.sats"
 staload "win_wl/wl_pure.sats"
 
 // --- Kurulus ---
@@ -32,7 +33,8 @@ fn no_ids():<> WlIds =
         shm = obj_null(IF_wl_shm()), wm_base = obj_null(IF_xdg_wm_base()), seat = obj_null(IF_wl_seat()),
         output = obj_null(IF_wl_output()), deco_mgr = obj_null(IF_zxdg_decoration_manager_v1()),
         viewporter = obj_null(IF_wp_viewporter()), frac_mgr = obj_null(IF_wp_fractional_scale_manager_v1()),
-        tablet_mgr = obj_null(IF_zwp_tablet_manager_v2()), pointer = obj_null(IF_wl_pointer()),
+        tablet_mgr = obj_null(IF_zwp_tablet_manager_v2()), dmabuf = obj_null(IF_zwp_linux_dmabuf_v1()),
+        feedback = obj_null(IF_zwp_linux_dmabuf_feedback_v1()), pointer = obj_null(IF_wl_pointer()),
         keyboard = obj_null(IF_wl_keyboard()), tablet_seat = obj_null(IF_zwp_tablet_seat_v2()),
         surface = obj_null(IF_wl_surface()), xdg = obj_null(IF_xdg_surface()), toplevel = obj_null(IF_xdg_toplevel()),
         deco = obj_null(IF_zxdg_toplevel_decoration_v1()), viewport = obj_null(IF_wp_viewport()),
@@ -59,6 +61,8 @@ in
         keys = keys,
         names = arr_new<Word>(KEY_CODES, 0u),
         bufs = arr_new<BufEnt>(BUF_N, @{obj = obj_null(IF_wl_buffer()), busy = false}),
+        mods = arr_new<ModEnt>(MOD_N, @{ix = 0, hi = 0u, lo = 0u, use = false}),
+        gpu = @{n = 0, dhi = 0u, dlo = 0u, known = false, tsize = 0u, done = false},
         ids = no_ids(),
         cfg = @{
             open = false, tw = 0, th = 0, pend = false, ser = 0u, nl = no_size(), np = no_size(), acked = false, cl = no_size(),
@@ -88,6 +92,7 @@ implement wl_rec_free(r) = let
     val () = arrayptr_free(r.q)
     val () = arrayptr_free(r.keys)
     val () = arrayptr_free(r.names)
+    val () = arrayptr_free(r.mods)
 in
     arrayptr_free(r.bufs)
 end

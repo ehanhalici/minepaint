@@ -19,6 +19,8 @@ pkgs.mkShell {
     libxext
     libxfixes
     libxi
+    # Wayland + GL (src/surf_gl_wl): ekran karti tamponlari
+    libgbm
     # tests/fmath: dogru yuvarlanmis referans (fm_fmodf, fm_hypotf, fm_powf MPFR'a karsi)
     mpfr
     gmp

@@ -54,6 +54,8 @@ POSIX_API = {
     "getpid": "POSIX.1-2008 XSH", "mmap": "POSIX.1-2008 XSH", "munmap": "POSIX.1-2008 XSH",
     "shm_open": "POSIX.1-2008 XSH (Shared Memory Objects)", "shm_unlink": "POSIX.1-2008 XSH (Shared Memory Objects)",
     "posix_fallocate": "POSIX.1-2008 XSH (Advisory Information)",
+    # Ekran karti dugumu (surf_gl_wl/gbm.sats)
+    "open": "POSIX.1-2008 XSH (O_CLOEXEC, O_DIRECTORY)",
 }
 # ATS calisma zamaninin ince sarmalayicisina baglanan ad -> cagirdigi standart islev (POSIX_API'de olmali).
 BIND_NAMES = {"atsruntime_calloc_libc_exn": "calloc"}   # calloc + NULL'da ATS'in hata satiri ve exit(1)
@@ -75,8 +77,8 @@ CRT = {"__libc_start_main", "__cxa_finalize", "__gmon_start__", "_ITM_deregister
 GNU_MACROS = ("_GNU_SOURCE", "_DEFAULT_SOURCE", "_BSD_SOURCE", "_SVID_SOURCE", "_ALL_SOURCE")
 WANT_MACRO = "-D_XOPEN_SOURCE=700"
 # X11/GL adlari (kendi kutuphaneleri), prelude makrolari ve derleyici yerlesikleri libc degildir.
-NOT_LIBC = re.compile(r"^(?:X[A-Z]\w*|XC_\w+|gl[A-Z]\w*|GLX?_\w+|Success|atspre_\w+|__builtin_\w+)$")
-XGL_SYM = re.compile(r"^(?:X[A-Z]\w*|gl[A-Z]\w*)$")
+NOT_LIBC = re.compile(r"^(?:X[A-Z]\w*|XC_\w+|gl[A-Z]\w*|GLX?_\w+|egl[A-Z]\w*|gbm_\w+|Success|atspre_\w+|__builtin_\w+)$")
+XGL_SYM = re.compile(r"^(?:X[A-Z]\w*|gl[A-Z]\w*|egl[A-Z]\w*|gbm_\w+)$")
 
 violations = []
 

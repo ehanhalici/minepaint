@@ -66,7 +66,8 @@ UNITS=(src/sys/nzfloat.dats src/sys/fmath.dats src/draw_engine/color.dats src/dr
        src/gfx_cpu/dab_kern_pure.dats src/gfx_cpu/patch_kern_pure.dats src/gfx_cpu/frame_pure.dats src/gfx_cpu/raster_pure.dats
        src/win_wl/wire_pure.dats src/win_wl/obj_pure.dats src/win_wl/req_pure.dats src/win_wl/keymap_pure.dats src/win_wl/event_pure.dats src/win_wl/evq_pure.dats
        src/win_wl/scale_pure.dats src/win_wl/handler_pure.dats src/win_wl/open_pure.dats src/win_wl/present_pure.dats src/win_wl/wl_pure.dats
-       src/win_wl/link_pure.dats src/surf_cpu_wl/slots_pure.dats)
+       src/win_wl/link_pure.dats src/surf_cpu_wl/slots_pure.dats
+       src/win_wl/gpu_pure.dats src/surf_gl_wl/gpu_line_pure.dats)
 INCLUDES=("${MP_IATS[@]}")   # scripts/cflags.sh
 gen_unit() {
   local d="$1" b

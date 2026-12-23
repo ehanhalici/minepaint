@@ -67,6 +67,14 @@ in
         @{o = obj_null(IF_wl_buffer()), m = m}
 end
 
+// Yeni tampon yerine yazilir. false: istek yazilamadi (yer bos kalir).
+fn buf_new(r: &WlRec, k: Slot, o: OptId(K_wl_buffer), m: natLte(OUT_CAP)):<!wrt> bool = let
+    val () = r.olen := m
+    val () = buf_set(r.bufs, k, o, false)
+in
+    obj_some(o)
+end
+
 implement wl_shm_buffer(r, k, dim) = let
     val m = r.olen
     val @(pf | w, h) = dim
@@ -76,11 +84,40 @@ in
     if (m + 64 <= OUT_CAP) * not(r.lost) then let
         val m1 = drop_buffer(r, k, m)
         val p = put_pool(r, m1, w, h, n * 4, EN_wl_shm_format_xrgb8888)
-        val () = r.olen := p.m
-        val o = p.o
-        val () = buf_set(r.bufs, k, o, false)
     in
-        obj_some(o)
+        buf_new(r, k, p.o, p.m)
+    end else
+        false
+end
+
+// create_params + add + create_immed + params.destroy (76 bayt): fd'nin kopyasi bilesimcidedir, params hemen birakilir; basarisiz
+// alma (`failed`) yok edilmis params'a gelir (handler_pure.dats wl_zombie).
+fn put_dma{m:nat | m + 76 <= OUT_CAP}(r: &WlRec, m: int(m), b: DmaBuf):<!wrt>
+    [k:int | m <= k; k <= m + 76] @{o = OptId(K_wl_buffer), m = int(k)} = let
+    val g = r.ids.dmabuf
+    val room = obj_room(r.objs) * obj_some(g)
+    val p = (if room then obj_new(r.objs, IF_zwp_linux_buffer_params_v1()) else obj_null(IF_zwp_linux_buffer_params_v1())): OptId(K_zwp_linux_buffer_params_v1)
+    val o = (if room then obj_new(r.objs, IF_wl_buffer()) else obj_null(IF_wl_buffer())): OptId(K_wl_buffer)
+in
+    if obj_some(g) * obj_some(p) * obj_some(o) then let
+        val m1 = zwp_linux_dmabuf_v1_create_params(r.outb, m, g, p)
+        val m2 = zwp_linux_buffer_params_v1_add(r.outb, m1, p, 0u, b.offset, b.stride, b.hi, b.lo)
+        val m3 = zwp_linux_buffer_params_v1_create_immed(r.outb, m2, p, o, b.size.w, b.size.h, DRM_FORMAT_XRGB8888, 0u)
+        val () = obj_retire(r.objs, p)
+    in
+        @{o = o, m = zwp_linux_buffer_params_v1_destroy(r.outb, m3, p)}
+    end else
+        @{o = obj_null(IF_wl_buffer()), m = m}
+end
+
+implement wl_dma_buffer(r, k, b) = let
+    val m = r.olen
+in
+    if (m + 84 <= OUT_CAP) * not(r.lost) then let
+        val m1 = drop_buffer(r, k, m)
+        val p = put_dma(r, m1, b)
+    in
+        buf_new(r, k, p.o, p.m)
     end else
         false
 end

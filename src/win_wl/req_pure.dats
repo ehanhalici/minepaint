@@ -48,76 +48,59 @@ in
     m + 12
 end
 
+fn args2{k:nat | k + 8 <= OUT_CAP}(o: !Bytes(OUT_CAP), k: int(k), a: Word, b: Word):<!wrt> void = let
+    val () = wire_put(o, k, a)
+in
+    wire_put(o, k + 4, b)
+end
+
 fn put2{m:nat | m + 16 <= OUT_CAP}(
-    o: !Bytes(OUT_CAP),
-    m: int(m),
-    id: Word,
-    opc: Opcode,
-    a0: Word,
-    a1: Word
+    o: !Bytes(OUT_CAP), m: int(m), id: Word, opc: Opcode, a0: Word, a1: Word
 ):<!wrt> int(m + 16) = let
     val () = put_head(o, m, id, opc, 16)
-    val () = wire_put(o, m + 8, a0)
-    val () = wire_put(o, m + 12, a1)
+    val () = args2(o, m + 8, a0, a1)
 in
     m + 16
 end
 
 fn put3{m:nat | m + 20 <= OUT_CAP}(
-    o: !Bytes(OUT_CAP),
-    m: int(m),
-    id: Word,
-    opc: Opcode,
-    a0: Word,
-    a1: Word,
-    a2: Word
+    o: !Bytes(OUT_CAP), m: int(m), id: Word, opc: Opcode, a0: Word, a1: Word, a2: Word
 ):<!wrt> int(m + 20) = let
     val () = put_head(o, m, id, opc, 20)
-    val () = wire_put(o, m + 8, a0)
-    val () = wire_put(o, m + 12, a1)
+    val () = args2(o, m + 8, a0, a1)
     val () = wire_put(o, m + 16, a2)
 in
     m + 20
 end
 
 fn put4{m:nat | m + 24 <= OUT_CAP}(
-    o: !Bytes(OUT_CAP),
-    m: int(m),
-    id: Word,
-    opc: Opcode,
-    a0: Word,
-    a1: Word,
-    a2: Word,
-    a3: Word
+    o: !Bytes(OUT_CAP), m: int(m), id: Word, opc: Opcode, a0: Word, a1: Word, a2: Word, a3: Word
 ):<!wrt> int(m + 24) = let
     val () = put_head(o, m, id, opc, 24)
-    val () = wire_put(o, m + 8, a0)
-    val () = wire_put(o, m + 12, a1)
-    val () = wire_put(o, m + 16, a2)
-    val () = wire_put(o, m + 20, a3)
+    val () = args2(o, m + 8, a0, a1)
+    val () = args2(o, m + 16, a2, a3)
 in
     m + 24
 end
 
+fn put5{m:nat | m + 28 <= OUT_CAP}(
+    o: !Bytes(OUT_CAP), m: int(m), id: Word, opc: Opcode, a0: Word, a1: Word, a2: Word, a3: Word, a4: Word
+):<!wrt> int(m + 28) = let
+    val () = put_head(o, m, id, opc, 28)
+    val () = args2(o, m + 8, a0, a1)
+    val () = args2(o, m + 16, a2, a3)
+    val () = wire_put(o, m + 24, a4)
+in
+    m + 28
+end
+
 fn put6{m:nat | m + 32 <= OUT_CAP}(
-    o: !Bytes(OUT_CAP),
-    m: int(m),
-    id: Word,
-    opc: Opcode,
-    a0: Word,
-    a1: Word,
-    a2: Word,
-    a3: Word,
-    a4: Word,
-    a5: Word
+    o: !Bytes(OUT_CAP), m: int(m), id: Word, opc: Opcode, a0: Word, a1: Word, a2: Word, a3: Word, a4: Word, a5: Word
 ):<!wrt> int(m + 32) = let
     val () = put_head(o, m, id, opc, 32)
-    val () = wire_put(o, m + 8, a0)
-    val () = wire_put(o, m + 12, a1)
-    val () = wire_put(o, m + 16, a2)
-    val () = wire_put(o, m + 20, a3)
-    val () = wire_put(o, m + 24, a4)
-    val () = wire_put(o, m + 28, a5)
+    val () = args2(o, m + 8, a0, a1)
+    val () = args2(o, m + 16, a2, a3)
+    val () = args2(o, m + 24, a4, a5)
 in
     m + 32
 end
@@ -226,6 +209,18 @@ fn put_str{m:nat | m + 48 <= OUT_CAP}(o: !Bytes(OUT_CAP), m: int(m), s: WireStr)
 in
     e
 end
+
+implement zwp_linux_dmabuf_v1_create_params(o, m, self, params_id) = put1(o, m, self.id, 1, params_id.id)
+
+implement zwp_linux_dmabuf_v1_get_default_feedback(o, m, self, id) = put1(o, m, self.id, 2, id.id)
+
+implement zwp_linux_buffer_params_v1_destroy(o, m, self) = put0(o, m, self.id, 0)
+
+implement zwp_linux_buffer_params_v1_add(o, m, self, plane_idx, offset, stride, modifier_hi, modifier_lo) = put5(o, m, self.id, 1, plane_idx, offset, stride, modifier_hi, modifier_lo)
+
+implement zwp_linux_buffer_params_v1_create_immed(o, m, self, buffer_id, width, height, format, flags) = put5(o, m, self.id, 3, buffer_id.id, word_of_int(width), word_of_int(height), format, flags)
+
+implement zwp_linux_dmabuf_feedback_v1_destroy(o, m, self) = put0(o, m, self.id, 0)
 
 implement wl_registry_bind(o, m, self, name, interface, version, id) = let
     val () = wire_put(o, m + 8, name)

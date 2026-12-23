@@ -209,8 +209,9 @@ SPLIT_PURE_FACES = {"canvas": PURE_DATA_FACES, "ui": ("src/ui/ui.sats", "src/can
                             "src/canvas/surface_target.sats", "src/win/image_box.sats",
                             # CPU arka ucunun piksel ve durum tipleri
                             "src/gfx_cpu/px.sats", "src/gfx_cpu/gfx_state.sats",
-                            # surf_*_wl: ekran tamponu yerlerinin saf tipleri
-                            "src/win_wl/wl_pure.sats"),
+                            # surf_*_wl: ekran tamponu yerlerinin saf tipleri; ekran karti duzenleri ve protokol sabitleri
+                            "src/win_wl/wl_pure.sats", "src/win_wl/wire_pure.sats", "src/win_wl/gpu_pure.sats",
+                            "src/win_wl/proto_pure.sats"),
                     # window/win saf dosyalari: arayuz ve canvas'in kanitsiz yuzleri, girdi durumu yuzu (window/input.sats:
                     # kanitsiz, saf). Ham X yuzleri (x11/event, x11/raw_box, x11/x_io) ve etki yuzleri izinli DEGILDIR.
                     "window": ("src/ui/ui.sats", "src/canvas/canvas.sats", "src/window/input.sats",

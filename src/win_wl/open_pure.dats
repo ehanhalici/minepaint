@@ -26,6 +26,7 @@ implement glob_name(i) =
     else if i = G_DECO then "zxdg_decoration_manager_v1"
     else if i = G_VIEWPORTER then "wp_viewporter"
     else if i = G_FRACTIONAL then "wp_fractional_scale_manager_v1"
+    else if i = G_DMABUF then "zwp_linux_dmabuf_v1"
     else "zwp_tablet_manager_v2"
 
 // --- Acilis istekleri ---
@@ -69,7 +70,7 @@ fn ver_min(k: natLt(GLOB_N)):<> Word =
 
 // Bagladigimiz en yuksek surum: olaylari bu surume gore islenir.
 implement glob_max(k) =
-    if k = G_COMPOSITOR then 4u else if k = G_SEAT then 8u else if k = G_OUTPUT then 2u else 1u
+    if k = G_COMPOSITOR then 4u else if k = G_SEAT then 8u else if k = G_OUTPUT then 2u else if k = G_DMABUF then 4u else 1u
 
 // Olcu GLOB_N - k.
 fun globs_ok{k:nat | k <= GLOB_N} .<GLOB_N - k>. (g: !arrayptr(Glob, GLOB_N), k: int(k)):<> bool =
@@ -257,6 +258,33 @@ in
             OpenFull()
     end else
         OpenMissing()
+end
+
+// Geri bildirim surum 4'te gelmistir; daha eskisinde ekran karti bilinemez.
+implement wl_gpu_ask(r) = let
+    val m = r.olen
+    val e = glob_at(r.globs, G_DMABUF)
+in
+    if (m + 84 <= OUT_CAP) * (e.ver >= 4u) then let
+        val a = bind(r, m, G_DMABUF, IF_zwp_linux_dmabuf_v1())
+        val g = a.o
+        val () = r.ids.dmabuf := g
+        val () = r.olen := a.m
+    in
+        if obj_some(g) then let
+            val f = obj_new(r.objs, IF_zwp_linux_dmabuf_feedback_v1())
+        in
+            if obj_some(f) then let
+                val () = r.ids.feedback := f
+                val () = r.olen := zwp_linux_dmabuf_v1_get_default_feedback(r.outb, a.m, g, f)
+            in
+                true
+            end else
+                false
+        end else
+            false
+    end else
+        false
 end
 
 implement wl_synced(r) = not(obj_some(r.ids.sync))

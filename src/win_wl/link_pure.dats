@@ -17,6 +17,8 @@ staload "win_wl/link_pure.sats"
 
 implement keymap_len(w) = if w <= 1048576u then uint2int_exact(w) else 0
 
+implement table_len(w) = if w <= 65536u then uint2int_exact(w) else IN_CAP
+
 implement name_tag(pid0, k) = let
     val pid = airlock_int(pid0)
 in
@@ -54,6 +56,7 @@ implement goal_fate(r, g) =
         case+ g of
         | GoalSynced() => met(wl_synced(r))
         | GoalConfigured() => met(wl_configured(r))
+        | GoalGpu() => met(r.gpu.done)
     )
 
 implement lost_line(l) =
@@ -68,6 +71,8 @@ implement lost_line(l) =
         "{\"level\":\"error\",\"event\":\"wl_protocol\",\"status\":\"failed\",\"reason\":\"compositor_error\",\"fallback\":\"save_and_quit\"}"
     | LostFds() =>
         "{\"level\":\"error\",\"event\":\"wl_protocol\",\"status\":\"failed\",\"reason\":\"missing_descriptor\",\"fallback\":\"save_and_quit\"}"
+    | LostImport() =>
+        "{\"level\":\"error\",\"event\":\"wl_gpu\",\"status\":\"failed\",\"reason\":\"buffer_import_failed\",\"fallback\":\"save_and_quit\"}"
 
 // y c + x < 72 c <= 5184: (71 - y) c >= 0 oldugundan y c <= 71 c.
 implement cursor_at{c,x,y}(c, x, y) = let

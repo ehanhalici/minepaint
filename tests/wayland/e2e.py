@@ -22,7 +22,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from fake_compositor import GLOBALS, Compositor, Gone, Timeout  # noqa: E402
+from fake_compositor import GLOBALS, MOD_INVALID, Compositor, Gone, Timeout, memfile_raw  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 SCENARIOS = []
@@ -69,6 +69,13 @@ def no_open(event, reason):
     return line("error", event, "failed", reason, "app_create_aborted")
 
 
+def closed_driver(node):
+    """NVIDIA'nin surucusu cikista kendi bellegini birakmaz ve kitapliklari bosalttigi icin cercevesi adlandirilamaz (bastirma
+    dosyasi islemez): o kartta yalniz sizinti taramasi kapali, geri kalan ASan/UBSan aciktir. Sizinti Mesa'li kartta taranir."""
+    return node is not None and os.path.basename(os.path.realpath(
+        "/sys/class/drm/%s/device/driver" % os.path.basename(node))) == "nvidia"
+
+
 class Run:
     """Bir uygulama sureci ve bilesimcisi."""
 
@@ -76,11 +83,12 @@ class Run:
         self.dir = tempfile.mkdtemp(prefix="wl.", dir=ctx["work"])
         self.home = os.path.join(self.dir, "home")
         os.makedirs(os.path.join(self.home, ".config"))
+        comp.setdefault("node", ctx.get("node"))
         self.c = Compositor(os.path.join(self.dir, "wayland-t"), **comp) if listen else None
         e = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME")}
         # Surec kendi dizininde kosar: soket yolu gecici dizin ne kadar uzun olursa olsun sun_path'e sigar.
         e.update(HOME=self.home, XDG_RUNTIME_DIR="/proc/self/cwd", WAYLAND_DISPLAY="wayland-t",
-                 ASAN_OPTIONS="detect_leaks=1:abort_on_error=0:halt_on_error=1",
+                 ASAN_OPTIONS="detect_leaks=%d:abort_on_error=0:halt_on_error=1" % (not closed_driver(ctx.get("node"))),
                  LSAN_OPTIONS="suppressions=%s/tests/lsan.supp:print_suppressions=0" % ROOT,
                  UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1")
         for k, v in (env or {}).items():
@@ -152,6 +160,17 @@ class Run:
 def scenario(f):
     SCENARIOS.append(f)
     return f
+
+
+def cpu_only(f):
+    """Yalniz wl_shm yuzeyi (GL ikilisinde ekran bellegi POSIX'ten alinmaz)."""
+    f.only = "cpu"
+    return scenario(f)
+
+
+def gpu_only(f):
+    f.only = "gpu"
+    return scenario(f)
 
 
 def opened(ctx, keymap=KEYMAP, **kw):
@@ -312,6 +331,8 @@ def late_release(ctx):
     r = opened(ctx)
     c = r.c
     c.release = "late"
+    # shm iki tamponludur; ekran kartinda sinir uc yer ya da surucunun ayirdigi tampon sayisidir (surucuye gore 2 ya da 3).
+    slots = (2, 3) if ctx["node"] else (2,)
     x = 200
     for _ in range(6):
         c.move(x, 200)
@@ -323,7 +344,7 @@ def late_release(ctx):
         c.move(x + 90, 200)
         c.spin(0.1)
         check(c.commits == n, "tampon yokken kare gonderildi")
-        check(len(c.held) == 2, "bilesimcideki tampon %d" % len(c.held))
+        check(len(c.held) in slots, "bilesimcideki tampon %d" % len(c.held))
         c.release_all()
         c.button(False)
         c.spin(0.05)
@@ -808,6 +829,10 @@ def event_flood(ctx):
         data.append(c.pack(p, "motion", 1000 + k // 20, 200 + (k % 200), 200 + (k // 200) % 100) + c.pack(p, "frame"))
     data.append(c.pack(p, "button", 2, 2100, 0x110, 0) + c.pack(p, "frame"))
     blob = b"".join(data)
+    ends, at = set(), 0
+    for d in data:
+        at += len(d)
+        ends.add(at)
     sent = 0
     c.c.setblocking(False)
     end = time.monotonic() + 30
@@ -817,8 +842,12 @@ def event_flood(ctx):
             sent += c.c.send(blob[sent:sent + 65536])
         except BlockingIOError:
             pass
-        c.poll(0.002)
-        c.c.setblocking(False)
+        # Bilesimcinin kendi olaylari ancak mesaj sinirinda araya girebilir.
+        if sent == 0 or sent in ends:
+            c.poll(0.002)
+            c.c.setblocking(False)
+        else:
+            time.sleep(0.0005)
     c.settle(10)
     b = c.screen
     check(b != a, "sel cizilmedi")
@@ -950,7 +979,7 @@ def socket_names(ctx):
         r.close()
         d = r.dir
         name = "wayland-0" if env["WAYLAND_DISPLAY"] is None else "baska"
-        c = Compositor(os.path.join(d, name))
+        c = Compositor(os.path.join(d, name), node=ctx["node"])
         e = {"WAYLAND_DISPLAY": None if env["WAYLAND_DISPLAY"] is None else "/proc/self/cwd/" + name}
         q = Run(ctx, listen=False, env=e, cwd=d)
         q.c = c
@@ -987,7 +1016,7 @@ def dropped_in_handshake(ctx):
 
 
 # --- Bellek ---
-@scenario
+@cpu_only
 def no_shared_memory(ctx):
     # wl_buffer/shared_memory: buyuk pencere ayrilamaz, eski goruntu kalir, kuculunce toparlanir
     r = opened(ctx, limits=[(resource.RLIMIT_FSIZE, 1000 * 600 * 4)])
@@ -1005,7 +1034,7 @@ def no_shared_memory(ctx):
     r.quit(lines=[line("warn", "wl_buffer", "failed", "shared_memory", "keep_old_frame")])
 
 
-@scenario
+@cpu_only
 def no_cursor_memory(ctx):
     # wl_buffer/cursor_image: 10000 bayt sinirda imlec de ekran da ayrilamaz; program kapanmaz, kapat istegini isler
     r = Run(ctx, limits=[(resource.RLIMIT_FSIZE, 10000)])
@@ -1017,6 +1046,164 @@ def no_cursor_memory(ctx):
     c.ev(c.one["xdg_toplevel"], "close")
     r.wait(lines=[line("warn", "wl_buffer", "failed", "cursor_image", "compositor_cursor"),
                   line("warn", "wl_buffer", "failed", "shared_memory", "keep_old_frame")])
+
+
+# --- Ekran karti (--gpu) ---
+def refused(ctx, lines, **kw):
+    r = Run(ctx, **kw)
+    r.c.accept()
+    r.wait(rc=1, saved=False, lines=lines)
+    r.close()
+
+
+@gpu_only
+def gpu_no_dmabuf(ctx):
+    for ver in (0, 3):
+        refused(ctx, [no_open("wl_gpu", "no_dmabuf_feedback")], gpu_ver=ver)
+
+
+@gpu_only
+def gpu_no_cursor_memory(ctx):
+    # imlec bellegi yok: pencere yine acilir ve cizilir
+    r = opened(ctx, limits=[(resource.RLIMIT_FSIZE, 10000)], plain=True)
+    a = r.c.screen
+    r.c.stroke(200, 200, 12, 8)
+    check(r.c.screen != a, "vurus gorunmuyor")
+    r.quit(saved=None, lines=[line("warn", "wl_buffer", "failed", "cursor_image", "compositor_cursor")])
+
+
+@gpu_only
+def gpu_whole_frame(ctx):
+    """Karenin SON cizilenleri (menu simgesinin uc cubugu) de kareye yetisir: glFinish takastan once gelmezse NVIDIA onlari yazmaz."""
+    r = opened(ctx, plain=True)
+    c = r.c
+    for _ in range(5):
+        w, _, px = c.screen
+        bars = [min(px[(y * w + 942) * 4:(y * w + 942) * 4 + 3]) for y in (17, 22, 27)]
+        check(min(bars) > 180, "menu cubuklari eksik: %s" % bars)
+        n = c.commits
+        c.until(lambda: c.commits > n, "yeni kare gelmedi")
+    r.quit()
+
+
+@gpu_only
+def gpu_bad_feedback(ctx):
+    node = os.stat(ctx["node"]).st_rdev
+
+    def feed(table=None, size=None, dev=struct.pack("<Q", node), idx=b"", done=True):
+        def f(c, fb):
+            tab = struct.pack("<IIQ", 0x34325258, 0, 0) if table is None else table
+            fd = memfile_raw(tab)
+            c.ev(fb, "format_table", len(tab) if size is None else size, fds=(fd,))
+            os.close(fd)
+            if dev is not None:
+                c.ev(fb, "main_device", dev)
+            c.ev(fb, "tranche_formats", idx)
+            c.ev(fb, "tranche_done")
+            if done:
+                c.ev(fb, "done")
+        return f
+    row = struct.pack("<H", 0)
+    fine = lambda why: [no_open("wl_gpu", why)]
+    refused(ctx, fine("feedback_incomplete"), gpu=lambda c, fb: None)
+    refused(ctx, fine("feedback_incomplete"), gpu=feed(idx=row, done=False))
+    refused(ctx, fine("feedback_incomplete"), gpu=feed(idx=row, dev=None))
+    refused(ctx, fine("device_not_opened"), gpu=feed(idx=row, dev=struct.pack("<Q", 0)))
+    refused(ctx, fine("device_not_opened"), gpu=feed(idx=row, dev=b"\xff" * 8))
+    refused(ctx, fine("window_surface_failed"), gpu=feed())                                    # hicbir kademe yok
+    refused(ctx, fine("window_surface_failed"), gpu=feed(idx=struct.pack("<3H", 1, 9, 65535)))  # satirlar tablonun disinda
+    refused(ctx, fine("window_surface_failed"), gpu=feed(idx=row, table=b""))
+    refused(ctx, fine("window_surface_failed"), gpu=feed(idx=row, table=b"\x58\x52\x32"))        # yarim satir
+    refused(ctx, fine("window_surface_failed"), gpu=feed(idx=row, table=struct.pack("<IIQ", 0x34325241, 0, 0)))   # baska bicim
+    r = opened(ctx, gpu=feed(idx=b"\0\0\0"))                                                   # tek baytlik artik satir atlanir
+    r.quit()
+    refused(ctx, [lost("malformed_message")] + fine("feedback_incomplete"), gpu=feed(idx=row, dev=b"\1\2\3\4"))
+
+
+@gpu_only
+def gpu_failed_import(ctx):
+    r = opened(ctx)
+    c = r.c
+    c.import_fail = c.imports + 2
+    c.move(200, 200)
+    c.button(True)
+    c.move(260, 260)
+    r.wait(lines=[line("error", "wl_gpu", "failed", "buffer_import_failed", "save_and_quit")])
+
+
+@gpu_only
+def gpu_too_large(ctx):
+    """Kartin ayiramadigi boy: eski goruntu kalir, bir kez bildirilir, kuculunce toparlanir."""
+    r = opened(ctx)
+    c = r.c
+    c.stroke(200, 200, 12, 8)
+    b = c.screen
+    c.send_configure(40000, 300)
+    c.spin(0.6)
+    check(c.screen[:2] == (1000, 600), "beklenmeyen boy %s" % (c.screen[:2],))
+    c.send_configure(1000, 600)
+    c.settle(6)
+    check(c.screen == b, "eski boyda goruntu geri gelmedi")
+    # Surucu bellegi yuzey acilirken (gpu_surface) ya da ilk takasta (gpu_frame_export; Mesa) ister.
+    r.quit(any_of=[line("warn", "wl_buffer", "failed", why, "keep_old_frame") for why in ("gpu_surface", "gpu_frame_export")])
+
+
+@gpu_only
+def gpu_driver_layout(ctx):
+    """Bilesimci yalniz DRM_FORMAT_MOD_INVALID bildirir: duzeni surucu secer; secemeyen surucuyle acilis tipli hatayla biter."""
+    r = Run(ctx, mods=(MOD_INVALID,))
+    c = r.c
+    c.accept()
+    try:
+        c.until(lambda: c.imports >= 1, "kare gelmedi")
+    except Gone:
+        r.wait(rc=1, saved=False, lines=[no_open("wl_gpu", "window_surface_failed")])
+        return
+    c.ev(c.one["xdg_toplevel"], "close")
+    r.wait()
+
+
+@gpu_only
+def gpu_faults(ctx):
+    """EGL/GBM cagrisi basarisiz olur: acilista tipli ret, calisirken eski goruntu; her yolda kapanis temiz."""
+    if not ctx["gpu_shim"]:
+        return
+    def go(fault):
+        return Run(ctx, plain=True, preload=ctx["gpu_shim"], env={"GPU_FAULT": fault})
+    for fault, why in (("gbm_create_device", "device_not_opened"), ("eglInitialize", "egl_display_failed"),
+                       ("eglCreateContext", "gl_context_failed"), ("eglCreatePlatformWindowSurface", "window_surface_failed"),
+                       ("eglMakeCurrent", "window_surface_failed")):
+        r = go(fault)
+        r.c.accept()
+        r.wait(rc=1, saved=False, lines=[no_open("wl_gpu", why)])
+        r.close()
+    lost_frame = [line("warn", "wl_buffer", "failed", "gpu_frame_export", "keep_old_frame")]
+    for fault in ("eglSwapBuffers:5", "gbm_surface_lock_front_buffer:5", "gbm_bo_get_fd:5", "gbm_bo_get_plane_count:5"):
+        r = go(fault)
+        c = r.c
+        c.ready()
+        c.spin(0.4)
+        check(c.commits == 4, "%s: %d kare" % (fault, c.commits))
+        c.ev(c.one["xdg_toplevel"], "close")
+        r.wait(lines=lost_frame)
+        r.close()
+    for fault in ("eglCreatePlatformWindowSurface:2", "eglMakeCurrent:2"):      # yalniz boyutlandirma basarisiz
+        r = go(fault)
+        c = r.c
+        c.ready()
+        for size in ((1200, 700), (1100, 650)):
+            c.send_configure(*size)
+            c.spin(0.2)
+            check(c.screen[:2] == (1000, 600), "%s: boy %s" % (fault, c.screen[:2]))
+        n = c.commits
+        c.until(lambda: c.commits > n, "eski yuzeyden kare gelmedi")
+        c.ev(c.one["xdg_toplevel"], "close")
+        r.wait(lines=[line("warn", "wl_buffer", "failed", "gpu_surface", "keep_old_frame")])
+        r.close()
+    r = go("eglReleaseCurrent")                                                # kapanista baglam birakilamaz: hicbir sey yikilmaz
+    r.c.ready()
+    r.c.ev(r.c.one["xdg_toplevel"], "close")
+    r.wait()
 
 
 def run_one(args):
@@ -1058,13 +1245,17 @@ def has_interp(path):
 
 
 def main(argv):
-    only, jobs, pos = None, min(8, os.cpu_count() or 1), []
+    only, jobs, node, pos = None, min(8, os.cpu_count() or 1), None, []
     it = iter(argv)
     for a in it:
         if a == "--only":
             only = re.compile(next(it))
         elif a == "--jobs":
             jobs = int(next(it))
+        elif a == "--gpu":
+            node = next(it)
+            if not os.access(node, os.R_OK | os.W_OK):
+                sys.exit("tests/wayland/e2e.py: %s acilamiyor" % node)
         else:
             pos.append(os.path.abspath(a))
     if not pos or not all(os.access(p, os.X_OK) for p in pos):
@@ -1078,8 +1269,13 @@ def main(argv):
                            check=True)
         else:
             print("ATLANDI no_socket icinde socket_failed: ikili statik, LD_PRELOAD calismaz")
-        ctx = {"bin": pos[0], "asan": pos[-1], "work": work, "shim": shim}
-        ks = [k for k, f in enumerate(SCENARIOS) if only is None or only.search(f.__name__)]
+        gpu = os.path.join(work, "gpu_shim.so") if shim and node else None
+        if gpu:
+            subprocess.run([os.environ.get("CC", "clang"), "-shared", "-fPIC", "-o", gpu, os.path.join(ROOT, "tests/wayland/gpu_shim.c")],
+                           check=True)
+        ctx = {"bin": pos[0], "asan": pos[-1], "work": work, "shim": shim, "gpu_shim": gpu, "node": node}
+        side = "gpu" if node else "cpu"
+        ks = [k for k, f in enumerate(SCENARIOS) if getattr(f, "only", side) == side and (only is None or only.search(f.__name__))]
         fail = 0
         with concurrent.futures.ProcessPoolExecutor(jobs) as ex:
             for name, res, sec in ex.map(run_one, [(k, ctx) for k in ks]):

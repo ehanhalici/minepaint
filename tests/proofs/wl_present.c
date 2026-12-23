@@ -82,6 +82,34 @@ void p_wl_shm(void) {
   MP_END();
 }
 
+/* Ekran karti tamponu: create_params, add, create_immed ve params'in birakilmasi; olmazsa numara tuketilmez. */
+void p_wl_dma(void) {
+  Rec r;
+  any_rec(&r);
+  Rec o = r;
+  int k = nondet_int(), m = o.atslab__olen;
+  R_win_wl_present_pure__size__lo b;
+  MP_ASSUME_TYPE(0 <= k && k < 4 && ext(b.atslab__size.atslab__w) && ext(b.atslab__size.atslab__h));
+  Buf bk = bufs[k];
+  _Bool ok = wl_dma_buffer(&r, k, b) != 0;
+  int old8 = bk.atslab__obj.atslab__id > 0 ? 8 : 0, at = old8 / 4;
+  unsigned g = o.atslab__ids.atslab__dmabuf.atslab__id;
+  if (ok) {
+    MP_CHECK(r.atslab__olen == m + old8 + 76 && taken == 2 && retired == (old8 ? 2 : 1), "istekler: eski tamponun yok edilmesi, create_params, add, create_immed, destroy");
+    MP_CHECK(OW[at] == g && g > 0 && OW[at + 1] == (12u << 16 | 1u) && OW[at + 2] == 40, "params ekran karti nesnesinden dogar");
+    MP_CHECK(OW[at + 3] == 40 && OW[at + 4] == (28u << 16 | 1u) && OW[at + 5] == 0 && OW[at + 6] == b.atslab__offset && OW[at + 7] == b.atslab__stride && OW[at + 8] == b.atslab__hi && OW[at + 9] == b.atslab__lo,
+             "tek duzlem: yer, satir ve duzen aynen");
+    MP_CHECK(OW[at + 10] == 40 && OW[at + 11] == (28u << 16 | 3u) && OW[at + 12] == 41 && OW[at + 13] == (unsigned)b.atslab__size.atslab__w && OW[at + 14] == (unsigned)b.atslab__size.atslab__h && OW[at + 15] == 0x34325258u && OW[at + 16] == 0,
+             "tampon: w x h, XRGB8888, bayrak yok");
+    MP_CHECK(OW[at + 17] == 40 && OW[at + 18] == (8u << 16), "params hemen birakilir");
+    MP_CHECK(bufs[k].atslab__obj.atslab__id == 41 && !bufs[k].atslab__busy, "yer yeni tampona aittir ve bostur");
+  } else {
+    MP_CHECK(taken == 0, "basarisizlikta numara tuketilmez");
+    MP_CHECK(r.atslab__olen == m || (r.atslab__olen == m + 8 && old8), "basarisizlikta en cok eski tampon yok edilir");
+  }
+  MP_END();
+}
+
 void p_wl_set_cursor(void) {
   Rec r;
   any_rec(&r);

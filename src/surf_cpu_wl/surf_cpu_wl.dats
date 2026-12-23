@@ -16,6 +16,7 @@ staload "win_wl/posix.sats"
 staload "win_wl/sock.sats"
 staload "win_wl/shm.sats"
 staload "win_wl/wl_pure.sats"
+staload "win_wl/frame_link.sats"
 staload "win_state.sats"
 staload "gfx/gfx.sats"
 staload "gfx/gfx_win.sats"
@@ -138,58 +139,6 @@ in
     text_free(name)
 end
 
-// --- Bilesimci tarafi: kutu acilir, saf adim cagrilir, kutu kapanir ---
-fn link_busy(c: !WinConn, k: Slot):<> bool = let
-    val+ @WL_LINK(_, _, r) = c
-    val b = wl_slot_busy(r, k)
-    prval () = fold@(c)
-in
-    b
-end
-
-fn link_pending(c: !WinConn):<> bool = let
-    val+ @WL_LINK(_, _, r) = c
-    val b = r.cfg.pend
-    prval () = fold@(c)
-in
-    b
-end
-
-fn link_drop(c: !WinConn, k: Slot):<!wrt> void = let
-    val+ @WL_LINK(_, _, r) = c
-    val () = wl_drop_buffer(r, k)
-    prval () = fold@(c)
-in
-end
-
-// Havuz istegi ve taniticisi ayni gonderimle gider.
-fn link_attach{j:nat}{w,h:pos | w <= IMAGE_SIDE; h <= IMAGE_SIDE}{n:pos | n <= IMAGE_N}(
-    cio: !WIN_IO(0) | c: !WinConn, k: Slot, g: !FdAt(j), d: ImageDim(w, h, n)
-):<!exn,!ref,!wrt> bool = let
-    val+ @WL_LINK(f, _, r) = c
-    val asked = wl_shm_buffer(r, k, d)
-    val sent = (if asked then sock_send_fd(cio | f, g, r) else IoLost()): IoFate
-    prval () = fold@(c)
-in
-    case+ sent of
-    | IoMoved() => true
-    | IoNone() => false
-    | IoLost() => false
-end
-
-// Kare hemen gonderilir; gonderim hatasini sonraki tur loglar (win_wl/pump.dats).
-fn link_commit(cio: !WIN_IO(0) | c: !WinConn, k: Slot, img: Size, a: Dmg, b: Dmg):<!exn,!ref,!wrt> bool = let
-    val+ @WL_LINK(f, _, r) = c
-    val ok = wl_commit(r, k, img, a, b)
-    val sent = sock_send(cio | f, r, 0)
-    prval () = fold@(c)
-in
-    case+ sent of
-    | IoMoved() => ok
-    | IoNone() => ok
-    | IoLost() => false
-end
-
 // --- Yerlerin durumu ---
 fn slot_look{w,h,n:int}(s: !ShmSlot, d: ImageDim(w, h, n)):<!wrt> @(bool, bool) = let
     val+ @SLOT(x) = s
@@ -252,7 +201,7 @@ fn slot_make{k:nat | k < BUF_N}{w,h:pos | w <= IMAGE_SIDE; h <= IMAGE_SIDE}{n:po
     val @(pf | ok, f, p, z) = shm_make(mio, cio | name, dim_n(d))
 in
     if ok then let
-        val sent = link_attach(cio | c, k, f, d)
+        val sent = link_shm(cio | c, k, f, d)
         val () = fd_drop(f)
     in
         if sent then let
