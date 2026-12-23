@@ -20,7 +20,7 @@ staload "win_state.sats"
 #define PUMP_MAX 4096        // bir cagrida okunan en cok ileti (window/ karede en cok bu kadar olay bosaltir)
 
 // --- Pencereye bakis ---
-fn look(cio: !CONN_IO | h: HwndTry):<!exn,!ref,!wrt> Look = let
+fn window_look(cio: !CONN_IO | h: HwndTry):<!exn,!ref,!wrt> Look = let
     var r: Rect
     val () = r.left := 0
     val () = r.top := 0
@@ -31,7 +31,7 @@ in
     @{w = r.right, h = r.bottom, focus = hwnd_is(h, GetFocus(cio | )), capture = hwnd_is(h, GetCapture(cio | ))}
 end
 
-fn origin(cio: !CONN_IO | h: HwndTry):<!exn,!ref,!wrt> Origin = let
+fn client_origin(cio: !CONN_IO | h: HwndTry):<!exn,!ref,!wrt> Origin = let
     var p: Point
     val () = p.x := 0
     val () = p.y := 0
@@ -40,7 +40,7 @@ in
     @{ox = p.x, oy = p.y}
 end
 
-fn mods(cio: !CONN_IO | ):<!exn,!ref,!wrt> Mods =
+fn key_mods(cio: !CONN_IO | ):<!exn,!ref,!wrt> Mods =
     @{
         lctrl = key_is_down(GetKeyState(cio | VKEY_LCONTROL)), rctrl = key_is_down(GetKeyState(cio | VKEY_RCONTROL)),
         ralt = key_is_down(GetKeyState(cio | VKEY_RMENU)), shift = key_is_down(GetKeyState(cio | VKEY_SHIFT))
@@ -53,7 +53,7 @@ fn words_of(m: &Msg):<> Words =
 // Bu bolumdeki islevlerin tipi yeri tasir: cagiran, kuyrukta iletinin en cok yazacagi kadar yer oldugunu kanitlar.
 #define ROOM_HANDLE 595      // ROOM_MSG - ROOM_LOOK
 
-fn capture(cio: !CONN_IO | h: HwndTry, a: CapAct):<!exn,!ref,!wrt> void =
+fn capture_apply(cio: !CONN_IO | h: HwndTry, a: CapAct):<!exn,!ref,!wrt> void =
     case+ a of
     | CapKeep() => ()
     | CapTake() => let
@@ -65,12 +65,12 @@ fn capture(cio: !CONN_IO | h: HwndTry, a: CapAct):<!exn,!ref,!wrt> void =
         in
         end
 
-fn dispatch(cio: !CONN_IO | m: &Msg):<!exn,!ref,!wrt> void = let
+fn msg_dispatch(cio: !CONN_IO | m: &Msg):<!exn,!ref,!wrt> void = let
     val () = drop_llint(DispatchMessageW(cio | m))
 in
 end
 
-fn note{h:nat}{n:qix | h <= n; n + ROOM_LIFT <= EVQ_CAP}(cio: !CONN_IO | win: HwndTry, r: &W32Rec(h, n) >> W32Rec(h, n2), m: &Msg):<!exn,!ref,!wrt>
+fn msg_note{h:nat}{n:qix | h <= n; n + ROOM_LIFT <= EVQ_CAP}(cio: !CONN_IO | win: HwndTry, r: &W32Rec(h, n) >> W32Rec(h, n2), m: &Msg):<!exn,!ref,!wrt>
     #[n2:int | n <= n2; n2 <= n + ROOM_LIFT] void = let
     val w = words_of(m)
     val timer = note_is_timer(m.message)
@@ -124,7 +124,7 @@ end
 fn pen_sample{h:nat}{n:qix | h <= n; n + ROOM_PEN * PEN_HIST <= EVQ_CAP}(
     cio: !CONN_IO | win: HwndTry, r: &Conn(h, n) >> Conn(h, n2), id: Word16, m: &Msg
 ):<!exn,!ref,!wrt> #[n2:int | n <= n2; n2 <= n + ROOM_PEN * PEN_HIST] void = let
-    val o = origin(cio | win)
+    val o = client_origin(cio | win)
 in
     if ret_nonzero(GetPointerPenInfo(cio | g1int2uint_int_uint(id), r.one)) then (
         if has_history(r.one.pointerInfo.historyCount) then pen_history(cio | r, id, o) else w32_pen(r.st, sample_of(r.one), o)
@@ -140,7 +140,7 @@ in
 end
 
 // Dokunma Windows'un fare iletilerine cevirmesi icin dagitilir; kalem burada tuketilir (fareye cevrilmez, cift olay olmaz).
-fn pointer{h:nat}{n:qix | h <= n; n + ROOM_HANDLE <= EVQ_CAP}(cio: !CONN_IO | win: HwndTry, r: &Conn(h, n) >> Conn(h, n2), m: &Msg):<!exn,!ref,!wrt>
+fn msg_pointer{h:nat}{n:qix | h <= n; n + ROOM_HANDLE <= EVQ_CAP}(cio: !CONN_IO | win: HwndTry, r: &Conn(h, n) >> Conn(h, n2), m: &Msg):<!exn,!ref,!wrt>
     #[n2:int | n <= n2; n2 <= n + ROOM_HANDLE] void = let
     val id = wparam_lo(m.wParam)
 in
@@ -149,67 +149,67 @@ in
     in
         pen_sample(cio | win, r, id, m)
     end else
-        dispatch(cio | m)
+        msg_dispatch(cio | m)
 end
 
-fn key{h:nat}{n:qix | h <= n; n + ROOM_KEY <= EVQ_CAP}(
+fn msg_key{h:nat}{n:qix | h <= n; n + ROOM_KEY <= EVQ_CAP}(
     cio: !CONN_IO | r: &W32Rec(h, n) >> W32Rec(h, n2), down: bool, m: &Msg
-):<!exn,!ref,!wrt> #[n2:int | n <= n2; n2 <= n + ROOM_KEY] void = w32_key(r, down, words_of(m), mods(cio | ), word32(m.time))
+):<!exn,!ref,!wrt> #[n2:int | n <= n2; n2 <= n + ROOM_KEY] void = w32_key(r, down, words_of(m), key_mods(cio | ), word32(m.time))
 
-fn mouse{h:nat}{n:qix | h <= n; n + ROOM_MOUSE <= EVQ_CAP}(
+fn msg_mouse{h:nat}{n:qix | h <= n; n + ROOM_MOUSE <= EVQ_CAP}(
     cio: !CONN_IO | win: HwndTry, r: &W32Rec(h, n) >> W32Rec(h, n2), k: MsgKind, m: &Msg
 ):<!exn,!ref,!wrt> #[n2:int | n <= n2; n2 <= n + ROOM_MOUSE] void =
-    capture(cio | win, w32_mouse(r, k, msg_button(m.message), words_of(m), word32(m.time)))
+    capture_apply(cio | win, w32_mouse(r, k, msg_button(m.message), words_of(m), word32(m.time)))
 
-fn handle{h:nat}{n:qix | h <= n; n + ROOM_HANDLE <= EVQ_CAP}(cio: !CONN_IO | win: HwndTry, r: &Conn(h, n) >> Conn(h, n2), m: &Msg):<!exn,!ref,!wrt>
+fn msg_handle{h:nat}{n:qix | h <= n; n + ROOM_HANDLE <= EVQ_CAP}(cio: !CONN_IO | win: HwndTry, r: &Conn(h, n) >> Conn(h, n2), m: &Msg):<!exn,!ref,!wrt>
     #[n2:int | n <= n2; n2 <= n + ROOM_HANDLE] void = let
     val k = msg_kind(m.message)
 in
     case+ k of
-    | MkMove() => mouse(cio | win, r.st, k, m)
-    | MkPress() => mouse(cio | win, r.st, k, m)
-    | MkRelease() => mouse(cio | win, r.st, k, m)
-    | MkWheel() => w32_wheel(r.st, words_of(m), origin(cio | win), word32(m.time))
-    | MkKeyDown() => key(cio | r.st, true, m)
-    | MkKeyUp() => key(cio | r.st, false, m)
+    | MkMove() => msg_mouse(cio | win, r.st, k, m)
+    | MkPress() => msg_mouse(cio | win, r.st, k, m)
+    | MkRelease() => msg_mouse(cio | win, r.st, k, m)
+    | MkWheel() => w32_wheel(r.st, words_of(m), client_origin(cio | win), word32(m.time))
+    | MkKeyDown() => msg_key(cio | r.st, true, m)
+    | MkKeyUp() => msg_key(cio | r.st, false, m)
     | MkSysKeyDown() => let
-            val () = key(cio | r.st, true, m)
+            val () = msg_key(cio | r.st, true, m)
         in
-            dispatch(cio | m)
+            msg_dispatch(cio | m)
         end
     | MkSysKeyUp() => let
-            val () = key(cio | r.st, false, m)
+            val () = msg_key(cio | r.st, false, m)
         in
-            dispatch(cio | m)
+            msg_dispatch(cio | m)
         end
-    | MkPointer() => pointer(cio | win, r, m)
+    | MkPointer() => msg_pointer(cio | win, r, m)
     | MkPaint() => let
             val () = drop_int(ValidateRect(cio | win, the_null_ptr))
         in
             w32_note(r.st, NoteExpose(), words_of(m), false)
         end
-    | MkNote() => note(cio | win, r.st, m)
+    | MkNote() => msg_note(cio | win, r.st, m)
     | MkQuit() => w32_note(r.st, NoteClose(), words_of(m), false)
-    | MkOther() => dispatch(cio | m)
+    | MkOther() => msg_dispatch(cio | m)
 end
 
 // WM_QUIT is parcacigina gelir (tutamaci yoktur); baska pencerelerin (giris yontemi) iletileri oldugu gibi dagitilir.
-fn route{h:nat}{n:qix | h <= n; n + ROOM_HANDLE <= EVQ_CAP}(cio: !CONN_IO | win: HwndTry, r: &Conn(h, n) >> Conn(h, n2), m: &Msg):<!exn,!ref,!wrt>
+fn msg_route{h:nat}{n:qix | h <= n; n + ROOM_HANDLE <= EVQ_CAP}(cio: !CONN_IO | win: HwndTry, r: &Conn(h, n) >> Conn(h, n2), m: &Msg):<!exn,!ref,!wrt>
     #[n2:int | n <= n2; n2 <= n + ROOM_HANDLE] void =
-    if msg_is_ours(m.message, hwnd_is(win, m.hwnd)) then handle(cio | win, r, m) else dispatch(cio | m)
+    if msg_is_ours(m.message, hwnd_is(win, m.hwnd)) then msg_handle(cio | win, r, m) else msg_dispatch(cio | m)
 
 // Yer varken ileti alinir. Bakis PeekMessageW'den SONRADIR: dogrudan gelen iletiler (boyut, odak, yakalama) onun icinde islenir.
-fun pump{h:nat}{n:qix | h <= n}{k:nat | k <= PUMP_MAX} .<k>. (cio: !CONN_IO | win: HwndTry, r: &Conn(h, n) >> Conn(h, n2), m: &Msg, k: int(k)):<!exn,!ref,!wrt>
+fun msg_pump{h:nat}{n:qix | h <= n}{k:nat | k <= PUMP_MAX} .<k>. (cio: !CONN_IO | win: HwndTry, r: &Conn(h, n) >> Conn(h, n2), m: &Msg, k: int(k)):<!exn,!ref,!wrt>
     #[n2:qix | n <= n2] void =
     if k > 0 then (
         if rec_room(r.st) then let
             val got = PeekMessageW(cio | m, the_null_ptr, 0u, 0u, REMOVE_MSG)
-            val () = w32_look(r.st, look(cio | win))
+            val () = w32_look(r.st, window_look(cio | win))
         in
             if ret_nonzero(got) then let
-                val () = route(cio | win, r, m)
+                val () = msg_route(cio | win, r, m)
             in
-                pump(cio | win, r, m, k - 1)
+                msg_pump(cio | win, r, m, k - 1)
             end else
                 ()
         end else
@@ -225,7 +225,7 @@ implement win_pending(cio, logio | c) = let
     val () = m.wParam := 0ull
     val () = m.lParam := 0LL
     val () = m.time := 0u
-    val () = pump(cio | id.hwnd, r, m, PUMP_MAX)
+    val () = msg_pump(cio | id.hwnd, r, m, PUMP_MAX)
     val n = rec_count(r.st)
     prval () = fold@(c)
 in
@@ -253,14 +253,6 @@ end
 
 implement win_decode(c, ev, now) = w32_ev_input(current(c), now)
 
-implement win_peek(cio, logio | c, ev) = let
-    val+ @W32_CONN(_, r) = c
-    val p = rec_peek(r.st)
-    prval () = fold@(c)
-in
-    p
-end
-
 implement win_pen_sample(cio, logio | c, ev, now, inp) = let
     val e = current(c)
     val p = w32_pen_pressure(e.pen, e.touch)
@@ -268,4 +260,12 @@ in
     case+ e.tip of
     | TipNib() => input_set_stylus_pressure(p, now, inp)
     | TipEraser() => input_set_eraser_pressure(p, now, inp)
+end
+
+implement win_peek(cio, logio | c, ev) = let
+    val+ @W32_CONN(_, r) = c
+    val p = rec_peek(r.st)
+    prval () = fold@(c)
+in
+    p
 end

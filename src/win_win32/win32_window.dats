@@ -79,7 +79,7 @@ in
     ret_nonzero(UnregisterClassW(cio, view@ name | addr@ name, inst))
 end
 
-fn create(logio: !LOG_IO, cio: !CONN_IO | inst: ptr, w: int, h: int, title: string):<!exn,!ref,!wrt> HwndTry = let
+fn window_create(logio: !LOG_IO, cio: !CONN_IO | inst: ptr, w: int, h: int, title: string):<!exn,!ref,!wrt> HwndTry = let
     var name = @[usint][TITLE_CAP](WIDE_ZERO)
     val () = drop_int(MultiByteToWideChar(view@ name | UTF8, 0UL, CLASS_NAME, ~1, addr@ name, TITLE_CAP))
     var text = @[usint][TITLE_CAP](WIDE_ZERO)
@@ -104,7 +104,7 @@ fn lint_of(v: int):<> lint = g0int2int_int_lint(v)
 
 // Olcek pencerenin acildigi ekranindir ve oturum boyunca degismez. Istenen boyut istemci alanidir: pencere gizliyken duzeltilir, en
 // kucuk boyut gosterilmeden once BIR kez yazilir.
-fn settle{w,h:pos}(logio: !LOG_IO, cio: !CONN_IO | win: Hwnd, w: int(w), h: int(h)):<!exn,!ref,!wrt> ScaleRead = let
+fn window_settle{w,h:pos}(logio: !LOG_IO, cio: !CONN_IO | win: Hwnd, w: int(w), h: int(h)):<!exn,!ref,!wrt> ScaleRead = let
     val dpi = GetDpiForWindow(cio | win)
     val sr = scale_read(dpi_scale(dpi))
     val () = drop_lint(SetWindowLongW(cio | win, EXTRA_MIN_W, lint_of(ui_min_window_w(sr.q))))
@@ -119,7 +119,7 @@ in
     sr
 end
 
-fn open_failed(logio: !LOG_IO | win: HwndTry, line: string):<!exn,!ref,!wrt> WinOpened = let
+fn window_failed(logio: !LOG_IO | win: HwndTry, line: string):<!exn,!ref,!wrt> WinOpened = let
     val () = log_error(logio | line)
 in
     @{ok = false, id = @{hwnd = win}, scale = ui_scale_missing()}
@@ -130,23 +130,23 @@ implement win_window_open(logio, cio | l, cfg, w, h, title) = let
     val inst = r.inst
     prval () = fold@(l)
     val named = class_register(cio | inst)
-    val win = create(logio, cio | inst, w, h, title)
+    val win = window_create(logio, cio | inst, w, h, title)
 in
     if hwnd_is_open(win) then
-        @{ok = true, id = @{hwnd = win}, scale = settle(logio, cio | win, w, h)}
+        @{ok = true, id = @{hwnd = win}, scale = window_settle(logio, cio | win, w, h)}
     else if named then
-        open_failed(
+        window_failed(
             logio | win,
             "{\"level\":\"error\",\"event\":\"win32_window\",\"status\":\"failed\",\"reason\":\"create_window\",\"fallback\":\"app_create_aborted\"}"
         )
     else
-        open_failed(
+        window_failed(
             logio | win,
             "{\"level\":\"error\",\"event\":\"win32_window\",\"status\":\"failed\",\"reason\":\"register_class\",\"fallback\":\"app_create_aborted\"}"
         )
 end
 
-fn destroy(logio: !LOG_IO, cio: !CONN_IO | win: HwndTry):<!exn,!ref,!wrt> void =
+fn window_destroy(logio: !LOG_IO, cio: !CONN_IO | win: HwndTry):<!exn,!ref,!wrt> void =
     if hwnd_is_open(win) then
         warn_unless(
             logio | ret_nonzero(DestroyWindow(cio | win)),
@@ -159,7 +159,7 @@ implement win_window_close(logio, cio | l, id) = let
     val+ @W32_LINK(r) = l
     val inst = r.inst
     prval () = fold@(l)
-    val () = destroy(logio, cio | id.hwnd)
+    val () = window_destroy(logio, cio | id.hwnd)
 in
     warn_unless(
         logio | class_drop(cio | inst),

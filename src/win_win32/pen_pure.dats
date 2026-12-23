@@ -103,7 +103,7 @@ implement w32_pen(r, s, o) = let
     val n2 = push_move(r.q, n1, r.pen, okx * oky, x, y, ms)
     val n3 = edge(r.q, n2, d.l, tip, r.pen.x, r.pen.y, BtnLeft(), ms)
     val n4 = edge(r.q, n3, d.m, barrel, r.pen.x, r.pen.y, BtnMiddle(), ms)
-    val () = r.pen.down := @{l = state_of(tip), m = state_of(barrel), r = BtnFree()}
+    val () = r.pen.down := @{l = state_of(tip), m = state_of(barrel), r = d.r}
 in
     r.qs := @(a, n4)
 end

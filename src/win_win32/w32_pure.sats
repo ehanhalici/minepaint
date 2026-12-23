@@ -25,10 +25,11 @@ staload "win_win32/msg_pure.sats"
 
 typedef Word32 = [w:nat | w <= 4294967295] uint(w)
 
-// Kuyruktaki olay. pen: WevPen'de basinc (0..1024; ~1: basinc yok, varsayilan basinc), tip: ucun yuzu, touch: ucun degdigi an.
+// Kuyruktaki olay. pen: WevPen'de basinc (0..1024; ~1: basinc yok, varsayilan basinc), tip: ucun yuzu, touch: ucun degdigi an; press: tus basmasi (kind =
+// WevKeyPress; rec_peek okur).
 #define PEN_MAX 1024
 typedef PenRaw = [p:int | ~1 <= p; p <= PEN_MAX] int(p)
-typedef W32Ev = @{inp = WinInput, tip = StylusTip, pen = PenRaw, touch = bool}
+typedef W32Ev = @{inp = WinInput, tip = StylusTip, pen = PenRaw, press = bool, touch = bool}
 vtypedef EvQ = arrayptr(W32Ev, EVQ_CAP)
 
 // Uygulamaya basildigi bildirilen ve henuz birakilmayan tuslar. Birakma iletisi gelmeden kaybolan her tus (yakalama gitti, kalem
@@ -65,7 +66,7 @@ fun w32_plain_ev(k: WinEvKind):<> W32Ev = "ext#w32_plain_ev"
 fun w32_point_ev(k: WinEvKind, x: ScreenPos, y: ScreenPos, b: MouseBtn, ms: Word32):<> W32Ev = "ext#w32_point_ev"
 fun w32_move_ev(x: ScreenPos, y: ScreenPos, held: HeldButton, ms: Word32):<> W32Ev = "ext#w32_move_ev"
 typedef KeyHit = @{name = KeyName, ch = natLte(127)}
-fun w32_key_ev(k: WinEvKind, h: KeyHit, ms: Word32):<> W32Ev = "ext#w32_key_ev"
+fun w32_key_ev(press: bool, h: KeyHit, ms: Word32):<> W32Ev = "ext#w32_key_ev"
 fun w32_size_ev(s: Size):<> W32Ev = "ext#w32_size_ev"
 fun w32_close_ev():<> W32Ev = "ext#w32_close_ev"
 // Uygulamaya verilen kayit: karenin zamani okunurken yazilir.
@@ -112,6 +113,10 @@ fun w32_mouse{h:nat}{n:qix | h <= n; n + ROOM_MOUSE <= EVQ_CAP}(
 typedef Origin = @{ox = int, oy = int}
 // Ekran koordinati v'nin istemci koordinati v - o; ikisi de dis degerdir (aralik disi: ret).
 fun client_pos(v: int, o: int):<> ScreenPosTry = "ext#w32_client_pos"
+// Birikmis artik + gelen adim -> tam centik sayisi, yonu ve yeni artik. down: arti deger asagidir (gelen adim cagirandaki isarettedir).
+typedef WheelIn = [d:int | ~32767 <= d; d <= 32768] int(d)
+typedef WheelTurn = @{steps = [k:nat | k <= WHEEL_STEPS] int(k), down = bool, left = WheelLeft}
+fun wheel_turn(left: WheelLeft, d: WheelIn):<> WheelTurn = "ext#w32_wheel_turn"
 fun w32_wheel{h:nat}{n:qix | h <= n; n + ROOM_WHEEL <= EVQ_CAP}(
     r: &W32Rec(h, n) >> W32Rec(h, n2), w: Words, o: Origin, ms: Word32
 ):<!wrt> #[n2:int | n <= n2; n2 <= n + ROOM_WHEEL] void = "ext#w32_wheel"

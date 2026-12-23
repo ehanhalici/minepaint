@@ -15,21 +15,21 @@ staload "win_win32/open_pure.sats"
 staload "win_win32/w32_pure.sats"
 staload "win_win32/win32.sats"
 
-fn defer(cio: !CONN_IO | h: HwndTry, code: uint):<!exn,!ref,!wrt> void = let
+fn note_defer(cio: !CONN_IO | h: HwndTry, code: uint):<!exn,!ref,!wrt> void = let
     val () = drop_ullint(SetTimer(cio | h, g0uint2uint_uint_ullint(code), TICK_MIN, the_null_ptr))
 in
 end
 
-fn post_code(cio: !CONN_IO | h: HwndTry, code: uint, w: ullint):<!exn,!ref,!wrt> void =
-    if ret_zero(PostMessageW(cio | h, code, w, 0LL)) then defer(cio | h, code) else ()
+fn note_send(cio: !CONN_IO | h: HwndTry, code: uint, w: ullint):<!exn,!ref,!wrt> void =
+    if ret_zero(PostMessageW(cio | h, code, w, 0LL)) then note_defer(cio | h, code) else ()
 
-fn post(cio: !CONN_IO | h: HwndTry, n: Note, w: ullint):<!exn,!ref,!wrt> void =
+fn note_post(cio: !CONN_IO | h: HwndTry, n: Note, w: ullint):<!exn,!ref,!wrt> void =
     case+ n of
     | NoteNone() => ()
-    | NoteClose() => post_code(cio | h, note_code(n), w)
-    | NoteBlur() => post_code(cio | h, note_code(n), w)
-    | NoteExpose() => post_code(cio | h, note_code(n), w)
-    | NotePenLost() => post_code(cio | h, note_code(n), w)
+    | NoteClose() => note_send(cio | h, note_code(n), w)
+    | NoteBlur() => note_send(cio | h, note_code(n), w)
+    | NoteExpose() => note_send(cio | h, note_code(n), w)
+    | NotePenLost() => note_send(cio | h, note_code(n), w)
 
 implement outer_size(cio | s, dpi) = let
     var r: Rect
@@ -79,7 +79,7 @@ end
 
 implement w32_wndproc{m}{l}(cio, lp | h, m, w, p) = let
     val plan = proc_plan(m, @{wl = wparam_lo(w), wh = wparam_hi(w), ll = 0, lh = 0})
-    val () = post(cio | h, plan.note, w)
+    val () = note_post(cio | h, plan.note, w)
 in
     case+ plan.act of
     | ThenDefault() => pass_on(cio, lp | h, m, w, p)
@@ -92,7 +92,7 @@ in
             0LL
         end
     | ThenDefer() => let
-            val () = defer(cio | h, m)
+            val () = note_defer(cio | h, m)
         in
             0LL
         end

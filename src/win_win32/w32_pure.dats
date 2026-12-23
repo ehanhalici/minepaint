@@ -46,29 +46,13 @@ in
         r.cur := w32_plain_ev(WevOther())
 end
 
-fn is_key_press(k: WinEvKind):<> bool =
-    case+ k of
-    | WevKeyPress() => true
-    | WevConfigure() => false
-    | WevClient() => false
-    | WevKeyRelease() => false
-    | WevPen() => false
-    | WevButtonPress() => false
-    | WevButtonRelease() => false
-    | WevMotion() => false
-    | WevOther() => false
-    | WevOutOfRange() => false
-    | WevFocusOut() => false
-    | WevExpose() => false
-
 implement rec_peek(r) = let
     val @(h, n) = r.qs
 in
     if h < n then let
-        val ev = w32_ev_at(r.q, h)
-        val i = ev.inp
+        val e = w32_ev_at(r.q, h)
     in
-        @{present = true, is_press = is_key_press(i.kind), key = i.key, key_time = i.key_time}
+        @{present = true, is_press = e.press, key = e.inp.key, key_time = e.inp.key_time}
     end else
         @{present = false, is_press = false, key = KeyOtherName(), key_time = 0UL}
 end
@@ -308,8 +292,22 @@ fun notches{k:nat}{n:nat | n + 2 * k <= EVQ_CAP} .<k>. (
         n
 
 // Yon degisince artik sifirdan baslar.
-fn wheel_sum(left: WheelLeft, d: [d:int | ~32767 <= d; d <= 32768] int(d)):<> [v:int | ~32886 <= v; v <= 32887] int(v) =
+fn wheel_sum(left: WheelLeft, d: WheelIn):<> [v:int | ~32886 <= v; v <= 32887] int(v) =
     if (d > 0) * (left < 0) then d else if (d < 0) * (left > 0) then d else left + d
+
+implement wheel_turn(left, d) = let
+    val v = wheel_sum(left, d)
+in
+    if v >= 0 then
+        @{steps = v / WHEEL_DELTA, down = true, left = v mod WHEEL_DELTA}
+    else let
+        val u = ~v
+    in
+        @{steps = u / WHEEL_DELTA, down = false, left = ~(u mod WHEEL_DELTA)}
+    end
+end
+
+fn wheel_btn(down: bool):<> MouseBtn = if down then BtnWheelDown() else BtnWheelUp()
 
 // WM_MOUSEWHEEL: 120 bir centiktir; hassas tekerlekler daha kucuk adimlar yollar, artik saklanir. Arti deger ileri (yukari)
 // donustur; burada arti asagidir. Hicbir adim atilmaz ve kirpilmaz: en cok WHEEL_STEPS centik.
@@ -319,19 +317,11 @@ implement w32_wheel(r, w, o, ms) = let
     val @(a, n) = r.qs
 in
     if okx * oky then let
-        val v = wheel_sum(r.mouse.wheel, ~sign16(w.wh))
+        val t = wheel_turn(r.mouse.wheel, ~sign16(w.wh))
         val () = mouse_at(r.mouse, x, y, ms)
+        val () = r.mouse.wheel := t.left
     in
-        if v >= 0 then let
-            val () = r.mouse.wheel := v mod WHEEL_DELTA
-        in
-            r.qs := @(a, notches(r.q, n, v / WHEEL_DELTA, x, y, BtnWheelDown(), ms))
-        end else let
-            val u = ~v
-            val () = r.mouse.wheel := ~(u mod WHEEL_DELTA)
-        in
-            r.qs := @(a, notches(r.q, n, u / WHEEL_DELTA, x, y, BtnWheelUp(), ms))
-        end
+        r.qs := @(a, notches(r.q, n, t.steps, x, y, wheel_btn(t.down), ms))
     end else
         r.qs := @(a, w32_ev_push(r.q, n, w32_plain_ev(WevOutOfRange())))
 end
@@ -364,9 +354,9 @@ implement w32_key{h}{n}(r, down, w, m, ms) = let
     val @(a, n) = r.qs
 in
     if down then let
-        val n1 = (if has_bit(w.lh, KF_REPEAT) then w32_ev_push(r.q, n, w32_key_ev(WevKeyRelease(), h, ms)) else n): [k:int | n <= k; k <= n + 1] int(k)
+        val n1 = (if has_bit(w.lh, KF_REPEAT) then w32_ev_push(r.q, n, w32_key_ev(false, h, ms)) else n): [k:int | n <= k; k <= n + 1] int(k)
     in
-        r.qs := @(a, w32_ev_push(r.q, n1, w32_key_ev(WevKeyPress(), h, ms)))
+        r.qs := @(a, w32_ev_push(r.q, n1, w32_key_ev(true, h, ms)))
     end else
-        r.qs := @(a, w32_ev_push(r.q, n, w32_key_ev(WevKeyRelease(), h, ms)))
+        r.qs := @(a, w32_ev_push(r.q, n, w32_key_ev(false, h, ms)))
 end

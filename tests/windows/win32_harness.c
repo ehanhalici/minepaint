@@ -65,7 +65,7 @@ static struct {
   DWORD type;
   POINTER_PEN_INFO hist[128];
   /* hata yollari */
-  int dpi_fail, class_fail, create_fail, rect_fail, setpos_fail;
+  int dpi_fail, class_fail, create_fail, rect_fail, setpos_fail, title_fail, destroy_fail;
   int min_w, min_h;
 } W;
 
@@ -82,7 +82,7 @@ BOOL SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT c) { return !W.dpi_fail
 HINSTANCE GetModuleHandleW(LPCWSTR n) { return n ? NULL : (HINSTANCE)&g_total; }
 int MultiByteToWideChar(UINT cp, DWORD f, const char *s, int n, WCHAR *out, int cap) {
   int k = (int)strlen(s) + 1, i;
-  if (cp != CP_UTF8 || f || n != -1 || k > cap) return 0;
+  if (cp != CP_UTF8 || f || n != -1 || k > cap || (W.title_fail && !strcmp(s, "MinePaint"))) return 0;
   for (i = 0; i < k; i++) out[i] = (WCHAR)s[i];
   return k;
 }
@@ -110,7 +110,7 @@ static void ask_min(void) {
 }
 static void resized(int w, int h) { W.cw = w; W.ch = h; send(WM_SIZE, 0, xy(w, h)); W.paint = 1; }
 HWND CreateWindowExW(DWORD ex, LPCWSTR c, LPCWSTR t, DWORD st, int x, int y, int w, int h, HWND p, HMENU m, HINSTANCE i, void *a) {
-  if (W.create_fail || !W.class_live || ex || p || m || a || !i || st != WS_OVERLAPPEDWINDOW || c[0] != 'M' || t[0] != 'M') return NULL;
+  if (W.create_fail || !W.class_live || ex || p || m || a || !i || st != WS_OVERLAPPEDWINDOW || c[0] != 'M' || (t[0] != 'M' && !W.title_fail)) return NULL;
   if (x != CW_USEDEFAULT || y != CW_USEDEFAULT) return NULL;
   W.alive = 1;
   ask_min();               /* gercek Windows da WM_GETMINMAXINFO'yu pencere kurulurken gonderir */
@@ -118,7 +118,7 @@ HWND CreateWindowExW(DWORD ex, LPCWSTR c, LPCWSTR t, DWORD st, int x, int y, int
   return WIN;
 }
 BOOL DestroyWindow(HWND h) {
-  if (h != WIN || !W.alive) return 0;
+  if (h != WIN || !W.alive || W.destroy_fail) return 0;
   if (W.focus == WIN) { W.focus = NULL; send(WM_KILLFOCUS, 0, 0); }
   W.alive = 0;
   return 1;
@@ -302,14 +302,21 @@ static void t_open(void) {
   g_drv = unwrap(drv_open(800, 600));
   check(g_drv && !g_log[0], "DPI: ekran basina kip yoksa sistem kipi");
   quit();
-  reset(); W.dpi_fail = 2; W.setpos_fail = 1; W.rect_fail = 1;
+  /* Gunluk satirlari (tests/log_inventory.txt): her neden bir kez uretilir. */
+  reset(); W.dpi_fail = 2; W.setpos_fail = 1; W.rect_fail = 1; W.title_fail = 1;
   g_drv = unwrap(drv_open(800, 600));
-  check(g_drv && strstr(g_log, "win32_dpi") && strstr(g_log, "win32_size"), "DPI ve boyut hatasi: uyari, pencere acik");
-  quit();
+  check(g_drv && W.alive, "uyarilar pencereyi engellemez");
+  check(strstr(g_log, "\"event\":\"win32_dpi\"") && strstr(g_log, "\"reason\":\"awareness_not_set\""), "(g1) DPI kipi kurulamadi");
+  check(strstr(g_log, "\"event\":\"win32_title\"") && strstr(g_log, "\"reason\":\"not_converted\""), "(g2) baslik cevrilemedi: bos baslik");
+  check(strstr(g_log, "\"event\":\"win32_size\"") && strstr(g_log, "\"reason\":\"set_window_pos\""), "(g3) boyut duzeltilemedi");
+  g_log[0] = 0; W.destroy_fail = 1;
+  drv_close(g_drv); g_drv = NULL;
+  check(strstr(g_log, "\"event\":\"win32_destroy\"") && strstr(g_log, "\"reason\":\"destroy_window\""), "(g4) DestroyWindow basarisiz");
+  check(strstr(g_log, "\"event\":\"win32_class\"") && strstr(g_log, "\"reason\":\"unregister_class\""), "(g5) UnregisterClassW basarisiz");
   reset(); W.create_fail = 1;
-  check(!unwrap(drv_open(800, 600)) && strstr(g_log, "create_window") && !W.class_live, "CreateWindowExW basarisiz: temiz ret");
+  check(!unwrap(drv_open(800, 600)) && strstr(g_log, "\"reason\":\"create_window\"") && !W.class_live, "(g6) CreateWindowExW basarisiz: temiz ret");
   reset(); W.class_fail = 1;
-  check(!unwrap(drv_open(800, 600)) && strstr(g_log, "register_class"), "RegisterClassExW basarisiz: temiz ret");
+  check(!unwrap(drv_open(800, 600)) && strstr(g_log, "\"reason\":\"register_class\""), "(g7) RegisterClassExW basarisiz: temiz ret");
 }
 
 static void t_mouse(void) {

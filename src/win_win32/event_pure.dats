@@ -15,7 +15,7 @@ staload "win_win32/w32_pure.sats"
 fn no_time():<> ClockSec = @{clk = 0.0}
 
 // Tasiyici kayit: butun turler bos olaydan kurulur, yalniz kendi alanlarini yazar.
-fn carry(i: WinInput):<> W32Ev = @{inp = i, tip = TipNib(), pen = ~1, touch = false}
+fn carry(i: WinInput):<> W32Ev = @{inp = i, tip = TipNib(), pen = ~1, press = false, touch = false}
 
 implement w32_plain_ev(k) = carry(win_input_blank(k, no_time()))
 
@@ -34,13 +34,16 @@ implement w32_point_ev(k, x, y, b, ms) = pointer(k, x, y, b, HeldNone(), ms)
 
 implement w32_move_ev(x, y, held, ms) = pointer(WevMotion(), x, y, BtnNone(), held, ms)
 
-implement w32_key_ev(k, h, ms) =
-    carry(
-        @{
-            kind = k, x = 0, y = 0, w = 0, h = 0, button = BtnNone(), held = HeldNone(), key = h.name,
+fn key_kind(press: bool):<> WinEvKind = if press then WevKeyPress() else WevKeyRelease()
+
+implement w32_key_ev(press, h, ms) =
+    @{
+        inp = @{
+            kind = key_kind(press), x = 0, y = 0, w = 0, h = 0, button = BtnNone(), held = HeldNone(), key = h.name,
             key_time = g0uint2uint_uint_ulint(ms), ch = h.ch, client = ClientOtherMsg(), now = no_time(), etime = @{esec = 0.0}
-        }
-    )
+        },
+        tip = TipNib(), pen = ~1, press = press, touch = false
+    }
 
 implement w32_size_ev(s) =
     carry(
@@ -58,7 +61,7 @@ implement w32_close_ev() =
         }
     )
 
-implement w32_pen_ev(tip, p, touch) = @{inp = win_input_blank(WevPen(), no_time()), tip = tip, pen = p, touch = touch}
+implement w32_pen_ev(tip, p, touch) = @{inp = win_input_blank(WevPen(), no_time()), tip = tip, pen = p, press = false, touch = touch}
 
 implement w32_pen_pressure(p, touch) =
     if p >= 0 then let
