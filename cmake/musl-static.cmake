@@ -13,11 +13,6 @@ endforeach()
 
 # Baslik ve kutuphane yalniz MINEPAINT_SYSROOT'tan: ev sahibinin glibc'si arama yolunda degildir.
 string(PREPEND CMAKE_C_FLAGS "--target=x86_64-unknown-linux-musl -resource-dir ${MINEPAINT_CLANG_RESOURCE_DIR} -nostdlibinc -isystem ${MINEPAINT_SYSROOT}/include ")
-# Dagitilabilir ikili: derleyen makineye degil, islemci tabanina (cmake/c_sysflags.txt -mfma: x86-64-v3) gore.
-string(REPLACE "-march=native" "-march=x86-64-v3" CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE}")
-if(NOT CMAKE_C_FLAGS_RELEASE MATCHES "-march=x86-64-v3")
-  message(FATAL_ERROR "musl: CMAKE_C_FLAGS_RELEASE içinde -march=native bulunamadı")
-endif()
 # project() derleyici denemesi baglama yapmaz (baslangic nesneleri yalniz asil hedefe verilir).
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 

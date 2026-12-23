@@ -431,7 +431,7 @@ def clang_flags():
 
 def stack_cfgs():
     """T008 yapilandirmalari: [(ad, bayraklar)]. Bayraklar CMakeLists.txt'teki CMAKE_C_FLAGS_{DEBUG,RELEASE}'den
-    okunur (tek kaynak), -flto* ve -g atilir (birim basina derleme; -g cerceveyi degistirmez). Taban CMAKE_C_FLAGS'in
+    okunur (tek kaynak; -march=native yerine MINEPAINT_MARCH ortam degiskeni, cmake/march.cmake gibi), -flto* ve -g atilir (birim basina derleme; -g cerceveyi degistirmez). Taban CMAKE_C_FLAGS'in
     -U/-D bayraklari eklenir (-I ve sistem bayraklari clang_flags()'tadir). Okunamazsa bos liste (T008 ihlali)."""
     try:
         with open(os.path.join(ROOT, "CMakeLists.txt"), encoding="utf-8") as fh:
@@ -440,12 +440,14 @@ def stack_cfgs():
         return []
     base = re.search(r'set\(CMAKE_C_FLAGS "([^"]*)"', txt)
     extra = [t for t in (base.group(1).split() if base else []) if t.startswith(("-U", "-D")) and "${" not in t]
+    march = os.environ.get("MINEPAINT_MARCH") or "native"
     out = []
     for name in ("debug", "release"):
         m = re.search(r'set\(CMAKE_C_FLAGS_%s "([^"]*)"' % name.upper(), txt)
         if not m:
             return []
-        out.append((name, extra + [t for t in m.group(1).split() if not t.startswith("-flto") and t != "-g"]))
+        out.append((name, extra + ["-march=" + march if t == "-march=native" else t for t in m.group(1).split()
+                                   if not t.startswith("-flto") and t != "-g"]))
     return out
 
 

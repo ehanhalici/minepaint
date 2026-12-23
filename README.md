@@ -65,6 +65,13 @@ program. An optional second argument picks the drawing back end:
 | `bash compile.sh -r cpu` | CPU, no `libGL` | `build-cpu/minepaint` |
 | `bash compile.sh -r musl` | CPU, one static binary linked with musl | `build-musl/minepaint` |
 
+All of them build for the machine that compiles (`-march=native`). Pass `-march=<cpu>` to choose another target, with any
+back end and with `-r` or `-d`. Use `-march=x86-64-v3` for a binary that has to run on other machines:
+
+```bash
+bash compile.sh -r musl -march=x86-64-v3
+```
+
 The musl build opens its own Nix shell (`musl.nix`). The static X libraries are not in the Nix binary cache, so the first
 run compiles them from source. The static binary needs nothing but a running X server with a 24-bit TrueColor visual.
 

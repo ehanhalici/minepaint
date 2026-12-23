@@ -25,8 +25,11 @@ list(FILTER MINEPAINT_SYSFLAGS_LIST EXCLUDE REGEX "^[ \t]*$")
 string(REPLACE ";" " " MINEPAINT_SYSFLAGS "${MINEPAINT_SYSFLAGS_LIST}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${MINEPAINT_SYSFLAGS_FILES})
 set(CMAKE_C_FLAGS "-Wall -Wextra -Wshadow -pedantic -I${CMAKE_SOURCE_DIR}/src ${MINEPAINT_SYSFLAGS} -U_FORTIFY_SOURCE" CACHE STRING "" FORCE)
-set(CMAKE_C_FLAGS_DEBUG "-O0 -g" CACHE STRING "" FORCE)
+set(CMAKE_C_FLAGS_DEBUG "-O0 -g -march=native" CACHE STRING "" FORCE)
 set(CMAKE_C_FLAGS_RELEASE "-O3 -flto=thin -march=native -funroll-loops -fomit-frame-pointer -fvectorize -fslp-vectorize -DNDEBUG" CACHE STRING "" FORCE)
+# Hedef islemci (compile.sh -march=<ad>): yukaridaki -march=native'in yerine gecer; her arka uc, musl, Debug ve Release.
+set(MINEPAINT_MARCH "native" CACHE STRING "clang -march degeri: native, x86-64-v3, znver4, ...")
+include("${CMAKE_SOURCE_DIR}/cmake/march.cmake")
 # musl'e statik tek ikili (yalniz CPU arka ucu): yukaridaki bayraklari musl icin degistirir; ayarlar ve gerekceler
 # cmake/musl-static.cmake, ortam musl.nix.
 option(MINEPAINT_MUSL "musl ile statik tek ikili (MINEPAINT_BACKEND=cpu ister)" OFF)
