@@ -45,7 +45,7 @@ Bir `mac#`/`ext#` C baglamasinin annotasyonu denetlenmez; C govdesi hakkinda bir
 - `sys/nzfloat.dats` `mp_nzf_div_float`, `mp_nzf_div_double` (`atspre_g0float_div_*`): kayan bolme, durum yok.
 - `sys/bounded_int.hats` `mp_proved_{add,sub,mul,neg,div,nmod}_int` (`atspre_g0int_*_int32`): tamsayi islemi.
 - `sys/airlock.sats` `c_strnlen`: `strnlen(3)`, en cok `cap` bayt okur.
-- `os_posix/posix.sats` `file_is_open` (`atspre_ptr_isnot_null`), `c_file_drop_null`
+- `sys/stdio.sats` `file_is_open` (`atspre_ptr_isnot_null`), `c_file_drop_null`
   (`atspre_ptr_is_null`): isaretci karsilastirmasi.
 
 `:<!wrt>` (yalniz cagiranin verdigi bellege yazar ya da ayiricidan alir/birakir):
@@ -57,9 +57,9 @@ Bir `mac#`/`ext#` C baglamasinin annotasyonu denetlenmez; C govdesi hakkinda bir
   (`snprintf`): `!TextRawAt(l, n)` tamponuna en cok n bayt yazar.
 
 `:<!exn,!ref,!wrt>` (G/C; kanit tutar ya da kanitli bir G/C govdesinin icindedir): `os_posix/posix.sats`: `c_clock_gettime`,
-`c_nanosleep` (CLOCK_IO); `c_fopen`, `c_fgets_raw`, `c_fputs`, `c_ferror`, `c_fflush`, `c_fileno`, `c_fsync`, `c_fclose`, `c_rename`,
-`c_unlink`, `c_mkdir` (FS_IO); `c_fprint_string`, `c_fprint_newline` (LOG_IO; `atspre_fprint_*`, eski
-`fprintln!(stderr_ref, ..)`'in actigi C). `sys/libc.dats` `c_getenv`. `sys/{clock_io,fs_io,log_io}.sats` yuzleri C'ye baglanmaz:
+`c_nanosleep` (CLOCK_IO); `c_fopen`, `c_fileno`, `c_fsync`, `c_rename`, `c_unlink`, `c_mkdir` (FS_IO); `c_fprint_string`, `c_fprint_newline` (LOG_IO; `atspre_fprint_*`, eski
+`fprintln!(stderr_ref, ..)`'in actigi C). `sys/stdio.sats` (iki isletim sisteminin ortak yarisi): `c_fgets_raw`, `c_fputs`, `c_ferror`,
+`c_fflush`, `c_fclose` (FS_IO). Windows'un karsiliklari `os_win/win.sats` ve `win_win32/win32.sats`'tadir. `sys/libc.dats` `c_getenv`. `sys/{clock_io,fs_io,log_io}.sats` yuzleri C'ye baglanmaz:
 gerceklemeleri secili isletim sistemi arka ucundadir (`src/os_<ad>`).
 
 ## Kosarken bellek: MEM_IO

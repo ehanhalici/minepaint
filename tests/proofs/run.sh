@@ -67,6 +67,7 @@ UNITS=(src/sys/nzfloat.dats src/sys/fmath.dats src/draw_engine/color.dats src/dr
        src/win_wl/wire_pure.dats src/win_wl/obj_pure.dats src/win_wl/req_pure.dats src/win_wl/keymap_pure.dats src/win_wl/event_pure.dats src/win_wl/evq_pure.dats
        src/win_wl/scale_pure.dats src/win_wl/handler_pure.dats src/win_wl/open_pure.dats src/win_wl/present_pure.dats src/win_wl/wl_pure.dats
        src/win_wl/link_pure.dats src/win_wl/sock_pure.dats src/surf_cpu_wl/slots_pure.dats
+       src/win_win32/msg_pure.dats src/win_win32/w32_pure.dats src/win_win32/pen_pure.dats src/win_win32/event_pure.dats src/win_win32/evq_pure.dats src/win_win32/open_pure.dats
        src/win_wl/gpu_pure.dats src/surf_gl_wl/gpu_line_pure.dats src/os_posix/os_pure.dats src/sys/text_io.dats src/sys/stdio.dats src/os_posix/os_files.dats
        src/os_win/os_win_pure.dats src/os_win/os_clock.dats src/os_win/os_files.dats src/os_win/os_log.dats)
 INCLUDES=("${MP_IATS[@]}")   # scripts/cflags.sh

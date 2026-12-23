@@ -79,7 +79,7 @@ fun file_read_stop{l:agz}{k:int}(
 
 // --- Kalici yazim ---
 // COMMITTED(k): k dosyasina yazilan her sey diske indi ve dosya basariyla kapandi. Iki olgu soyut onermedir; ureticileri
-// yalniz arka ucun C baglamalaridir (basarili diske indirme ve kapatma cagrilari), baska yerde kurulamaz. Kanit
+// yalniz C baglamalaridir (arka ucun basarili diske indirmesi, sys/stdio.sats'in basarili kapatmasi), baska yerde kurulamaz. Kanit
 // dogrusaldir: config_replace onu tuketir.
 absprop FILE_SYNCED(l:addr, k:int)
 absprop FILE_CLOSED(l:addr, k:int)

@@ -10,9 +10,6 @@ fun timespec_seconds(sec: lint, nsec: lint):<> double
 fun usec_to_sec{u:nat}(usec: uint(u)):<> lint
 fun usec_to_nsec{u:nat}(usec: uint(u)):<> lint
 
-// 0 donen C cagrisi basarilidir; sonuc tipte r'ye baglidir (kalicilik kanitlari bununla acilir).
-fun call_ok{r:int}(r: int(r)):<> bool(r == 0)
-
 // Ayar dosyalari HOME altindadir: ~/.config/minepaint/session.conf ve ayni dizindeki gecici hali.
 fun config_suffix{k:int}(which: ConfigFile(k)):<> string
 fun mode_text{m:int}(mode: FileMode(m)):<> string

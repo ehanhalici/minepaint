@@ -38,7 +38,7 @@ if [ "$MP_OS" = win ]; then
 fi
 MP_IATS=(-IATS src -IATS src/draw_engine -IATS "src/gfx_$MP_BACKEND" -IATS "src/win_$MP_WINDOW"
          -IATS "src/surf_${MP_BACKEND}_$MP_WINDOW" -IATS "${PATSHOME:-}" -IATS "${PATSHOME:-}/share")
-MP_SYS_UNITS=(src/sys/libc.dats src/sys/ret.dats src/sys/text_io.dats src/sys/nzfloat.dats src/sys/fmath.dats)
+MP_SYS_UNITS=(src/sys/libc.dats src/sys/ret.dats src/sys/text_io.dats src/sys/nzfloat.dats src/sys/fmath.dats src/sys/stdio.dats)
 for _mp_u in "$_mp_cf_root/src/os_$MP_OS"/*.dats; do MP_SYS_UNITS+=("src/os_$MP_OS/${_mp_u##*/}"); done
 mp_src_files() {
   find src \( \( -path 'src/gfx_*' ! -path "src/gfx_$MP_BACKEND" \) -o \( -path 'src/win_*' ! -path "src/win_$MP_WINDOW" \) \

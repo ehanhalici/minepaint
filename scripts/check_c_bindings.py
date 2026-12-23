@@ -71,6 +71,8 @@ RULE_MODE = {"B010": "block", "B001": "block", "B002": "block", "B003": "block",
 # Fonksiyon-benzeri makroya bilincli baglamalar: C adi -> gerekce. Artik makro olmayan satir hatadir.
 C_MACRO_BINDINGS = {
     "atspre_g1int2int_int_int": "prelude: ((atstype_int)(x)); tek argumani bir kez degerlendirir (win_wl/posix.sats fd_num, fd_absent)",
+    "LOWORD": "minwindef.h: ((WORD)(((DWORD_PTR)(l)) & 0xffff)); saf, tek argumani bir kez degerlendirir (win_win32/win32.sats)",
+    "HIWORD": "minwindef.h: ((WORD)((((DWORD_PTR)(l)) >> 16) & 0xffff)); saf, tek argumani bir kez degerlendirir (win_win32/win32.sats)",
 }
 
 # Derleyici yerlesiklerine (`__builtin_*`) baglamalar: clang AST'inde bildirimleri yoktur; imza ayni anlamli libm islevinin
@@ -96,6 +98,8 @@ _PROVED_U = (":<>", "prelude atspre_g0uint_*_uint32 / _uintptr: saf isaretsiz ar
 _FDCMP = (":<>", "prelude atspre_g1int_isgtez/isltz_int: yalniz dosya tanitici sayisinin isaretini sinar; dosyaya dokunmaz")
 _FDNUM = (":<>", "prelude atspre_g1int2int_int_int: int -> int kimlik donusumu; deger tipte ayni indekstedir, dosyaya dokunmaz")
 _BOGET = (":<>", "gbm_bo_v ile kilitli tamponun olusturulurken belirlenen ozelligini okur; durum degistirmez")
+_WORD16 = (":<>", "LOWORD/HIWORD: 64 bit degerin 16 biti, WORD (isaretsiz 16 bit) -> int; sonuc her girdide [0, 65535] (w32.words)")
+_PTREQ = (":<>", "prelude atspre_eq_ptr_ptr: yalniz iki isaretci degerini karsilastirir; bellege dokunmaz")
 _NZF = (":<>", "prelude atspre_g0float_div_*: saf IEEE bolme; sifira bolmeyi NzF tipi onler, yazma yok")
 _SSCANF = (":<!wrt>", "yalniz &-argumanlara ve errno'ya yazar; bicim <-> arguman uyumu guvenilir (B003-B005 yalniz sayi/genislik denetler)")
 _SNPRINTF = (":<!wrt>", "yalniz verilen tampona (en cok n bayt) yazar; bicim <-> arguman uyumunu G18f denetler")
@@ -119,7 +123,8 @@ EFFECT_CLAIMS = {
     "XIFreeDeviceInfo": (":<!wrt>", "istemci tarafi serbest birakma (sunucuya gitmez); DevListAt tuketilir"),
     # Wayland soketi (win_wl/posix.sats): tanitici sayisi
     "fd_ok": _FDCMP, "fd_none": _FDCMP, "fd_absent": _FDNUM, "fd_num": _FDNUM,
-    "hwnd_is_open": _NULLCMP,
+    "hwnd_is_open": _NULLCMP, "hwnd_is": _PTREQ,
+    "wparam_lo": _WORD16, "wparam_hi": _WORD16, "lparam_lo": _WORD16, "lparam_hi": _WORD16,
     # Windows bekleme zamanlayicisi (os_win/win.sats)
     "timer_is_open": _NULLCMP, "c_timer_drop_null": _NULLCMP,
     # EGL/GBM (surf_gl_wl): NULL sinamalari, acik birakilan tanitici, kilitli karenin degismeyen ozellikleri
@@ -242,6 +247,7 @@ INT_W = {
     "int8": 8, "uint8": 8, "int16": 16, "uint16": 16, "int32": 32, "uint32": 32, "int64": 64, "uint64": 64,
     "nat": 32, "pos": 32, "Nat": 32, "Int": 32, "natLt": 32, "natLte": 32, "Size_t": 64, "sizeLt": 64,
 }
+LONG_NAMES = ("lint", "ulint")   # ATS'te C `long`: LP64'te 64, LLP64'te (Windows) 32 bit
 UNSIGNED = {"uint", "usint", "uchar", "byte", "ulint", "ullint", "size_t", "uintptr", "uint8", "uint16", "uint32", "uint64", "Size_t", "sizeLt"}
 FLT_W = {"float": 32, "double": 64, "ldouble": 128}
 PTR_NAMES = {"ptr", "Ptr", "Ptr0", "Ptr1", "cPtr0", "cPtr1", "string", "String", "String0", "String1", "Stropt0", "Stropt1",
@@ -348,7 +354,8 @@ def parse_decl(text):
 
 
 class AtsTypes:
-    def __init__(self, srcs):
+    def __init__(self, srcs, os_=None):
+        self.os_ = os_ or os_name()   # hedef: lint/ulint genisligi
         self.kind = {}
         self.alias = {}
         for _, (_, bare) in srcs.items():
@@ -395,7 +402,8 @@ class AtsTypes:
         if head == "sizeof_t":
             return ("int", 64, True)   # sizeof_t(a) = size_t(sizeof(a))
         if head in INT_W:
-            return ("int", INT_W[head], head in UNSIGNED)
+            w = 32 if head in LONG_NAMES and self.os_ == "win" else INT_W[head]
+            return ("int", w, head in UNSIGNED)
         if head in FLT_W:
             return ("float", FLT_W[head], False)
         tv = getattr(self, "tyvars", {}).get(head)
@@ -560,7 +568,8 @@ STRUCT_INT = {"int": (4, True), "uint": (4, False), "lint": (8, True), "ulint": 
 # Sayisal temsilli soyut dogrusal tipler: ad -> temsil (absvt@ype FdAt(i) = int, src/win_wl/posix.sats)
 STRUCT_ALIAS = {"FdSlot": "int"}
 STRUCT_FLT = {"float": 4, "double": 8}
-STRUCT_PTR = {"ptr", "Ptr0", "Ptr1", "string", "Stropt0", "Stropt1", "cPtr0"}
+# WndProcFn: WNDCLASSEXW.lpfnWndProc'un islev tipi (win_win32/win32.sats); C'de islev gostericisidir.
+STRUCT_PTR = {"ptr", "Ptr0", "Ptr1", "string", "Stropt0", "Stropt1", "cPtr0", "WndProcFn"}
 
 
 def collect_extype_structs(srcs):
@@ -593,6 +602,7 @@ def struct_field_asserts(expr, aty, structs, tag):
     notarr = "__builtin_types_compatible_p(%s, __typeof__(&*(%s)))" % (t, expr)
     if aty in STRUCT_INT:
         w, sg = STRUCT_INT[aty]
+        w = 4 if aty in LONG_NAMES and os_name() == "win" else w
         a = ["(__builtin_classify_type(%s) == 1 || __builtin_classify_type(%s) == 3)" % (expr, expr),
              "sizeof(%s) == %d" % (expr, w)]
         if sg is not None:
@@ -822,9 +832,11 @@ fun bad_diff(p: ptr):<!wrt> void = "mac#bad_diff_c"
 B005_FIXTURE = {"fixture/b005.sats": ("""
 fun long64(a: llint, b: ullint, c: llint): llint = "mac#long64_c"
 fun long32(a: int, b: uint, c: llint): int = "mac#long32_c"
+fun longl(a: lint, b: ulint, c: llint): lint = "mac#longl_c"
 """,) * 2}
 B005_LONG_C = ("long", "unsigned long", "long long", "long")
-B005_LONG_WANT = {("long64", "win"): [1, 2, 4], ("long64", "posix"): [], ("long32", "win"): [], ("long32", "posix"): [1, 2, 4]}
+B005_LONG_WANT = {("long64", "win"): [1, 2, 4], ("long64", "posix"): [], ("long32", "win"): [], ("long32", "posix"): [1, 2, 4],
+                  ("longl", "win"): [], ("longl", "posix"): []}
 B009_TABLE = {"ok_pure": (":<>", "n"), "ok_wrt": (":<!wrt>", "n"), "bad_diff": (":<>", "n"), "ghost_row": (":<>", "n"),
               "ok_all": (":<>", "n")}
 
@@ -856,10 +868,10 @@ def selftest():
     print("selftest B007 int(N) sabitleme: dogru=%d (beklenen 0), yanlis=%d (beklenen 2) %s" % (
         len(ev_good), len(ev_bad), "ok" if ok_e else "HATA"))
     ok = ok and ok_e
-    ty = AtsTypes(B005_FIXTURE)
     got = {}
     for (_, _, _, name, _, ptypes, ret, _, _) in collect_bindings(B005_FIXTURE):
         for o in OSES:
+            ty = AtsTypes(B005_FIXTURE, o)
             res = [class_mismatch(ty.classify(t), c_classify(c, o)) for t, c in zip(ptypes + [ret], B005_LONG_C)]
             got[name, o] = [k + 1 for k, x in enumerate(res) if x and x[0] == "B005"]
     ok_5 = got == B005_LONG_WANT

@@ -184,13 +184,13 @@ if_derinligi = 0
 kopya_pencere = 0
 
 [sayac.win_win32]
-etki_cagrisi = 0
+etki_cagrisi = 89
 kanitsiz_aritmetik = 0
-cast_airlock = 0
-olamaz_dali = 0
-bool_bayrak = 0
+cast_airlock = 18
+olamaz_dali = 1
+bool_bayrak = 17
 yakit = 0
-if_derinligi = 0
+if_derinligi = 5
 kopya_pencere = 0
 
 [sayac.win_wl]

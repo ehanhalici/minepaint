@@ -25,8 +25,6 @@ implement usec_to_sec(usec) = g0uint2int_uint_lint(g1uint_div_uint(usec, 1000000
 implement usec_to_nsec(usec) =
     g0uint2int_uint_lint(bounded_umul(g1uint_mod_uint(usec, 1000000u), 1000u))
 
-implement call_ok(r) = r = 0
-
 implement config_suffix(which) =
     case+ which of
     | ConfigSession() => "/.config/minepaint/session.conf"

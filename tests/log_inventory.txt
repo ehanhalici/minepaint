@@ -115,3 +115,12 @@ session_save/sync_failed                     scripts/fault_tests.sh#save_case k3
 session_save/rename_failed                   scripts/fault_tests.sh#save_case k6
 session_save/load_failed_earlier             scripts/fault_tests.sh#for spec in "fgets:15" "fgets:1"
 session_save/load_truncated_earlier          scripts/fault_tests.sh#run_app o4 ; scripts/app_smoke.sh#(c2) okuma tavani
+
+# --- Win32 penceresi (src/win_win32; tests/windows/run.sh: gercek birimler + sahte user32) ---
+win32_dpi/awareness_not_set                  tests/windows/win32_harness.c#(g1) DPI kipi kurulamadi
+win32_title/not_converted                    tests/windows/win32_harness.c#(g2) baslik cevrilemedi
+win32_size/set_window_pos                    tests/windows/win32_harness.c#(g3) boyut duzeltilemedi
+win32_destroy/destroy_window                 tests/windows/win32_harness.c#(g4) DestroyWindow basarisiz
+win32_class/unregister_class                 tests/windows/win32_harness.c#(g5) UnregisterClassW basarisiz
+win32_window/create_window                   tests/windows/win32_harness.c#(g6) CreateWindowExW basarisiz
+win32_window/register_class                  tests/windows/win32_harness.c#(g7) RegisterClassExW basarisiz
