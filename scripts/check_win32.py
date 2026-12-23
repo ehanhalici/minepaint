@@ -27,6 +27,40 @@ WIN_DIRS = check_posix.WIN_DIRS
 
 # Baglanan Windows islevi -> bulundugu DLL ve belge notu (en az surum, sozlesme).
 WIN32_API = {
+    # src/win_win32/win32.sats
+    "LOWORD": "minwindef.h makrosu: dusuk 16 bit",
+    "HIWORD": "minwindef.h makrosu: ikinci 16 bit",
+    "SetProcessDpiAwarenessContext": "user32: Windows 10 1703; ilk pencereden once cagrilir; 0 basarisiz",
+    "GetModuleHandleW": "kernel32: NULL adla programin kendi modulu",
+    "MultiByteToWideChar": "kernel32: UTF-8 -> UTF-16; len -1 iken NUL da yazilir; donus yazilan sozcuk, 0 basarisiz (sigmazsa da)",
+    "LoadCursorW": "user32: sistem imleci paylasilir, birakilmaz",
+    "RegisterClassExW": "user32: 0 basarisiz; pencere islevinin adresi yalniz buraya verilir",
+    "UnregisterClassW": "user32: sinifin penceresi kalmadiysa basarili",
+    "CreateWindowExW": "user32: NULL basarisiz; donmeden pencere islevini cagirir",
+    "DestroyWindow": "user32: penceresini acan is parcacigindan; 0 basarisiz",
+    "ShowWindow": "user32: donus onceki gorunurluktur, hata degil",
+    "SetWindowPos": "user32: 0 basarisiz; donmeden boyut iletilerini cagirir",
+    "GetDpiForWindow": "user32: Windows 10 1607; 0: gecersiz tutamac",
+    "AdjustWindowRectExForDpi": "user32: Windows 10 1607; istemci -> dis dikdortgen; 0 basarisiz",
+    "GetWindowLongW": "user32: cbWndExtra icindeki 32 bit; yazilmadiysa 0",
+    "SetWindowLongW": "user32: donus onceki deger",
+    "PeekMessageW": "user32: 0: ileti yok; dogrudan gelen iletileri de isler",
+    "DispatchMessageW": "user32: pencere islevinin donusu",
+    "DefWindowProcW": "user32: islenmeyen iletinin varsayilani",
+    "PostMessageW": "user32: kendi kuyrugumuza; 0: kuyruk dolu (10000 ileti)",
+    "SetTimer": "user32: islevsiz: WM_TIMER iletisi; durdurulana kadar yinelenir",
+    "KillTimer": "user32: kuyruktaki WM_TIMER'i silmez",
+    "ValidateRect": "user32: NULL: butun istemci alani; WM_PAINT durur",
+    "GetClientRect": "user32: sol ust (0, 0); 0 basarisiz",
+    "ClientToScreen": "user32: 0 basarisiz: nokta degismez",
+    "GetFocus": "user32: bu is parcaciginin odagi, yoksa NULL",
+    "GetCapture": "user32: bu is parcaciginin fare yakalamasi, yoksa NULL",
+    "SetCapture": "user32: donus onceki sahip",
+    "ReleaseCapture": "user32: WM_CAPTURECHANGED'i dogrudan cagirir",
+    "GetKeyState": "user32: son alinan iletinin anindaki durum; isaret biti: basili",
+    "GetPointerType": "user32: Windows 8; 0 basarisiz",
+    "GetPointerPenInfo": "user32: Windows 8; 0 basarisiz; wine64 11'de bos",
+    "GetPointerPenInfoHistory": "user32: Windows 8; en yenisi basta, en cok *count oge yazar; wine64 11'de yok",
 }
 # COM yontemleri (d3d11.h, dxgi*.h, d3dcommon.h satir ici C sarmalayicilari).
 COM_RE = re.compile(r"^(?:ID3D11\w*|IDXGI\w*|ID3D10Blob)_[A-Z]\w*$")

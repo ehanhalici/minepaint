@@ -71,6 +71,8 @@ RULE_MODE = {"B010": "block", "B001": "block", "B002": "block", "B003": "block",
 # Fonksiyon-benzeri makroya bilincli baglamalar: C adi -> gerekce. Artik makro olmayan satir hatadir.
 C_MACRO_BINDINGS = {
     "atspre_g1int2int_int_int": "prelude: ((atstype_int)(x)); tek argumani bir kez degerlendirir (win_wl/posix.sats fd_num, fd_absent)",
+    "LOWORD": "minwindef.h: ((WORD)(((DWORD_PTR)(l)) & 0xffff)); saf, tek argumani bir kez degerlendirir (win_win32/win32.sats)",
+    "HIWORD": "minwindef.h: ((WORD)((((DWORD_PTR)(l)) >> 16) & 0xffff)); saf, tek argumani bir kez degerlendirir (win_win32/win32.sats)",
 }
 
 # Derleyici yerlesiklerine (`__builtin_*`) baglamalar: clang AST'inde bildirimleri yoktur; imza ayni anlamli libm islevinin
@@ -96,6 +98,8 @@ _PROVED_U = (":<>", "prelude atspre_g0uint_*_uint32 / _uintptr: saf isaretsiz ar
 _FDCMP = (":<>", "prelude atspre_g1int_isgtez/isltz_int: yalniz dosya tanitici sayisinin isaretini sinar; dosyaya dokunmaz")
 _FDNUM = (":<>", "prelude atspre_g1int2int_int_int: int -> int kimlik donusumu; deger tipte ayni indekstedir, dosyaya dokunmaz")
 _BOGET = (":<>", "gbm_bo_v ile kilitli tamponun olusturulurken belirlenen ozelligini okur; durum degistirmez")
+_WORD16 = (":<>", "LOWORD/HIWORD: 64 bit degerin 16 biti, WORD (isaretsiz 16 bit) -> int; sonuc her girdide [0, 65535] (w32.words)")
+_PTREQ = (":<>", "prelude atspre_eq_ptr_ptr: yalniz iki isaretci degerini karsilastirir; bellege dokunmaz")
 _NZF = (":<>", "prelude atspre_g0float_div_*: saf IEEE bolme; sifira bolmeyi NzF tipi onler, yazma yok")
 _SSCANF = (":<!wrt>", "yalniz &-argumanlara ve errno'ya yazar; bicim <-> arguman uyumu guvenilir (B003-B005 yalniz sayi/genislik denetler)")
 _SNPRINTF = (":<!wrt>", "yalniz verilen tampona (en cok n bayt) yazar; bicim <-> arguman uyumunu G18f denetler")
@@ -119,7 +123,8 @@ EFFECT_CLAIMS = {
     "XIFreeDeviceInfo": (":<!wrt>", "istemci tarafi serbest birakma (sunucuya gitmez); DevListAt tuketilir"),
     # Wayland soketi (win_wl/posix.sats): tanitici sayisi
     "fd_ok": _FDCMP, "fd_none": _FDCMP, "fd_absent": _FDNUM, "fd_num": _FDNUM,
-    "hwnd_is_open": _NULLCMP,
+    "hwnd_is_open": _NULLCMP, "hwnd_is": _PTREQ,
+    "wparam_lo": _WORD16, "wparam_hi": _WORD16, "lparam_lo": _WORD16, "lparam_hi": _WORD16,
     # EGL/GBM (surf_gl_wl): NULL sinamalari, acik birakilan tanitici, kilitli karenin degismeyen ozellikleri
     "gpu_abandon": _NULLCMP, "dev_drop_null": _NULLCMP, "fd_keep": _FDNUM,
     "gbm_bo_get_plane_count": _BOGET, "gbm_bo_get_stride": _BOGET, "gbm_bo_get_offset": _BOGET, "gbm_bo_get_modifier": _BOGET,
@@ -548,7 +553,8 @@ STRUCT_INT = {"int": (4, True), "uint": (4, False), "lint": (8, True), "ulint": 
 # Sayisal temsilli soyut dogrusal tipler: ad -> temsil (absvt@ype FdAt(i) = int, src/win_wl/posix.sats)
 STRUCT_ALIAS = {"FdSlot": "int"}
 STRUCT_FLT = {"float": 4, "double": 8}
-STRUCT_PTR = {"ptr", "Ptr0", "Ptr1", "string", "Stropt0", "Stropt1", "cPtr0"}
+# WndProcFn: WNDCLASSEXW.lpfnWndProc'un islev tipi (win_win32/win32.sats); C'de islev gostericisidir.
+STRUCT_PTR = {"ptr", "Ptr0", "Ptr1", "string", "Stropt0", "Stropt1", "cPtr0", "WndProcFn"}
 
 
 def collect_extype_structs(srcs):
