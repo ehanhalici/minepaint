@@ -1112,6 +1112,7 @@ OS_LOG_RE = re.compile(r"(?:^|/)src/os_[a-z0-9]+/os_log\.dats$")
 # G06b: $extval/$extype/extern val yalniz bu sinir dosyalarinda (bugunku yerler; liste yalniz kuculur).
 EXT_BOUNDARY = (
     "src/os_posix/posix.sats",    # $extype_struct mp_timespec (clock_gettime, nanosleep), $extval CLOCK_MONOTONIC
+    "src/os_win/win.sats",        # $extype_struct ULARGE_INTEGER, LARGE_INTEGER (B008); zamanlayici, MAX_PATH, MoveFileEx sabitleri
     "src/win_x11/x11_window.dats",     # XC_crosshair, CW* maske sabitleri
     "src/win_x11/x11_events.dats",     # X11 olay turu / tus sabitleri
     "src/win_wl/posix.sats",          # $extype_struct sockaddr_un, pollfd, iovec, msghdr, cmsghdr (B008); soket ve mmap sabitleri
@@ -1323,6 +1324,7 @@ BIND_BOUNDARY = (
     "src/sys/libc.sats",        # libm, sscanf
     "src/sys/libc.dats",        # heap, getenv
     "src/os_posix/posix.sats",  # POSIX isletim sistemi: zaman (CLOCK_IO), dosya (FS_IO), stderr (LOG_IO); arka ucun tek C yuzu
+    "src/os_win/win.sats",      # Windows isletim sistemi: ayni uc etki; arka ucun tek C yuzu
     "src/sys/text_io.dats",     # snprintf (arguman turu basina bir baglama)
     "src/gfx_gl/gl_io.sats",    # GL cagrilari ve sabitleri (GL_IO)
     "src/surf_gl_x11/glx.sats",      # glX*

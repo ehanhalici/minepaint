@@ -103,6 +103,16 @@ yakit = 0
 if_derinligi = 0
 kopya_pencere = 0
 
+[sayac.os_win]
+etki_cagrisi = 47
+kanitsiz_aritmetik = 0
+cast_airlock = 9
+olamaz_dali = 0
+bool_bayrak = 0
+yakit = 0
+if_derinligi = 0
+kopya_pencere = 35
+
 [sayac.surf_cpu_wl]
 etki_cagrisi = 22
 kanitsiz_aritmetik = 0
