@@ -3,7 +3,7 @@
 // CBMC ile ispatlanir (tests/proofs/w32_msg.c).
 //
 // Asagidaki `#define`larin degerleri winuser.h, tpcshrd.h ile AYNI ADLI sabitlere karsi derleme zamaninda denetlenir
-// (tests/windows/check_consts.py); yalniz uygulamanin kendi adlari (NOTE_, SC_MASK) haric.
+// (tests/windows/check_consts.py); yalniz uygulamanin kendi adlari (NOTE_) haric.
 staload "sys/screen_px.sats"
 staload "window/input.sats"
 staload "win/win_event_pure.sats"
@@ -49,7 +49,6 @@ staload "win/win_event_pure.sats"
 #define NOTE_PEN_LOST 32772
 
 #define SC_KEYMENU 61696
-#define SC_MASK 65520           // WPARAM'in dusuk dort biti Windows'undur (WM_SYSCOMMAND)
 #define KF_REPEAT 16384         // LPARAM'in yuksek sozcugu: tus zaten basiliydi (otomatik tekrar)
 #define VK_BACK 8
 #define VK_RETURN 13
