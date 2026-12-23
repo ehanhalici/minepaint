@@ -1,0 +1,80 @@
+// src/gfx_dx/tiles.dats
+// Tile dokularinin yigini (tiles.sats): ilk k yer dolu, kalani bos.
+#define ATS_DYNLOADFLAG 0
+#include "share/atspre_define.hats"
+#include "share/atspre_staload.hats"
+#include "sys/bounded_int.hats"
+staload "canvas/layer_box.sats"
+staload "gfx_dx/d3d.sats"
+staload "gfx_dx/tiles.sats"
+
+implement tiles_new{d}() = let
+    val (pf, pfm | p) = array_ptr_alloc<TileGpu(d)>(i2sz(TILE_ARR))
+in
+    TILE_SET(array_v_nil(), pf, pfm | p, 0)
+end
+
+implement tiles_count(s) = let
+    val+ @TILE_SET(_, _, _ | _, k) = s
+    val n = k
+    prval () = fold@(s)
+in
+    n
+end
+
+implement tiles_push{d}{k}(s, t) = let
+    val+ @TILE_SET(full, rest, pfm | p, k) = s
+    prval @(at, rest1) = array_v_uncons(rest)
+    val () = ptr_set<TileGpu(d)>(at | ptr_add<TileGpu(d)>(p, k), t)
+    prval () = full := array_v_extend(full, at)
+    prval () = rest := rest1
+    val () = k := k + 1
+    prval () = fold@(s)
+in
+    ()
+end
+
+implement tiles_pop{d}{k}(s) = let
+    val+ @TILE_SET(full, rest, pfm | p, k) = s
+    val () = k := k - 1
+    prval @(full1, at) = array_v_unextend(full)
+    val t = ptr_get<TileGpu(d)>(at | ptr_add<TileGpu(d)>(p, k))
+    prval () = full := full1
+    prval () = rest := array_v_cons(at, rest)
+    prval () = fold@(s)
+in
+    t
+end
+
+// Sifir oge ilerisi dizinin basidir (k carpani cozucuye dogrusal degildir: MUL ile acilir).
+prfn at_base{a:vt@ype}{l:addr}{k:int | k == 0}{n:int}(pf: array_v(a, l + k * sizeof(a), n)): array_v(a, l, n) = let
+    prval MULbas() = mul_make{k,sizeof(a)}()
+in
+    pf
+end
+
+implement tiles_free{d}(s) = let
+    val+ ~TILE_SET{d,l}(full, rest, pfm | p, _) = s
+    prval () = array_v_unnil(full)
+    prval rest = at_base{TileGpu(d)?}{l}{0}(rest)
+in
+    array_ptr_free(rest, pfm | p)
+end
+
+implement tiles_at{d,l}{k}{i}(full | p, i) = let
+    prval @(at, back) = array_v_takeout{TileGpu(d)}{l}{k}{i}(full)
+in
+    (at, back | ptr_add<TileGpu(d)>(p, i))
+end
+
+implement tile_seek(m, t, k) = let
+    val j = arrayptr_get_at(m, t)
+in
+    if (1 <= j) * (j <= k) then j - 1 else ~1
+end
+
+implement tile_here(i) = i >= 0
+
+implement tile_made(m) = m > 0
+
+implement tiles_room(s) = tiles_count(s) < TILE_ARR
