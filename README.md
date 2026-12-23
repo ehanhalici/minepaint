@@ -12,7 +12,10 @@ MyPaint brush engine.
 - **8 brush collections**: Classic, Favorites, Experimental, Deevad, Dieterle, Ramon, Tanda and Kaerhon, shown as a
   4-column grid of brush icons in the dock.
 - **Tablet support (XInput2)**: pen pressure, and the eraser tip erases.
-- **Tile-based OpenGL canvas**: an unbounded canvas made of 1024x1024 tiles, with panning and zooming.
+- **Tile-based canvas**: an unbounded canvas made of 1024x1024 tiles, with panning and zooming.
+- **OpenGL or CPU rendering, chosen at build time**: the engine, the interface and the window talk to one drawing layer
+  (`src/gfx`); behind it sits either OpenGL or a CPU renderer written entirely in ATS2. The CPU build does not link
+  `libGL` and can be linked with musl into a single static binary.
 - **Undo / redo**: `Ctrl+Z` / `Ctrl+Shift+Z`, up to 1000 strokes.
 - **Dock**: colour picker (hue bar, saturation/value box, editable hex field), palette swatches, brush grid and
   sliders for size, opacity, hardness, scatter, smoothing, pressure and ellipse. The dock can be collapsed, and it can
@@ -24,8 +27,8 @@ MyPaint brush engine.
 - **Crisp vector text**: every label is a vector image generated from Noto Sans at build time. No font files or text
   rendering at runtime.
 - **Turkish interface**.
-- **Small dependency set**: only `libX11`, `libXi` and `libGL`. No GTK/Qt and no `libm`: the math functions used are
-  ported to ATS2 and correctly rounded.
+- **Small dependency set**: only `libX11`, `libXi` and, for the OpenGL build, `libGL`. No GTK/Qt and no `libm`: the math
+  functions used are ported to ATS2 and correctly rounded. Only POSIX functions are used, nothing specific to glibc.
 
 ### Controls
 
@@ -53,8 +56,17 @@ Inside the shell:
 bash compile.sh -r
 ```
 
-Use `-r` for a Release build and `-d` for a Debug build. The script type-checks the sources, builds into `build/` and
-launches `./build/minepaint`.
+Use `-r` for a Release build and `-d` for a Debug build. The script type-checks the sources, builds and launches the
+program. An optional second argument picks the drawing back end:
+
+| Command | Back end | Output |
+|---|---|---|
+| `bash compile.sh -r` | OpenGL (default) | `build/minepaint` |
+| `bash compile.sh -r cpu` | CPU, no `libGL` | `build-cpu/minepaint` |
+| `bash compile.sh -r musl` | CPU, one static binary linked with musl | `build-musl/minepaint` |
+
+The musl build opens its own Nix shell (`musl.nix`). The static X libraries are not in the Nix binary cache, so the first
+run compiles them from source. The static binary needs nothing but a running X server with a 24-bit TrueColor visual.
 
 ### Without Nix
 
@@ -63,7 +75,7 @@ Requirements:
 - [ATS2 (Postiats)](http://www.ats-lang.org/) with `PATSHOME` set
 - CMake ≥ 3.16
 - Clang (and `lld` for Release)
-- Development files for `libX11`, `libXi` (XInput2), `libXfixes` headers and `libGL`
+- Development files for `libX11`, `libXi` (XInput2), `libXfixes` headers and, for the OpenGL build, `libGL`
 
 ```bash
 mkdir -p build && cd build
@@ -71,6 +83,8 @@ cmake -DCMAKE_BUILD_TYPE=Release ..
 make
 ./minepaint
 ```
+
+Add `-DMINEPAINT_BACKEND=cpu` for the CPU build.
 
 ### Tests
 

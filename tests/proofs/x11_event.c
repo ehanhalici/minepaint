@@ -22,7 +22,7 @@ KeySym XLookupKeysym(XKeyEvent *ev, int idx) {
 #include "window_events_dats.c"
 
 /* step_pure.sats / input.sats kurucu sirasi */
-enum { XK_CONF, XK_CLIENT, XK_KPRESS, XK_KREL, XK_GEN, XK_BPRESS, XK_BREL, XK_MOTION, XK_OTHER, XK_OOR, XK_FOCUSOUT };
+enum { XK_CONF, XK_CLIENT, XK_KPRESS, XK_KREL, XK_GEN, XK_BPRESS, XK_BREL, XK_MOTION, XK_OTHER, XK_OOR, XK_FOCUSOUT, XK_EXPOSE };
 enum { KN_ESC, KN_SPACE, KN_UNDO, KN_REDO, KN_OTHER }; /* step_pure.sats KeyName kurucu sirasi */
 enum { CM_DELETE, CM_OTHER };
 enum { HB_NONE, HB_LEFT, HB_MIDDLE, HB_RIGHT };
@@ -91,6 +91,8 @@ void p_event_readers(void) {
     else kind = XK_OOR;
   } else if (t == FocusOut) {
     kind = XK_FOCUSOUT; /* odak kaybi: alan okunmaz */
+  } else if (t == Expose) {
+    kind = XK_EXPOSE; /* pencere icerigi kayboldu: alan okunmaz */
   } else {
     kind = XK_OTHER;
   }
