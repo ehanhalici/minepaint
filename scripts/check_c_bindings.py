@@ -59,7 +59,7 @@ from collections import Counter
 sys.dont_write_bytecode = True   # scripts/__pycache__ birakma
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from check_rules import mask_source  # noqa: E402
-from cflags import cc as target_cc, combos, os_name, os_of, sysflags  # noqa: E402  (cmake/c_sysflags.txt: tek bayrak listesi)
+from cflags import OSES, cc as target_cc, combos, os_name, os_of, sysflags  # noqa: E402  (cmake/c_sysflags.txt: tek bayrak listesi)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SRC = os.path.join(ROOT, "src")
@@ -120,6 +120,8 @@ EFFECT_CLAIMS = {
     # Wayland soketi (win_wl/posix.sats): tanitici sayisi
     "fd_ok": _FDCMP, "fd_none": _FDCMP, "fd_absent": _FDNUM, "fd_num": _FDNUM,
     "hwnd_is_open": _NULLCMP,
+    # Windows bekleme zamanlayicisi (os_win/win.sats)
+    "timer_is_open": _NULLCMP, "c_timer_drop_null": _NULLCMP,
     # EGL/GBM (surf_gl_wl): NULL sinamalari, acik birakilan tanitici, kilitli karenin degismeyen ozellikleri
     "gpu_abandon": _NULLCMP, "dev_drop_null": _NULLCMP, "fd_keep": _FDNUM,
     "gbm_bo_get_plane_count": _BOGET, "gbm_bo_get_stride": _BOGET, "gbm_bo_get_offset": _BOGET, "gbm_bo_get_modifier": _BOGET,
@@ -151,9 +153,9 @@ KNOWN_TRUST = {
                       "True donusunde cookie.data XFreeEventData'ya kadar canli ve gecerlidir (RAW_LIVE yetkisi)"),
     "atspre_add_ptr_bsz": (("src/win_x11/x_io.sats",),
                            "vis_addr/devlist_addr: dogrusal tutamacin adresi + 0 = Xlib'in verdigi dizinin basi"),
-    "atspre_ptr_is_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/surf_gl_wl/gbm.sats", "src/os_posix/posix.sats"),
+    "atspre_ptr_is_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/surf_gl_wl/gbm.sats", "src/sys/stdio.sats", "src/os_win/win.sats"),
                            "*_drop_null: NULL tutamac kaynak tasimaz; testin dogru donusu tutamaci guvenle dusurur"),
-    "atspre_ptr_isnot_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/surf_gl_wl/egl.sats", "src/os_posix/posix.sats", "src/win_win32/hwnd.sats"),
+    "atspre_ptr_isnot_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/surf_gl_wl/egl.sats", "src/sys/stdio.sats", "src/win_win32/hwnd.sats", "src/os_win/win.sats"),
                               "*_isnot_null: p != 0 testi; tipte l > null verir"),
     "atsruntime_calloc_libc_exn": (("src/gfx_cpu/mem.sats",),
                                    "sifir baytlar dort indeksli baytli pikselin (dolgusuz) gecerli degeridir: TilePixelI(0, 0, 0, 0), "
@@ -415,7 +417,8 @@ class AtsTypes:
         return ("unknown", 0, False)
 
 
-def c_classify(t):
+def c_classify(t, os_=None):
+    """C tipinin (sinif, bit, isaretsiz) ozeti; os_: hedef (varsayilan bu kosununki). LP64 / LLP64 farki yalniz `long`dadir."""
     t = t.strip()
     if "*" in t or "[" in t or "(" in t:
         return ("ptr", 64, False)
@@ -438,11 +441,20 @@ def c_classify(t):
         return ("int", 8, uns)
     if "short" in toks:
         return ("int", 16, uns)
-    if toks.count("long") >= 1:
-        return ("int", 64, uns)
+    if toks.count("long") >= 1:   # LLP64: Windows'ta long 32 bittir
+        return ("int", 64 if toks.count("long") == 2 or (os_ or os_name()) != "win" else 32, uns)
     if "int" in toks or "unsigned" in toks or "signed" in toks:
         return ("int", 32, uns)
     return ("unknown", 0, False)
+
+
+def class_mismatch(a, c):
+    """Ayni konumdaki ATS ve C tipi uyusuyor mu: (kural, metin) ya da None (B004 sinif, B005 genislik)."""
+    if a[0] != c[0]:
+        return "B004", "sinif ATS=%s C=%s" % (a[0], c[0])
+    if a[0] in ("int", "float") and a[1] != c[1]:
+        return "B005", "genislik ATS=%d C=%d" % (a[1], c[1])
+    return None
 
 
 def collect_bindings(srcs):
@@ -805,6 +817,14 @@ implement ok_impl(x) = x
 fun bad_unlisted(x: float):<> float = "mac#bad_unlisted_c"
 fun bad_diff(p: ptr):<!wrt> void = "mac#bad_diff_c"
 """)}
+# B005 ve `long`: C bildirimi `long f(long, unsigned long, long long)`. 64 bit deger Windows'ta (LLP64) long'a sigmaz,
+# Linux'ta (LP64) sigar; 32 bit deger tersine. (hedef -> B005 veren konumlar)
+B005_FIXTURE = {"fixture/b005.sats": ("""
+fun long64(a: llint, b: ullint, c: llint): llint = "mac#long64_c"
+fun long32(a: int, b: uint, c: llint): int = "mac#long32_c"
+""",) * 2}
+B005_LONG_C = ("long", "unsigned long", "long long", "long")
+B005_LONG_WANT = {("long64", "win"): [1, 2, 4], ("long64", "posix"): [], ("long32", "win"): [], ("long32", "posix"): [1, 2, 4]}
 B009_TABLE = {"ok_pure": (":<>", "n"), "ok_wrt": (":<!wrt>", "n"), "bad_diff": (":<>", "n"), "ghost_row": (":<>", "n"),
               "ok_all": (":<>", "n")}
 
@@ -817,7 +837,7 @@ def selftest():
         bad_run = check_int_width(td, extra=["-DMP_B007_INT_BYTES=8"])
         good_s = check_extype_structs(collect_extype_structs(B008_FIXTURE_GOOD), td)
         bad_s = check_extype_structs(collect_extype_structs(B008_FIXTURE_BAD), td)
-        real_s = check_extype_structs(collect_extype_structs(load_ats()), td)
+        real_s = check_extype_structs([x for x in collect_extype_structs(load_ats()) if os_of(x[0]) in (None, os_name())], td)
         ev_good = check_extvals([("fixture/ev.sats", 1, "int(5)", "XIMaskLen(XI_LASTEVENT)"),
                                  ("fixture/ev.sats", 2, "int(17)", "XI_RawMotion")], td)
         ev_bad = check_extvals([("fixture/ev.sats", 1, "int(4)", "XIMaskLen(XI_LASTEVENT)"),
@@ -836,6 +856,16 @@ def selftest():
     print("selftest B007 int(N) sabitleme: dogru=%d (beklenen 0), yanlis=%d (beklenen 2) %s" % (
         len(ev_good), len(ev_bad), "ok" if ok_e else "HATA"))
     ok = ok and ok_e
+    ty = AtsTypes(B005_FIXTURE)
+    got = {}
+    for (_, _, _, name, _, ptypes, ret, _, _) in collect_bindings(B005_FIXTURE):
+        for o in OSES:
+            res = [class_mismatch(ty.classify(t), c_classify(c, o)) for t, c in zip(ptypes + [ret], B005_LONG_C)]
+            got[name, o] = [k + 1 for k, x in enumerate(res) if x and x[0] == "B005"]
+    ok_5 = got == B005_LONG_WANT
+    print("selftest B005 long genisligi (LP64/LLP64): %s %s" % (
+        ", ".join("%s/%s=%s" % (n, o, v) for (n, o), v in sorted(got.items())), "ok" if ok_5 else "HATA: beklenen %s" % B005_LONG_WANT))
+    ok = ok and ok_5
     b9 = check_effect_claims(collect_bindings(B009_FIXTURE), B009_TABLE)
     b9_real = check_effect_claims(collect_bindings(load_ats()), EFFECT_CLAIMS)
     for _, _, t in b9:
@@ -936,10 +966,9 @@ def main(argv):
             if c[0] == "unknown":
                 add("B006", b, "%s C tipi siniflandirilamadi" % lab)
                 continue
-            if a[0] != c[0]:
-                add("B004", b, "%s sinif ATS=%s C=%s" % (lab, a[0], c[0]))
-            elif a[0] in ("int", "float") and a[1] != c[1]:
-                add("B005", b, "%s genislik ATS=%d C=%d" % (lab, a[1], c[1]))
+            bad = class_mismatch(a, c)
+            if bad:
+                add(bad[0], b, "%s %s" % (lab, bad[1]))
             elif a[0] == "int" and a[2] != c[2]:
                 notes.append("not %s:%d %s -> %s: %s isaret farki (ATS %s, C %s)" % (
                     r, line, name, cname, lab, "isaretsiz" if a[2] else "isaretli", "isaretsiz" if c[2] else "isaretli"))

@@ -27,6 +27,28 @@ WIN_DIRS = check_posix.WIN_DIRS
 
 # Baglanan Windows islevi -> bulundugu DLL ve belge notu (en az surum, sozlesme).
 WIN32_API = {
+    # --- os_win: saat, uyku ---
+    "QueryPerformanceCounter": "kernel32: tekduze sayac; Windows XP'den beri basarisiz olmaz",
+    "QueryPerformanceFrequency": "kernel32: saniyedeki adim, acilista sabit, sifir olmaz",
+    "CreateWaitableTimerExW": "kernel32: NULL = basarisiz; CREATE_WAITABLE_TIMER_HIGH_RESOLUTION Windows 10 1803+ (eskisinde NULL)",
+    "SetWaitableTimer": "kernel32: BOOL; negatif vade goreli, 100 ns adim; vadeden once isaretlenmez",
+    "WaitForSingleObject": "kernel32: WAIT_OBJECT_0 (0) = isaretlendi",
+    "CloseHandle": "kernel32: BOOL; tutamaci birakir",
+    "Sleep": "kernel32: milisaniye; en cok bir saat adimi erken donebilir (os_win_pure wait_ms payi)",
+    # --- os_win: gunluk ---
+    "GetStdHandle": "kernel32: NULL = tutamac yok, INVALID_HANDLE_VALUE = hata",
+    "GetFileType": "kernel32: FILE_TYPE_UNKNOWN (0) = gecersiz tutamac",
+    "WriteFile": "kernel32: BOOL; yazilan bayt sayisi istenenden az olabilir, cok olamaz",
+    "OutputDebugStringA": "kernel32: hata ayiklayici yoksa etkisiz",
+    # --- os_win: dosyalar ---
+    "MultiByteToWideChar": "kernel32: 0 = basarisiz; cb = -1 iken sonlandirici dahil yazilan birim sayisi, sinirdan cok degil",
+    "GetEnvironmentVariableW": "kernel32: 0 = yok ya da bos; < nSize: sonlandirici haric uzunluk; >= nSize: sigmadi",
+    "CreateDirectoryW": "kernel32: BOOL; var olan dizinde basarisiz",
+    "DeleteFileW": "kernel32: BOOL; salt okunur dosyada basarisiz",
+    "MoveFileExW": "kernel32: BOOL; MOVEFILE_REPLACE_EXISTING var olanin yerine koyar, basarisizsa eskisi kalir",
+    "_wfopen": "ucrt: fopen'in genis karakterli yolu; NULL = basarisiz; \"b\" kipi satir sonu cevirmez",
+    "_fileno": "ucrt: acik FILE'in taniticisi",
+    "_commit": "ucrt: 0 = FlushFileBuffers basarili",
 }
 # COM yontemleri (d3d11.h, dxgi*.h, d3dcommon.h satir ici C sarmalayicilari).
 COM_RE = re.compile(r"^(?:ID3D11\w*|IDXGI\w*|ID3D10Blob)_[A-Z]\w*$")

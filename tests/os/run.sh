@@ -18,8 +18,9 @@ trap 'rm -rf "$WORK"' EXIT
 SAN=("${MP_ASAN_FLAGS[@]}" -fsanitize=undefined -fno-sanitize-recover=undefined)
 CFLAGS=(-std=gnu99 -U_FORTIFY_SOURCE -O1 -g -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime" "${MP_SYSFLAGS[@]}" "${SAN[@]}")
 
-REAL=() NEUTRAL=()
-for d in "${MP_SYS_UNITS[@]}"; do case "$d" in src/os_*) REAL+=("$d") ;; *) NEUTRAL+=("$d") ;; esac; done
+# sys/stdio.dats gercek arka uclarin ISO C yarisidir: sahte arka uc onun yuzlerini kendi gercekler.
+REAL=(src/sys/stdio.dats) NEUTRAL=()
+for d in "${MP_SYS_UNITS[@]}"; do case "$d" in src/sys/stdio.dats) ;; src/os_*) REAL+=("$d") ;; *) NEUTRAL+=("$d") ;; esac; done
 NEUTRAL+=(src/sys/effect_root.dats)
 FAKE=(tests/os/fake/fake_os.dats)
 APP=(src/window/effects.dats src/effect/need.dats src/draw_engine/*.dats src/brushes/*.dats tests/os/session.dats)
