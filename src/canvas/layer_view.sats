@@ -4,6 +4,7 @@
 // zamani denetimi, claim/stash bayragi ve LAYER_LIVE kaniti yoktur (ozel erisim dogrusal oduncten gelir). Katman
 // havuzu, tile siniri ve tile tipleri (LAYER_CAP, MAX_TILES, TileCoord, TileIx) saf veri yuzu canvas/layer_box.sats'tadir; tile aritmetigi ve cizim geometrisi saf canvas/tile_pure.sats'tadir.
 
+staload "gfx/draw_cmd.sats"
 staload "gfx/gfx.sats"
 staload "sys/units.sats"
 staload "canvas/layer_box.sats"
@@ -33,8 +34,8 @@ fun layer_get_or_create_tile{l:nat | l < LAYER_CAP}(
 ):<!exn,!ref,!wrt> [b:bool][t:nat | t < TILE_ARR; b || t == 0] @(bool(b), int(t)) = "ext#layer_get_or_create_tile"
 // Katmanin gorunen tile'larini o an bagli hedefe birlestirir. Karisim denklemi tile kodlamasindan (TILE_ENC,
 // on-carpilmis) okur: kaynak kodlamasi baska olan denklem (or. duz alfa BlendStraightOnto) verilemez (tip hatasi).
-fun layer_draw_tiles{l:nat | l < LAYER_CAP}{d:int}(
-    gio: !GFX_IO | eq: BlendEq(TILE_ENC, d),
+fun layer_draw_tiles{l:nat | l < LAYER_CAP}(
+    gio: !GFX_IO | eq: BlendEq(TILE_ENC, ENC_OPAQUE),
     l: CanvasId(l),
     view: ViewRect,
     v: CanvasView,

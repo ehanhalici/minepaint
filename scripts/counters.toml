@@ -63,6 +63,16 @@ yakit = 0
 if_derinligi = 0
 kopya_pencere = 0
 
+[sayac.gfx_cpu]
+etki_cagrisi = 9
+kanitsiz_aritmetik = 0
+cast_airlock = 10
+olamaz_dali = 0
+bool_bayrak = 2
+yakit = 0
+if_derinligi = 0
+kopya_pencere = 14
+
 [sayac.gfx_gl]
 etki_cagrisi = 156
 kanitsiz_aritmetik = 0
@@ -104,7 +114,7 @@ if_derinligi = 3
 kopya_pencere = 11
 
 [sayac.window]
-etki_cagrisi = 169
+etki_cagrisi = 170
 kanitsiz_aritmetik = 0
 cast_airlock = 5
 olamaz_dali = 0
@@ -114,9 +124,9 @@ if_derinligi = 0
 kopya_pencere = 5
 
 [sayac.x11]
-etki_cagrisi = 47
+etki_cagrisi = 50
 kanitsiz_aritmetik = 0
-cast_airlock = 9
+cast_airlock = 10
 olamaz_dali = 1
 bool_bayrak = 8
 yakit = 0

@@ -5,6 +5,7 @@
 staload "sys/capability.sats"
 staload "x11/display_box.sats"
 staload "x11/visual_box.sats"
+staload "x11/image_box.sats"
 staload "sys/buf.sats"
 staload "x11/event.sats"
 staload "x11/raw_box.sats"
@@ -44,6 +45,39 @@ fun vis_drop_null{l:addr | l <= null}(v: VisAt(l)):<> bool(l <= null) = "mac#ats
 fun vis_addr{l:addr}(v: !VisAt(l), zero: size_t(0)):<> ptr(l) = "mac#atspre_add_ptr_bsz"
 // XFree(XVisualInfo *) 1 dondurur (libX11 XFree.c): XlibRet ile tuketilir.
 fun vis_free{l:agz}(pf: !X_IO | v: VisAt(l)):<!exn,!ref,!wrt> int = "mac#XFree"
+
+// Sablona uyan gorseller (libX11 VisUtil.c): Display'in istemci tarafindaki gorsel tablosu taranir (sunucuya gitmez:
+// kanitsiz); eslesme yoksa NULL.
+fun XGetVisualInfo{ld:agz}(
+    d: !DisplayAt(ld),
+    vinfo_mask: lint,
+    vinfo_template: &XVisualInfo,
+    nitems: &int >> int
+):<!exn,!ref,!wrt> [l:agez] VisAt(l) = "mac#XGetVisualInfo"
+
+// Grafik baglami ve goruntu gonderimi (x11/image.dats). XInitImage istemci tarafidir: yalniz yapinin kendisine yazar.
+fun XCreateGC{ld:agz}(
+    pf: !X_IO | d: !DisplayAt(ld),
+    drawable: ulint,
+    valuemask: ulint,
+    values: ptr(null)
+):<!exn,!ref,!wrt> [l:agez] GcAt(l) = "mac#XCreateGC"
+fun gc_isnot_null{l:addr}(gc: !GcAt(l)):<> bool(l > null) = "mac#atspre_ptr_isnot_null"
+fun gc_drop_null{l:addr | l <= null}(gc: GcAt(l)):<> bool(l <= null) = "mac#atspre_ptr_is_null"
+fun XFreeGC{ld:agz}{l:agz}(pf: !X_IO | d: !DisplayAt(ld), gc: GcAt(l)):<!exn,!ref,!wrt> int = "mac#XFreeGC"
+fun XInitImage(im: &XImage):<!wrt> int = "mac#XInitImage"
+fun XPutImage{ld:agz}{l:agz}(
+    pf: !X_IO | d: !DisplayAt(ld),
+    drawable: ulint,
+    gc: !GcAt(l),
+    im: &XImage,
+    src_x: int,
+    src_y: int,
+    dest_x: int,
+    dest_y: int,
+    width: uint,
+    height: uint
+):<!exn,!ref,!wrt> int = "mac#XPutImage"
 
 fun XCreateColormap{ld:agz}(
     pf: !X_IO | dpy: !DisplayAt(ld),

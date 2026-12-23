@@ -1,0 +1,78 @@
+// src/gfx_cpu/cpu_win.dats
+// CPU arka ucunun pencere yarisi (yuz: gfx/gfx_win.sats): 24 bit TrueColor gorsel, X grafik baglami, goruntunun degisen
+// dikdortgenlerinin gonderimi (x11/image.sats).
+#define ATS_DYNLOADFLAG 0
+#include "share/atspre_define.hats"
+#include "share/atspre_staload.hats"
+staload "sys/capability.sats"
+staload "sys/ret.sats"
+staload "sys/log_io.sats"
+staload "x11/display_box.sats"
+staload "x11/visual_box.sats"
+staload "x11/image_box.sats"
+staload "x11/image.sats"
+staload "gfx/gfx.sats"
+staload "gfx/gfx_win.sats"
+staload "gfx_cpu/frame_pure.sats"
+staload "gfx_state.sats"
+staload "gfx_cpu/scene_pure.sats"
+
+implement gfx_win_visual(logio | d, screen) =
+    case+ truecolor_visual(d, screen) of
+    | ~Some_vt(v) => Some_vt(v)
+    | ~None_vt() => let
+            val () = log_error(
+                logio |
+                "{\"level\":\"error\",\"event\":\"cpu_visual\",\"status\":\"failed\",\"reason\":\"no_matching_visual\",\"fallback\":\"app_create_aborted\"}"
+            )
+        in
+            None_vt()
+        end
+
+implement gfx_win_open(logio, xio | d, v, win) =
+    case+ gc_open(xio | d, win) of
+    | ~Some_vt(gc) => Some_vt(gc)
+    | ~None_vt() => let
+            val () = log_error(
+                logio |
+                "{\"level\":\"error\",\"event\":\"cpu_surface\",\"status\":\"failed\",\"reason\":\"gc_failed\",\"fallback\":\"app_create_aborted\"}"
+            )
+        in
+            None_vt()
+        end
+
+implement gfx_win_close(logio, xio | d, w) =
+    if gc_close(xio | d, w) then
+        ()
+    else
+        log_error(
+            logio |
+            "{\"level\":\"warn\",\"event\":\"x_free\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
+        )
+
+// Bos dikdortgen gonderilmez.
+fn send_clip(
+    xio: !WIN_IO(0) | d: !Display,
+    win: ulint,
+    gc: !GcBox,
+    px: !ImagePx,
+    k: Clip
+):<!exn,!ref,!wrt> bool = let
+    val x0 = k.x0
+    val x1 = k.x1
+    val y0 = k.y0
+    val y1 = k.y1
+in
+    if edges_span(x0, x1, y0, y1) then image_put(xio | d, win, gc, px, x0, y0, x1, y1) else true
+end
+
+implement gfx_win_present(gio, xio | d, win, w, g) = let
+    val+ @GFX_BOX(r) = g
+    val @(a, b) = scene_send(r.sc)
+    val ok_a = send_clip(xio | d, win, w, r.frame, a)
+    val ok_b = send_clip(xio | d, win, w, r.frame, b)
+    val () = scene_sent(r, ret_both(ok_a, ok_b))
+    prval () = fold@(g)
+in
+    ()
+end

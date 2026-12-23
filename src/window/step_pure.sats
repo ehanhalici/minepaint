@@ -27,6 +27,7 @@ datatype XevKind =
     | XevOther
     | XevOutOfRange
     | XevFocusOut
+    | XevExpose
 
 // Keysym sinirda bir kez ad'a cozulur.
 datatype KeyName =
@@ -178,6 +179,7 @@ datatype Follow =
     | FollowNone
     | FollowXi2
     | FollowPeekSpace
+    | FollowExpose
     | FollowRejectInput
 
 typedef EventPlan = @{

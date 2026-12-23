@@ -7,6 +7,7 @@
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
 staload "sys/ret.sats"
+staload "gfx/draw_cmd.sats"
 staload "gfx/gfx.sats"
 staload "sys/units.sats"
 #include "sys/airlock.hats"
@@ -90,7 +91,7 @@ in
     arrayptr_set_at(ls.g_lcount, l, plan.next_count)
 end
 
-// Saf karar -> piksellerin kurulmasi -> saf devam. Karar ret ise (katman dolu: MAX_TILES ya da tabloda bos yuva yok) tile
+// Saf karar -> piksellerin kurulmasi -> saf devam. Ret (katman dolu: MAX_TILES, tabloda bos yuva yok ya da arka ucun piksel bellegi dolu) ise tile
 // olusturulmaz: @(false, 0) ("yok") doner ve dab o tile'a cizilmez (gorunur ret: cizim o bolgede durur). GFX_IO
 // tasiyan bu yolda LOG_IO yoktur; ret loglanmaz.
 fn create_tile(
@@ -102,13 +103,15 @@ fn create_tile(
 ):<!exn,!ref,!wrt> [b:bool][t:nat | t < TILE_ARR; b || t == 0] @(bool(b), int(t)) = let
     val plan = tile_create_plan(ls.g_table, l, arrayptr_get_at(ls.g_lcount, l), tx, ty)
 in
-    if plan.ok then let
-        val () = gfx_tile_create(gio | plan.tile, gfx)
-        val () = commit_tile(l, plan, tx, ty, ls)
-        val tile = plan.tile
-    in
-        @(true, tile)
-    end else
+    if plan.ok then
+        if gfx_tile_create(gio | plan.tile, gfx) then let
+            val () = commit_tile(l, plan, tx, ty, ls)
+            val tile = plan.tile
+        in
+            @(true, tile)
+        end else
+            @(false, 0)
+    else
         @(false, 0)
 end
 

@@ -10,6 +10,9 @@
 
 staload "sys/bounded_uint.sats"
 
+// Bayt: 0 <= b <= 255 imzada, deger indekste korunur (tek cagiran sys/narrow.hats uchar_of_byte).
+extern fun mp_proved_byte{b:nat | b <= 255}(b: int(b)):<> uchar(b) = "mac#atspre_int2uchar0"
+
 extern fun mp_proved_uadd_uint{i,j:nat | i + j <= UINT_MAX}(
     x: uint(i),
     y: uint(j)

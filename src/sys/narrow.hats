@@ -27,7 +27,7 @@ implement{} size2int_exact(z) = g1uint2int_size_int(z)
 
 implement{} card32_to_double(u) = g0int2float_lint_double(g0uint2int_uint_lint(g0uint2uint_ulint_uint(u)))
 
-implement{} uchar_of_byte(b) = int2uchar0(b)
+implement{} uchar_of_byte(b) = mp_proved_byte(b)
 
 implement{} byte_or_bit(old, s) = int2uchar0(g0uint2int_uint_int(g0uint_lor_uint(uchar2uint0(old), bounded_ubit(s))))
 

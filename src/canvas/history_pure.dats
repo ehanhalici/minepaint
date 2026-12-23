@@ -487,7 +487,7 @@ fn f_max(a: float, b: float):<> float = if a > b then a else b
 
 // Dab'in yaricap ustu siniri: yumusak ve (sert ise) sert yelpazenin buyugu; olcek yalniz kucultur ama >= 1 olursa
 // (genel durum) carpana girer. Doner, merkez donusumu da eslenir (donme merkezi etrafindadir, yaricap degismez).
-fn cmd_reach(cmd: DabCmd):<> float = let
+implement dab_reach(cmd) = let
     val soft = cmd.soft_fan.radius
     val hard = if cmd.hard then cmd.hard_fan.radius else 0.0f
     val base = f_max(soft, hard)
@@ -502,4 +502,4 @@ in
 end
 
 implement dab_blocks(cmd, tx, ty) =
-    disk_blocks(world_to_fbo(tile_frame(tx, ty), @{wx = cmd.xform.x, wy = cmd.xform.y}), cmd_reach(cmd))
+    disk_blocks(world_to_fbo(tile_frame(tx, ty), @{wx = cmd.xform.x, wy = cmd.xform.y}), dab_reach(cmd))

@@ -51,7 +51,7 @@ fn context_activate(logio: !LOG_IO | d: !Display, win: ulint, c: GlCtx):<!exn,!r
         None_vt()
     end
 
-implement gfx_win_open(logio | d, v, win) = let
+implement gfx_win_open(logio, xio | d, v, win) = let
     val c = glXCreateContext(d, v, the_null_ptr, GL_TRUE)
 in
     if glctx_isnot_null(c) then
@@ -64,7 +64,7 @@ end
 
 // glXMakeCurrent(dpy, None, NULL) basarisizligi (Bool False: baglanti/surucu hatasi) gorunur ret olarak loglanir; geri
 // donus yolu yoktur, baglam yine yikilir (glXDestroyContext baglami gecerli olmayinca erteler).
-implement gfx_win_close(logio | d, w) = let
+implement gfx_win_close(logio, xio | d, w) = let
     val released = ret_nonzero(glXMakeCurrentNone(d, 0UL, the_null_ptr))
     val () =
         if released then
@@ -78,4 +78,4 @@ in
     glXDestroyContext(d, w)
 end
 
-implement gfx_win_present(gio | d, win, w, g) = glXSwapBuffers(d, win)
+implement gfx_win_present(gio, xio | d, win, w, g) = glXSwapBuffers(d, win)

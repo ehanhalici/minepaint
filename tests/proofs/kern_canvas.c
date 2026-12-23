@@ -87,6 +87,34 @@ void p_dab_plan_gl(void) {
   MP_END();
 }
 
+/* dab_command: DabShade iki yelpazenin TEK kaynagidir (CPU arka ucu yelpaze kose renkleri yerine onu okur,
+   gfx_cpu/dab_kern_pure). Her Dab (r, g, b, opaque, hardness her bit deseni), iki kip: yumusak yelpaze merkezde opaque,
+   kenarda 0; sert cekirdek iki ucta opaque; renk kanallari ayni alfayla on-carpilmis; sert yaricap = yaricap * hardness.
+   Karsilastirma bit bit, NaN'ler esit sayilir. */
+#ifdef DAB_MODE
+static int feq(float a, float b) { return f_bits(a) == f_bits(b) || (f_isnan(a) && f_isnan(b)); }
+void p_dab_shade(void) {
+  dab_t d;
+  d.atslab__x = 0.0f, d.atslab__y = 0.0f, d.atslab__radius = nondet_float();
+  d.atslab__rgb.atslab__sr = nondet_float(), d.atslab__rgb.atslab__sg = nondet_float(), d.atslab__rgb.atslab__sb = nondet_float();
+  d.atslab__opaque = nondet_float(), d.atslab__hardness = nondet_float(), d.atslab__aspect = 1.0f, d.atslab__angle = 0.0f;
+  d.atslab__extent = TAG(0);
+  __typeof__(S_dab_command(TAG(0), d)) c = S_dab_command(TAG(DAB_MODE), d); /* 0 boya, 1 silgi (manifest -D) */
+  float a = d.atslab__opaque;
+  MP_CHECK(feq(c.atslab__shade.atslab__opaque, a) && feq(c.atslab__shade.atslab__hardness, d.atslab__hardness), "shade alanlari");
+  MP_CHECK(feq(c.atslab__soft_fan.atslab__inner.atslab__pa, a) && c.atslab__soft_fan.atslab__outer.atslab__pa == 0.0f, "yumusak yelpaze alfasi");
+  MP_CHECK(feq(c.atslab__hard_fan.atslab__inner.atslab__pa, a) && feq(c.atslab__hard_fan.atslab__outer.atslab__pa, a), "sert cekirdek alfasi");
+  MP_CHECK(feq(c.atslab__hard_fan.atslab__radius, c.atslab__soft_fan.atslab__radius * d.atslab__hardness), "sert yaricap");
+  MP_CHECK(c.atslab__hard == (d.atslab__hardness > 0.001f), "sert cekirdek kosulu");
+  if (DAB_MODE == 0) {
+    MP_CHECK(feq(c.atslab__soft_fan.atslab__inner.atslab__pr, c.atslab__shade.atslab__rgb.atslab__sr * a), "kirmizi");
+    MP_CHECK(feq(c.atslab__soft_fan.atslab__inner.atslab__pg, c.atslab__shade.atslab__rgb.atslab__sg * a), "yesil");
+    MP_CHECK(feq(c.atslab__soft_fan.atslab__inner.atslab__pb, c.atslab__shade.atslab__rgb.atslab__sb * a), "mavi");
+  }
+  MP_END();
+}
+#endif
+
 /* dab_angle_deg (glRotatef acisi; Dab.angle derece): her float aci (+-inf ve NaN dahil) -> sonuc sonlu ve
    -360 < deg < 360; aci NaN ya da +-inf ise deg = 0 (dab_xform'da rotate yanlis, glRotatef cagrilmaz). Kesinlik
    (sonlu acida isaretli fmodf(|a|, 360) ile bit bit ayni) tam sayimdadir: tests/dab_angle. Tek kosu 386 sn (2026-12-15). */

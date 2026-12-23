@@ -14,7 +14,9 @@
  *     XPending        gercek cagri, donus -1           XCloseDisplay   gercek cagri, donus 1 (beklenen 0)
  *     XMapWindow XStoreName XDefineCursor XDestroyWindow XFreeCursor XFree
  *                     gercek cagri, donus 0 (beklenen 1)
+ *                     (CPU arka ucu: XFreeGC ayni; XPutImage gercek cagri, donus 1, beklenen 0)
  *     XSetWMProtocols gercek cagri, donus 0 (Status basarisiz)
+ *     XGetVisualInfo  NULL, sayi 0 (cagri yok)         XCreateGC       NULL (cagri yok)
  *     XQueryExtension False (cagri yok)                XIQueryVersion  BadRequest (cagri yok)
  *     XISelectEvents  BadValue (cagri yok)             glXChooseVisual NULL (cagri yok)
  *     glXCreateContext NULL (cagri yok)
@@ -53,13 +55,15 @@ enum {
   OP_CLOCK_GETTIME, OP_NANOSLEEP, OP_XNEXTEVENT, OP_XPEEKEVENT, OP_XPENDING, OP_XCLOSEDISPLAY, OP_XMAPWINDOW,
   OP_XSTORENAME, OP_XDEFINECURSOR, OP_XDESTROYWINDOW, OP_XFREECURSOR, OP_XFREE, OP_XSETWMPROTOCOLS,
   OP_XQUERYEXTENSION, OP_XIQUERYVERSION, OP_XISELECTEVENTS, OP_GLXCHOOSEVISUAL, OP_GLXCREATECONTEXT,
-  OP_GLXMAKECURRENT, OP_GLXMAKECURRENTNONE, OP_XRESOURCEMANAGERSTRING, OP_N
+  OP_GLXMAKECURRENT, OP_GLXMAKECURRENTNONE, OP_XRESOURCEMANAGERSTRING, OP_XGETVISUALINFO, OP_XCREATEGC, OP_XFREEGC,
+  OP_XPUTIMAGE, OP_N
 };
 static const char *const op_names[OP_N] = {
   "clock_gettime", "nanosleep", "XNextEvent", "XPeekEvent", "XPending", "XCloseDisplay", "XMapWindow",
   "XStoreName", "XDefineCursor", "XDestroyWindow", "XFreeCursor", "XFree", "XSetWMProtocols",
   "XQueryExtension", "XIQueryVersion", "XISelectEvents", "glXChooseVisual", "glXCreateContext",
-  "glXMakeCurrent", "glXMakeCurrentNone", "XResourceManagerString"
+  "glXMakeCurrent", "glXMakeCurrentNone", "XResourceManagerString", "XGetVisualInfo", "XCreateGC", "XFreeGC",
+  "XPutImage"
 };
 
 enum { EV_MOTION_X, EV_MOTION_Y, EV_MOTION_TIME, EV_BUTTON_TIME, EV_BUTTON_BUTTON, EV_CONFIGURE_W, EV_MOTION_CLIENT, EV_N };
@@ -369,6 +373,31 @@ Status XISelectEvents(Display *d, Window w, XIEventMask *masks, int n) {
   REAL(Status, XISelectEvents, (Display *, Window, XIEventMask *, int));
   if (hit(OP_XISELECTEVENTS, RA)) return BadValue;
   return real_XISelectEvents(d, w, masks, n);
+}
+
+/* ------------------------------------------------------------------ CPU arka ucu (x11/image.dats) */
+XVisualInfo *XGetVisualInfo(Display *d, long mask, XVisualInfo *want, int *n) {
+  REAL(XVisualInfo *, XGetVisualInfo, (Display *, long, XVisualInfo *, int *));
+  if (hit(OP_XGETVISUALINFO, RA)) { *n = 0; return NULL; }
+  return real_XGetVisualInfo(d, mask, want, n);
+}
+
+GC XCreateGC(Display *d, Drawable w, unsigned long mask, XGCValues *v) {
+  REAL(GC, XCreateGC, (Display *, Drawable, unsigned long, XGCValues *));
+  if (hit(OP_XCREATEGC, RA)) return NULL;
+  return real_XCreateGC(d, w, mask, v);
+}
+
+int XFreeGC(Display *d, GC gc) {
+  REAL(int, XFreeGC, (Display *, GC));
+  RET_ZERO_ON_FAIL(OP_XFREEGC, real_XFreeGC(d, gc));
+}
+
+int XPutImage(Display *d, Drawable w, GC gc, XImage *im, int sx, int sy, int x, int y, unsigned wd, unsigned ht) {
+  REAL(int, XPutImage, (Display *, Drawable, GC, XImage *, int, int, int, int, unsigned, unsigned));
+  int fail = hit(OP_XPUTIMAGE, RA);
+  int r = real_XPutImage(d, w, gc, im, sx, sy, x, y, wd, ht);
+  return fail ? 1 : r;
 }
 
 /* ------------------------------------------------------------------ GLX */

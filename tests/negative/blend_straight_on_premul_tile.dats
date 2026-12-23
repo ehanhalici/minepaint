@@ -6,6 +6,7 @@
 // beklenen: unsolved constraint: C3NSTRprop\(C3TKmain\(\); S2Eeqeq\(S2Eintinf\(1\); S2Eintinf\(0\)\)\)
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
+staload "gfx/draw_cmd.sats"
 staload "gfx/gfx.sats"
 staload "sys/units.sats"
 staload "canvas/layer_box.sats"

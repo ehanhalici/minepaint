@@ -200,4 +200,6 @@ fun disk_blocks(c: FboPt, r: float):<> BlockRange
 // AYNI donusumle cevrilir (tile_pure.sats world_to_fbo(tile_frame(tx, ty), .): fy = ty*1024 + 1024 - y), yaricap
 // yumusak ve (sert ise) sert yelpazenin buyugu ile olcegin >= 1 kismi carpimidir (silgi 4 katlari cmd'de zaten vardir:
 // dab_pure mode_radius).
+// Dab'in merkezden en uzak noktasinin ust siniri (dunya pikseli): dab_blocks'un ve CPU cekirdeginin yaricapi.
+fun dab_reach(cmd: DabCmd):<> float
 fun dab_blocks(cmd: DabCmd, tx: TileCoord, ty: TileCoord):<> BlockRange

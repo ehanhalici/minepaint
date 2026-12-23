@@ -247,16 +247,16 @@ fn vis_release(logio: !LOG_IO, xio: !X_IO | v: Vis):<!exn,!ref,!wrt> void =
 // Claim: GFX_IO kaniti yalniz cizim yuzeyi gercekten acildiginda uretilir (gfx_win_open; basarisizligi arka uc loglar);
 // gfx_stop kaniti yuzeyle birlikte tuketir.
 fn gfx_start(
-    logio: !LOG_IO | d: !Display,
+    logio: !LOG_IO, xio: !X_IO | d: !Display,
     v: !Vis,
     win: ulint
 ):<!exn,!ref,!wrt> [ok:bool] (option_v(GFX_IO, ok) | option_vt(GfxWin, ok)) =
-    case+ gfx_win_open(logio | d, v, win) of
+    case+ gfx_win_open(logio, xio | d, v, win) of
     | ~Some_vt(w) => (Some_v(EFF_GFX()) | Some_vt(w))
     | ~None_vt() => (None_v() | None_vt())
 
-fn gfx_stop(logio: !LOG_IO, gio: GFX_IO | d: !Display, w: GfxWin):<!exn,!ref,!wrt> void = let
-    val () = gfx_win_close(logio | d, w)
+fn gfx_stop(logio: !LOG_IO, xio: !X_IO, gio: GFX_IO | d: !Display, w: GfxWin):<!exn,!ref,!wrt> void = let
+    val () = gfx_win_close(logio, xio | d, w)
     prval EFF_GFX() = gio
 in
     ()
@@ -346,7 +346,7 @@ fn app_with_visual{w,h:pos}(
     val sr = read_ui_scale(d)
     val win = create_window_with_hints(logio, xio | d, root, vi, w, h, ui_min_window_w(sr.q), title)
     val wm = setup_wm_protocols(logio, xio | d, win)
-    val (pf | r) = gfx_start(logio | d, vi, win)
+    val (pf | r) = gfx_start(logio, xio | d, vi, win)
     val () = vis_release(logio, xio | vi)
 in
     case+ r of
@@ -404,7 +404,7 @@ implement app_destroy(logio, gio, xio | app) = let
         logio | xlib_ret_one(XFreeCursor(xio | d, cursor)),
         "{\"level\":\"warn\",\"event\":\"x_free_cursor\",\"status\":\"rejected\",\"reason\":\"unexpected_return\",\"fallback\":\"ignored\"}"
     )
-    val () = gfx_stop(logio, gio | d, c)
+    val () = gfx_stop(logio, xio, gio | d, c)
     val () = destroy_window(logio, xio | d, win)
 in
     display_close(logio, xio | d)
@@ -467,9 +467,9 @@ in
     ()
 end
 
-implement app_present(gio | app, gfx) = let
+implement app_present(gio, xio | app, gfx) = let
     val+ @APP_BOX(d, win, w, _, _, _, _) = app
-    val () = gfx_win_present(gio | d, win, w, gfx)
+    val () = gfx_win_present(gio, xio | d, win, w, gfx)
     prval () = fold@(app)
 in
     ()

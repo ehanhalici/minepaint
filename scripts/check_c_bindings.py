@@ -88,6 +88,7 @@ C_BUILTINS = {
 FULL_EFFECT = "!exn,!ref,!wrt"   # projenin G/C baglamalari icin tum-etki yazimi; kapsam disi
 _NULLCMP = (":<>", "prelude atspre_ptr_is_null/isnot_null: yalniz isaretci degerini karsilastirir; bellege dokunmaz")
 _PTRADD = (":<>", "prelude atspre_add_ptr_bsz: yalniz adres aritmetigi (ofs tipte 0); bellege dokunmaz")
+_CALLOC = (":<!wrt>", "calloc (ATS libc ayiricisi): sifirli yeni blok ya da hata satiri + exit(1); baska bellege dokunmaz")
 _PROVED = (":<>", "prelude atspre_g0int_*_int32: saf int32 aritmetigi; tasma/sifira bolme ATS tipinde onlenmis (sys/bounded_int.hats)")
 _PROVED_U = (":<>", "prelude atspre_g0uint_*_uint32 / _uintptr: saf isaretsiz aritmetik; tasma (sarma) ve kaydirma genisligi ATS tipinde onlenmis (sys/bounded_uint.hats)")
 _NZF = (":<>", "prelude atspre_g0float_div_*: saf IEEE bolme; sifira bolmeyi NzF tipi onler, yazma yok")
@@ -108,10 +109,13 @@ EFFECT_CLAIMS = {
     "c_strncpy": (":<!wrt>", "en cok n bayt yazar, dizge n'den uzunsa NUL eklemez (ATS tarafi muhurler); yalniz dst'ye yazar"),
     "c_memcpy": (":<!wrt>", "yalniz dst'ye n bayt yazar; src/dst ortusmez (G31 denetler)"),
     # ayirici
+    "tile_px_calloc": _CALLOC, "image_px_calloc": _CALLOC,
+    "mp_proved_byte": (":<>", "prelude atspre_int2uchar0: C (unsigned char) donusumu; 0 <= b <= 255 imzada, deger korunur"),
     "XIFreeDeviceInfo": (":<!wrt>", "istemci tarafi serbest birakma (sunucuya gitmez); DevListAt tuketilir"),
     # prelude makrolari / isaretci yardimcilari
     "file_is_open": _NULLCMP, "c_file_drop_null": _NULLCMP, "display_isnot_null": _NULLCMP, "display_drop_null": _NULLCMP,
     "vis_isnot_null": _NULLCMP, "vis_drop_null": _NULLCMP, "devlist_isnot_null": _NULLCMP, "devlist_drop_null": _NULLCMP,
+    "gc_isnot_null": _NULLCMP, "gc_drop_null": _NULLCMP,
     "glctx_isnot_null": _NULLCMP, "glctx_drop_null": _NULLCMP,
     "vis_addr": _PTRADD, "devlist_addr": _PTRADD,
     "mp_proved_add_int": _PROVED, "mp_proved_sub_int": _PROVED, "mp_proved_mul_int": _PROVED, "mp_proved_neg_int": _PROVED,
@@ -120,6 +124,7 @@ EFFECT_CLAIMS = {
     "mp_proved_zsucc_size": _PROVED_U,
     "mp_nzf_div_float": _NZF, "mp_nzf_div_double": _NZF,
     # Xlib okuyucular
+    "XInitImage": (":<!wrt>", "libX11 ImUtil.c: istemci tarafi; yalniz verilen XImage'in islev isaretcilerini yazar"),
     "XDefaultScreen": _GETTER, "XRootWindow": _GETTER, "XDefaultRootWindow": _GETTER,
     "XResourceManagerString": _GETTER,
 }
@@ -138,6 +143,17 @@ KNOWN_TRUST = {
                            "*_drop_null: NULL tutamac kaynak tasimaz; testin dogru donusu tutamaci guvenle dusurur"),
     "atspre_ptr_isnot_null": (("src/x11/x_io.sats", "src/gfx_gl/glx.sats", "src/sys/fs_io.sats"),
                               "*_isnot_null: p != 0 testi; tipte l > null verir"),
+    "atsruntime_calloc_libc_exn": (("src/gfx_cpu/mem.sats",),
+                                   "sifir baytlar dort indeksli baytli pikselin (dolgusuz) gecerli degeridir: TilePixelI(0, 0, 0, 0), "
+                                   "XPixelI(0, 0, 0); tahsis basarisizsa donmez"),
+    "XGetVisualInfo": (("src/x11/x_io.sats",),
+                       "libX11 VisUtil.c: sablonun yalniz maskede secilen alanlarini okur; donen dizi XFree ile birakilir"),
+    "XCreateGC": (("src/x11/x_io.sats",), "valuemask 0 iken values okunmaz (NULL gecerli); NULL donus = tahsis hatasi"),
+    "XFreeGC": (("src/x11/x_io.sats",), "1 " + _XRET),
+    "XInitImage": (("src/x11/x_io.sats",), "yapinin alanlari sabit ve tutarliysa 1 dondurur (libX11 ImUtil.c)"),
+    "XPutImage": (("src/x11/x_io.sats",),
+                  "yalniz [src, src + boyut) piksellerini okur; aralik goruntu icinde tiptedir (x11/image.sats image_put); "
+                  "donus 0, baska deger sonraki karede tam gonderim"),
     "XCloseDisplay": (("src/x11/x_io.sats",), "0 " + _XRET),
     "XFree": (("src/x11/x_io.sats",), "1 " + _XRET),
     "XStoreName": (("src/x11/x_io.sats",), "1 " + _XRET),
@@ -362,6 +378,8 @@ class AtsTypes:
         head = m.group(0)
         if head == "void":
             return ("void", 0, False)
+        if head == "sizeof_t":
+            return ("int", 64, True)   # sizeof_t(a) = size_t(sizeof(a))
         if head in INT_W:
             return ("int", INT_W[head], head in UNSIGNED)
         if head in FLT_W:

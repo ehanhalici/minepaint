@@ -19,6 +19,8 @@ xi2_raw_event/unexpected_return              tests/x11/xi2_harness.c#(u4) ham ol
 #
 # --- Pencere yasam dongusu (window/window.dats; scripts/app_smoke.sh ve scripts/fault_tests.sh x_shim) ---
 x11_display/open_failed                      scripts/app_smoke.sh#"event":"x11_display"
+cpu_visual/no_matching_visual                scripts/fault_tests.sh#x_case y1 "
+cpu_surface/gc_failed                        scripts/fault_tests.sh#x_case y2 "
 glx_visual/no_matching_visual                scripts/fault_tests.sh#x_case x14 "
 glx_context/create_failed                    scripts/fault_tests.sh#x_case x15 "
 glx_make_current/make_current_failed         scripts/fault_tests.sh#x_case x16 "

@@ -33,7 +33,7 @@ fun{} uint2int_exact{k:nat | k <= NARROW_INT_MAX}(u: uint(k)):<> int(k)
 fun{} size2int_exact{k:nat | k <= NARROW_INT_MAX}(z: size_t(k)):<> int(k)
 // CARD32 -> double (k <= 2^32 - 1 < 2^53: kesin); C zinciri (unsigned) -> (long) -> double.
 fun{} card32_to_double{k:nat | k <= CARD32_MAX}(u: ulint(k)):<> double
-fun{} uchar_of_byte{b:nat | b <= 255}(b: int(b)):<> uchar
+fun{} uchar_of_byte{b:nat | b <= 255}(b: int(b)):<> uchar(b)
 // Bayta tek bit OR'u: old (0..255) | (1 << s), s < 8; sonuc [0, 255] (uchar <-> uint <-> int deger korur).
 fun{} byte_or_bit{s:nat | s < 8}(old: uchar, s: int(s)):<> uchar
 // Baytin s. biti 1 mi (b & (1 << s) != 0; bit islemi tasmaz).

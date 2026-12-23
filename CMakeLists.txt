@@ -108,6 +108,11 @@ foreach(ATS_FILE ${ATS_SOURCES})
   endif()
   list(APPEND SEEN_BASE ${BASE_NAME})
   ats_compile_dats(C_OUT ${ATS_FILE} "${ATS_SATS_STAMPS}")
+  # CPU arka ucunun piksel dongulari Debug'da da iyilestirilir: -O0'da bir kare 100 ms'yi asar (Release'te birkac ms) ve
+  # pencere olaylara yarim saniye gec yanit verir. Sanitizer bayraklari bu birimlerde de gecerlidir.
+  if(ATS_FILE MATCHES "/src/gfx_cpu/.*_pure\\.dats$")
+    set_property(SOURCE ${C_OUT} APPEND PROPERTY COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")
+  endif()
   list(APPEND GENERATED_C_SOURCES ${C_OUT})
 endforeach()
 

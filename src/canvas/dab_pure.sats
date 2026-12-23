@@ -37,11 +37,21 @@ typedef DabXform = @{
     sy = float
 }
 
+// Dab'in gorunusu, iki yelpazenin ortak kaynagi (dab_command ikisini de bundan kurar): duz renk, opaklik ve sertlik. Merkezden
+// d uzakliktaki (0 merkez, 1 kenar) renk alfasi: yumusak yelpaze opaque (1 - d), sert cekirdek d <= hardness iken opaque.
+// CPU arka ucu yelpaze kose renkleri yerine bunu okur (gfx_cpu/dab_kern_pure); esitlik: tests/proofs/kern_canvas.c.
+typedef DabShade = @{
+    rgb = StraightRgb,
+    opaque = float,
+    hardness = float
+}
+
 // Tek dab'in cizim komutu: kip (karisim fonksiyonu ve tile olusturma politikasi), donusum, sert cekirdek
 // yelpazesi (hard ise once cizilir) ve yumusak dis yelpaze.
 typedef DabCmd = @{
     mode = DrawMode,
     xform = DabXform,
+    shade = DabShade,
     hard = bool,
     hard_fan = DabFan,
     soft_fan = DabFan
@@ -76,6 +86,8 @@ typedef DabPlan = @{
     cmd = DabCmd
 }
 
+// Komut kurulusu (karar yok): dab_plan bunu kullanir.
+fun dab_command(mode: DrawMode, d: Dab):<> DabCmd
 fun dab_plan(t: MpTarget, d: Dab):<> DabPlan
 // Yelpazenin i. dis kosesi (i in [0, FAN_SEGMENTS]): (r cos(2 pi i / 16), r sin(2 pi i / 16)), eski ifadeyle ayni.
 fun fan_vertex(radius: float, i: natLte(FAN_SEGMENTS)):<> @(float, float)

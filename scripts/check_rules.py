@@ -1317,6 +1317,7 @@ BIND_BOUNDARY = (
     "src/sys/fs_io.sats",       # dosya/ortam (FS_IO)
     "src/gfx_gl/gl_io.sats",    # GL cagrilari ve sabitleri (GL_IO)
     "src/gfx_gl/glx.sats",      # glX*
+    "src/gfx_cpu/mem.sats",     # calloc (tile / goruntu / geri al dizileri; sifir bayt = saydam / siyah piksel)
     "src/x11/x_io.sats",        # X11 sunucu cagrilari (X_IO)
     "src/x11/xi2.dats",         # strncpy (atom adi -> muhursuz Text)
     "src/x11/xlib_copy.dats",   # TEK memcpy okuma baglamasi (G31); strncpy (Xlib'in NUL'lu dizgesi -> muhursuz Text)

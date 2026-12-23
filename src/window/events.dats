@@ -45,6 +45,7 @@ macdef ButtonRelease = $extval(int, "ButtonRelease")
 macdef MotionNotify = $extval(int, "MotionNotify")
 macdef GenericEvent = $extval(int, "GenericEvent")
 macdef FocusOut = $extval(int, "FocusOut")
+macdef Expose = $extval(int, "Expose")
 macdef XK_Escape = $extval(ulint, "XK_Escape")
 macdef XK_space = $extval(ulint, "XK_space")
 macdef XK_z = $extval(ulint, "XK_z")
@@ -76,6 +77,8 @@ fn xev_kind_of(t: int):<> XevKind =
         XevMotion()
     else if t = FocusOut then
         XevFocusOut()
+    else if t = Expose then
+        XevExpose()
     else
         XevOther()
 
@@ -226,6 +229,7 @@ fn decode_xevent(ev: &XEvent, wm: ulint, now: ClockSec):<!exn,!ref,!wrt> XInput 
                 decode_pos(ev.xmotion.x, ev.xmotion.y, r)
             )
         | XevOther() => ()
+        | XevExpose() => ()
         | XevOutOfRange() => ()
         | XevFocusOut() => ()
 in
@@ -255,6 +259,7 @@ fn decode_peek(ev: &XEvent):<!exn,!ref,!wrt> PeekInfo =
     | XevButtonRelease() => peek_other()
     | XevMotion() => peek_other()
     | XevOther() => peek_other()
+    | XevExpose() => peek_other()
     | XevOutOfRange() => peek_other()
     | XevFocusOut() => peek_other()
 
@@ -378,17 +383,19 @@ end
 // ev: bu karede okunmus olay (XI2 cerezi buradan islenir); peek: bosluk tekrarinin bakis degeri. Donus: kuyruktan bir
 // olay daha tuketildi mi (PeekConsume; bosaltma sayacina eklenir, S10).
 fn perform_follow(
-    xio: !X_IO, logio: !LOG_IO | app: !MpApp,
+    gio: !GFX_IO, xio: !X_IO, logio: !LOG_IO | app: !MpApp,
     ev: &XEvent,
     peek: &XEvent? >> XEvent?,
     model: &AppModel,
     inp: !InputState,
+    gfx: !Gfx,
     p: EventPlan
 ):<!exn,!ref,!wrt> PeekOutcome =
     case+ p.follow of
     | FollowNone() => PeekKeep()
     | FollowXi2() => (app_process_raw(xio, logio | app, ev, p.now, inp); PeekKeep())
     | FollowPeekSpace() => perform_peek_space(xio, logio | app, model, peek, p.key_time)
+    | FollowExpose() => (gfx_expose(gio | gfx); PeekKeep())
     | FollowRejectInput() => (log_error(logio | event_reject_line()); PeekKeep())
 
 fn handle_event{n,nb:int}(
@@ -404,7 +411,7 @@ fn handle_event{n,nb:int}(
     )
     val () = perform_canvas(gio | r.canvas, r.ca, p.canvas, r.gfx)
 in
-    perform_follow(xio, logio | r.app, r.ev, r.peek, r.model, r.inp, p)
+    perform_follow(gio, xio, logio | r.app, r.ev, r.peek, r.model, r.inp, r.gfx, p)
 end
 
 // Kare basinda belirlenen sayida olay (DrainPlan: en cok MAX_EVENTS_PER_FRAME; kalan X kuyrugunda sonraki kareye
@@ -449,7 +456,7 @@ fn render_overlay(gio: !GFX_IO | p: FramePlan, u: &UiState, gfx: !Gfx):<!exn,!re
     | RenderFloatingToggle() => widgets_render_floating_toggle(gio | p.win_wf, p.now.clk, u, gfx)
 
 // Cizim: canvas, ekran izdusumu, kenar cubugu ya da yuzen dugme, takas.
-fn present{n,nb:int}(gio: !GFX_IO | r: &WorldRec(n, nb), p: FramePlan):<!exn,!ref,!wrt> void = let
+fn present{n,nb:int}(gio: !GFX_IO, xio: !X_IO | r: &WorldRec(n, nb), p: FramePlan):<!exn,!ref,!wrt> void = let
     val bg = widgets_bg_color(r.ui)
     val () = cv_render_at(gio | r.canvas, p.canvas_x, p.canvas_w, p.canvas_h, bg.r, bg.g, bg.b, r.ca, r.gfx)
     val () = gfx_ui_begin(
@@ -462,7 +469,7 @@ fn present{n,nb:int}(gio: !GFX_IO | r: &WorldRec(n, nb), p: FramePlan):<!exn,!re
         else
             ()
 in
-    app_present(gio | r.app, r.gfx)
+    app_present(gio, xio | r.app, r.gfx)
 end
 
 fn report_reject(logio: !LOG_IO | rj: FrameRejects, k: RejectKind):<!exn,!ref,!wrt> void =
@@ -502,7 +509,7 @@ fn step_frame{n,nb:int}(
     val fp = app_frame_plan(r.model, perform_clock(logio, clk |), r.ui)
     // Zaman surucusu: tutulan vurus hareketsiz karede bir tik alir (yumusatilmis firca imlece gercek zamanda yaklasir).
     val () = perform_canvas(gio | r.canvas, r.ca, app_tick_plan(r.model, fp.now), r.gfx)
-    val () = present(gio | r, fp)
+    val () = present(gio, xio | r, fp)
     val () = report_frame_rejects(logio | take_frame_rejects(r), 0)
     val () = report_sleep(logio | sleep_usec(clk | fp.sleep_usec))
 in

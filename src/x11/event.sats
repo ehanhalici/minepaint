@@ -94,10 +94,42 @@ typedef XSizeHints = $extype_struct "XSizeHints" of {
     win_gravity = int
 }
 
-// GLX gorsel bilgisi: yalniz XCreateColormap/XCreateWindow'un istedigi iki alan (Visual * ve derinlik).
+// Gorsel bilgisi: XCreateColormap/XCreateWindow'un istedigi iki alan (Visual * ve derinlik) ve TrueColor gorselin
+// arandigi sablon alanlari (x11/image.dats truecolor_visual).
 typedef XVisualInfo = $extype_struct "XVisualInfo" of {
     visual = ptr,
-    depth = int
+    screen = int,
+    depth = int,
+    class = int,
+    red_mask = ulint,
+    green_mask = ulint,
+    blue_mask = ulint
+}
+
+// Gorsel aramasinin ve goruntu bicimin C sabitleri (X11/X.h, X11/Xutil.h).
+macdef TRUE_COLOR = $extval(int, "TrueColor")
+macdef Z_PIXMAP = $extval(int, "ZPixmap")
+macdef LSB_FIRST = $extval(int, "LSBFirst")
+macdef TRUECOLOR_MASK = $extval(lint, "(VisualScreenMask | VisualDepthMask | VisualClassMask | VisualRedMaskMask | VisualGreenMaskMask | VisualBlueMaskMask)")
+
+// Istemci goruntusu: XInitImage'in okudugu alanlar (libX11 ImUtil.c); `f` islev isaretcilerini XInitImage yazar.
+typedef XImage = $extype_struct "XImage" of {
+    width = int,
+    height = int,
+    xoffset = int,
+    format = int,
+    data = ptr,
+    byte_order = int,
+    bitmap_unit = int,
+    bitmap_bit_order = int,
+    bitmap_pad = int,
+    depth = int,
+    bytes_per_line = int,
+    bits_per_pixel = int,
+    red_mask = ulint,
+    green_mask = ulint,
+    blue_mask = ulint,
+    obdata = ptr
 }
 
 // --- XInput2 yapilari (X11/extensions/XInput2.h). Xlib/XI2'nin dondurdugu bellek yalniz x11/xlib_copy.sats ile bu

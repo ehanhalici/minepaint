@@ -16,9 +16,9 @@ def backend():
 
 
 def unit_backend(rel):
-    """src/gfx_<b>/... -> b; ortak dosya -> None."""
+    """src/gfx_<b>/... ve tests/gfx_<b>/... -> b; ortak dosya -> None."""
     for b in BACKENDS:
-        if rel.startswith("src/gfx_%s/" % b):
+        if rel.startswith(("src/gfx_%s/" % b, "tests/gfx_%s/" % b)):
             return b
     return None
 

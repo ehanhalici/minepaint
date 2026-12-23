@@ -75,7 +75,7 @@ void p_dab_opaque_lin(void) {
   MP_END();
 }
 
-/* dab_shape (Dab.hardness ve yaricap sinifi; sertlik dab_cmd'de sert cekirdek yaricap carpani ve `hard` bayragi):
+/* dab_shape (Dab.hardness ve yaricap sinifi; sertlik dab_command'da sert cekirdek yaricap carpani ve `hard` bayragi):
    radius her PosF (tip degismezi: > 0 ya da NaN; uretici step_radius = clamp_radius(fm_expf(.)), k.clamp_radius).
    (a) her durum: hardness UnitF; DabFinite iken yaricap > 0 ya da NaN.
    (b) D (hardness, anti_aliasing sonlu) ve radius NaN degil: hardness NaN degil, DabFinite yaricapi NaN degil. radius'un

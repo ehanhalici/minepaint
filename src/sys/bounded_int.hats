@@ -69,6 +69,10 @@ implement{} bounded_clamp(x, lo, hi) =
     (* clamp: tip kurucusu; cagiranin belirttigi [lo, hi] araligina oturtur, ret anlami yok *)
     if x <= lo then lo else if x >= hi then hi else x
 
+implement{} bounded_min(x, y) = if x <= y then x else y
+
+implement{} bounded_max(x, y) = if x >= y then x else y
+
 // Negatif sinirlar bounded_neg ile hesaplanir (tasmasi kanitli; T003).
 implement{} screen_extent_try(i) = let
     val k = airlock_int(i)

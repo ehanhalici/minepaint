@@ -165,6 +165,7 @@ implement histt_dab(x, y, soft_r, hard_r, hard, scale, sx, sy, tx, ty) = let
     val cmd = @{
         mode = DrawPaint(),
         xform = xf,
+        shade = @{rgb = @{sr = 0.0f, sg = 0.0f, sb = 0.0f}, opaque = 0.0f, hardness = 0.0f},
         hard = (hard != 0),
         hard_fan = mk_fan(hard_r),
         soft_fan = mk_fan(soft_r)

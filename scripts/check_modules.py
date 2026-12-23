@@ -201,7 +201,10 @@ SPLIT_SHELL_FILES = {"ui": ("src/ui/render.dats", "src/ui/ui.sats")}
 SPLIT_PURE_FACES = {"canvas": PURE_DATA_FACES, "ui": ("src/ui/ui.sats", "src/canvas/canvas.sats", "src/gfx/draw_cmd.sats"),
                     # gfx saf dosyalari: tuvalin saf geometri yuzleri (cizim komutunun tipleri) ve komut kayitlari
                     "gfx": ("src/gfx/draw_cmd.sats", "src/canvas/layer_box.sats", "src/canvas/dab_pure.sats",
-                            "src/canvas/tile_pure.sats", "src/canvas/history_pure.sats", "src/canvas/view_pure.sats"),
+                            "src/canvas/tile_pure.sats", "src/canvas/history_pure.sats", "src/canvas/view_pure.sats",
+                            "src/canvas/surface_target.sats", "src/x11/image_box.sats",
+                            # CPU arka ucunun piksel ve durum tipleri
+                            "src/gfx_cpu/px.sats", "src/gfx_cpu/gfx_state.sats"),
                     # window/x11 saf dosyalari: arayuz ve canvas'in kanitsiz yuzleri, girdi durumu yuzu (window/input.sats:
                     # kanitsiz, saf). Ham X yuzleri (x11/event, x11/raw_box, x11/x_io) ve etki yuzleri izinli DEGILDIR.
                     "window": ("src/ui/ui.sats", "src/canvas/canvas.sats", "src/window/input.sats"),

@@ -7,6 +7,7 @@
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
 staload "sys/ret.sats"
+staload "gfx/draw_cmd.sats"
 staload "gfx/gfx.sats"
 
 #include "sys/airlock.hats"

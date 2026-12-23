@@ -47,7 +47,10 @@ POSIX_API = {
     "sscanf": "ISO C99 7.19.6.7",
     "strncpy": "ISO C99 7.21.2.4",
     "memcpy": "ISO C99 7.21.2.1",
+    "calloc": "ISO C99 7.20.3.1",
 }
+# ATS calisma zamaninin ince sarmalayicisina baglanan ad -> cagirdigi standart islev (POSIX_API'de olmali).
+BIND_NAMES = {"atsruntime_calloc_libc_exn": "calloc"}   # calloc + NULL'da ATS'in hata satiri ve exit(1)
 # Kaynakta baglanmayan ama ikilide gorulen C99 cagrilari: derleyicinin urettikleri ve ATS calisma zamani basliklari.
 COMPILER_CALLS = {
     "memset": "clang (sifirlama)", "memmove": "clang", "memcmp": "clang", "strlen": "clang (fputs -> fwrite)",
@@ -85,6 +88,7 @@ def check_source(root):
         for line, _name, kind, cname in check_rules.binding_decls(s):
             if kind != "mac" or NOT_LIBC.match(cname):
                 continue
+            cname = BIND_NAMES.get(cname, cname)
             used.add(cname)
             if cname not in POSIX_API:
                 report("P001", "%s:%d" % (os.path.relpath(path, root), line),

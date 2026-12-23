@@ -37,6 +37,10 @@ fun{} bounded_clamp{i,lo,hi:int | lo <= hi}(
     hi: int(hi)
 ):<> [k:int | lo <= k; k <= hi] int(k)
 
+// En kucuk / en buyuk: sonuc iki degerden biridir ve ikisini de sinirlar (tipte).
+fun{} bounded_min{i,j:int}(x: int(i), y: int(j)):<> [k:int | k <= i; k <= j; k == i || k == j] int(k)
+fun{} bounded_max{i,j:int}(x: int(i), y: int(j)):<> [k:int | k >= i; k >= j; k == i || k == j] int(k)
+
 // --- Ekran araligi ayristiricilari (sys/screen_px.sats) ---
 // X olayindan gelen tamsayi canvas/ui girisinde BIR kez aralik tipine cevrilir; aralik disi deger @(false, 0)'dir
 // (gorunur ret: cagiran bool'u denetler ve reti veri olarak kabuga dondurur; sessiz kirpma yok).

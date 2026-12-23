@@ -557,10 +557,18 @@ x_case x9 "XCloseDisplay 1 dondurdu" 0 x_close_display unexpected_return input_n
 x_case x10 "XNextEvent 1 dondurdu (2. olay)" 0 x_next_event unexpected_return input_none XNextEvent:2
 x_case x11 "XPeekEvent 0 dondurdu (bosluk birakma bakisi)" 0 x_peek_event unexpected_return input_x_space XPeekEvent
 x_case x12 "XPending -1 dondurdu (4. kare)" 0 x_pending negative_count input_none XPending:4
+# Arka uca ozgu vakalar: ikilinin bagladigi pencere yuzeyi (GLX ya da XPutImage) sembol tablosundan okunur.
+if nm -D "$BIN" | grep -q ' glXChooseVisual'; then
 x_case x13 "glXMakeCurrent(None) False dondurdu (kapanis)" 0 glx_release make_current_none_failed input_none glXMakeCurrentNone
 x_case x14 "glXChooseVisual NULL" 1 glx_visual no_matching_visual input_none glXChooseVisual
 x_case x15 "glXCreateContext NULL" 1 glx_context create_failed input_none glXCreateContext
 x_case x16 "glXMakeCurrent False (kurulum)" 1 glx_make_current make_current_failed input_none glXMakeCurrent
+else
+x_case y1 "XGetVisualInfo NULL (24 bit TrueColor yok)" 1 cpu_visual no_matching_visual input_none XGetVisualInfo
+x_case y2 "XCreateGC NULL" 1 cpu_surface gc_failed input_none XCreateGC
+x_case y3 "XFreeGC 0 dondurdu (kapanis); XPutImage 1 dondurdu (2. gonderim: sonraki kare tam gonderilir)" 0 x_free unexpected_return \
+  input_none XFreeGC,XPutImage:2
+fi
 x_case x17 "XQueryExtension(XInputExtension) False" 0 xi2_init no_extension input_none XQueryExtension
 x_case x18 "XIQueryVersion 2.2 ve 2.0 BadRequest" 0 xi2_init version_below_2_0 input_none XIQueryVersion:0
 x_case x19 "XISelectEvents BadValue" 0 xi2_init select_events input_none XISelectEvents

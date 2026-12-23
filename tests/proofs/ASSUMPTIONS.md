@@ -40,6 +40,12 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
 - `fm_hypotf` sonlu kolun dogru yuvarlamasi ve `powf_unit` genel kolu (NaN'sizlik, sadiklik < 1 ulp): CBMC'de bitmedi
   (double carpimi + tam tamsayi denetimi 1200-3000 sn); MPFR testiyle sinanan (tests/fmath). `fm_fmodf`: adim lemmalari
   kanitli (fmath.fmod_*), lemmalari zincirleyen tumevarim el argumanidir.
+- CPU cizim arka ucu, `gfx_cpu/raster_pure` `right_of`'un p'de tekduzeligi: iki binary64 carpiminin karsilastirmasi CBMC'de
+  bitmedi (minisat ve cadical). Dayanak yazili ispattir (tests/proofs/kern_gfx_cpu.c G3): carpanlar tipte 2^25'ten kucuk
+  tamsayi, carpim kesin. Ayni dosyada G1 (cokgen formulu) ve G2 (atlanan piksel) geometrik yazili ispatlardir; sayisal adimlari
+  makine ispatlidir. Cokgen, bagimsiz cift duyarlikli referansla da sinanir (tests/gfx_cpu).
+- IEEE 754 yuvarlamasinin tekduzeligi (x <= y ve c >= 0 iken x * c <= y * c, yuvarlanmis degerlerde de): `dirty` tam sayimi
+  (tests/gfx_cpu/exact_main.c) sinirdaki tek ornegin daha uzaktakileri kapsadigini bundan alir.
 
 ## Tamsayiya ya da GL'ye giden float zincirleri (Faz 15 madde 8b, 2026-12-14)
 Float sonucu tamsayiya (`float_trunc_*`/`float_floor_*` tek sahip, sys/nzfloat) ya da bir `gl*` cagrisina giden her zincir ve

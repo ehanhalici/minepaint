@@ -134,6 +134,9 @@ run_gate "uygulama adimi testi (tests/app/run.sh)" bash tests/app/run.sh
 # Geri al / yinele defteri (canvas/history_pure): bagimsiz C referans modeline karsi 200 bin islemlik deterministik
 # dizi + halka sarma, yineleme kesme, havuz tahliyesi, tasma, seri tasmasi ve dab blok araligi; ASan + UBSan + LSan.
 run_gate "gecmis defteri testi (tests/history/run.sh)" bash tests/history/run.sh
+# CPU arka ucunun saf cekirdekleri (src/gfx_cpu/*_pure): bagimsiz cift duyarlikli referans, artimli kare = tam kare, tarayici
+# (ASan + UBSan + LSan) ve deg_cos_sin tam sayimi.
+run_gate "CPU cizim cekirdekleri testi (tests/gfx_cpu/run.sh)" bash tests/gfx_cpu/run.sh
 # sys/fmath matematiksel dogruluk (MPFR referansi; ayrinti tests/fmath/fmath_main.c): varsayilan HIZLI kip (ornek alt
 # kumeler). TAM kip (--full: tek degiskenliler tum 2^32, 10^9 rastgele ciftler) yalniz sys/fmath.{dats,sats} ya da
 # tests/fmath (ya da tam sayim kaydinin dayandigi sys/nzfloat) HEAD'e gore degistiyse ya da tests/fmath izlenmeyen dosya
@@ -191,24 +194,34 @@ if [ "${1:-}" = "--no-build" ]; then
   exit 0
 fi
 
+# Her arka uc (gl, cpu) icin: Debug ikili, POSIX sembol denetimi, ASan ikilisi, duman ve hata enjeksiyonu testleri. Dizinler:
+# BUILD_DIR / ASAN_BUILD_DIR (GL) ve bunlarin -cpu ekli esleri. CPU ikilisi ayrica libGL baglamaz.
 BUILD_DIR="${BUILD_DIR:-build-verify}"
-cmake -S . -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE=Debug > /dev/null || exit 1
-# Bellek: paralel derleme tavani (MP_BUILD_JOBS, varsayilan 8).
-cmake --build "$BUILD_DIR" -j"${MP_BUILD_JOBS:-8}" || exit 1
-python3 scripts/check_posix.py --binary "$BUILD_DIR/minepaint" || exit 1
-# Ikinci ikili: ASan + LeakSanitizer (+ UBSan) derlemesi, AYRI dizinde ve birincinin derlemesi BITTIKTEN SONRA (ardisik;
-# ayni anda iki derleme bellegi ikiye katlar). src/ altinda elle yazilmis ayirici yoktur: sizinti denetimi bu ikilinin
-# LeakSanitizer cikis taramasidir (app_smoke.sh (e), (f2), (g)); "kare dongusunde tahsis yok" ise statik kanittir
-# (scripts/check_tailcall.py T006).
 ASAN_DIR="${ASAN_BUILD_DIR:-build-verify-asan}"
-cmake -S . -B "$ASAN_DIR" -DCMAKE_BUILD_TYPE=Debug -DMINEPAINT_SANITIZERS=ON > /dev/null || exit 1
-cmake --build "$ASAN_DIR" -j"${MP_BUILD_JOBS:-8}" || exit 1
-# Uctan uca duman testi (bassiz X): Xvfb ve xdotool PATH'te ise kosar, yoksa betik kendisi atlar; (h) geri al piksel
-# denetimi icin xwd de gerekir (nix-shell -p xdotool xorg.xwd), yoksa yalniz (h) atlanir.
-bash scripts/app_smoke.sh "$BUILD_DIR/minepaint" "$ASAN_DIR/minepaint" || exit 1
-# Oturum G/C hata enjeksiyonu (LD_PRELOAD shim, gercek ikili; Xvfb/xdotool yoksa atlar). Normal (ASan'siz) ikili: shim libc
-# islevlerini araya girer.
-bash scripts/fault_tests.sh "$BUILD_DIR/minepaint" || exit 1
+verify_backend() {
+  local be="$1" bin="$2" asan="$3"
+  cmake -S . -B "$bin" -DCMAKE_BUILD_TYPE=Debug -DMINEPAINT_BACKEND="$be" > /dev/null || return 1
+  # Bellek: paralel derleme tavani (MP_BUILD_JOBS, varsayilan 8).
+  cmake --build "$bin" -j"${MP_BUILD_JOBS:-8}" || return 1
+  python3 scripts/check_posix.py --binary "$bin/minepaint" || return 1
+  if [ "$be" = cpu ] && readelf -d "$bin/minepaint" | grep -Eq 'NEEDED.*lib(GL|OpenGL|GLX|EGL)'; then
+    echo "HATA: CPU ikilisi GL kutuphanesi bagliyor"; return 1
+  fi
+  # Ikinci ikili: ASan + LeakSanitizer (+ UBSan) derlemesi, AYRI dizinde ve birincinin derlemesi BITTIKTEN SONRA (ardisik;
+  # ayni anda iki derleme bellegi ikiye katlar). src/ altinda elle yazilmis ayirici yoktur: sizinti denetimi bu ikilinin
+  # LeakSanitizer cikis taramasidir (app_smoke.sh (e), (f2), (g)); "kare dongusunde tahsis yok" ise statik kanittir
+  # (scripts/check_tailcall.py T006).
+  cmake -S . -B "$asan" -DCMAKE_BUILD_TYPE=Debug -DMINEPAINT_SANITIZERS=ON -DMINEPAINT_BACKEND="$be" > /dev/null || return 1
+  cmake --build "$asan" -j"${MP_BUILD_JOBS:-8}" || return 1
+  # Uctan uca duman testi (bassiz X): Xvfb ve xdotool PATH'te ise kosar, yoksa betik kendisi atlar; (h) geri al piksel
+  # denetimi icin xwd de gerekir (nix-shell -p xdotool xorg.xwd), yoksa yalniz (h) atlanir.
+  bash scripts/app_smoke.sh "$bin/minepaint" "$asan/minepaint" || return 1
+  # Oturum G/C hata enjeksiyonu (LD_PRELOAD shim, gercek ikili; Xvfb/xdotool yoksa atlar). Normal (ASan'siz) ikili: shim
+  # libc islevlerini araya girer.
+  bash scripts/fault_tests.sh "$bin/minepaint" || return 1
+}
+verify_backend gl "$BUILD_DIR" "$ASAN_DIR" || exit 1
+verify_backend cpu "$BUILD_DIR-cpu" "$ASAN_DIR-cpu" || exit 1
 # Yeniden uretilebilir derleme (iki temiz Release dizini, strip edilmis ikililer ayni; ardisik derleme).
 bash scripts/repro_check.sh || exit 1
 echo "verify: OK"

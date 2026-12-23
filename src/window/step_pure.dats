@@ -627,6 +627,8 @@ fn dispatch_event{n,nb:int}(
     | XevButtonRelease() => plan_of(on_button_release(m, ev, u), FollowNone(), ev)
     | XevMotion() => plan_of(on_motion(m, ev, canvas, ca, inp, u), FollowNone(), ev)
     | XevOther() => plan_idle(ev)
+    // Pencere icerigi kayboldu: model degismez; kabuk cizim katmanina bildirir (gfx/gfx.sats gfx_expose).
+    | XevExpose() => plan_of(canvas_idle(), FollowExpose(), ev)
     | XevOutOfRange() => plan_of(canvas_idle(), FollowRejectInput(), ev)
     | XevFocusOut() => plan_of(on_focus_out(m, u), FollowNone(), ev)
 

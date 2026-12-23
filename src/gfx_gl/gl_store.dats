@@ -13,6 +13,7 @@ staload "canvas/tile_pure.sats"
 staload "canvas/dab_pure.sats"
 staload "canvas/view_pure.sats"
 staload "canvas/history_pure.sats"
+staload "gfx/draw_cmd.sats"
 staload "gfx/gfx.sats"
 staload "gfx_state.sats"
 staload "gfx_gl/gl_io.sats"
@@ -85,7 +86,7 @@ implement gfx_tile_create(gio | t, g) = let
     val () = arrayptr_set_at(gs.fbo, t, fbo_id)
     prval () = fold@(g)
 in
-    ()
+    true
 end
 
 // Havuz dokulari okunmadan once yazilir (atlas yuvasi ClaimSlot kopyasiyla, karalama dokusu takasin ilk adimiyla), bu
@@ -326,3 +327,6 @@ implement gfx_tile_draw(gio | t, q, v, g) = let
 in
     ()
 end
+
+// Her kare butun pencereyi yeniden cizer ve takas eder: Expose icin ek is yoktur.
+implement gfx_expose(gio | g) = ()

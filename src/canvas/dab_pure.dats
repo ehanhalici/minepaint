@@ -131,12 +131,13 @@ in
         }
 end
 
-fn dab_cmd(mode: DrawMode, d: Dab):<> DabCmd = let
+implement dab_command(mode, d) = let
     val actual_radius = mode_radius(mode, d.radius)
 in
     @{
         mode = mode,
         xform = dab_xform(d),
+        shade = @{rgb = d.rgb, opaque = d.opaque, hardness = d.hardness},
         hard = f_gt(d.hardness, 0.001f),
         hard_fan = dab_fan(mode, d, f_mul(actual_radius, d.hardness), d.opaque, d.opaque),
         soft_fan = dab_fan(mode, d, actual_radius, d.opaque, 0.0f)
@@ -261,7 +262,7 @@ fn dab_bounds(t: MpTarget, d: Dab):<> TileBounds =
     | DabFinite() => calc_tile_bounds(d.x, d.y, mode_radius(t.mode, d.radius))
 
 implement dab_plan(t, d) = let
-    val cmd = dab_cmd(t.mode, d)
+    val cmd = dab_command(t.mode, d)
     val @(ok, min_tx, max_tx, min_ty, max_ty) = dab_bounds(t, d)
 in
     if not(ok) then

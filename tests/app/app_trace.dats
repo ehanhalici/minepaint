@@ -97,6 +97,8 @@ fn kind_of(k: int): XevKind =
         XevMotion()
     else if k = 9 then
         XevFocusOut()
+    else if k = 10 then
+        XevExpose()
     else
         XevOther()
 
@@ -113,6 +115,7 @@ fn kind_is_configure(k: XevKind): bool =
     | XevOther() => false
     | XevOutOfRange() => false
     | XevFocusOut() => false
+    | XevExpose() => false
 
 fn held_of(h: int): HeldButton =
     if h = 1 then
@@ -165,6 +168,7 @@ fn follow_code(f: Follow): int =
     | FollowXi2() => 1
     | FollowPeekSpace() => 2
     | FollowRejectInput() => 3
+    | FollowExpose() => 4
 
 fn bool_code(b: bool): int = if b then 1 else 0
 
@@ -174,6 +178,7 @@ fn trace_follow_log(f: Follow): void =
     | FollowNone() => ()
     | FollowXi2() => ()
     | FollowPeekSpace() => ()
+    | FollowExpose() => ()
     | FollowRejectInput() => apptrace_log(event_reject_line())
 
 fn quit_code(p: AppPhase): int =

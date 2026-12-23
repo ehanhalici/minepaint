@@ -53,7 +53,7 @@ fun app_next_event(
     xio: !X_IO | app: !MpApp,
     ev: &XEvent? >> XEvent
 ):<!exn,!ref,!wrt> XlibRet = "ext#app_next_event"
-fun app_present(gio: !GFX_IO | app: !MpApp, gfx: !Gfx):<!exn,!ref,!wrt> void = "ext#app_present"
+fun app_present(gio: !GFX_IO, xio: !X_IO | app: !MpApp, gfx: !Gfx):<!exn,!ref,!wrt> void = "ext#app_present"
 fun app_peek_event(
     xio: !X_IO | app: !MpApp,
     ev: &XEvent? >> XEvent
