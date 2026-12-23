@@ -1,4 +1,4 @@
-// G07/G27: sahipli File file_close olmadan dusurulemez.
+// G07/G27: sahipli File kapatilmadan (file_close_ok / file_commit) dusurulemez.
 // modul: sys
 // beklenen: \[f\$[0-9]+\(-1\)\] needs to be consumed
 #include "share/atspre_define.hats"
@@ -7,4 +7,4 @@
 #include "sys/arena.hats"
 staload "sys/fs_io.sats"
 
-fn leak(f: File): void = ()
+fn leak(f: File(cf_session, fm_read)): void = ()

@@ -1321,10 +1321,9 @@ BIND_BOUNDARY = (
     "src/sys/nzfloat.dats",     # kanitli kayan bolme ilkelleri: prelude atspre_g0float_div_* (kosul tipte, G03d/T004)
     "src/sys/fmath.dats",       # derleyici yerlesikleri __builtin_sqrt / __builtin_sqrtf (libm portlarinin tek C baglamalari)
     "src/sys/libc.sats",        # libm, sscanf
-    "src/sys/libc.dats",        # heap, getenv, dosya kapanisi
-    "src/os_posix/posix.sats",  # POSIX isletim sistemi: zaman (CLOCK_IO), stderr (LOG_IO); arka ucun tek C yuzu
+    "src/sys/libc.dats",        # heap, getenv
+    "src/os_posix/posix.sats",  # POSIX isletim sistemi: zaman (CLOCK_IO), dosya (FS_IO), stderr (LOG_IO); arka ucun tek C yuzu
     "src/sys/text_io.dats",     # snprintf (arguman turu basina bir baglama)
-    "src/sys/fs_io.sats",       # dosya/ortam (FS_IO)
     "src/gfx_gl/gl_io.sats",    # GL cagrilari ve sabitleri (GL_IO)
     "src/surf_gl_x11/glx.sats",      # glX*
     "src/surf_gl_wl/gbm.sats",       # gbm_*, aygit dosyasi (open, close)

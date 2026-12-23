@@ -30,31 +30,6 @@ implement uint_try(mio | n) = c_calloc_uint(n, sizeof<uint>)
 // dondururse stderr'e `exit(ATS): atsruntime_<op>_libc_exn: [<op>] failed.` yazar ve exit(1) cagirir (bizim kodumuz
 // degil, arac zinciri: pats_ccomp_memalloc_libc.h). Sizinti denetimi LeakSanitizer'dir (tests/lsan.supp, tests/alloc).
 
-// --- Dosya sahipligi (sys/fs_io.sats FileP(l); assume YOK) ---
-// FileP(l) soyut, adres indeksli C tutamacidir: kurucu fopen(3) baglamasi `[l:agez]` verir (fs_io.sats file_open),
-// file_is_open prelude C testidir (bool(l > null)). Burada yalniz tuketiciler gerceklenir: acik akisi fclose(3)
-// (`{l:agz}`), acilmamis (NULL) tutamaci prelude'un yan etkisiz `p == 0` testi tuketir (sonuc tipte dogru, dallanarak
-// tuketilir; NULL bir kaynak degildir, C cagrisi bellek birakmaz).
-extern fun c_fclose{l:agz}(f: FileP(l)):<!exn,!ref,!wrt> int = "mac#fclose"
-extern fun c_file_drop_null{l:addr | l <= null}(
-    f: FileP(l)
-):<> bool(l <= null) = "mac#atspre_ptr_is_null"
-extern fun c_ferror{l:agz}(f: !FileP(l)):<!exn,!ref,!wrt> int = "mac#ferror"
-
-implement file_unopened(f) = if c_file_drop_null(f) then () else ()
-
-implement file_close_ok(pf | f) = ret_zero(c_fclose(f))
-
-implement file_read_stop(pf | f) =
-    if ret_zero(c_ferror(f)) then
-        ReadStopEof()
-    else
-        ReadStopError()
-
-extern fun c_unlink{n:int}(path: !Text(n)):<!exn,!ref,!wrt> int = "mac#unlink"
-
-implement file_remove{n}(pf | path) = ret_zero(c_unlink(path))
-
 // --- Metin tamponlari (sys/buf.sats): saydam gorunumlu tipler, assume YOK ---
 // Blok prelude ayiricisindan (array_ptr_alloc -> ATS_MALLOC -> libc ayiricisi) alinir; mfree_gc_v(l) onu tasir.
 // text_fill: [0, n) baytlarini 0 yapar; sifirlanmis onek (pfa, n - r bayt) buyur, kalan (pfb, r bayt) kuculur.

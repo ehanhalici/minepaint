@@ -10,7 +10,6 @@
 #include "sys/airlock.hats"
 #include "sys/bounded_int.hats"
 staload "sys/buf.sats"
-staload "sys/fs_io.sats"
 staload "sys/text_io.sats"
 
 // snprintf(3) dogrudan baglanir (C yardimcisi yoktur): degisken argumanli oldugundan her arguman turu icin ayri bir
@@ -98,14 +97,4 @@ implement mp_format_path{n}(b, cap, s1, s2) = let
     val () = text_seal(b, cap)
 in
     fmt_len(r)
-end
-
-// Muhurlu satir okuyucu: bildirimi dosya sistemi yuzundedir (sys/fs_io.sats, FS_IO ister); muhur burada, Text
-// SOYUTKEN yazilir. text_io.sats bu yuzden fs_io.sats'i ice almaz (saf bicimleyici yuzu).
-implement fgets{n}(pf | b, cnt, f) = let
-    val () = text_unseal(b)
-    val r = c_fgets_raw(pf | b, cnt, f)
-    val () = text_seal(b, cnt)
-in
-    ptr_isnot_null(r)
 end

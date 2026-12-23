@@ -94,7 +94,7 @@ if_derinligi = 0
 kopya_pencere = 0
 
 [sayac.os_posix]
-etki_cagrisi = 4
+etki_cagrisi = 25
 kanitsiz_aritmetik = 0
 cast_airlock = 2
 olamaz_dali = 0
@@ -144,7 +144,7 @@ if_derinligi = 0
 kopya_pencere = 0
 
 [sayac.sys]
-etki_cagrisi = 1
+etki_cagrisi = 0
 kanitsiz_aritmetik = 0
 cast_airlock = 59
 olamaz_dali = 2
@@ -194,7 +194,7 @@ if_derinligi = 0
 kopya_pencere = 4
 
 [sayac.window]
-etki_cagrisi = 129
+etki_cagrisi = 123
 kanitsiz_aritmetik = 0
 cast_airlock = 1
 olamaz_dali = 0

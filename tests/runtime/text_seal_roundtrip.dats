@@ -9,6 +9,8 @@
 #include "sys/bounded_int.hats"
 staload "sys/buf.sats"
 staload "sys/fs_io.sats"
+staload "os_posix/posix.sats"
+staload "os_posix/os_pure.sats"
 staload "sys/text_io.sats"
 staload "sys/effect_root.sats"
 
@@ -27,15 +29,15 @@ end
 fn write_sample{n:int}(pf: !FS_IO | path: !Text(n)): bool = let
     val content = text_new(16)
     val r = mp_snprintf_i(content, 16, "hello%d\n", 42)
-    val f = file_open(pf | path, "w")
+    val f = c_fopen{n}{cf_session_tmp,fm_create}(pf | path, "w")
     val ok = (
         if file_is_open(f) then let
-            val w = fputs(pf | content, f)
+            val w = file_put(pf | f, content)
             val c = file_close_ok(pf | f)
         in
-            w >= 0 && c
+            w && c
         end else
-            (file_unopened(f); false)
+            (ignoret(c_file_drop_null(f)); false)
     ): bool
     val () = text_free(content)
 in
@@ -43,7 +45,7 @@ in
 end
 
 // Ham okuyucu: text_unseal + c_fgets_raw (!TextRaw) + text_seal; true = satir okundu.
-fn raw_read{n:pos}{l:agz}(pf: !FS_IO | line: !Text(n), n: int(n), f: !FileP(l)): bool = let
+fn raw_read{n:pos}{l:agz}(pf: !FS_IO | line: !Text(n), n: int(n), f: !FileP(l, cf_session, fm_read)): bool = let
     val () = text_unseal(line)
     val r = c_fgets_raw(pf | line, n, f)
     val () = text_seal(line, n)
@@ -53,7 +55,7 @@ end
 
 // Ham okuyucu (TextRaw) + text_seal; ardindan muhurlu fgets EOF'ta false.
 fn read_back{n:int}(pf: !FS_IO | path: !Text(n)): bool = let
-    val f = file_open(pf | path, "r")
+    val f = c_fopen{n}{cf_session,fm_read}(pf | path, "r")
 in
     if file_is_open(f) then let
         val line = text_new(32)
@@ -76,7 +78,7 @@ in
             && check(last2 = 0, "EOF sonrasi da muhurlu")
             && check(closed, "okuma akisi kapandi")
     end else (
-        file_unopened(f);
+        ignoret(c_file_drop_null(f));
         check(false, "yazilan dosya acilamadi")
     )
 end

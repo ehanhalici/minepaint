@@ -10,18 +10,20 @@
 #include "share/atspre_staload.hats"
 staload "sys/buf.sats"
 staload "sys/fs_io.sats"
+staload "os_posix/posix.sats"
+staload "os_posix/os_pure.sats"
 staload "sys/text_io.sats"
 staload "sys/effect_root.sats"
 
 fn check(ok: bool, what: string): bool = (if not ok then prerrln!("YANLIS: ", what); ok)
 
 fn opens_w{n:int}(pf: !FS_IO | path: !Text(n)): bool = let
-    val f = file_open(pf | path, "w")
+    val f = c_fopen{n}{cf_session_tmp,fm_create}(pf | path, "w")
 in
     if file_is_open(f) then
         file_close_ok(pf | f)
     else
-        (file_unopened(f); false)
+        (ignoret(c_file_drop_null(f)); false)
 end
 
 implement main0() = let
@@ -40,11 +42,11 @@ implement main0() = let
         "yollar"
     )
     val ok1 = check(not(opens_w(fsio | tmp)), "yazilamaz dizinde .tmp acilmamali")
-    val ok2 = check(mkdir(fsio | sub, 493u) <> 0, "yazilamaz dizinde mkdir basarisiz olmali")
+    val ok2 = check(c_mkdir(fsio | sub, 493u) <> 0, "yazilamaz dizinde mkdir basarisiz olmali")
     val ok3 = check(opens_w(fsio | src), "yazilabilir dizinde kaynak olusmali")
-    val ok4 = check(rename(fsio | src, dst) <> 0, "yazilamaz dizine rename basarisiz olmali")
-    val ok5 = check(file_remove(fsio | src), "rename reddinden sonra kaynak yerinde kalmali")
-    val ok6 = check(not(file_remove(fsio | tmp)), "olmayan .tmp silinemez")
+    val ok4 = check(c_rename(fsio | src, dst) <> 0, "yazilamaz dizine rename basarisiz olmali")
+    val ok5 = check(c_unlink(fsio | src) = 0, "rename reddinden sonra kaynak yerinde kalmali")
+    val ok6 = check(c_unlink(fsio | tmp) <> 0, "olmayan .tmp silinemez")
     val () = text_free(tmp)
     val () = text_free(src)
     val () = text_free(dst)
