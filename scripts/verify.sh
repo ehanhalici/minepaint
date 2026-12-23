@@ -224,4 +224,10 @@ verify_backend gl "$BUILD_DIR" "$ASAN_DIR" || exit 1
 verify_backend cpu "$BUILD_DIR-cpu" "$ASAN_DIR-cpu" || exit 1
 # Yeniden uretilebilir derleme (iki temiz Release dizini, strip edilmis ikililer ayni; ardisik derleme).
 bash scripts/repro_check.sh || exit 1
+# musl'e statik tek ikili (CPU arka ucu). Statik X kutuphaneleri ilk seferde kaynaktan derlendigi icin istege bagli.
+if [ "${VERIFY_MUSL:-0}" = "1" ]; then
+  bash scripts/musl_check.sh || exit 1
+else
+  echo "ATLANDI musl statik ikili (scripts/musl_check.sh): VERIFY_MUSL=1 degil"
+fi
 echo "verify: OK"
