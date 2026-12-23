@@ -13,7 +13,7 @@ Modul = src/<dizin> (src/main.dats -> main). Sayaclar:
   kanitsiz_aritmetik  uretilen C (patsopt --debug, CMake bayraklari): kaynagi (emit_instr loc0) src/ altinda olan prelude
                       tamsayi aritmetik ilkelleri atspre_g[01](int|uint)_(add|sub|mul|div|mod|nmod|neg|abs|succ|pred)_*
                       (kayan toplama/carpma serbesttir ve sayilmaz; kayan bolme T004).
-                      src/sys/bounded_int.hats'in kanitli alti int32 ilkeli (check_tailcall PROVED_INT32) haric. Ayri
+                      src/sys/bounded_int.hats'in kanitli alti int32 ve iki 64 bit ilkeli (check_tailcall PROVED_INT32) haric. Ayri
                       (kaynak:satir, ilkel) cifti bir sayilir: bir sablon iki birimde orneklense de kaynakta bir yerdir.
                       Kaynagi prelude olan sablon govdeleri (dizi indeks hesabi vb.) sayilmaz: guvenilen prelude'dur.
   cast_airlock        uretilen C: kaynagi src/ olan sayisal donusumler atspre_g[01](int|uint|float)2(int|uint|float)_*
@@ -62,7 +62,8 @@ KEYS = ("etki_cagrisi", "kanitsiz_aritmetik", "cast_airlock", "olamaz_dali", "bo
         "kopya_pencere")
 C_KEYS = ("kanitsiz_aritmetik", "cast_airlock")
 BOUNDED_INT_HATS = "src/sys/bounded_int.hats"
-PROVED_INT32 = frozenset("atspre_g0int_%s_int32" % o for o in ("add", "sub", "mul", "neg", "div", "nmod"))
+PROVED_INT32 = frozenset(["atspre_g0int_%s_int32" % o for o in ("add", "sub", "mul", "neg", "div", "nmod")]
+                         + ["atspre_g0int_mul_lint", "atspre_g0int_sub_lint"])
 # prelude g1uint_{sub,pred,div,mod}: on kosul imzada (i >= j, i > 0, j > 0), sonuc kanitli (check_tailcall T003u ile ayni)
 PRELUDE_PROVED_UINT = re.compile(r"atspre_g1uint_(?:sub|pred|div|mod)_\w+$")
 # sys/bounded_uint.hats'in kanitli isaretsiz ilkelleri (check_tailcall PROVED_UINT)

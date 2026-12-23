@@ -26,8 +26,7 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
   `eval_segment` aralik siniri artik BEKLIYOR degildir (2026-12-14, kullanici karari: libmypaint denkligi kisit degil):
   t-bicimine cevrildi (t = (x - x0) / (x1 - x0) [0, 1]'e kirpilir; t < 1/2 iken y0 + t (y1 - y0), degilse
   y1 - (1 - t) (y1 - y0)) ve `k.eval_segment_between` (sonuc NaN degil, TAM [min y, max y]; alan x NaN degil,
-  |x0|,|x1|,|y| <= 2^126) tek kosuda 41 s'de gecti; `k.eval_segment_ends` (uclar tam) yazildi, kosulmadi (ispatlar sonda
-  bir kez). Davranis farki: egri uclarinin disinda dogrusal uzatma yerine uc deger. refdiff libmypaint'e esit deger
+  |x0|,|x1|,|y| <= 2^126) tek kosuda 41 s'de gecti; `k.eval_segment_ends` (uclar tam) da gecti. Davranis farki: egri uclarinin disinda dogrusal uzatma yerine uc deger. refdiff libmypaint'e esit deger
   414314 -> 359846, ncr exact bolum 134 -> 89 (bilgi; sebep kodu C, tests/refdiff/expected.txt).
 - `x11.xi2_devices`: XI2 aygit taramasi ve listenin tek kez birakilmasi (CBMC bellek asimi; adim lemmalari da bitmedi); testle
   sinanan (scripts/xi2_tests.sh, 70 iddia). Etiket tamponu (strncpy + NUL) kanitli: `x11.xi2_label`, `x11.xi2_label_long`.
@@ -40,21 +39,25 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
 - `fm_hypotf` sonlu kolun dogru yuvarlamasi ve `powf_unit` genel kolu (NaN'sizlik, sadiklik < 1 ulp): CBMC'de bitmedi
   (double carpimi + tam tamsayi denetimi 1200-3000 sn); MPFR testiyle sinanan (tests/fmath). `fm_fmodf`: adim lemmalari
   kanitli (fmath.fmod_*), lemmalari zincirleyen tumevarim el argumanidir.
-- CPU cizim arka ucu, `gfx_cpu/raster_pure` `right_of`'un p'de tekduzeligi: iki binary64 carpiminin karsilastirmasi CBMC'de
-  bitmedi (minisat ve cadical). Dayanak yazili ispattir (tests/proofs/kern_gfx_cpu.c G3): carpanlar tipte 2^25'ten kucuk
-  tamsayi, carpim kesin. Ayni dosyada G1 (cokgen formulu) ve G2 (atlanan piksel) geometrik yazili ispatlardir; sayisal adimlari
-  makine ispatlidir. Cokgen, bagimsiz cift duyarlikli referansla da sinanir (tests/gfx_cpu).
+- CPU cizim arka ucu, dab cokgeni: G1 (cokgen formulu) ve G2 (atlanan piksel) geometrik yazili ispatlardir
+  (tests/proofs/kern_gfx_cpu.c); sayisal adimlari makine ispatlidir. Cokgen, bagimsiz cift duyarlikli referansla da sinanir
+  (tests/gfx_cpu). Ucgen kenari (eski G3) artik burada degildir: carpim 64 bit tamsayidir ve bulunan sutunun sinir oldugu
+  TIPTEDIR (src/gfx_cpu/edge_pure.sats COL, col_before, col_after).
 - Kosarken bellek (CPU arka ucu): "odagin halkasindaki tile bellek istemeden kurulur" degismezi (yedek >= halkadaki eksik
   tile) `src/canvas/layer.dats` uzerinden tumevarimdir ve tumevarim adimlarini zincirleyen yazili argumandir. Adimlari:
-  basta odak yok, eksik 0; `layer_focus` odagi yalniz `spare_fill` true dondurunce degistirir ve true TIPTE yedek >= istenen
+  basta odak yok, eksik 0; `layer_focus` odagi yalniz `tiles_fill` true dondurunce degistirir ve true TIPTE yedek >= istenen
   demektir (`bool(j >= n)`), false kolunda yedek azalmaz (`k <= j`); halka icindeki eksik tile icin `ring_need` = eksik sayisi
-  >= 1 (TAM SAYIM, tests/gfx_cpu/cam_main.c), yani `spare_fill` hic istek yapmadan true doner ve yedek ile eksik birlikte bir
+  >= 1 (TAM SAYIM, tests/gfx_cpu/cam_main.c), yani `tiles_fill` hic istek yapmadan true doner ve yedek ile eksik birlikte bir
   azalir; halka disi tile icin `ring_need` = eksik + 1. Rastgele calloc hatasiyla uctan uca da sinanir (ayni dosya).
 - Geri al isaretleri (`canvas/history_pure.sats` HIST degismezi): "blok bu vurusta alindi" yaniti dogrudur. Adimlar ispatli
   (`k.stroke_holds`, `k.mark_row`; sayfa ve yuva sinirlari tipte), birlestiren tumevarim yazili arguman: tile'in vurustaki ilk
   yamasi `home`'u yazar ve o yuvanin satirlarini siler; vurus tile'dan bir sey almadiysa araliktaki hicbir yama onun degildir;
   bir yuva bir vurusta en cok bir kez alinir (halka vurusun kendi yamasini ezmez, tasar). `tests/history/run.sh` tam damga
   dizili modele karsi, `tests/gfx_cpu/memory_run.sh` gercek tuvalde bit bit sinar.
+- Kurulmus tile'in pikselleri: katman defterindeki her tile'in `gfx_tile_create`'ten gectigi `src/canvas/layer.dats` LayerArena
+  degismezidir (`create_tile`: once pikseller, sonra `commit_tile`), tipte degildir. CPU arka ucu yerin dolu oldugunu tipte sorar
+  (`px_here`); bos yer okunamaz, islem atlanir. Geri al parcalarinda boyle bir kol yoktur: defterin her yuvasinin pikselleri
+  oldugu tiptedir (canvas/past.sats).
 - `calloc(3)`: NULL ya da sifirli n ogeli blok (C standardi); sifir baytli isaretci NULL'dur (POSIX). Isletim sistemi verdigi
   sayfayi yazilirken geri alabilir (Linux asiri tahsisi, OOM killer): o durumda surec isletim sistemince sonlandirilir, program
   bunu goremez. Garanti yalniz calloc'un NULL dondurdugu durum icindir.
@@ -77,7 +80,7 @@ olur); asagidaki "testle sinanan" satirlar aralik iddiasi icindir.
 | dab rengi `glColor4f` (`dab_rgba` = `premul_of(StraightRgb, opaklik)`: tek on-carpma; yelpaze yalniz `PremulRgba` alir, karisim `BlendEq(ENC_PREMUL, TILE_ENC)`) | renk: `k.hsv_to_rgb` ([0, 1], NaN yok); opaklik (`d.opaque`, tek kaynak `compute_opaque_final`): `k.dab_opaque` (her BrushRec -> UnitF; D'de dogrusallastirma kapali kol NaN yok), `k.dab_opaque_lin` (D'de dogrusallastirma kolu [0, 1], NaN yok; powf_unit genel kolu bu baglamda uctan uca); sertlik (`dab_shape`): `k.dab_hardness` (her durum UnitF; D'de NaN yok); dort yelpaze rengi: `k.dab_plan_gl` (r, g, b, opaklik [0, 1] -> [0, 1]). [SINIR D: ureticinin okudugu ayar/durum floatlari sonlu (motor tanim kumesi; hesaplanmis ayar = mapping ciktisi, aralik siniri BEKLIYOR)] |
 | dab yelpazesi `glVertex2f` (yaricap * aci tablosu) | `k.clamp_radius` ([0.2, 1000] ya da NaN girdi); tablolar tam sayim (MPFR, 76 giris) |
 | dab donusumu `glTranslatef`/`glRotatef`/`glScalef` (`dab_xform`) | sx, sy: `posf_gt_test` (PosF) ve `nzf_div` tipte; konum: `k.dab_plan_gl` (GL yalniz DabDraw'da; her Dab icin DabDraw -> sonlu, \|.\| <= 2^32); `angle_deg` (`dab_angle_deg`: Dab.angle derece; \|angle\|'in 360 moduna kesin indirgemesi, isaretli): `k.dab_angle_deg` (her float aci, sinirsiz: sonlu ve (-360, 360); NaN / +-inf -> 0) + tam sayim (2^32, tests/dab_angle: isaretli fmodf(\|a\|, 360) ile bit bit, NaN / +-inf -> +0); `rotate` <-> angle_deg != 0: `k.dab_plan_gl` (her Dab) |
-| karo `glOrtho` (`tile_ortho_of`) ve karo dortgeni `glTexCoord2f`/`glVertex2f` (`tile_draw_plan`) | tip `TileCoord` (tamsayi, `int2float_exact`); uc cerceve (dunya `WorldPt`, tile FBO `FboPt`, doku `TexCoord`; sys/units.sats) tek `tile_frame` / `world_to_fbo` / `fbo_to_tex`'ten: `k.tile_partition` (cerceve kesin, komsular tam 1024, her dunya noktasi floor(v/1024) tile'inda: tile'lar duzlemi bolusturur) ve `k.tile_fbo_frame` (ortografi = world_to_fbo, dortgen = cerceve, doku koseleri tam (0,1)/(1,0), komsu kenarlar bit bit; tile icindeki nokta FBO'da [0,1024]^2) — ikisi YAZILDI, KOSULMADI (ispatlar sonda bir kez); dab_blocks ayni world_to_fbo'yu kullanir (tip: `disk_blocks(FboPt, r)`, tests/negative/dab_blocks_world_y.dats) |
+| karo `glOrtho` (`tile_ortho_of`) ve karo dortgeni `glTexCoord2f`/`glVertex2f` (`tile_draw_plan`) | tip `TileCoord` (tamsayi, `int2float_exact`); uc cerceve (dunya `WorldPt`, tile FBO `FboPt`, doku `TexCoord`; sys/units.sats) tek `tile_frame` / `world_to_fbo` / `fbo_to_tex`'ten: `k.tile_partition` (cerceve kesin, komsular tam 1024, her dunya noktasi floor(v/1024) tile'inda: tile'lar duzlemi bolusturur) ve `k.tile_fbo_frame` (ortografi = world_to_fbo, dortgen = cerceve, doku koseleri tam (0,1)/(1,0), komsu kenarlar bit bit; tile icindeki nokta FBO'da [0,1024]^2); ikisi de gecti; dab_blocks ayni world_to_fbo'yu kullanir (tip: `disk_blocks(FboPt, r)`, tests/negative/dab_blocks_world_y.dats) |
 | tuval `glTranslatef(cam)`/`glScalef(zoom)` | `k.wheel_zoom`, `k.view_finite` (kamera sonlu; [SINIR: 1e30]) |
 | `glViewport` (tuval ve pencere) | `p3.screen_extent_try_*`, `p3.screen_pos_try_*` (tamsayi araligi) |
 | pencere `glOrtho(ortho_w, ortho_h)` | tip: pencere boyutu tamsayi (`i2d`, kesin) |

@@ -14,6 +14,9 @@ staload "canvas/dab_pure.sats"
 staload "canvas/mark_pure.sats"
 staload "canvas/history_pure.sats"
 
+// Surucu parca sayisini bilmez.
+vtypedef HistAny = [k:int] Hist(k)
+
 // --- C geri cagrilari (tests/history/hist_main.c) ---
 extern fun histc_claim(slot: int, atlas: int, ax: int, ay: int): void = "ext#histc_claim"
 extern fun histc_range(found: int, pstart: int, pcount: int): void = "ext#histc_range"
@@ -33,13 +36,13 @@ extern fun histc_blocks(any: int, bx0: int, bx1: int, by0: int, by1: int): void 
 fn bool_code(b: bool): int = if b then 1 else 0
 
 // --- Vurus ---
-extern fun histt_begin(h: !Hist): void = "ext#histt_begin"
+extern fun histt_begin(h: !HistAny): void = "ext#histt_begin"
 
 implement histt_begin(h) = hist_begin(h)
 
-// Parca istegi (hist_room): doner have, isteniyorsa have + 1000; arguman aralik disi -1. Kabugun yaptigi gibi claim'den once
+// Parca istegi (hist_room): doner eldeki parca sayisi, isteniyorsa + 1000; arguman aralik disi -1. Kabugun yaptigi gibi claim'den once
 // sorulur, yanit histt_grow ile verilir.
-extern fun histt_room(h: !Hist, tile: int, bx: int, by: int): int = "ext#histt_room"
+extern fun histt_room(h: !HistAny, tile: int, bx: int, by: int): int = "ext#histt_room"
 
 implement histt_room(h, tile, bx, by) = let
     val @(ok0, t) = ix_try(tile, TILE_ARR)
@@ -49,23 +52,27 @@ in
     if ok0 && ok1 && ok2 then let
         val q = hist_room(h, t, x, y)
     in
-        if q.want then q.have + 1000 else q.have
+        if q.want then q.need + 999 else q.need - 1
     end else
         ~1
 end
 
 // Yeni parca: sayfayi surucu verir (icerigi coptur: isaretler okunmadan once silinmelidir).
 extern fun histc_page(): MarkPage = "ext#histc_page"
-extern fun histt_grow(h: !Hist): void = "ext#histt_grow"
+extern fun histt_grow{k:int}(h: !Hist(k) >> Hist(i)): #[i:int] void = "ext#histt_grow"
 
-implement histt_grow(h) = hist_grow(h, histc_page())
+implement histt_grow(h) = let
+    val p = histc_page()
+in
+    if hist_chunks(h) < UNDO_CHUNKS then hist_grow(h, p) else arrayptr_free(p)
+end
 
-extern fun histt_chunks(h: !Hist): int = "ext#histt_chunks"
+extern fun histt_chunks(h: !HistAny): int = "ext#histt_chunks"
 
 implement histt_chunks(h) = hist_chunks(h)
 
 // Doner: 0 ClaimSkip, 1 ClaimOverflow, 2 ClaimSlot (histc_claim ile ayrintilar), -1 argumanlar aralik disi.
-extern fun histt_claim(h: !Hist, tile: int, bx: int, by: int): int = "ext#histt_claim"
+extern fun histt_claim(h: !HistAny, tile: int, bx: int, by: int): int = "ext#histt_claim"
 
 implement histt_claim(h, tile, bx, by) = let
     val @(ok0, t) = ix_try(tile, TILE_ARR)
@@ -88,7 +95,7 @@ in
 end
 
 // Doner: 0 CommitNone, 1 CommitEntry, 2 CommitOverflow.
-extern fun histt_commit(h: !Hist): int = "ext#histt_commit"
+extern fun histt_commit(h: !HistAny): int = "ext#histt_commit"
 
 implement histt_commit(h) =
     case+ hist_commit(h) of
@@ -102,16 +109,16 @@ in
     bool_code(r.found)
 end
 
-extern fun histt_undo(h: !Hist): int = "ext#histt_undo"
+extern fun histt_undo(h: !HistAny): int = "ext#histt_undo"
 
 implement histt_undo(h) = emit_range(hist_undo(h))
 
-extern fun histt_redo(h: !Hist): int = "ext#histt_redo"
+extern fun histt_redo(h: !HistAny): int = "ext#histt_redo"
 
 implement histt_redo(h) = emit_range(hist_redo(h))
 
 // Doner: 1 tamam (histc_patch yazildi), 0 argumanlar aralik disi.
-extern fun histt_patch(h: !Hist, pstart: int, k: int): int = "ext#histt_patch"
+extern fun histt_patch(h: !HistAny, pstart: int, k: int): int = "ext#histt_patch"
 
 implement histt_patch(h, pstart, k) = let
     val @(ok0, ps) = ix_try(pstart, PATCH_CAP)
@@ -126,15 +133,15 @@ in
         0
 end
 
-extern fun histt_len(h: !Hist): int = "ext#histt_len"
+extern fun histt_len(h: !HistAny): int = "ext#histt_len"
 
 implement histt_len(h) = hist_len(h)
 
-extern fun histt_cursor(h: !Hist): int = "ext#histt_cursor"
+extern fun histt_cursor(h: !HistAny): int = "ext#histt_cursor"
 
 implement histt_cursor(h) = hist_cursor(h)
 
-extern fun histt_pused(h: !Hist): int = "ext#histt_pused"
+extern fun histt_pused(h: !HistAny): int = "ext#histt_pused"
 
 implement histt_pused(h) = hist_pused(h)
 

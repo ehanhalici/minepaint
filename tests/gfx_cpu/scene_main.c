@@ -23,10 +23,14 @@ uint8_t *scn_frame(Gfx *g);
 /* cpu_store.dats: bellek isteyen kabuk (kanit parametreleri C'de yoktur) */
 int gfx_tile_reserve(int n, Gfx *g);
 int gfx_tile_create(int t, int need, Gfx *g);
-int gfx_undo_grow(int k, Gfx *g);
+typedef struct Undo Undo;
+int gfx_undo_fit(Undo *u, int n);
+Undo *scn_undo_new(void);
+void scn_undo_free(Undo *u);
+int scn_undo_count(Undo *u);
 void *gfx_resize(int w, int h, Gfx *g); /* SurfaceFate: 0 hazir, 1 ilk kez yetmedi, 2 hala yetmiyor */
 void scn_dab(Gfx *g, int t, int tx, int ty, int erase, float x, float y, float r, float cr, float cg, float cb, float opq);
-void scn_patch(Gfx *g, int swap, int slot, int t, int bx, int by);
+void scn_patch(Gfx *g, Undo *u, int swap, int slot, int t, int bx, int by);
 void scn_open(Gfx *g, int vx, int w, int h, float cx, float cy, float zoom, float bg);
 void scn_tile(Gfx *g, int t, int tx, int ty);
 void scn_compose(Gfx *g, int w, int h, float scale);
@@ -111,6 +115,7 @@ static void frame(Gfx *g, const View *v, int n, uint32_t seed) {
 static void incremental(Gfx *g) {
   static uint8_t snap[MAXH][MAXW * 4];
   View v = {0, 500, 400, 700, 1, 0, 100, 80, 1, 1};
+  Undo *u = scn_undo_new();
   int n = 0, hist[64][3], nh = 0;
   uint32_t seed = 5;
   for (int k = 0; k < 500; k++) {
@@ -135,12 +140,12 @@ static void incremental(Gfx *g) {
       for (int i = 0; i < 6; i++, nh++) {
         int *q = hist[nh % 64];
         q[0] = 4; q[1] = ri(0, 6); q[2] = ri(9, 15);
-        scn_patch(g, 0, nh % 64, q[0], q[1], q[2]);
+        scn_patch(g, u, 0, nh % 64, q[0], q[1], q[2]);
         scn_dab(g, 4, 0, 0, 0, (float)q[1] * 64 + 32, 1024 - ((float)q[2] * 64 + 32), 90, rf(0, 1), rf(0, 1), rf(0, 1), 1);
       }
     } else if (op == 7 && nh) {
       int i = ri(0, (nh < 64 ? nh : 64) - 1);
-      scn_patch(g, 1, i, hist[i][0], hist[i][1], hist[i][2]);
+      scn_patch(g, u, 1, i, hist[i][0], hist[i][1], hist[i][2]);
     } else if (op == 8) { v.cx += rf(-60, 60); v.cy += (float)ri(-40, 40); }
     else if (op == 9) { static const float z[] = {1, 1, 0.31f, 1.7f, 6.3f, 0.05f, 33}; v.zoom = z[ri(0, 6)]; v.cx = rf(-900, 300); v.cy = rf(-900, 300); if (v.zoom == 1) v.cx = floorf(v.cx), v.cy = floorf(v.cy); }
     else if (op == 10) { v.dock ^= 1; v.vx = v.dock && ri(0, 1) ? 100 : 0; v.w = v.dock ? 500 : v.winw - v.vx; v.h = ri(200, 480); }
@@ -162,6 +167,7 @@ static void incremental(Gfx *g) {
     scn_send(g, 1);
   }
   check(g_full * 2 < 500, "karelerin cogu artimli gonderilir", (int)g_full);
+  scn_undo_free(u);
 }
 
 /* --- 2. birlestirici --- */
@@ -315,10 +321,14 @@ static void memory(void) {
   check(gfx_tile_create(9, 10, g) == 1 && g_asked == 7, "halka disi tile: halkanin yedegi tam kalir", g_asked);
   check(gfx_tile_reserve(9, g) == 1 && g_asked == 7, "yedek zaten tam", g_asked);
   /* geri al parcalari */
+  Undo *u = scn_undo_new();
+  check(scn_undo_count(u) == 1, "ilk parca acilista", 0);
   g_ok_left = 0;
-  check(gfx_undo_grow(1, g) == 0, "parca gelmedi", 0);
-  g_ok_left = -1;
-  for (int k = 1; k < 4; k++) check(gfx_undo_grow(k, g) == 1, "parca geldi", k);
+  check(gfx_undo_fit(u, 2) == 0 && scn_undo_count(u) == 1, "parca gelmedi: havuz ayni", 0);
+  g_ok_left = -1; g_asked = 0;
+  for (int k = 2; k < 5; k++) check(gfx_undo_fit(u, k) == 1 && scn_undo_count(u) == k, "parca geldi", k);
+  check(gfx_undo_fit(u, 3) == 1 && g_asked == 3, "eldeki parca yeniden istenmez", g_asked);
+  scn_undo_free(u);
   /* goruntu: ilk ya da ikinci dizi gelmezse eskisi kalir ve calisir */
   fit(g, 40, 30);
   for (int k = 0; k < 2; k++) {

@@ -318,19 +318,20 @@ in
     (cc <= 0) * (cu < ln)
 end
 
-implement hist_room(h, tile, bx, by) = let
+implement hist_room{ck}(h, tile, bx, by) = let
     val+ @HIST(r) = h
     val ck = r.pool.chunks
+    val need = ck + 1
     val res = (
         if ck < UNDO_CHUNKS then
             (if pool_at_end(r.pool) * not(redo_frees(r.ring, r.stroke)) * not(r.stroke.overflow)
                 * not(is_claimed(r, tile, bx, by)) then
-                @{want = true, have = ck}
+                @{want = true, need = need}
             else
-                @{want = false, have = ck})
+                @{want = false, need = need})
         else
-            @{want = false, have = ck}
-    ): RoomAsk
+            @{want = false, need = need}
+    ): RoomAsk(ck)
     prval () = fold@(h)
 in
     res

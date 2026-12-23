@@ -1,13 +1,13 @@
 /* tests/gfx_cpu/exact_main.c: iki kucuk ayrik uzayin TAM SAYIMI. Uretilen C'deki GERCEK yerel islevler cagrilir (adlar:
-   tests/proofs/gen_names.py); -D MP_UNIT_FRAME / MP_UNIT_RASTER ile birer birim girer.
+   tests/proofs/gen_names.py); -D MP_UNIT_FRAME / MP_UNIT_EDGE ile birer birim girer.
 
    weights (onto_row): dort komsu teksel ayni ise sonuc, her (wx, wy) agirliginda o tekselin agirliksiz bindirmesidir.
      Bir kanalin yolu yalniz kendi degeri ve agirliklarla belirlenir (mid_lerp kanallari ayri ayri toplar) ve hedefe
      yalniz yuvarlanmis kanal girer (onto_ch): 256 kanal degeri x 256 wx x 257 wy BUTUN uzaydir. Hedef 0 iken
      cikti, yuvarlanmis kanalin kendisidir ve c olmalidir.
-   edge_col: ikili arama, tekduze sinamanin ilk dogru pikselini verir. Tekduze sinama = esik t; arama yalniz
-     (lo + hi) / 2 ile bolunur ve lo, hi, t birlikte k kaydirilinca orta nokta da k kayar, yani lo = 0 geneldir:
-     0 <= t <= hi <= IMAGE_SIDE BUTUN uzaydir (right_of'un tekduzeligi: tests/proofs/kern_gfx_cpu.c G3).
+   edge: dogrulugu TIPTEDIR (src/gfx_cpu/edge_pure.sats); buradaki sinama uretilen C'nin de onu verdigini gosterir.
+     col_search: her esik 0 <= t <= hi <= IMAGE_SIDE. edge_col: 32 milyon rastgele kenar, satir ve aralik (yarisi merkezden
+     gecen kose, sinir degerleri dahil), sinirin iki yani 128 bit carpimla yeniden hesaplanir.
    dirty (dirty_clip kapsamasinin 2. adimi; 1. adim tests/proofs/kern_gfx_cpu.c p_dirty_*): her zoom ([0.02, 50]
      icindeki BUTUN float'lar) ve her blok kenari icin, kenardan (w = zoom * u) 1 piksel oteki ornek kirli blogun hicbir
      tekselini okumaz. Ornek konumu p'de tekduzedir (sabit inv >= 0 ile carpim, sabit ekleme, 2'nin kuvvetiyle carpim ve
@@ -23,7 +23,7 @@
 #if defined(MP_UNIT_FRAME)
 #include "gfx_cpu_frame_pure_dats.c"
 #else
-#include "gfx_cpu_raster_pure_dats.c"
+#include "gfx_cpu_edge_pure_dats.c"
 #endif
 #include "mp_names.h"
 
@@ -82,19 +82,41 @@ static void *run(void *a) {
   return NULL;
 }
 #else
-#define UNIT "raster"
-typedef R_gfx_cpu_raster_pure__a__dy edge_t;
+#define UNIT "edge"
+typedef R_gfx_cpu_edge_pure__ax__dy edge_t;
+static uint64_t next(uint64_t *r) { *r ^= *r << 13, *r ^= *r >> 7, *r ^= *r << 17; return *r; }
+static int within(uint64_t *r, int a, int b) { return a + (int)(next(r) % (uint64_t)((int64_t)b - a + 1)); }
+/* kose: sinir deger, piksel merkezi, pencere icinde ya da butun aralikta */
+static int coord(uint64_t *r) {
+  const int m = 16777216;
+  switch (next(r) % 4) {
+    case 0: return within(r, 0, 1) ? m : -m;
+    case 1: return 256 * within(r, 0, 8191) + 128;
+    case 2: return within(r, 0, 256 * 8192);
+    default: return within(r, -m, m);
+  }
+}
 static void *run(void *a) {
   struct job *j = a;
-  edge_t e;
-  memset(&e, 0, sizeof e);
-  e.atslab__dy = 1.0;
   for (int hi = j->id; hi <= 8192; hi += NT)
     for (int t = 0; t <= hi; t++) {
       /* sagda <-> 256 p + 128 > 256 t <-> p >= t */
       j->n++;
-      j->bad += L_gfx_cpu_raster_pure__edge_col(e, 256.0 * t, 0, hi) != t;
+      j->bad += L_gfx_cpu_edge_pure__col_search(0, 1, 256L * t, 0, hi) != t;
     }
+  uint64_t r = 0x9e3779b97f4a7c15u * (uint64_t)(j->id + 1);
+  for (int k = 0; k < 2000000; k++) {
+    int ax = coord(&r), ay = coord(&r), bx = coord(&r), by = coord(&r), y = within(&r, 0, 8191);
+    int x0 = within(&r, 0, 8192), x1 = within(&r, x0, 8192);
+    if (by < ay) { int s = ay; ay = by, by = s; }
+    edge_t e;
+    e.atslab__ax = ax, e.atslab__ay = ay, e.atslab__dx = bx - ax, e.atslab__dy = by - ay;
+    int p = S_edge_col(e, y, x0, x1);
+    __int128 n = (__int128)(256 * y + 128 - ay) * (bx - ax);
+#define RIGHT(q) ((__int128)(256 * (q) + 128 - ax) * (by - ay) > n)
+    j->n++;
+    j->bad += p < x0 || p > x1 || (p > x0 && RIGHT(p - 1)) || (p < x1 && !RIGHT(p));
+  }
   return NULL;
 }
 #endif

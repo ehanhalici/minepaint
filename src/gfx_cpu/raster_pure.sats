@@ -1,18 +1,16 @@
 // src/gfx_cpu/raster_pure.sats
 // SAF (`:<!wrt>`: yalniz odunc diziye yazar): arayuz komutlarinin (gfx/draw_cmd.sats DrawCmd) tarayicisi. Ilkeller ucgene
-// bolunur. Koseler 1/256 piksele oturtulmus TAMSAYIDIR ve bir piksel merkezinin kenarin hangi yaninda oldugu cift
-// duyarlikta YUVARLAMASIZ carpimla sinanir (|carpim| < 2^53): ortak kenarli ucgenler, koseler piksel merkezine dusse
-// bile, her pikseli tam bir kez boyar.
+// bolunur. Koseler 1/256 piksele oturtulmus TAMSAYIDIR ve bir piksel merkezinin kenarin hangi yaninda oldugu 64 bit
+// tamsayi carpimiyla sinanir (edge_pure.sats; dogrulugu tiptedir): ortak kenarli ucgenler, koseler piksel merkezine
+// dusse bile, her pikseli tam bir kez boyar.
 staload "x11/image_box.sats"
 staload "gfx/draw_cmd.sats"
 staload "gfx_cpu/frame_pure.sats"
-
-// Fiziksel piksel konumu x 256; pencere disi koseler de tutulur (|konum| <= 65536 piksel).
-#define Q8_MAX 16777216
-typedef Q8 = [q:int | ~Q8_MAX <= q; q <= Q8_MAX] int(q)
+staload "gfx_cpu/edge_pure.sats"
 
 // Kose: konum ve duz (alfayla carpilmamis) renk.
-typedef Vtx = @{vx = Q8, vy = Q8, r = float, g = float, b = float, a = float}
+typedef VtxI(x:int, y:int) = @{vx = int(x), vy = int(y), r = float, g = float, b = float, a = float}
+typedef Vtx = [x,y:int | ~Q8_MAX <= x; x <= Q8_MAX; ~Q8_MAX <= y; y <= Q8_MAX] VtxI(x, y)
 
 // Yorumlayicinin durumu: olcek, pencere, acik ilkel ve bekleyen koseleri (n: ilkelin basindan beri, 3'te doyar ya da
 // ilkel bitince 0'a doner), gecerli renk, bu gecisin boyadigi alan.

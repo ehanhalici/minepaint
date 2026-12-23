@@ -58,7 +58,7 @@ in
 end
 
 // --- Tile'lar ---
-// Yer (tile ya da geri al parcasi) dizide kalir, gorunumu odunc alinir; bos yer (NULL) atlanir.
+// Yer dizide kalir, gorunumu odunc alinir; bos yer (NULL) atlanir.
 fn tile_dab(r: &GfxRec, t: TileIx, tx: TileCoord, ty: TileCoord, cmd: DabCmd, br: BlockRange):<!wrt> bool = let
     val (at, back | p) = cell_borrow(r.tiles, t)
     val ok = px_here(!p)
@@ -68,36 +68,32 @@ in
     ok
 end
 
-fn cells_save{l,k:agez}{n,m:int | l == null || n == TILE_N; k == null || m == TILE_N}(
+// Yama islemi: once-goruntusunu kaydet ya da tile ile yer degistir.
+datatype PatchOp =
+    | PatchSave
+    | PatchSwap
+
+fn cell_patch{l:agez}{n:int | l == null || n == TILE_N}{j:nat | j <= UNDO_CHUNKS}(
     px: !arrayptr(TilePixel, l, n),
-    ch: !arrayptr(TilePixel, k, m),
-    p: PatchInfo
+    ch: !TilePx1024,
+    p: PatchIn(j),
+    act: PatchOp
 ):<!wrt> void =
-    if px_here(px) then (if px_here(ch) then patch_save(px, ch, p) else ()) else ()
+    if px_here(px) then
+        (case+ act of
+        | PatchSave() => patch_save{j}(px, ch, p)
+        | PatchSwap() => patch_swap{j}(px, ch, p))
+    else
+        ()
 
-fn cells_swap{l,k:agez}{n,m:int | l == null || n == TILE_N; k == null || m == TILE_N}(
-    px: !arrayptr(TilePixel, l, n),
-    ch: !arrayptr(TilePixel, k, m),
-    p: PatchInfo
-):<!wrt> void =
-    if px_here(px) then (if px_here(ch) then patch_swap(px, ch, p) else ()) else ()
-
-fn tile_save(r: &GfxRec, p: PatchInfo):<!wrt> void = let
+fn tile_patch{j:int}(r: &GfxRec, u: !UndoPx(j), p: PatchIn(j), act: PatchOp):<!wrt> void = let
+    val+ @TILES(full, rest, pfm | q, k) = u
     val (at, back | pt) = cell_borrow(r.tiles, p.tile)
-    val (au, backu | pu) = cell_borrow(r.undo, patch_chunk(p))
-    val () = cells_save(!pt, !pu, p)
-    prval () = arrayptr_addback(backu(au) | r.undo)
+    val (au, backu | pu) = tiles_at(full | q, patch_chunk{j}(p))
+    val () = cell_patch{..}{..}{j}(!pt, !pu, p, act)
+    prval () = full := backu(au)
     prval () = arrayptr_addback(back(at) | r.tiles)
-in
-    ()
-end
-
-fn tile_swap(r: &GfxRec, p: PatchInfo):<!wrt> void = let
-    val (at, back | pt) = cell_borrow(r.tiles, p.tile)
-    val (au, backu | pu) = cell_borrow(r.undo, patch_chunk(p))
-    val () = cells_swap(!pt, !pu, p)
-    prval () = arrayptr_addback(backu(au) | r.undo)
-    prval () = arrayptr_addback(back(at) | r.tiles)
+    prval () = fold@(u)
 in
     ()
 end
@@ -135,10 +131,10 @@ end
 implement pool_dab(r, t, tx, ty, cmd, br) =
     if tile_dab(r, t, tx, ty, cmd, br) then tile_touch(r, t, br) else ()
 
-implement pool_patch_save(r, p) = tile_save(r, p)
+implement pool_patch_save(r, u, p) = tile_patch(r, u, p, PatchSave())
 
-implement pool_patch_swap(r, p) = let
-    val () = tile_swap(r, p)
+implement pool_patch_swap(r, u, p) = let
+    val () = tile_patch(r, u, p, PatchSwap())
 in
     tile_touch(r, p.tile, @{any = true, bx0 = p.bx, bx1 = p.bx, by0 = p.by, by1 = p.by})
 end

@@ -70,15 +70,15 @@ sonucu TIPTE iki halli dondurur (`MemGot`: NULL ise dizi sifir ogelidir): denetl
 
 | Isteyen (T006 `NOALLOC_ALLOWED`) | Ne icin | Gelmezse |
 |---|---|---|
-| `cpu_store.dats` `spare_fill` | gorunumun ortasindaki kare ve sekiz komsusunun henuz kurulmamis tile'lari (4 MB) | kamera son kabul edilen yerde kalir (`cv_settle_camera`), `canvas_memory/tile_reserve`; cizim surer |
+| `cpu_store.dats` `tiles_fill` (`gfx_tile_reserve`, `gfx_tile_create`) | gorunumun ortasindaki kare ve sekiz komsusunun henuz kurulmamis tile'lari (4 MB) | kamera son kabul edilen yerde kalir (`cv_settle_camera`), `canvas_memory/tile_reserve`; cizim surer |
 | `libc.dats` `uint_try` (tek cagiran `dab_surface.dats` `undo_page`) | geri al parcasinin isaret sayfasi (16 KB; iki arka uc) | halka o anda basa sarar: yeni degisiklik en eskinin yerine yazilir |
-| `cpu_store.dats` `undo_chunk` | ayni parcanin pikselleri (256 yama, 4 MB; en cok `UNDO_LIMIT` = 64) | sayfa birakilir, ayni sonuc |
+| `cpu_store.dats` `tiles_fill` (`gfx_undo_fit`) | ayni parcanin pikselleri (256 yama, 4 MB; en cok `UNDO_LIMIT` = 64) | sayfa birakilir, ayni sonuc |
 | `cpu_store.dats` `surf_fit` | pencere boyutunda goruntu ve dock yedegi | eski boyutla cizilir, her kare yeniden denenir, `surface_memory/image_alloc` |
 
-Cizim ve arayuz yolu (`cv_render_at`, `ui_render`, `gfx_present`, geri al / yinele) MEM_IO ALMAZ: bellek isteyemez. T006 dort
+Cizim ve arayuz yolu (`cv_render_at`, `ui_render`, `gfx_present`, geri al / yinele) MEM_IO ALMAZ: bellek isteyemez. T006 uc
 islevin yalniz `calloc`'a dogrudan kenarina izin verir; `*_exn` ayiricilar (basarisizlikta sureci durdurur) kare adiminda yine
 yasaktir. GL arka ucunda pikseller surucudedir: yalniz isaret sayfasi istenir. Geri al halkasinin ilk parcasi iki arka ucta da acilista
-kurulur, yani saracak yer her zaman vardir (`Marks(k)`, `HistPool(k)`: k >= 1 tipte).
+kurulur, yani saracak yer her zaman vardir (`Hist(k)`: k >= 1 tipte); defterin parca sayisi piksellerinkini tipte asamaz (`canvas/past.sats` `Past`: k <= j).
 
 ## canvas, ui ve cizim ara katmani (saf/kabuk siniflari)
 
@@ -88,7 +88,7 @@ kurulur, yani saracak yer her zaman vardir (`Marks(k)`, `HistPool(k)`: k >= 1 ti
 | Sinif | Dosyalar | Izinli |
 |---|---|---|
 | saf | canvas/gfx*/window/x11/app `*_pure.*` (`window/step_pure.*`, `x11/xi2_pure.*`), `window/input.{sats,dats}`, `layer_box.sats`, `surface_target.sats`, `canvas_id.sats`; ui'nin kabuk disindaki tum dosyalari (sahne `ui/scene.{sats,dats}` dahil) | `:<>`, `:<!wrt>` |
-| kabuk | window/x11/app'in kalani (`window/{events,window,effects}.dats`, `window/{app_box,effects,window}.sats`, `x11/x_io.sats`, `x11/xi2*.dats`, `app/*`), `gfx_gl/glx.sats`, `src/main.dats`, `src/sys`'in saf listesi disindakiler; canvas'in kalani (`canvas`, `layer`, `dab_surface`, `stroke_queue`, `dab_driver` ve yuzleri, `canvas_view.sats`, `layer_view.sats`), `ui/render.dats`, `ui/ui.sats`, `gfx_gl/gl_io.sats`, `gfx_gl/gl.dats`, `gfx_cpu/{cpu_store,cpu_win}.dats`, `gfx_cpu/mem.sats` | `:<>`, `:<!wrt>`, `:<!exn,!ref,!wrt>` |
+| kabuk | window/x11/app'in kalani (`window/{events,window,effects}.dats`, `window/{app_box,effects,window}.sats`, `x11/x_io.sats`, `x11/xi2*.dats`, `app/*`), `gfx_gl/glx.sats`, `src/main.dats`, `src/sys`'in saf listesi disindakiler; canvas'in kalani (`canvas`, `layer`, `past`, `dab_surface`, `stroke_queue`, `dab_driver` ve yuzleri, `canvas_view.sats`, `layer_view.sats`), `ui/render.dats`, `ui/ui.sats`, `gfx_gl/gl_io.sats`, `gfx_gl/gl.dats`, `gfx_cpu/{cpu_store,cpu_win}.dats`, `gfx_cpu/mem.sats` | `:<>`, `:<!wrt>`, `:<!exn,!ref,!wrt>` |
 
 Kabukta etki kaniti (`!GFX_IO`, `!X_IO`, `!LOG_IO`, ...) tutan fonksiyon G/C kumesini tasir; ayni kural window/x11/app icin de gecerlidir. Kabukta `!GFX_IO` tutan fonksiyon G/C kumesini, kanit tutmayan fonksiyon (`cput`, `commit_tile`, `after_motion`, ...)
 saf kumeleri tasir. `gfx_gl/glx.sats` (pencere/baglam yasam dongusu) kabuk sinifindadir: `glX*` baglamalari G/C kumesi, `glctx_isnot_null`/`glctx_drop_null` `:<>`.

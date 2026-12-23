@@ -73,7 +73,7 @@ fun swap_rows{bx,by:nat | bx < BLOCKS_PER_SIDE; by < BLOCKS_PER_SIDE}{s:nat | s 
     end else
         ()
 
-implement chunk_allowed(k) = k < UNDO_LIMIT
+implement chunk_allowed(n) = n <= UNDO_LIMIT
 
 implement patch_chunk(p) = p.slot / CHUNK_PATCHES
 

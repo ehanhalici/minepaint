@@ -172,8 +172,8 @@ fun cv_take_rejects{n,nb:int}(ca: !CanvasArena(n, nb)):<!wrt> CanvasRejects = "e
 fun cv_take_input_reject{n,nb:int}(ca: !CanvasArena(n, nb)):<!wrt> bool = "ext#cv_take_input_reject"
 
 // Geri al / yinele gecmisi (canvas/history_pure.sats defteri + gfx havuzu). Gecmis TEK ve duzdur (vurus = kayit, en cok
-// HIST_CAP kayit, havuz PATCH_CAP yama); tutamac yalniz arenaya erisim sozlesmesidir. Havuzun pikselleri cizim ara
-// katmanindadir (gfx/gfx.sats gfx_undo_grow); parca parca buyur, bellek gelmezse halka eldeki parcalarda basa sarar.
+// HIST_CAP kayit, havuz PATCH_CAP yama); tutamac yalniz arenaya erisim sozlesmesidir. Havuzun pikselleri
+// defterle ayni kutudadir (canvas/past.sats); parca parca buyur, bellek gelmezse halka eldeki parcalarda basa sarar.
 // Son vurusu geri al / yinele: her yamada tile bloku ile atlas yuvasi takas edilir (takas kendi tersidir). Geri alinacak
 // ya da yinelenecek kayit yoksa (ya da vurus aciksa: yama alinmis) islemsizdir.
 fun cv_undo{n,nb:int}(

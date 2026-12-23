@@ -70,7 +70,7 @@ end
 extern fun camt_spare(g: !Gfx): int = "ext#camt_spare"
 implement camt_spare(g) = let
     val+ @GFX_BOX(r) = g
-    val n = spare_count(r.spare)
+    val n = tiles_count(r.spare)
     prval () = fold@(g)
 in
     n

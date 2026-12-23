@@ -32,7 +32,7 @@ Kural:
        prelude'un int32 C islevlerine DOGRUDAN baglanir (`mac#atspre_g0int_{add,sub,mul,neg,div,nmod}_int32`; int32_t
        LP64'te `int`'tir: scripts/check_c_bindings.py sizeof(int) == 4'u derleme zamaninda denetler). Baglama kapisi
        (eski checked_int.cats'in tanimsiz simgeleri) YOKTUR: bu tarama tek kapidir. Muafiyet YALNIZ bu alti `_int32`
-       adin, uretilen C'de KAYNAGI (patsopt'un `emit_instr: loc0 = <dosya>` yorumu, `--debug`) BOUNDED_INT_HATS olan
+       adin ve iki 64 bit adin (`atspre_g0int_{mul,sub}_lint`: wide_mul, wide_sub; sonuc tipte [-2^53, 2^53]), uretilen C'de KAYNAGI (patsopt'un `emit_instr: loc0 = <dosya>` yorumu, `--debug`) BOUNDED_INT_HATS olan
        cagrilaridir; baska yerde (ornegin elle yazilmis bir `mac#atspre_g0int_add_int32` baglamasi ya da
        indekssiz g0 aritmetigi) ayni ad da bayraklanir. Yer yoksa ("?") muaf sayilmaz.
   T004 kayan bolme (float/double/ldouble `/`, `g0float_div`) yalniz FLOAT_DIV_OWNER biriminin (src/sys/nzfloat.dats)
@@ -135,8 +135,10 @@ INT_PREFIXES = ("src/",)
 BOUNDED_INT_HATS = "src/sys/bounded_int.hats"
 INT_OP = re.compile(r"atspre_g[01]int_(?:add|sub|mul|div|mod|nmod|neg|abs|succ|pred)_"
                     r"(?:int|sint|lint|llint|int8|int16|int32|int64|ssize|intptr)\(")
-# T003 muafiyeti: yalniz kaynagi BOUNDED_INT_HATS olan bu alti kanitli int32 ilkeli.
-PROVED_INT32 = frozenset("atspre_g0int_%s_int32" % o for o in ("add", "sub", "mul", "neg", "div", "nmod"))
+# T003 muafiyeti: yalniz kaynagi BOUNDED_INT_HATS olan bu alti kanitli int32 ilkeli ve iki kanitli 64 bit ilkeli (wide_mul,
+# wide_sub: sonuc tipte [-2^53, 2^53]).
+PROVED_INT32 = frozenset(["atspre_g0int_%s_int32" % o for o in ("add", "sub", "mul", "neg", "div", "nmod")]
+                         + ["atspre_g0int_mul_lint", "atspre_g0int_sub_lint"])
 # Eski baglama-reddi testlerinin (tests/runtime/int_*_unproved, float_div_unproved) T003/T004 fiksturleri:
 # fikstur -> bayraklanmasi gereken tam kume. "unproved bir islem reddedilir" ozelligi artik tarama ile sinanir.
 UNPROVED_FIXTURES = {
@@ -229,8 +231,8 @@ NOALLOC_ROOTS = (
 # ihlaldir. Hepsi `!MEM_IO` ister ve NULL sonucu tiptedir (sys/mem_io.sats MemGot): basarisiz istek sureci durdurmaz.
 # Arka ucta derlenip istisnasini kullanmayan satir bayattir (ihlal).
 NOALLOC_ALLOWED = {
-    "src/gfx_cpu/cpu_store.dats:spare_fill": "odagin halkasindaki eksik tile'lar kadar yedek; olmazsa kamera durur",
-    "src/gfx_cpu/cpu_store.dats:undo_chunk": "geri al havuzunun bir parcasi; olmazsa halka basa sarar",
+    "src/gfx_cpu/cpu_store.dats:tiles_fill": "odagin halkasindaki eksik tile'lar kadar yedek (olmazsa kamera durur) ve geri al "
+                                             "havuzunun parcasi (olmazsa halka basa sarar)",
     "src/sys/libc.dats:uint_try": "geri al parcasinin isaret sayfasi (tek cagiran canvas/dab_surface.dats undo_page, iki arka "
                                   "uc); olmazsa halka basa sarar",
     "src/gfx_cpu/cpu_store.dats:surf_fit": "pencere boyutunda goruntu ve dock yedegi; olmazsa eski boyut kalir",
@@ -270,7 +272,8 @@ ALLOC_SITES = {
     "src/draw_engine/rng.dats:rng_arena_new": "rng arenasi dizisi; yalniz brush_arena_new",
     "src/canvas/canvas.dats:canvas_arena_new": "canvas arenasi kutusu ve dizileri; ui_init, bir kez",
     "src/canvas/layer.dats:layer_arena_new": "katman/tile arenasi; yalniz canvas_arena_new",
-    "src/canvas/history_pure.dats:hist_new": "geri al defteri kutusu ve dizileri; yalniz canvas_arena_new",
+    "src/canvas/past.dats:past_new": "Past kutusu (defter + pikselleri); yalniz canvas_arena_new",
+    "src/canvas/history_pure.dats:hist_new": "geri al defteri kutusu ve dizileri; yalniz past_new",
     "src/canvas/mark_pure.dats:mark_new": "isaret sayfalarinin yer dizisi; yalniz hist_new",
     "src/canvas/mark_pure.dats:page_new": "ilk isaret sayfasi (16 KB); yalniz mark_new",
     "src/ui/state.dats:pal_new": "UiState paleti ve dock onbellegi palet kopyasi (36 float); yalniz ui_state_new "
@@ -285,12 +288,11 @@ ALLOC_SITES = {
     "src/gfx_gl/gl_win.dats:gfx_win_visual": "Some_vt(Vis) kutusu; app_with_display, bir kez",
     "src/gfx_gl/gl_win.dats:context_activate": "Some_vt(GfxWin) kutusu; yalniz gfx_win_open",
     "src/gfx_cpu/cpu_store.dats:gfx_new": "Gfx kutusu ve muhasebe dizileri; run_app, dongu oncesi bir kez",
-    "src/gfx_cpu/cpu_store.dats:undo_new": "geri al havuzunun yer dizisi ve ilk parcasi (4 MB); yalniz gfx_new",
+    "src/gfx_cpu/cpu_store.dats:gfx_undo_new": "geri al havuzunun ilk parcasi (4 MB); yalniz past_new",
     "src/gfx_cpu/cpu_store.dats:surf_new": "ilk goruntu (1 x 1); yalniz gfx_new",
-    "src/gfx_cpu/spare_pure.dats:spare_new": "yedek yigininin kutusu ve isaretci dizisi; yalniz gfx_new",
+    "src/gfx_cpu/spare_pure.dats:tiles_new": "tile yigininin kutusu ve isaretci dizisi; yalniz gfx_new ve gfx_undo_new",
     # Kosarken (T006 NOALLOC_ALLOWED: MEM_IO ile, NULL sonucu tipte).
-    "src/gfx_cpu/cpu_store.dats:spare_fill": "4 MB'lik bos tile'lar; layer_focus ve create_tile",
-    "src/gfx_cpu/cpu_store.dats:undo_chunk": "4 MB'lik geri al parcasi; claim_block",
+    "src/gfx_cpu/cpu_store.dats:tiles_fill": "4 MB'lik bos tile'lar (layer_focus, create_tile) ve geri al parcasi (claim_block)",
     "src/sys/libc.dats:uint_try": "16 KB'lik isaret sayfasi; yalniz dab_surface undo_page",
     "src/gfx_cpu/cpu_store.dats:surf_fit": "pencere boyutunda goruntu ve dock yedegi; kare basinda, boyut degisince",
     "src/gfx_cpu/cpu_win.dats:gfx_win_visual": "Some_vt(Vis) kutusu; app_with_display, bir kez",
@@ -1190,7 +1192,7 @@ def selftest(jobs):
     for f, w in (("intop_bad.dats", {"atspre_g0int_add_int", "atspre_g1int_sub_int"}), ("intop_good.dats", set()),
                  ("intop_fdiv_bad.dats", {"T004:atspre_g0float_div_float", "T004:atspre_g0float_div_double"}),
                  ("intop_fdiv_good.dats", set()),
-                 ("intop_wide_bad.dats", {"atspre_g0int_add_int32", "atspre_g0int_add_lint", "atspre_g0int_mul_llint",
+                 ("intop_wide_bad.dats", {"atspre_g0int_add_int32", "atspre_g0int_add_lint", "atspre_g0int_mul_lint", "atspre_g0int_mul_llint",
                                           "atspre_g0int_sub_ssize", "atspre_g0int_succ_int", "atspre_g0int_pred_int"})
                  ) + tuple(UNPROVED_FIXTURES.items()):
         g = gi.get(f, set())

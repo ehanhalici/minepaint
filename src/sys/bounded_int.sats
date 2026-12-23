@@ -41,6 +41,13 @@ fun{} bounded_clamp{i,lo,hi:int | lo <= hi}(
 fun{} bounded_min{i,j:int}(x: int(i), y: int(j)):<> [k:int | k <= i; k <= j; k == i || k == j] int(k)
 fun{} bounded_max{i,j:int}(x: int(i), y: int(j)):<> [k:int | k >= i; k >= j; k == i || k == j] int(k)
 
+// --- Genis (64 bit) carpim ve fark ---
+// int carpimi int'e sigmayan yerler icin (gfx_cpu/edge_pure). Sonuc tipte [-2^53, 2^53] icindedir: 64 bitte tasmaz ve
+// binary64'e donusumu kesindir. Carpim dogrusal olmadigindan deger MUL kanitiyla verilir (cozucu yalniz p'yi gorur).
+stadef WIDE_MAX = 9007199254740992
+fun{} wide_mul{i,j,p:int | ~WIDE_MAX <= p; p <= WIDE_MAX}(pf: MUL(i, j, p) | x: int(i), y: int(j)):<> lint(p)
+fun{} wide_sub{p,q:int | ~WIDE_MAX <= p - q; p - q <= WIDE_MAX}(x: lint(p), y: lint(q)):<> lint(p - q)
+
 // --- Ekran araligi ayristiricilari (sys/screen_px.sats) ---
 // X olayindan gelen tamsayi canvas/ui girisinde BIR kez aralik tipine cevrilir; aralik disi deger @(false, 0)'dir
 // (gorunur ret: cagiran bool'u denetler ve reti veri olarak kabuga dondurur; sessiz kirpma yok).

@@ -2,7 +2,7 @@
 // modul: gfx
 // CPU arka ucunun kare muhasebesi, birlestiricisi ve tarayicisinin C surucusu (tests/gfx_cpu/scene_main.c) icin ince
 // sarmalayicilar: durum kutusu GERCEK gfx_new'dan gelir, islemler scene_pure yuzunden surulur (kabugun cagirdigi islevler).
-// Bellek isteyen kabugu (gfx_tile_reserve, gfx_tile_create, gfx_undo_grow, gfx_resize) surucu `ext#` adiyla cagirir:
+// Bellek isteyen kabugu (gfx_tile_reserve, gfx_tile_create, gfx_undo_fit, gfx_resize) surucu `ext#` adiyla cagirir:
 // kanitlar C'de yoktur, burada uretilemez.
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
@@ -26,6 +26,7 @@ staload "gfx_cpu/frame_pure.sats"
 staload "gfx_state.sats"
 staload "gfx_cpu/scene_pure.sats"
 staload "gfx_cpu/surf_pure.sats"
+staload "gfx_cpu/spare_pure.sats"
 
 extern fun scn_new(): Gfx = "ext#scn_new"
 extern fun scn_free(g: Gfx): void = "ext#scn_free"
@@ -69,14 +70,23 @@ in
     ()
 end
 
-extern fun scn_patch(g: !Gfx, swap: int, slot: int, t: int, bx: int, by: int): void = "ext#scn_patch"
-implement scn_patch(g, swap, slot, t, bx, by) = let
-    val @(_, s) = ix_try(slot, PATCH_CAP)
+// Yama ilk parcadadir (havuzda en az bir parca vardir).
+vtypedef UndoAny = [j:int | 1 <= j; j <= UNDO_CHUNKS] GfxUndo(j)
+extern fun scn_undo_new(): UndoAny = "ext#scn_undo_new"
+extern fun scn_undo_free(u: UndoAny): void = "ext#scn_undo_free"
+extern fun scn_undo_count(u: !UndoAny): int = "ext#scn_undo_count"
+implement scn_undo_new() = gfx_undo_new()
+implement scn_undo_free(u) = gfx_undo_free(u)
+implement scn_undo_count(u) = tiles_count(u)
+
+extern fun scn_patch{j:pos | j <= UNDO_CHUNKS}(g: !Gfx, u: !GfxUndo(j), swap: int, slot: int, t: int, bx: int, by: int): void = "ext#scn_patch"
+implement scn_patch{j}(g, u, swap, slot, t, bx, by) = let
+    val @(_, s) = ix_try(slot, CHUNK_PATCHES)
     val @(_, x) = ix_try(bx, BLOCKS_PER_SIDE)
     val @(_, y) = ix_try(by, BLOCKS_PER_SIDE)
-    val p = @{slot = s, tile = tile_of(t), bx = x, by = y, atlas = 0, ax = 0, ay = 0, px = x * 64, py = y * 64}: PatchInfo
+    val p = @{slot = s, tile = tile_of(t), bx = x, by = y, atlas = 0, ax = 0, ay = 0, px = x * 64, py = y * 64}: PatchIn(j)
     val+ @GFX_BOX(r) = g
-    val () = if swap = 0 then pool_patch_save(r, p) else pool_patch_swap(r, p)
+    val () = if swap = 0 then pool_patch_save(r, u, p) else pool_patch_swap(r, u, p)
     prval () = fold@(g)
 in
     ()

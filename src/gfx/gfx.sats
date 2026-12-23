@@ -25,6 +25,9 @@ stadef GFX_IO = WIN_IO(1)
 // gfx_state.sats'indadir (saydam datavtype; `-IATS src/gfx_<arka uc>` ile bulunur) ve onu yalniz gfx modulu ice alir
 // (check_modules M005). Dunya kutusu (window/events.dats World) tutar, cizen islevler `!Gfx` odunc alir.
 vtypedef Gfx = GfxState
+// Geri al yamalarinin pikselleri: tam j parca (canvas/layer_box.sats CHUNK_PATCHES yama). Defterle birlikte
+// canvas/past.sats kutusunda durur.
+vtypedef GfxUndo(j:int) = UndoPx(j)
 
 // Bellek: gfx_new muhasebeyi bir kez ayirir. Piksel bellegi kosarken istenebilir ve isteyen her islev MEM_IO'yu odunc
 // alir (T006 tablosu); MEM_IO'suz islev (cizim, arayuz, geri al / yinele) bellek isteyemez. Istek basarisizsa sonuc
@@ -58,15 +61,26 @@ fun gfx_dab(
 ):<!exn,!ref,!wrt> void = "ext#gfx_dab"
 
 // --- Geri al gecmisi: 64x64 bloklar ---
-// Parca k'nin pikselleri istenir (canvas/history_pure.sats hist_room); ilk parca gfx_new'dadir. Donus: geldi mi.
-fun gfx_undo_grow{k:pos | k < UNDO_CHUNKS}(
-    mio: !MEM_IO, gio: !GFX_IO | k: int(k),
+// Ilk parca acilista kurulur.
+fun gfx_undo_new():<!wrt> [j:int | 1 <= j; j <= UNDO_CHUNKS] GfxUndo(j) = "ext#gfx_undo_new"
+fun gfx_undo_free{j:nat | j <= UNDO_CHUNKS}(u: GfxUndo(j)):<!wrt> void = "ext#gfx_undo_free"
+// Havuz n parcaya tamamlanir. Donus TIPTE parca sayisina baglidir: true ise n parca elde demektir; false ise bellek yetmedi.
+fun gfx_undo_fit{j:int}{n:nat | n <= UNDO_CHUNKS}(
+    mio: !MEM_IO, gio: !GFX_IO | u: !GfxUndo(j) >> GfxUndo(i),
+    n: int(n)
+):<!exn,!ref,!wrt> #[i:int | j <= i; i <= UNDO_CHUNKS] bool(i >= n) = "ext#gfx_undo_fit"
+// Tile blogunun once-goruntusu atlas yuvasina kopyalanir. Yuvanin parcasi havuzdadir (tipte).
+fun gfx_patch_save{j:int}(
+    gio: !GFX_IO | p: PatchIn(j),
+    u: !GfxUndo(j),
     g: !Gfx
-):<!exn,!ref,!wrt> bool = "ext#gfx_undo_grow"
-// Tile blogunun once-goruntusu atlas yuvasina kopyalanir.
-fun gfx_patch_save(gio: !GFX_IO | p: PatchInfo, g: !Gfx):<!exn,!ref,!wrt> void = "ext#gfx_patch_save"
+):<!exn,!ref,!wrt> void = "ext#gfx_patch_save"
 // Tile blogu ile atlas yuvasi yer degistirir (kendi tersidir: geri al ve yinele ayni islem).
-fun gfx_patch_swap(gio: !GFX_IO | p: PatchInfo, g: !Gfx):<!exn,!ref,!wrt> void = "ext#gfx_patch_swap"
+fun gfx_patch_swap{j:int}(
+    gio: !GFX_IO | p: PatchIn(j),
+    u: !GfxUndo(j),
+    g: !Gfx
+):<!exn,!ref,!wrt> void = "ext#gfx_patch_swap"
 
 // --- Pencere boyutu ---
 // Goruntu pencere boyutuna getirilir (kare basinda; boyut ayniysa is yoktur). SurfaceShort: yeni boyutun bellegi yok, eski

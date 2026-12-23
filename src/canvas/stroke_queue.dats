@@ -13,7 +13,7 @@ staload "canvas/layer_box.sats"
 staload "canvas/dab_pure.sats"
 staload "canvas/view_pure.sats"
 staload "canvas/stroke_pure.sats"
-staload "canvas/history_pure.sats"
+staload "canvas/past.sats"
 staload "canvas/stroke_queue.sats"
 staload "draw_engine/brush_view.sats"
 staload "canvas/layer_view.sats"
@@ -30,7 +30,7 @@ fn send_stroke_to_engine{nb:int}(
     step: StepTime,
     ba: !BrushArena(nb),
     la: !LayerArena,
-    hs: !Hist,
+    hs: !Past,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> DabLimit =
     if tgt.ready then
@@ -50,7 +50,7 @@ fun emit_steps{nb:int}{st:pos | st <= 100}{i:nat | i <= st + 1} .<st+1-i>. (
     acc: DabLimit,
     ba: !BrushArena(nb),
     la: !LayerArena,
-    hs: !Hist,
+    hs: !Past,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> DabLimit =
     if i <= steps then let
@@ -79,7 +79,7 @@ fn emit_segment{nb:int}(
     step: StepTime,
     ba: !BrushArena(nb),
     la: !LayerArena,
-    hs: !Hist,
+    hs: !Past,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> DabLimit = let
     val steps = seg.steps
@@ -125,7 +125,7 @@ fun settle_steps{nb:int}{k:nat | k <= SETTLE_MAX_STEPS} .<k>. (
     acc: DabLimit,
     ba: !BrushArena(nb),
     la: !LayerArena,
-    hs: !Hist,
+    hs: !Past,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> DabLimit =
     if k > 0 then let

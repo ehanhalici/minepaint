@@ -7,7 +7,7 @@ staload "sys/mem_io.sats"
 staload "canvas/surface_target.sats"
 staload "canvas/layer_view.sats"
 staload "draw_engine/brush_view.sats"
-staload "canvas/history_pure.sats"
+staload "canvas/past.sats"
 
 // Dab'i hedefe cizer. Karar saf dab_plan'dadir (canvas/dab_pure.sats DabVerdict): DabRejected (koordinat/yaricap NaN,
 // tile koordinat araligi disi, asiri genis ya da sinirsiz dab) ve DabNoop (katmansiz hedef, sifira yakin yaricap)
@@ -20,6 +20,6 @@ fun draw_dab_on(
     mio: !MEM_IO, gio: !GFX_IO | t: MpTarget,
     d: Dab,
     la: !LayerArena,
-    hs: !Hist,
+    hs: !Past,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> void = "ext#draw_dab_on"

@@ -7,7 +7,7 @@
 //
 // Bellek: hist_new sabit dizileri ve ILK parcayi ayirir. Kayitlar isaretci degil indeks tasir; diziler ardisiktir.
 //
-// Kapasite parca parca buyur. Bir parca CHUNK_PATCHES yamadir: pikselleri arka uctadir (gfx/gfx.sats gfx_undo_grow), isaret
+// Kapasite parca parca buyur. Bir parca CHUNK_PATCHES yamadir: pikselleri canvas/past.sats kutusundadir (gfx/gfx.sats GfxUndo), isaret
 // sayfasi buradadir (canvas/mark_pure.sats). Parca sayisi ck TIPTEDIR: 1 <= ck <= UNDO_CHUNKS, sayfa sayisi da ayni ck'dir;
 // halka [0, ck * CHUNK_PATCHES) yuvalarinda doner. Kullanilan bolge halkanin sonuna dayaninca (hist_room want) kabuk yeni
 // parca ister ve hist_grow ile verir. Parca gelmezse halka o anda basa sarar: yeni yama en eski kaydin yerine yazilir.
@@ -38,7 +38,6 @@ typedef HistIx = natLt(HIST_CAP)
 typedef HistCount = natLte(HIST_CAP)
 typedef PatchIx = natLt(PATCH_CAP)
 typedef PatchCount = natLte(PATCH_CAP)
-typedef ChunkCount = [k:int | 1 <= k; k <= UNDO_CHUNKS] int(k)
 typedef AtlasIx = natLt(4)
 typedef AtlasPx = natLt(4096)
 typedef TilePx = natLt(1024)
@@ -115,26 +114,31 @@ vtypedef HistRec(ck:int) = @{
 // alinan bloklaridir. home[tile] ancak yuva acik vurusun araligindaysa (stroke_holds) ve yama o tile'inkiyse gecerlidir:
 // vurus tile'dan bir sey almadiysa araliktaki hicbir yama onun degildir, yani eski bir deger gecerli gorunmez. Bir yuva bir
 // vurusta en cok bir kez alinir (halka vurusun kendi yamasini ezmez, tasar), yani isaretleri baska tile ile paylasilmaz.
-datavtype Hist =
-    | {ck:int | 1 <= ck; ck <= UNDO_CHUNKS} HIST of (HistRec(ck))
+// Parca sayisi ck defterin tip indeksidir: pikselleri tutan havuz (gfx/gfx.sats GfxUndo) ona canvas/past.sats'ta baglanir.
+datavtype Hist(int) =
+    | {ck:int | 1 <= ck; ck <= UNDO_CHUNKS} HIST(ck) of (HistRec(ck))
 
-fun hist_new():<!wrt> Hist = "ext#hist_new"
-fun hist_free(h: Hist):<!wrt> void = "ext#hist_free"
+fun hist_new():<!wrt> Hist(1) = "ext#hist_new"
+fun hist_free{ck:int}(h: Hist(ck)):<!wrt> void = "ext#hist_free"
 
 // Yeni vurus: sayac ve tasma bayragi sifirlanir. Onceki vurus commit edilmemis yama almissa o yamalar geri verilir (halka
 // ardisikligi korunur). Yineleme dalini KESMEZ.
-fun hist_begin(h: !Hist):<!wrt> void
+fun hist_begin{ck:int}(h: !Hist(ck)):<!wrt> void
 
 // Bu blogun alinmasi yeni bir parca istiyor mu: kullanilan bolge halkanin sonuna dayandi ve parca tavanina ulasilmadi
-// (tipte: want ise have < UNDO_CHUNKS). hist_claim'den ONCE sorulur; hayirsa hicbir sey degismez.
-typedef RoomAsk = [b:bool][k:int | 1 <= k; k <= UNDO_CHUNKS; ~b || k < UNDO_CHUNKS] @{
+// (tipte: want ise ck < UNDO_CHUNKS). need: buyuduktan sonraki parca sayisi. hist_claim'den ONCE sorulur; hayirsa hicbir sey
+// degismez.
+typedef RoomAsk(ck:int) = [b:bool | ~b || ck < UNDO_CHUNKS] @{
     want = bool(b),
-    have = int(k)
+    need = int(ck + 1)
 }
-fun hist_room(h: !Hist, tile: TileIx, bx: BlockIx, by: BlockIx):<> RoomAsk
-// Yeni parcanin sayfasi (pikselleri arka uctadir): bir parca eklenir. Yalniz bolge halkanin sonuna dayaliyken ve tavan
+fun hist_room{ck:int}(h: !Hist(ck), tile: TileIx, bx: BlockIx, by: BlockIx):<> RoomAsk(ck)
+// Yeni parcanin sayfasi: en cok bir parca eklenir (tipte). Yalniz bolge halkanin sonuna dayaliyken ve tavan
 // altinda; aksi halde sayfa birakilir ve hicbir sey degismez.
-fun hist_grow(h: !Hist, p: MarkPage):<!wrt> void
+fun hist_grow{ck:int | ck < UNDO_CHUNKS}(
+    h: !Hist(ck) >> Hist(i),
+    p: MarkPage
+):<!wrt> #[i:int | ck <= i; i <= ck + 1] void
 
 datatype ClaimKind =
     | ClaimSkip
@@ -150,14 +154,14 @@ typedef ClaimResult = @{
     ay = AtlasPx
 }
 
-fun hist_claim(h: !Hist, tile: TileIx, bx: BlockIx, by: BlockIx):<!wrt> ClaimResult
+fun hist_claim{ck:int}(h: !Hist(ck), tile: TileIx, bx: BlockIx, by: BlockIx):<!wrt> ClaimResult
 
 datatype CommitResult =
     | CommitNone
     | CommitEntry
     | CommitOverflow
 
-fun hist_commit(h: !Hist):<!wrt> CommitResult
+fun hist_commit{ck:int}(h: !Hist(ck)):<!wrt> CommitResult
 
 // Geri al / yinele: found = false ise kayit yoktur (pstart = pcount = 0); aksi halde kayit araligi (yama halkasinda
 // pstart'tan pcount yama) ve imlec bir kayit hareket etmistir. Kabuk araligin her yamasini tile ile takas eder.
@@ -171,12 +175,12 @@ typedef EntryRange = [b:bool][s:nat | s < PATCH_CAP][c:nat |
     pcount = int(c)
 }
 
-fun hist_undo(h: !Hist):<!wrt> EntryRange
-fun hist_redo(h: !Hist):<!wrt> EntryRange
+fun hist_undo{ck:int}(h: !Hist(ck)):<!wrt> EntryRange
+fun hist_redo{ck:int}(h: !Hist(ck)):<!wrt> EntryRange
 
-// Araligin k. yamasi (k < pcount): halka yuvasi, tile, blok, atlas konumu ve tile piksel kosesi (bx*64, by*64).
-typedef PatchInfo = @{
-    slot = PatchIx,
+// Araligin k. yamasi (k < pcount): halka yuvasi (tipte defterin ck parcasindan birinde), tile, blok, atlas konumu ve tile piksel kosesi (bx*64, by*64).
+typedef PatchIn(ck:int) = @{
+    slot = natLt(CHUNK_PATCHES * ck),
     tile = TileIx,
     bx = BlockIx,
     by = BlockIx,
@@ -187,13 +191,13 @@ typedef PatchInfo = @{
     py = TilePx
 }
 
-fun hist_patch_at(h: !Hist, pstart: PatchIx, k: PatchIx):<> PatchInfo
+fun hist_patch_at{ck:int}(h: !Hist(ck), pstart: PatchIx, k: PatchIx):<> PatchIn(ck)
 
 // Sayaclar (okuma).
-fun hist_len(h: !Hist):<> HistCount
-fun hist_cursor(h: !Hist):<> HistCount
-fun hist_pused(h: !Hist):<> PatchCount
-fun hist_chunks(h: !Hist):<> ChunkCount
+fun hist_len{ck:int}(h: !Hist(ck)):<> HistCount
+fun hist_cursor{ck:int}(h: !Hist(ck)):<> HistCount
+fun hist_pused{ck:int}(h: !Hist(ck)):<> PatchCount
+fun hist_chunks{ck:int}(h: !Hist(ck)):<> int(ck)
 
 // Yuva s acik vurusun yamalarindan biri mi: vurus cap yuvalik halkada first'ten baslayan count ardisik yuvadir.
 fun stroke_holds{c:pos | c <= PATCH_CAP}{f,s:nat | f < c; s < c}(

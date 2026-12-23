@@ -21,6 +21,7 @@ staload "canvas/view_pure.sats"
 staload "canvas/stroke_pure.sats"
 staload "canvas/dab_pure.sats"
 staload "canvas/history_pure.sats"
+staload "canvas/past.sats"
 staload "canvas/canvas_id.sats"
 staload "canvas/canvas.sats"
 staload "canvas/canvas_view.sats"
@@ -90,8 +91,8 @@ fn fresh_record{nb:int}(brush: BrushIx(nb)):<> canvas_state_record(nb) =
 // vurus penceresi her canvas kaydinda duz bir kayittir. g_dab_limit / g_input_range raporlanmamis retlerdir
 // (cv_take_rejects / cv_take_input_reject); g_hist_overflow ve g_mem_short da raporlanmamis retlerdir
 // (cv_take_history_overflow, cv_take_memory_short).
-// g_hist geri al / yinele defteridir (parca parca buyur; bloklarin pikselleri cizim ara
-// katmanindadir). g_count = n olusturulan canvas sayisidir ve kutunun statik indeksidir
+// g_past geri al / yinele gecmisidir (canvas/past.sats: defter ve pikselleri; parca
+// parca buyur). g_count = n olusturulan canvas sayisidir ve kutunun statik indeksidir
 // (0 <= n <= CANVAS_CAP): canvas'lar yok edilmez, yuvalar sirayla verilir, yani tutamac c yasiyor <=> c < n ve bu
 // olgu tutamacin tipindedir (CanvasIn(n)). CanvasBox(n, nb) CanvasArena(n, nb)'nin (canvas.sats) temsilidir;
 // disarida soyuttur. nb (firca sayisi) arena omru boyunca sabittir (canvas arenasi firca olusturmaz) ve kayitlardaki
@@ -103,7 +104,7 @@ vtypedef CanvasRec(n:int,nb:int) = @{
     g_brushes = BrushArena(nb),
     g_dab_limit = DabLimit,
     g_input_range = bool,
-    g_hist = Hist,
+    g_past = Past,
     g_hist_overflow = bool,
     g_mem_short = bool
 }
@@ -129,7 +130,7 @@ in
         g_brushes = ba,
         g_dab_limit = WithinLimit(),
         g_input_range = false,
-        g_hist = hist_new(),
+        g_past = past_new(),
         g_hist_overflow = false,
         g_mem_short = false
     })
@@ -141,7 +142,7 @@ implement canvas_arena_free(ca) = let
     val+ ~CANVAS_BOX(cs) = ca
     val () = arrayptr_free(cs.g_canvas)
     val () = layer_arena_free(cs.g_layers)
-    val () = hist_free(cs.g_hist)
+    val () = past_free(cs.g_past)
 in
     brush_arena_free(cs.g_brushes)
 end
@@ -333,11 +334,24 @@ fn note_limit{n,nb:int}(lim: DabLimit, cs: &CanvasRec(n, nb)):<!wrt> void =
 fn note_history_overflow{n,nb:int}(cs: &CanvasRec(n, nb)):<!wrt> void = cs.g_hist_overflow := true
 
 // Vurus kaydi gecmise islenir (hist_commit); tasma ret verisidir (G14: canvas log yazmaz).
-fn commit_history{n,nb:int}(cs: &CanvasRec(n, nb)):<!wrt> void =
-    case+ hist_commit(cs.g_hist) of
+fn commit_history{n,nb:int}(cs: &CanvasRec(n, nb)):<!wrt> void = let
+    val+ @PAST(h, _) = cs.g_past
+    val r = hist_commit(h)
+    prval () = fold@(cs.g_past)
+in
+    case+ r of
     | CommitNone() => ()
     | CommitEntry() => ()
     | CommitOverflow() => note_history_overflow(cs)
+end
+
+fn begin_history{n,nb:int}(cs: &CanvasRec(n, nb)):<!wrt> void = let
+    val+ @PAST(h, _) = cs.g_past
+    val () = hist_begin(h)
+    prval () = fold@(cs.g_past)
+in
+    ()
+end
 
 fn canvas_start_stroke{n,nb:int}(
     mio: !MEM_IO, gio: !GFX_IO | h: CIx,
@@ -354,7 +368,7 @@ fn canvas_start_stroke{n,nb:int}(
     // Birakilmadan yeniden basilirsa acik vurus once kayda gecer (cizilmis pikseller geri alinabilir kalir; yama
     // almamissa CommitNone). Sonra gecmis vurusu ilk dab'dan (teleport dahil) ONCE acilir.
     val () = commit_history(cs)
-    val () = hist_begin(cs.g_hist)
+    val () = begin_history(cs)
     val () = note_limit(
         stroke_queue_teleport{nb}(
             mio, gio | tgt_of{nb}(h, s),
@@ -363,7 +377,7 @@ fn canvas_start_stroke{n,nb:int}(
             inp.wy,
             cs.g_brushes,
             cs.g_layers,
-            cs.g_hist,
+            cs.g_past,
             gfx
         ),
         cs
@@ -451,7 +465,7 @@ fn canvas_push_point{n,nb:int}(
         step,
         cs.g_brushes,
         cs.g_layers,
-        cs.g_hist,
+        cs.g_past,
         gfx
     )
 in
@@ -546,7 +560,7 @@ fn canvas_finish_stroke{n,nb:int}(
             stroke_elapsed(now, s.last_time),
             cs.g_brushes,
             cs.g_layers,
-            cs.g_hist,
+            cs.g_past,
             gfx
         ),
         cs
@@ -561,7 +575,7 @@ fn canvas_finish_stroke{n,nb:int}(
             up_inp,
             cs.g_brushes,
             cs.g_layers,
-            cs.g_hist,
+            cs.g_past,
             gfx
         ),
         cs
@@ -721,34 +735,38 @@ end
 // --- Geri al / yinele: yama takasi ---
 // Bir yama: tile blogu ile havuz yuvasi yer degistirir (gfx_patch_swap; koordinatlar saf hist_patch_at sonucudur). Tile
 // blogu FBO uzayindadir (once-goruntusu kopyasiyla ayni konum: canvas/history_pure.sats).
-// Kayit yamalari k = i .. pcount - 1 (olcu pcount - i); yama sirasi onemsiz (bir kaydin yamalari cakismaz: damga).
-fun swap_range{c:nat | c <= PATCH_CAP}{k:nat | k <= c} .<c-k>. (
+// Kayit yamalari i .. pcount - 1 (olcu pcount - i); yama sirasi onemsiz (bir kaydin yamalari cakismaz: damga).
+fun swap_range{k,j:int | 1 <= k; k <= j; j <= UNDO_CHUNKS}{c:nat | c <= PATCH_CAP}{i:nat | i <= c} .<c-i>. (
     gio: !GFX_IO | ps: PatchIx,
     pcount: int(c),
-    k: int(k),
-    hs: !Hist,
+    i: int(i),
+    h: !Hist(k),
+    px: !GfxUndo(j),
     gfx: !Gfx
 ):<!exn,!ref,!wrt> void =
-    if k < pcount then let
-        val () = gfx_patch_swap(gio | hist_patch_at(hs, ps, k), gfx)
+    if i < pcount then let
+        val () = gfx_patch_swap(gio | hist_patch_at(h, ps, i), px, gfx)
     in
-        swap_range(gio | ps, pcount, k + 1, hs, gfx)
+        swap_range(gio | ps, pcount, i + 1, h, px, gfx)
     end else
         ()
 
-fn swap_entry(
+fn swap_entry{k,j:int | 1 <= k; k <= j; j <= UNDO_CHUNKS}(
     gio: !GFX_IO | r: EntryRange,
-    hs: !Hist,
+    h: !Hist(k),
+    px: !GfxUndo(j),
     gfx: !Gfx
 ):<!exn,!ref,!wrt> void =
     if r.found then
-        swap_range(gio | r.pstart, r.pcount, 0, hs, gfx)
+        swap_range(gio | r.pstart, r.pcount, 0, h, px, gfx)
     else
         ()
 
 implement cv_undo(gio | c, ca, gfx) = let
     val+ @CANVAS_BOX(cs) = ca
-    val () = swap_entry(gio | hist_undo(cs.g_hist), cs.g_hist, gfx)
+    val+ @PAST(h, px) = cs.g_past
+    val () = swap_entry(gio | hist_undo(h), h, px, gfx)
+    prval () = fold@(cs.g_past)
     prval () = fold@(ca)
 in
     ()
@@ -756,7 +774,9 @@ end
 
 implement cv_redo(gio | c, ca, gfx) = let
     val+ @CANVAS_BOX(cs) = ca
-    val () = swap_entry(gio | hist_redo(cs.g_hist), cs.g_hist, gfx)
+    val+ @PAST(h, px) = cs.g_past
+    val () = swap_entry(gio | hist_redo(h), h, px, gfx)
+    prval () = fold@(cs.g_past)
     prval () = fold@(ca)
 in
     ()

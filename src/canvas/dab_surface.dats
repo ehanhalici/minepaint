@@ -16,21 +16,41 @@ staload "canvas/layer_view.sats"
 staload "canvas/dab_pure.sats"
 staload "draw_engine/brush_view.sats"
 staload "canvas/history_pure.sats"
+staload "canvas/past.sats"
 staload "canvas/dab_surface.sats"
 
-// Geri al halkasi bir parca buyur: once isaret sayfasi, sonra pikselleri. Biri gelmezse hicbir sey degismez.
-fn undo_page{k:pos | k < UNDO_CHUNKS}(
-    mio: !MEM_IO, gio: !GFX_IO | k: int(k),
-    hs: !Hist,
-    gfx: !Gfx
-):<!exn,!ref,!wrt> void = let
+// Geri al halkasi en cok bir parca buyur: once isaret sayfasi, sonra pikselleri. Biri gelmezse defter degismez. Defterin
+// piksellerden cok parca saymadigi donus tipindedir (i <= m).
+fn undo_page{k,j:int | 1 <= k; k < UNDO_CHUNKS; k <= j; j <= UNDO_CHUNKS}(
+    mio: !MEM_IO, gio: !GFX_IO | need: int(k + 1),
+    h: !Hist(k) >> Hist(i),
+    px: !GfxUndo(j) >> GfxUndo(m)
+):<!exn,!ref,!wrt> #[i,m:int | 1 <= i; i <= m; m <= UNDO_CHUNKS] void = let
     val p = uint_try(mio | i2sz(MARK_N))
 in
     if page_here(p) then
-        (if gfx_undo_grow(mio, gio | k, gfx) then hist_grow(hs, p) else arrayptr_free(p))
+        (if gfx_undo_fit(mio, gio | px, need) then hist_grow(h, p) else arrayptr_free(p))
     else
         arrayptr_free(p)
 end
+
+fn undo_room{k,j:int | 1 <= k; k <= j; j <= UNDO_CHUNKS}(
+    mio: !MEM_IO, gio: !GFX_IO | q: RoomAsk(k),
+    h: !Hist(k) >> Hist(i),
+    px: !GfxUndo(j) >> GfxUndo(m)
+):<!exn,!ref,!wrt> #[i,m:int | 1 <= i; i <= m; m <= UNDO_CHUNKS] void =
+    if q.want then undo_page(mio, gio | q.need, h, px) else ()
+
+fn claim_save{k,j:int | 1 <= k; k <= j; j <= UNDO_CHUNKS}(
+    gio: !GFX_IO | c: ClaimResult,
+    h: !Hist(k),
+    px: !GfxUndo(j),
+    gfx: !Gfx
+):<!exn,!ref,!wrt> void =
+    case+ c.kind of
+    | ClaimSkip() => ()
+    | ClaimOverflow() => ()
+    | ClaimSlot() => gfx_patch_save(gio | hist_patch_at(h, c.slot, 0), px, gfx)
 
 // Blok bu vurusta ilk kez degisecekse (ClaimSlot) once-goruntusu kaydedilir; atlanmis / taskin blokta cizim yok. Geri al
 // halkasi eldeki parcalarin sonuna dayandiysa once yenisi istenir; gelmezse halka o anda basa sarar: en eski degisikligin
@@ -39,17 +59,15 @@ fn claim_block(
     mio: !MEM_IO, gio: !GFX_IO | tile: TileIx,
     bx: BlockIx,
     by: BlockIx,
-    hs: !Hist,
+    hs: !Past,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> void = let
-    val q = hist_room(hs, tile, bx, by)
-    val () = if q.want then undo_page(mio, gio | q.have, hs, gfx) else ()
-    val c = hist_claim(hs, tile, bx, by)
+    val+ @PAST(h, px) = hs
+    val () = undo_room(mio, gio | hist_room(h, tile, bx, by), h, px)
+    val () = claim_save(gio | hist_claim(h, tile, bx, by), h, px, gfx)
+    prval () = fold@(hs)
 in
-    case+ c.kind of
-    | ClaimSkip() => ()
-    | ClaimOverflow() => ()
-    | ClaimSlot() => gfx_patch_save(gio | hist_patch_at(hs, c.slot, 0), gfx)
+    ()
 end
 
 // Bir blok satiri: bx = x .. hx (olcu BLOCKS_PER_SIDE - x).
@@ -58,7 +76,7 @@ fun claim_row{hx:nat | hx < BLOCKS_PER_SIDE}{x:nat | x <= BLOCKS_PER_SIDE} .<BLO
     hx: int(hx),
     x: int(x),
     by: BlockIx,
-    hs: !Hist,
+    hs: !Past,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> void =
     if x <= hx then let
@@ -79,7 +97,7 @@ fun claim_rows
     hx: int(hx),
     hy: int(hy),
     y: int(y),
-    hs: !Hist,
+    hs: !Past,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> void =
     if y <= hy then let
@@ -93,7 +111,7 @@ fun claim_rows
 fn claim_dab_blocks(
     mio: !MEM_IO, gio: !GFX_IO | tile: TileIx,
     br: BlockRange,
-    hs: !Hist,
+    hs: !Past,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> void =
     if br.any then
@@ -109,7 +127,7 @@ fn dab_tile{lh:nat | lh < LAYER_CAP}(
     tx: TileCoord,
     ty: TileCoord,
     la: !LayerArena,
-    hs: !Hist,
+    hs: !Past,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> void = let
     val @(found, tile) = (
@@ -139,7 +157,7 @@ fun dab_row
     tx: TileCoord,
     ty: int(ty),
     la: !LayerArena,
-    hs: !Hist,
+    hs: !Past,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> void =
     if ty <= hy then let
@@ -163,7 +181,7 @@ fun dab_cols
     ly: int(ly),
     tx: int(tx),
     la: !LayerArena,
-    hs: !Hist,
+    hs: !Past,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> void =
     if tx <= hx then let

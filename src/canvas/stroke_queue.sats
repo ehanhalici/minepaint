@@ -10,7 +10,7 @@ staload "canvas/layer_view.sats"
 staload "canvas/dab_pure.sats"
 staload "canvas/view_pure.sats"
 staload "canvas/stroke_pure.sats"
-staload "canvas/history_pure.sats"
+staload "canvas/past.sats"
 
 // Vurus basi: firca isinlanir (slow tracking gecici olarak 0, sifir sureli ornek), yeni vurus baslar.
 fun stroke_queue_teleport{nb:int}(
@@ -20,7 +20,7 @@ fun stroke_queue_teleport{nb:int}(
     y: float,
     ba: !BrushArena(nb),
     la: !LayerArena,
-    hs: !Hist,
+    hs: !Past,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> DabLimit = "ext#stroke_queue_teleport"
 // Noktayi pencereye ekler; segment hazirsa alt adimlarini fircaya verir. Yeni pencere ve dab tavani sonucu doner.
@@ -35,7 +35,7 @@ fun stroke_queue_push{nb:int}(
     step: StepTime,
     ba: !BrushArena(nb),
     la: !LayerArena,
-    hs: !Hist,
+    hs: !Past,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> @(StrokeWindow, DabLimit) = "ext#stroke_queue_push"
 // Vurus sonu (canvas/stroke_pure.sats stroke_window_finish): birakma noktasi ve pencerede kalan segment fircaya verilir;
@@ -51,7 +51,7 @@ fun stroke_queue_finish{nb:int}(
     elapsed: double,
     ba: !BrushArena(nb),
     la: !LayerArena,
-    hs: !Hist,
+    hs: !Past,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> DabLimit = "ext#stroke_queue_finish"
 
@@ -69,7 +69,7 @@ fun stroke_queue_settle{nb:int}(
     inp: StrokeInput,
     ba: !BrushArena(nb),
     la: !LayerArena,
-    hs: !Hist,
+    hs: !Past,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> DabLimit = "ext#stroke_queue_settle"
 

@@ -277,7 +277,6 @@ void p_dirty_sum(void) {
 #include "gfx_cpu_raster_pure_dats.c"
 typedef R_gfx_cpu_raster_pure__xb__xx xpx;
 typedef R_gfx_cpu_raster_pure__sr__s ssrc_t;
-typedef R_gfx_cpu_raster_pure__a__dy edge_t;
 
 /* flat_row (tek piksel; over_px butun arayuz ilkellerinin karisimi): en yakin tamsayi; s = 0 -> ayni; s = 65536 -> cq/128. */
 void p_over(void) {
@@ -330,9 +329,4 @@ void p_q8_edge(void) {
    uzaktir. Donme uzakligi korur, ters olcek (sx, sy <= max(1, sx, sy)) dab_reach'in icerdigi carpandan fazla kuculmez:
    dab uzayinda |p| >= (R + 1) / R, R = dab_reach. P birim dairenin icindedir (koseler daire ustunde), yani
    d(p) >= |p| >= 1 + 1 / R. deg_cos_sin (2^-23), iki bolme, iki carpim ve toplamin goreli hatasi 2^-19'dan kucuktur;
-   R <= 4000 iken 1 / R > 2^-12. Hesaplanan d > 1, kapsama 0 (p_cover).
-
-   (G3) right_of p'de tekduzedir ve tamsayi karsilastirmasina esittir. |256 p + 128 - ax| < 2^25 ve 0 <= dy <= 2^25 (Q8
-   tipi): carpim 2^53'ten kucuk bir tamsayidir, binary64'te temsil edilir ve IEEE 754 dogru yuvarlamasi kesin degeri
-   verir; n = (yc - ay) dx icin de ayni. Tamsayilarda p -> p + 1 carpimi 256 dy >= 0 artirir. (CBMC'de iki double carpiminin
-   karsilastirmasi bitmedi: ASSUMPTIONS.md.) */
+   R <= 4000 iken 1 / R > 2^-12. Hesaplanan d > 1, kapsama 0 (p_cover). */

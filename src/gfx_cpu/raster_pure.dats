@@ -10,6 +10,7 @@ staload "sys/nzfloat.sats"
 staload "x11/image_box.sats"
 staload "gfx/draw_cmd.sats"
 staload "gfx_cpu/frame_pure.sats"
+staload "gfx_cpu/edge_pure.sats"
 staload "gfx_cpu/raster_pure.sats"
 
 // --- Renk ---
@@ -151,27 +152,15 @@ fn q8_min(a: Q8, b: Q8):<> Q8 = bounded_min(a, b)
 
 fn q8_max(a: Q8, b: Q8):<> Q8 = bounded_max(a, b)
 
-fn i2d(i: int):<> double = g0int2float_int_double(i)
+// a, b'den yukarida ya da ayni satirda ve solunda. Iki kolda da dusey sira tiptedir.
+fn vtx_before{ax,ay,bx,by:int}(a: VtxI(ax, ay), b: VtxI(bx, by)):<> bool(ay < by || (ay == by && ax <= bx)) =
+    (a.vy < b.vy) + (a.vy = b.vy) * (a.vx <= b.vx)
 
-fn vtx_before(a: Vtx, b: Vtx):<> bool = (a.vy < b.vy) + (a.vy = b.vy) * (a.vx <= b.vx)
+// Kose konumu sinirli (Q8) ve a, b'den asagida degil.
+stadef q8_in(x:int, y:int): bool = ~Q8_MAX <= x && x <= Q8_MAX && ~Q8_MAX <= y && y <= Q8_MAX
 
-// Kenar a -> b (a once). Satir merkezi yc'de (256 y + 128) kenarin x'i: ax + (yc - ay) dx / dy; dy > 0.
-typedef Edge = @{a = Vtx, dx = double, dy = double}
-
-fn edge_of(a: Vtx, b: Vtx):<> Edge = @{a = a, dx = i2d(b.vx - a.vx), dy = i2d(b.vy - a.vy)}
-
-// Piksel p'nin merkezi kenarin saginda mi: (256 p + 128 - ax) dy > n, n = (yc - ay) dx. Carpanlar 2^26'dan kucuk
-// tamsayilardir: iki carpim da double'da kesindir; sinama p'de tekduzedir (tests/proofs/kern_gfx_cpu.c G3).
-fn right_of(e: Edge, n: double, p: EdgePx):<> bool = i2d(256 * p + 128 - e.a.vx) * e.dy > n
-
-// [lo, hi] icinde kenarin sagindaki ilk piksel (yoksa hi): sinama p'de tekdedir, ikili arama.
-fun edge_col{lo,hi:nat | lo <= hi; hi <= IMAGE_SIDE} .<hi-lo>. (e: Edge, n: double, lo: int(lo), hi: int(hi)):<> [p:nat | lo <= p; p <= hi] int(p) =
-    if lo < hi then let
-        val mid = (lo + hi) / 2
-    in
-        if right_of(e, n, mid) then edge_col(e, n, lo, mid) else edge_col(e, n, mid + 1, hi)
-    end else
-        lo
+fn edge_of{ax,ay,bx,by:int | q8_in(ax, ay); q8_in(bx, by); ay <= by}(a: VtxI(ax, ay), b: VtxI(bx, by)):<> Edge =
+    @{ax = a.vx, ay = a.vy, dx = b.vx - a.vx, dy = b.vy - a.vy}
 
 // Bir renk kanalinin duzlemi: a kosesinden (dx, dy) (1/256 piksel) uzakta c0 + dx gx + dy gy.
 typedef Plane = @{c0 = float, gx = float, gy = float}
@@ -225,9 +214,10 @@ fun tri_rows{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}{y1:nat 
     s: Shade
 ):<!wrt> void =
     if y < y1 then let
-        val yc = 256 * y + 128
-        val p = edge_col(e, i2d(yc - e.a.vy) * e.dx, k.x0, k.x1)
-        val q = edge_col(f, i2d(yc - f.a.vy) * f.dx, k.x0, k.x1)
+        val x0 = k.x0
+        val x1 = k.x1
+        val (_, _ | p) = edge_col(e, y, x0, x1)
+        val (_, _ | q) = edge_col(f, y, x0, x1)
         val () = tri_span(fr, d, y, bounded_min(p, q), bounded_max(p, q), s)
     in
         tri_rows(fr, d, k, y + 1, y1, e, f, s)
@@ -259,14 +249,21 @@ fn span_of(a: Vtx, b: Vtx, c: Vtx):<> Span2 =
         cy = int2float_round(c.vy - a.vy)
     }
 
-// Iki kat isaretli alan (1/65536 piksel^2): carpanlar 2^26'dan kucuk tamsayi, double'da KESIN.
-fn tri_area(a: Vtx, b: Vtx, c: Vtx):<> double =
-    i2d(b.vx - a.vx) * i2d(c.vy - a.vy) - i2d(c.vx - a.vx) * i2d(b.vy - a.vy)
-
-// Koseler sirali: a once, c sonra. Yalniz alani TAM sifir olan ucgen atlanir (piksel boyamaz).
-fn tri_sorted{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), k: ClipIn(w, h), a: Vtx, b: Vtx, c: Vtx):<!wrt> void = let
+// Koseler sirali: a once, c sonra (dusey sira tipte). Yalniz alani TAM sifir olan ucgen atlanir (piksel boyamaz).
+fn tri_sorted
+    {w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}
+    {ax,ay,bx,by,cx,cy:int | q8_in(ax, ay); q8_in(bx, by); q8_in(cx, cy); ay <= by; by <= cy}
+(
+    fr: !ImagePx(n),
+    d: ImageDim(w, h, n),
+    k: ClipIn(w, h),
+    a: VtxI(ax, ay),
+    b: VtxI(bx, by),
+    c: VtxI(cx, cy)
+):<!wrt> void = let
     val e = span_of(a, b, c)
-    val @(flat, det) = nzf_eq0_test(double2float_round(tri_area(a, b, c)))
+    val (_, _ | area) = area2(a.vx, a.vy, b.vx, b.vy, c.vx, c.vy)
+    val @(flat, det) = nzf_eq0_test(double2float_round(lint2double_round(area)))
 in
     if flat then
         ()
@@ -391,7 +388,9 @@ fn vtx_strip{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !Im
         pen_push(p, v)
 
 fn pen_vertex{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), p: &UiPen, x: float, y: float):<!wrt> void = let
-    val v = @{vx = q8_of(p.scale * x), vy = q8_of(p.scale * y), r = p.cr, g = p.cg, b = p.cb, a = p.ca}: Vtx
+    val vx = q8_of(p.scale * x)
+    val vy = q8_of(p.scale * y)
+    val v = @{vx = vx, vy = vy, r = p.cr, g = p.cg, b = p.cb, a = p.ca}: Vtx
 in
     case+ p.prim of
     | PrimQuads() => vtx_quads(fr, d, p, v)

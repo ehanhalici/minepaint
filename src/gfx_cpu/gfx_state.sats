@@ -40,13 +40,11 @@ typedef Scene = @{
 }
 
 // tiles: tile tutamacinin pikselleri (NULL: kurulmadi). spare: ayrilmis bos tile'lar. dirt: tile'in son birlestirmeden
-// beri degisen bloklari. undo: geri al parcalari (parca c, yama yuvalari [256 c, 256 c + 256)). ents: cizim listesi
-// (onceki karenin listesi uzerine yazilir). surf: goruntu ve dock yedegi.
+// beri degisen bloklari. ents: cizim listesi (onceki karenin listesi uzerine yazilir). surf: goruntu ve dock yedegi.
 vtypedef GfxRec = @{
     tiles = arrayptr(TileCell, TILE_ARR),
     spare = SpareAny,
     dirt = arrayptr(BlockRange, TILE_ARR),
-    undo = arrayptr(TileCell, UNDO_CHUNKS),
     ents = arrayptr(DrawEnt, TILE_ARR),
     line = LinePx,
     surf = Surf,
@@ -55,6 +53,9 @@ vtypedef GfxRec = @{
 
 datavtype GfxState =
     GFX_BOX of (GfxRec)
+
+// Geri al pikselleri: tam j parca; parca c, yama yuvalari [256 c, 256 c + 256).
+vtypedef UndoPx(j:int) = Tiles(UNDO_CHUNKS, j)
 
 // Pencere yarisi: X grafik baglami (sahipli C tutamaci).
 vtypedef GfxSurface = GcBox

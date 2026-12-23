@@ -78,7 +78,19 @@ end
 // Tile'lar GPU'dadir: yedek tutulmaz, geri al havuzu acilista kuruludur (gfx_init), goruntu boyutu GLX'indir.
 implement gfx_tile_reserve(mio, gio | n, g) = true
 
-implement gfx_undo_grow(mio, gio | k, g) = true
+implement gfx_undo_new() = UNDO_GL()
+
+implement gfx_undo_free(u) = let
+    val+ ~UNDO_GL() = u
+in
+    ()
+end
+
+implement gfx_undo_fit(mio, gio | u, n) = let
+    val+ UNDO_GL() = u
+in
+    true
+end
 
 implement gfx_resize(mio, gio | w, h, g) = SurfaceReady()
 
@@ -261,7 +273,7 @@ in
     glBindFramebuffer(gio | GL_FRAMEBUFFER, 0u)
 end
 
-implement gfx_patch_save(gio | p, g) = let
+implement gfx_patch_save(gio | p, u, g) = let
     val+ @GFX_BOX(gs) = g
     val () = copy_block(
         gio | arrayptr_get_at(gs.fbo, p.tile), hist_gl_tex(gs.hist, p.atlas), p.ax, p.ay, p.px, p.py
@@ -272,7 +284,7 @@ in
 end
 
 // Tile blogu -> karalama, atlas yuvasi -> tile blogu, karalama -> atlas yuvasi.
-implement gfx_patch_swap(gio | p, g) = let
+implement gfx_patch_swap(gio | p, u, g) = let
     val+ @GFX_BOX(gs) = g
     val tile_tex = arrayptr_get_at(gs.tex, p.tile)
     val tile_fbo = arrayptr_get_at(gs.fbo, p.tile)

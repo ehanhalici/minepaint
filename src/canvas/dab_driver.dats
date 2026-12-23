@@ -11,7 +11,7 @@ staload "draw_engine/brush_view.sats"
 staload "canvas/surface_target.sats"
 staload "canvas/layer_view.sats"
 staload "canvas/dab_pure.sats"
-staload "canvas/history_pure.sats"
+staload "canvas/past.sats"
 staload "canvas/dab_surface.sats"
 staload "canvas/dab_driver.sats"
 
@@ -24,7 +24,7 @@ fun dab_loop{b,nb:nat | b < nb}{k:nat | k <= MAX_DABS_PER_MOTION} .<k>. (
     m: Motion,
     ba: !BrushArena(nb),
     la: !LayerArena,
-    hs: !Hist,
+    hs: !Past,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> @(Motion, DabLimit) =
     if minepaint_brush_motion_pending(m) then
@@ -56,7 +56,7 @@ fn motion_draw{b,nb:nat | b < nb}(
     step: StepTime,
     ba: !BrushArena(nb),
     la: !LayerArena,
-    hs: !Hist,
+    hs: !Past,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> DabLimit = let
     val m0 = minepaint_brush_motion_begin(b, x, y, pressure, dtime, viewzoom, step, ba)

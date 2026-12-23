@@ -18,5 +18,9 @@ vtypedef GfxRec = @{
 datavtype GfxState =
     GFX_BOX of (GfxRec)
 
+// Geri al havuzu: butun parcalar gfx_init'te kurulan dort atlastadir (GfxRec.hist), yani sayi hep UNDO_CHUNKS'tir (tek
+// kurucu; bellek ayirmaz).
+datavtype UndoPx(int) = UNDO_GL(UNDO_CHUNKS)
+
 // Pencere yarisi: GLX baglaminin kendisi (sahipli C tutamaci).
 vtypedef GfxSurface = GlCtx

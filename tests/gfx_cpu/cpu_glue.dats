@@ -59,7 +59,7 @@ in
     if draw <> 0 then dab_tile(px, ttx, tty, cmd, br) else ()
 end
 
-fn patch_of(slot: int, bx: int, by: int): PatchInfo = let
+fn patch_of(slot: int, bx: int, by: int): PatchIn(UNDO_CHUNKS) = let
     val @(_, s) = ix_try(slot, PATCH_CAP)
     val @(_, x) = ix_try(bx, BLOCKS_PER_SIDE)
     val @(_, y) = ix_try(by, BLOCKS_PER_SIDE)
@@ -70,8 +70,8 @@ end
 extern fun gcpu_save(px: !TilePx1024, u: !TilePx1024, slot: int, bx: int, by: int): void = "ext#gcpu_save"
 extern fun gcpu_swap(px: !TilePx1024, u: !TilePx1024, slot: int, bx: int, by: int): void = "ext#gcpu_swap"
 
-implement gcpu_save(px, u, slot, bx, by) = patch_save(px, u, patch_of(slot, bx, by))
-implement gcpu_swap(px, u, slot, bx, by) = patch_swap(px, u, patch_of(slot, bx, by))
+implement gcpu_save(px, u, slot, bx, by) = patch_save{UNDO_CHUNKS}(px, u, patch_of(slot, bx, by))
+implement gcpu_swap(px, u, slot, bx, by) = patch_swap{UNDO_CHUNKS}(px, u, patch_of(slot, bx, by))
 
 extern fun gcpu_cos_sin(deg: float, c: &float? >> float, s: &float? >> float): void = "ext#gcpu_cos_sin"
 

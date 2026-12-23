@@ -1,5 +1,5 @@
 // src/gfx_cpu/spare_pure.dats
-// SAF: yedek tile yigini ve tile yerleri (spare_pure.sats).
+// SAF: tile yiginlari ve tile yerleri (spare_pure.sats).
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
@@ -9,23 +9,25 @@ staload "canvas/tile_pure.sats"
 staload "gfx_cpu/px.sats"
 staload "gfx_cpu/spare_pure.sats"
 
-// --- Yedek yigini: ilk k yer dolu, kalani bos ---
-implement spare_new() = let
-    val (pf, pfm | p) = array_ptr_alloc<TilePx1024>(i2sz(SPARE_N))
+// --- Yigin: ilk k yer dolu, kalani bos ---
+implement tiles_new(c) = let
+    val (pf, pfm | p) = array_ptr_alloc<TilePx1024>(i2sz(c))
 in
-    SPARE(array_v_nil(), pf, pfm | p, 0)
+    TILES(array_v_nil(), pf, pfm | p, 0)
 end
 
-implement spare_count(s) = let
-    val+ @SPARE(_, _, _ | _, k) = s
+implement tiles_count(s) = let
+    val+ @TILES(_, _, _ | _, k) = s
     val n = k
     prval () = fold@(s)
 in
     n
 end
 
-implement spare_push(s, t) = let
-    val+ @SPARE(full, rest, pfm | p, k) = s
+implement tiles_have(s, n) = tiles_count(s) >= n
+
+implement tiles_push(s, t) = let
+    val+ @TILES(full, rest, pfm | p, k) = s
     prval @(at, rest1) = array_v_uncons(rest)
     val () = ptr_set<TilePx1024>(at | ptr_add<TilePx1024>(p, k), t)
     prval () = full := array_v_extend(full, at)
@@ -36,8 +38,8 @@ in
     ()
 end
 
-implement spare_pop(s) = let
-    val+ @SPARE(full, rest, pfm | p, k) = s
+implement tiles_pop(s) = let
+    val+ @TILES(full, rest, pfm | p, k) = s
     val () = k := k - 1
     prval @(full1, at) = array_v_unextend(full)
     val t = ptr_get<TilePx1024>(at | ptr_add<TilePx1024>(p, k))
@@ -55,16 +57,16 @@ in
     pf
 end
 
-fun spare_drain{k:nat | k <= SPARE_N} .<k>. (s: Spare(k)):<!wrt> void = let
+fun tiles_drain{c,k:nat | k <= c; c <= UNDO_CHUNKS} .<k>. (s: Tiles(c, k)):<!wrt> void = let
     var sv = s
-    val k = spare_count(sv)
+    val k = tiles_count(sv)
 in
     if k > 0 then let
-        val () = arrayptr_free(spare_pop(sv))
+        val () = arrayptr_free(tiles_pop(sv))
     in
-        spare_drain(sv)
+        tiles_drain(sv)
     end else let
-        val+ ~SPARE{l}(full, rest, pfm | p, _) = sv
+        val+ ~TILES{l}(full, rest, pfm | p, _) = sv
         prval () = array_v_unnil(full)
         prval rest = at_base{TilePx1024?}{l}{k}(rest)
     in
@@ -72,7 +74,13 @@ in
     end
 end
 
-implement spare_free(s) = spare_drain(s)
+implement tiles_free(s) = tiles_drain(s)
+
+implement tiles_at{l}{k}{i}(full | p, i) = let
+    prval @(at, back) = array_v_takeout{TilePx1024}{l}{k}{i}(full)
+in
+    (at, back | ptr_add<TilePx1024>(p, i))
+end
 
 // --- Tile yerleri ---
 implement px_here(p) = ptr_isnot_null(ptrcast(p))

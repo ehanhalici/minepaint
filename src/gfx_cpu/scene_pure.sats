@@ -16,10 +16,11 @@ fun scene_none():<> Scene
 fun ent_none():<> DrawEnt
 
 // --- Tile'lar ---
-// Dab / yama tile'in pikseline uygulanir ve bloklar kirli yazilir. Kurulmamis tile'da is yoktur.
+// Dab / yama tile'in pikseline uygulanir ve bloklar kirli yazilir. Kurulmamis tile'da is yoktur. Yamanin parcasi u'dadir
+// (tipte).
 fun pool_dab(r: &GfxRec, t: TileIx, tx: TileCoord, ty: TileCoord, cmd: DabCmd, br: BlockRange):<!wrt> void
-fun pool_patch_save(r: &GfxRec, p: PatchInfo):<!wrt> void
-fun pool_patch_swap(r: &GfxRec, p: PatchInfo):<!wrt> void
+fun pool_patch_save{j:int}(r: &GfxRec, u: !UndoPx(j), p: PatchIn(j)):<!wrt> void
+fun pool_patch_swap{j:int}(r: &GfxRec, u: !UndoPx(j), p: PatchIn(j)):<!wrt> void
 
 // --- Kare ---
 fun scene_open(r: &GfxRec, v: CanvasView):<!wrt> void
