@@ -24,6 +24,8 @@ fn{a:t@ype} arr_new{n:pos | n <= 65536}(n: int(n), x: a):<!wrt> arrayptr(a, n) =
 fn zero_byte():<> Byte = uchar_of_byte(0)
 fn no_size():<> Size = @{w = 0, h = 0}
 
+fn no_btns():<> BtnsDown = @{l = BtnFree(), m = BtnFree(), r = BtnFree()}
+
 fn no_ids():<> WlIds =
     @{
         registry = obj_null(IF_wl_registry()), sync = obj_null(IF_wl_callback()), compositor = obj_null(IF_wl_compositor()),
@@ -62,13 +64,14 @@ in
             open = false, tw = 0, th = 0, pend = false, ser = 0u, nl = no_size(), np = no_size(), acked = false, cl = no_size(),
             cp = no_size()
         },
-        ptr = @{x = 0, y = 0, serial = 0u, inside = false, time = 0u, axis = 0, a120 = 0, has120 = false, wheel = 0},
+        ptr = @{x = 0, y = 0, serial = 0u, inside = false, time = 0u, axis = 0, a120 = 0, has120 = false, wheel = 0, down = no_btns()},
         kb = @{
             map_size = 0u, mods = 0, group = 0u, rate = 0, delay = 0, held = false, armed = false, key = 0u,
             hit = @{name = KeyOtherName(), ch = 0}, due = no_time()
         },
         pen = @{
-            tool = 0u, x = 0, y = 0, ok = false, p = 0, moved = false, left = EdgeNone(), mid = EdgeNone(), right = EdgeNone()
+            tool = 0u, x = 0, y = 0, ok = false, p = 0, moved = false, left = EdgeNone(), mid = EdgeNone(), right = EdgeNone(),
+            down = no_btns()
         },
         q4 = 4,
         frac120 = 0u,

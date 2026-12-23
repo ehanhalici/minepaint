@@ -680,6 +680,107 @@ def many_tablets(ctx):
     r.quit()
 
 
+@scenario
+def space_pan(ctx):
+    """Bosluk basiliyken surukleme kaydirir, cizmez; odak gidince bosluk basili kalmaz."""
+    r = opened(ctx)
+    c = r.c
+    c.stroke(200, 200, 12, 8)
+    a = c.screen
+    n = 0
+    c.key(KEY_SPACE, True)
+    c.stroke(300, 300, 5, 0)
+    c.key(KEY_SPACE, False)
+    c.settle()
+    b = c.screen
+    check(b != a, "bosluk + surukleme kaydirmadi")
+    c.key(KEY_SPACE, True)
+    c.stroke(350, 300, -5, 0)
+    c.settle()
+    check(c.screen == a, "ters surukleme ilk goruntuyu vermedi (cizim yapilmis)")
+    c.ev(c.one["wl_keyboard"], "leave", c.next_serial(), c.main)
+    c.kbd_enter()
+    c.stroke(100, 400, 8, 0)
+    check(len(diff(a, c.screen)) > n, "odak gidince bosluk basili kaldi: cizim yok")
+    c.tap(KEY_Z, CTRL)
+    check(c.screen == a, "son islem vurus degildi")
+    # klavye, bosluk basiliyken `leave` gondermeden cikar
+    c.key(KEY_SPACE, True)
+    c.settle()
+    seat, kb = c.one["wl_seat"], c.one["wl_keyboard"]
+    c.ev(seat, "capabilities", 1)
+    c.until(lambda: kb.dead, "klavye birakilmadi")
+    c.stroke(100, 400, 8, 0)
+    check(len(diff(a, c.screen)) > n, "klavye gidince bosluk basili kaldi: cizim yok")
+    c.ev(seat, "capabilities", 3)
+    c.until(lambda: c.one["wl_keyboard"] is not kb, "klavye geri istenmedi")
+    c.keymap(KEYMAP)
+    c.kbd_enter()
+    c.tap(KEY_Z, CTRL)
+    check(c.screen == a, "klavye gelince geri alma calismadi")
+    r.quit()
+
+
+def after_loss(c, what):
+    """Birakma olayi gelmeden kaybolan aygittan sonra fare hareketi cizmez."""
+    c.settle()
+    a = c.screen
+    for k in range(8):
+        c.move(500 + 10 * k, 420)
+        c.spin(0.012)
+    c.settle()
+    check(c.screen == a, "%s: hareket hala ciziyor" % what)
+    c.stroke(150, 420, 10, 0)
+    check(c.screen != a, "%s: sonraki vurus cizmedi" % what)
+
+
+@scenario
+def lost_while_pressed(ctx):
+    r = opened(ctx)
+    c = r.c
+    # fare aygiti basiliyken gider
+    c.move(200, 200)
+    c.button(True)
+    for k in range(5):
+        c.move(200 + 10 * k, 200)
+        c.spin(0.012)
+    seat, p = c.one["wl_seat"], c.one["wl_pointer"]
+    c.ev(seat, "capabilities", 2)
+    c.until(lambda: p.dead, "fare birakilmadi")
+    c.ev(seat, "capabilities", 3)
+    c.until(lambda: c.one["wl_pointer"] is not p, "fare geri istenmedi")
+    c.enter(500, 420)
+    after_loss(c, "fare gitti")
+    # isaretci basiliyken yuzeyden cikar (bilesimci tutmayi kesti)
+    c.move(200, 250)
+    c.button(True)
+    for k in range(5):
+        c.move(200 + 10 * k, 250)
+        c.spin(0.012)
+    c.ptr("leave", c.next_serial(), c.main)
+    c.ptr("frame")
+    c.enter(500, 420)
+    after_loss(c, "yuzeyden cikti")
+    # kalem basiliyken cekilir / arac yok olur
+    for how in ("proximity_out", "removed"):
+        pen = Pen(c)
+        pen.ev("proximity_in", c.next_serial(), pen.tablet, c.main)
+        pen.ev("motion", 300, 150)
+        pen.ev("pressure", 50000)
+        pen.ev("down", c.next_serial())
+        pen.frame()
+        for k in range(5):
+            pen.ev("motion", 300 + 10 * k, 150)
+            pen.frame()
+            c.spin(0.012)
+        pen.ev(how)
+        if how == "proximity_out":
+            pen.frame()
+        c.enter(500, 420)
+        after_loss(c, "kalem " + how)
+    r.quit()
+
+
 # --- Bozuk akis ---
 @scenario
 def partial_messages(ctx):

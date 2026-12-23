@@ -113,5 +113,12 @@ static void any_rec(Rec *r) {
   EDGE(left);
   EDGE(mid);
   EDGE(right);
+#define HELD(rec, f) MP_ASSUME_TYPE((size_t)n.atslab__##rec.atslab__down.atslab__##f <= 1) /* BtnState */
+  HELD(ptr, l);
+  HELD(ptr, m);
+  HELD(ptr, r);
+  HELD(pen, l);
+  HELD(pen, m);
+  HELD(pen, r);
   out_m = out_n = n.atslab__olen;
 }

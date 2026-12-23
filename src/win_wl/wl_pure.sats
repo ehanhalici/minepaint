@@ -83,6 +83,13 @@ typedef CfgRec = @{
 }
 
 // x, y: son konum (fiziksel). axis/a120/has120: karedeki eksen toplamlari; wheel: gonderilmemis tekerlek (1/120 adim).
+// Uygulamaya basildigi bildirilen ve henuz birakilmayan tuslar: aygit birakma olayi gelmeden kaybolursa (isaretci yuzeyden
+// koparilir, aygit cikar, kalem kaybolur) her biri icin birakma yazilir; vurus asili kalmaz.
+datatype BtnState =
+    | BtnFree
+    | BtnHeld
+typedef BtnsDown = @{l = BtnState, m = BtnState, r = BtnState}
+
 typedef PtrRec = @{
     x = ScreenPos,
     y = ScreenPos,
@@ -92,7 +99,8 @@ typedef PtrRec = @{
     axis = [v:int | ~AXIS_MAX <= v; v <= AXIS_MAX] int(v),
     a120 = [v:int | ~AXIS_MAX <= v; v <= AXIS_MAX] int(v),
     has120 = bool,
-    wheel = [v:int | ~WHEEL_MAX <= v; v <= WHEEL_MAX] int(v)
+    wheel = [v:int | ~WHEEL_MAX <= v; v <= WHEEL_MAX] int(v),
+    down = BtnsDown
 }
 
 // Otomatik tekrar: rate (tus/sn; 0 kapali), delay (ms). held: hit tekrarlaniyor; armed: due gecerli (ilk tikte kurulur).
@@ -108,7 +116,8 @@ datatype BtnEdge =
     | EdgeDown
     | EdgeUp
 typedef PenRec = @{
-    tool = Word, x = ScreenPos, y = ScreenPos, ok = bool, p = natLte(P_MAX), moved = bool, left = BtnEdge, mid = BtnEdge, right = BtnEdge
+    tool = Word, x = ScreenPos, y = ScreenPos, ok = bool, p = natLte(P_MAX), moved = bool, left = BtnEdge, mid = BtnEdge, right = BtnEdge,
+    down = BtnsDown
 }
 
 typedef BufEnt = @{obj = OptId(K_wl_buffer), busy = bool}

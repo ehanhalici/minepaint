@@ -116,13 +116,57 @@ fun buf_release{i:nat | i <= BUF_N} .<BUF_N - i>. (b: !arrayptr(BufEnt, BUF_N), 
     end else
         ()
 
+// Koltugun bildirdigi aygit: var ya da yok.
+datatype DevState =
+    | DevGone
+    | DevHere
+
+fn dev_here(d: DevState):<> bool =
+    case+ d of
+    | DevGone() => false
+    | DevHere() => true
+
+// --- Basili tuslar ---
+fn no_btns():<> BtnsDown = @{l = BtnFree(), m = BtnFree(), r = BtnFree()}
+
+fn btns_set(d: BtnsDown, b: MouseBtn, v: BtnState):<> BtnsDown =
+    case+ b of
+    | BtnLeft() => @{l = v, m = d.m, r = d.r}
+    | BtnMiddle() => @{l = d.l, m = v, r = d.r}
+    | BtnRight() => @{l = d.l, m = d.m, r = v}
+    | BtnNone() => d
+    | BtnWheelUp() => d
+    | BtnWheelDown() => d
+
+fn release_one{n:nat | n < EVQ_CAP}(q: !EvQ, n: int(n), s: BtnState, x: ScreenPos, y: ScreenPos, b: MouseBtn, ms: Word):<!wrt>
+    [k:int | n <= k; k <= n + 1] int(k) =
+    case+ s of
+    | BtnFree() => n
+    | BtnHeld() => ev_push(q, n, point_ev(WevButtonRelease(), x, y, b, ms))
+
+// Kaybolan aygitin basili tuslari son konumda birakilir (en cok 3 olay).
+fn release_all{n:nat | n + 3 <= EVQ_CAP}(q: !EvQ, n: int(n), d: BtnsDown, x: ScreenPos, y: ScreenPos, ms: Word):<!wrt>
+    [k:int | n <= k; k <= n + 3] int(k) = let
+    val n1 = release_one(q, n, d.l, x, y, BtnLeft(), ms)
+    val n2 = release_one(q, n1, d.m, x, y, BtnMiddle(), ms)
+in
+    release_one(q, n2, d.r, x, y, BtnRight(), ms)
+end
+
+fn pointer_drop{n:nat | n + 3 <= EVQ_CAP}(r: &WlRec, n: int(n)):<!wrt> [k:int | n <= k; k <= n + 3] int(k) = let
+    val k = release_all(r.q, n, r.ptr.down, r.ptr.x, r.ptr.y, r.ptr.time)
+    val () = r.ptr.down := no_btns()
+in
+    k
+end
+
 // --- wl_seat ---
 // Aygit ortaya cikinca istenir (12 bayt), gidince birakilir (8 bayt).
-fn pointer_sync{m:nat | m + 12 <= OUT_CAP}(r: &WlRec, want: bool, m: int(m)):<!wrt> [k:int | m <= k; k <= m + 12] int(k) = let
+fn pointer_sync{m:nat | m + 12 <= OUT_CAP}(r: &WlRec, want: DevState, m: int(m)):<!wrt> [k:int | m <= k; k <= m + 12] int(k) = let
     val seat = r.ids.seat
     val old = r.ids.pointer
 in
-    if want then (
+    if dev_here(want) then (
         if obj_some(old) then m
         else if obj_some(seat) then let
             val o = obj_new(r.objs, IF_wl_pointer())
@@ -145,11 +189,11 @@ in
         m
 end
 
-fn keyboard_sync{m:nat | m + 12 <= OUT_CAP}(r: &WlRec, want: bool, m: int(m)):<!wrt> [k:int | m <= k; k <= m + 12] int(k) = let
+fn keyboard_sync{m:nat | m + 12 <= OUT_CAP}(r: &WlRec, want: DevState, m: int(m)):<!wrt> [k:int | m <= k; k <= m + 12] int(k) = let
     val seat = r.ids.seat
     val old = r.ids.keyboard
 in
-    if want then (
+    if dev_here(want) then (
         if obj_some(old) then m
         else if obj_some(seat) then let
             val o = obj_new(r.objs, IF_wl_keyboard())
@@ -172,16 +216,32 @@ in
         m
 end
 
+// Klavye `leave` gondermeden cikti: odak kaybiyla ayni (bosluk ve basili tuslar kalkmis sayilir).
+fn keyboard_drop{n:nat | n < EVQ_CAP}(r: &WlRec, n: int(n)):<!wrt> [k:int | n <= k; k <= n + 1] int(k) =
+    if obj_some(r.ids.keyboard) then ev_push(r.q, n, plain_ev(WevFocusOut())) else n
+
+fn devices_drop{n:nat | n + 4 <= EVQ_CAP}(r: &WlRec, n: int(n), ptr: DevState, kb: DevState):<!wrt>
+    [k:int | n <= k; k <= n + 4] int(k) = let
+    val n1 = (case+ ptr of DevHere() => n | DevGone() => pointer_drop(r, n)): [k:int | n <= k; k <= n + 3] int(k)
+in
+    case+ kb of
+    | DevHere() => n1
+    | DevGone() => keyboard_drop(r, n1)
+end
+
 fn on_seat{n:qroom}{m:oroom}{s,z:nat | 8 <= z; s + z <= IN_CAP}(
     r: &WlRec, s: int(s), z: int(z), opc: int, n: int(n), m: int(m)
 ):<!wrt> Prog(n, m) =
     if opc != EV_wl_seat_capabilities then prog(n, m)
     else if z >= LEN_wl_seat_capabilities then let
         val c = arg(r, s, z, AT_wl_seat_capabilities_capabilities)
-        val m1 = pointer_sync(r, ((c / EN_wl_seat_capability_pointer) mod 2u) > 0u, m)
-        val m2 = keyboard_sync(r, ((c / EN_wl_seat_capability_keyboard) mod 2u) > 0u, m1)
+        val ptr = (if ((c / EN_wl_seat_capability_pointer) mod 2u) > 0u then DevHere() else DevGone()): DevState
+        val kb = (if ((c / EN_wl_seat_capability_keyboard) mod 2u) > 0u then DevHere() else DevGone()): DevState
+        val n1 = devices_drop(r, n, ptr, kb)
+        val m1 = pointer_sync(r, ptr, m)
+        val m2 = keyboard_sync(r, kb, m1)
     in
-        prog_to(n, m, n, m2)
+        prog_to(n, m, n1, m2)
     end else
         bad(n, m)
 
@@ -238,11 +298,13 @@ fn on_pointer_button{n:qroom}{m:oroom}{s,z:nat | LEN_wl_pointer_button <= z; s +
     val () = r.ptr.time := ms
 in
     if st = EN_wl_pointer_button_state_pressed then let
+        val () = r.ptr.down := btns_set(r.ptr.down, b, BtnHeld())
         val n1 = ev_push(r.q, n, pen_ev(TipNib(), ~1))
         val n2 = ev_push(r.q, n1, point_ev(WevButtonPress(), r.ptr.x, r.ptr.y, b, ms))
     in
         prog_to(n, m, n2, m)
     end else let
+        val () = r.ptr.down := btns_set(r.ptr.down, b, BtnFree())
         val n1 = ev_push(r.q, n, point_ev(WevButtonRelease(), r.ptr.x, r.ptr.y, b, ms))
     in
         prog_to(n, m, n1, m)
@@ -288,7 +350,7 @@ fn on_pointer{n:qroom}{m:oroom}{s,z:nat | 8 <= z; s + z <= IN_CAP}(
     else if opc = EV_wl_pointer_leave then let
         val () = r.ptr.inside := false
     in
-        prog(n, m)
+        prog_to(n, m, pointer_drop(r, n), m)
     end else if opc = EV_wl_pointer_motion then (
         if z >= LEN_wl_pointer_motion then let
             val ms = arg(r, s, z, AT_wl_pointer_motion_time)
@@ -585,6 +647,12 @@ in
         pen_ev(TipNib(), ~1)
 end
 
+fn edge_down(e: BtnEdge, was: BtnState):<> BtnState =
+    case+ e of
+    | EdgeNone() => was
+    | EdgeDown() => BtnHeld()
+    | EdgeUp() => BtnFree()
+
 // Kare: kalem ornegi, hareket, tuslar (en cok 5 olay). Ornek her zaman once: hareket ve basma kendi basincini gorur.
 fn pen_flush{n:nat | n + 5 <= EVQ_CAP}(r: &WlRec, n: int(n), ms: Word):<!wrt> [k:int | n <= k; k <= n + 5] int(k) = let
     val ev = tool_sample(r.objs, r.pen.tool, r.pen.p)
@@ -595,6 +663,8 @@ fn pen_flush{n:nat | n + 5 <= EVQ_CAP}(r: &WlRec, n: int(n), ms: Word):<!wrt> [k
     val n3 = push_edge(r.q, n2, r.pen.left, x, y, BtnLeft(), ms)
     val n4 = push_edge(r.q, n3, r.pen.mid, x, y, BtnMiddle(), ms)
     val n5 = push_edge(r.q, n4, r.pen.right, x, y, BtnRight(), ms)
+    val d = r.pen.down
+    val () = r.pen.down := @{l = edge_down(r.pen.left, d.l), m = edge_down(r.pen.mid, d.m), r = edge_down(r.pen.right, d.r)}
     val () = r.pen.moved := false
     val () = r.pen.left := EdgeNone()
     val () = r.pen.mid := EdgeNone()
@@ -664,11 +734,17 @@ in
     if obj_some(cur) then zwp_tablet_tool_v2_set_cursor(r.outb, m, o, ser, cur, CURSOR_HOT, CURSOR_HOT) else m
 end
 
-fn pen_clear(p: &PenRec):<!wrt> void = let
-    val () = p.tool := 0u
-    val () = p.moved := false
+// Kalem uzaklasti ya da arac yok oldu: birikmis tus degisiklikleri yazilir, hala basili kalanlar birakilir.
+fn pen_drop{n:qroom}(r: &WlRec, n: int(n)):<!wrt> [k:int | n <= k; k <= n + EV_ROOM] int(k) = let
+    val quiet = edge_free(r.pen.left) * edge_free(r.pen.mid) * edge_free(r.pen.right)
+    val n1 = (if quiet then n else pen_flush(r, n, r.ptr.time)): [k:int | n <= k; k <= n + 5] int(k)
+    val n2 = release_all(r.q, n1, r.pen.down, r.pen.x, r.pen.y, r.ptr.time)
+    val () = r.pen.down := no_btns()
+    val () = r.pen.tool := 0u
+    val () = r.pen.moved := false
+    val () = r.pen.p := 0
 in
-    p.p := 0
+    n2
 end
 
 fn on_tool{n:qroom}{m:oroom}{s,z:nat | 8 <= z; s + z <= IN_CAP}(
@@ -726,11 +802,9 @@ fn on_tool{n:qroom}{m:oroom}{s,z:nat | 8 <= z; s + z <= IN_CAP}(
             prog_to(n, m, n, tool_cursor(r, o, ser, m))
         end else
             bad(n, m)
-    ) else if opc = EV_zwp_tablet_tool_v2_proximity_out then let
-        val () = pen_clear(r.pen)
-    in
-        prog(n, m)
-    end else if opc = EV_zwp_tablet_tool_v2_type then (
+    ) else if opc = EV_zwp_tablet_tool_v2_proximity_out then
+        prog_to(n, m, pen_drop(r, n), m)
+    else if opc = EV_zwp_tablet_tool_v2_type then (
         if z >= LEN_zwp_tablet_tool_v2_type then let
             val t = arg(r, s, z, AT_zwp_tablet_tool_v2_type_tool_type)
             val () = tool_flag(r.objs, o.id, t = EN_zwp_tablet_tool_v2_type_eraser, false)
@@ -748,9 +822,9 @@ fn on_tool{n:qroom}{m:oroom}{s,z:nat | 8 <= z; s + z <= IN_CAP}(
             bad(n, m)
     ) else if opc = EV_zwp_tablet_tool_v2_removed then let
         val () = obj_retire(r.objs, o)
-        val () = if r.pen.tool = o.id then pen_clear(r.pen) else ()
+        val n1 = (if r.pen.tool = o.id then pen_drop(r, n) else n): [k:int | n <= k; k <= n + EV_ROOM] int(k)
     in
-        prog_to(n, m, n, zwp_tablet_tool_v2_destroy(r.outb, m, o))
+        prog_to(n, m, n1, zwp_tablet_tool_v2_destroy(r.outb, m, o))
     end else
         prog(n, m)
 
