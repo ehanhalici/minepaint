@@ -18,6 +18,10 @@ stadef TILE_ENC = ENC_PREMUL
 #define LAYER_CAP 4
 #define MAX_TILES 4096
 #define TILE_ARR (LAYER_CAP * MAX_TILES)
+// Tile 16 x 16 bloktur (64 x 64 piksel); geri al parcasi 256 yama (bir tile kadar piksel), en cok 64 parca.
+#define BLOCKS_PER_SIDE 16
+#define CHUNK_PATCHES 256
+#define UNDO_CHUNKS 64
 
 // Tile koordinati (1024 piksellik tile birimi) araligi: |t| <= 2^20, yani dunya koordinati yaklasik
 // +-1.07e9 piksel. Sinir float->int donusumunun tanimli kalmasini (NaN / sonsuz / int disi deger reddedilir),

@@ -24,9 +24,9 @@ if_derinligi = 0
 kopya_pencere = 0
 
 [sayac.canvas]
-etki_cagrisi = 62
+etki_cagrisi = 64
 kanitsiz_aritmetik = 0
-cast_airlock = 15
+cast_airlock = 18
 olamaz_dali = 0
 bool_bayrak = 7
 yakit = 0
@@ -66,7 +66,7 @@ kopya_pencere = 0
 [sayac.gfx_cpu]
 etki_cagrisi = 18
 kanitsiz_aritmetik = 0
-cast_airlock = 10
+cast_airlock = 11
 olamaz_dali = 0
 bool_bayrak = 2
 yakit = 0

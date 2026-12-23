@@ -64,19 +64,21 @@ Bir `mac#`/`ext#` C baglamasinin annotasyonu denetlenmez; C govdesi hakkinda bir
 ## Kosarken bellek: MEM_IO
 
 `sys/mem_io.sats` `MEM_IO` = `ENV_IO(3)`: LOG, CLOCK ve FS ile ayni soyut gorunum, ayni sahip (`sys/effect_root.dats`); yeni
-`assume` yoktur. Kosarken `calloc` cagiran iki baglama (`gfx_cpu/mem.sats` `tile_px_try`, `image_px_try`) onu odunc alir ve
-sonucu TIPTE iki halli dondurur (`PxGot`: NULL ise dizi sifir ogelidir): denetlenmemis sonuc okunamaz
+`assume` yoktur. Kosarken `calloc` cagiran uc baglama (`gfx_cpu/mem.sats` `tile_px_try`, `image_px_try`; `sys/libc.dats` `uint_try`) onu odunc alir ve
+sonucu TIPTE iki halli dondurur (`MemGot`: NULL ise dizi sifir ogelidir): denetlenmemis sonuc okunamaz
 (`tests/negative/mem_unchecked.dats`), birakilmadan dusurulemez (dogrusal). Hata surecten degil, cagirandan gecer:
 
 | Isteyen (T006 `NOALLOC_ALLOWED`) | Ne icin | Gelmezse |
 |---|---|---|
 | `cpu_store.dats` `spare_fill` | gorunumun ortasindaki kare ve sekiz komsusunun henuz kurulmamis tile'lari (4 MB) | kamera son kabul edilen yerde kalir (`cv_settle_camera`), `canvas_memory/tile_reserve`; cizim surer |
-| `cpu_store.dats` `undo_chunk` | geri al parcasi (256 yama, 4 MB; en cok `UNDO_LIMIT` = 64) | halka eldeki parcalarda sarar: gecmis kisalir |
+| `libc.dats` `uint_try` (tek cagiran `dab_surface.dats` `undo_page`) | geri al parcasinin isaret sayfasi (16 KB; iki arka uc) | halka o anda basa sarar: yeni degisiklik en eskinin yerine yazilir |
+| `cpu_store.dats` `undo_chunk` | ayni parcanin pikselleri (256 yama, 4 MB; en cok `UNDO_LIMIT` = 64) | sayfa birakilir, ayni sonuc |
 | `cpu_store.dats` `surf_fit` | pencere boyutunda goruntu ve dock yedegi | eski boyutla cizilir, her kare yeniden denenir, `surface_memory/image_alloc` |
 
-Cizim ve arayuz yolu (`cv_render_at`, `ui_render`, `gfx_present`, geri al / yinele) MEM_IO ALMAZ: bellek isteyemez. T006 uc
+Cizim ve arayuz yolu (`cv_render_at`, `ui_render`, `gfx_present`, geri al / yinele) MEM_IO ALMAZ: bellek isteyemez. T006 dort
 islevin yalniz `calloc`'a dogrudan kenarina izin verir; `*_exn` ayiricilar (basarisizlikta sureci durdurur) kare adiminda yine
-yasaktir. GL arka ucunda tile'lar surucudedir, bu uc istek islemsizdir.
+yasaktir. GL arka ucunda pikseller surucudedir: yalniz isaret sayfasi istenir. Geri al halkasinin ilk parcasi iki arka ucta da acilista
+kurulur, yani saracak yer her zaman vardir (`Marks(k)`, `HistPool(k)`: k >= 1 tipte).
 
 ## canvas, ui ve cizim ara katmani (saf/kabuk siniflari)
 

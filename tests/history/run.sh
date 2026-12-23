@@ -5,7 +5,7 @@
 # + ATS sarmalayicilari (tests/history/hist_glue.dats) uygulama ile ayni bayraklarla ve ASan + UBSan + LeakSanitizer ile
 # derlenir ve tests/history/hist_main.c surucusune baglanir. GL, X11, canvas kabugu BAGLANMAZ (-lGL/-lX11 yoktur: defter
 # bir etki simgesi isteseydi baglama burada basarisiz olurdu). Surucu 200 bin islemlik deterministik rastgele diziyi,
-# hedefli senaryolari (halka sarma, yineleme kesme, havuz tahliyesi, tasma, seri tasmasi) ve dab blok araligini
+# hedefli senaryolari (halka sarma, yineleme kesme, havuz tahliyesi, tasma, tek parcalik halka, isaret sayfalari) ve dab blok araligini
 # bagimsiz referans modele karsi denetler; son satir (stderr) `history_tests: total=N fail=0` olmalidir.
 # HISTORY_TEST_SANITIZE (ya da RUNTIME_TEST_SANITIZE): ek derleme/baglama bayraklari.
 # Kullanim (nix-shell icinde; PATSHOME gerekir): bash tests/history/run.sh
@@ -31,7 +31,7 @@ CFLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O1 -g
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-history.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
-UNITS=(src/canvas/history_pure.dats src/canvas/dab_pure.dats src/canvas/tile_pure.dats src/sys/nzfloat.dats src/sys/fmath.dats src/sys/libc.dats src/sys/ret.dats src/sys/text_io.dats
+UNITS=(src/canvas/history_pure.dats src/canvas/mark_pure.dats src/canvas/dab_pure.dats src/canvas/tile_pure.dats src/sys/nzfloat.dats src/sys/fmath.dats src/sys/libc.dats src/sys/ret.dats src/sys/text_io.dats
        tests/history/hist_glue.dats)
 
 CS=()

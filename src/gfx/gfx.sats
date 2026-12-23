@@ -58,11 +58,11 @@ fun gfx_dab(
 ):<!exn,!ref,!wrt> void = "ext#gfx_dab"
 
 // --- Geri al gecmisi: 64x64 bloklar ---
-// Yeni piksel parcasi istenir (canvas/history_pure.sats hist_room). Donus: artik eldeki parca sayisi; k ise gelmedi.
-fun gfx_undo_grow{k:nat | k < UNDO_CHUNKS}(
+// Parca k'nin pikselleri istenir (canvas/history_pure.sats hist_room); ilk parca gfx_new'dadir. Donus: geldi mi.
+fun gfx_undo_grow{k:pos | k < UNDO_CHUNKS}(
     mio: !MEM_IO, gio: !GFX_IO | k: int(k),
     g: !Gfx
-):<!exn,!ref,!wrt> ChunkCount = "ext#gfx_undo_grow"
+):<!exn,!ref,!wrt> bool = "ext#gfx_undo_grow"
 // Tile blogunun once-goruntusu atlas yuvasina kopyalanir.
 fun gfx_patch_save(gio: !GFX_IO | p: PatchInfo, g: !Gfx):<!exn,!ref,!wrt> void = "ext#gfx_patch_save"
 // Tile blogu ile atlas yuvasi yer degistirir (kendi tersidir: geri al ve yinele ayni islem).

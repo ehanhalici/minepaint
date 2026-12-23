@@ -13,22 +13,15 @@ staload "canvas/dab_pure.sats"
 staload "sys/nzfloat.sats"
 staload "sys/units.sats"
 staload "canvas/tile_pure.sats"
+staload "canvas/mark_pure.sats"
 staload "canvas/history_pure.sats"
-
-#define HIST_SERIAL_MAX 2147483647
 
 // --- Halka indeksleri ---
 fn ent_slot(hd: HistIx, i: HistCount):<> HistIx = (hd + i) mod HIST_CAP
 
-// Halkadaki yama yuvasi: eldeki parcalarin (ck) yuvalarinda sarar. Parca yokken yama da yoktur: halka boyu 1, yuva 0.
-fn pat_slot{ck:nat | ck <= UNDO_CHUNKS}(ck: int(ck), p: PatchIx, k: natLte(32768)):<> [s:nat |
-    s == 0 || s < CHUNK_PATCHES * ck;
-    s < PATCH_CAP
-] int(s) =
-    (p + k) mod bounded_max(ck * CHUNK_PATCHES, 1)
-
-// Damga indeksi: tile * 256 + by * 16 + bx (< STAMP_CAP).
-fn stamp_idx(tile: TileIx, bx: BlockIx, by: BlockIx):<> natLt(STAMP_CAP) = tile * 256 + by * 16 + bx
+// Halkadaki yama yuvasi: eldeki parcalarin (ck) yuvalarinda sarar.
+fn pat_slot{ck:int | 1 <= ck; ck <= UNDO_CHUNKS}(ck: int(ck), p: PatchIx, k: natLte(32768)):<> natLt(CHUNK_PATCHES * ck) =
+    (p + k) mod (ck * CHUNK_PATCHES)
 
 // Atlas konumu: atlas = yuva / 4096, ax = (yuva mod 64) * 64, ay = ((yuva / 64) mod 64) * 64.
 fn slot_atlas(slot: PatchIx):<> @(AtlasIx, AtlasPx, AtlasPx) = let
@@ -42,7 +35,7 @@ end
 // --- Sayac gecisleri (saf) ---
 fn ring_empty():<> HistRing = @{head = 0, len = 0, cursor = 0}
 
-fn pool_empty(ck: ChunkCount):<> HistPool = @{ptail = 0, phead = 0, pused = 0, chunks = ck}
+fn pool_empty{ck:pos}(ck: int(ck)):<> HistPool(ck) = @{ptail = 0, phead = 0, pused = 0, chunks = ck}
 
 // Kayit halkasi, en eski kayit atildiktan sonra (ln >= 1).
 fn ring_dropped{hd,ln,cu:int | 0 <= hd; hd < HIST_CAP; 1 <= ln; ln <= HIST_CAP; 0 <= cu; cu <= ln}(
@@ -60,11 +53,11 @@ end
 
 // En eski kaydi atar: head ilerler, len ve cursor azalir, yamalari ptail'den serbest kalir. Kayit yoksa degismez.
 // Havuz sayaci kayitla tutarsizsa (tipte kanitlanamaz, olmamali) her sey temizlenir.
-fn drop_oldest(
+fn drop_oldest{ck:int | 1 <= ck; ck <= UNDO_CHUNKS}(
     es: !arrayptr(HEntry, HIST_CAP),
     rg: HistRing,
-    pl: HistPool
-):<> @(HistRing, HistPool) = let
+    pl: HistPool(ck)
+):<> @(HistRing, HistPool(ck)) = let
     val @{head = hd, len = ln, cursor = cu} = rg
     val @{ptail = pt, phead = ph, pused = pu, chunks = ck} = pl
 in
@@ -76,7 +69,7 @@ in
         if pc <= pu then let
             val pt2 = pat_slot(ck, pt, pc)
             val pu2 = pu - pc
-            val pl2: HistPool = @{ptail = pt2, phead = ph, pused = pu2, chunks = ck}
+            val pl2: HistPool(ck) = @{ptail = pt2, phead = ph, pused = pu2, chunks = ck}
         in
             @(ring_dropped(hd, ln, cu), pl2)
         end else
@@ -86,11 +79,11 @@ end
 
 // Yineleme dalini keser: len := cursor; kesilen kayitlarin yamalari phead'den geri birakilir. Kalan yamalar
 // ptail'den son tutulan kaydin sonuna kadardir (kesilen kayitlar >= 1 yama tasidigindan fark belirsiz degildir).
-fn cut_redo(
+fn cut_redo{ck:int | 1 <= ck; ck <= UNDO_CHUNKS}(
     es: !arrayptr(HEntry, HIST_CAP),
     rg: HistRing,
-    pl: HistPool
-):<> @(HistRing, HistPool) = let
+    pl: HistPool(ck)
+):<> @(HistRing, HistPool(ck)) = let
     val @{head = hd, len = ln, cursor = cu} = rg
     val @{ptail = pt, phead = ph, pused = pu, chunks = ck} = pl
 in
@@ -108,11 +101,11 @@ in
 end
 
 // Havuz doluysa en eski kaydi atar (bir kayit >= 1 yama tasir).
-fn make_room(
+fn make_room{ck:int | 1 <= ck; ck <= UNDO_CHUNKS}(
     es: !arrayptr(HEntry, HIST_CAP),
     rg: HistRing,
-    pl: HistPool
-):<> @(HistRing, HistPool) = let
+    pl: HistPool(ck)
+):<> @(HistRing, HistPool(ck)) = let
     val @{ptail = pt, phead = ph, pused = pu, chunks = ck} = pl
 in
     if pu < ck * CHUNK_PATCHES then
@@ -122,23 +115,23 @@ in
 end
 
 // Henuz yama alinmamis vurusta (cc = 0) yineleme dalini keser.
-fn cut_if_fresh(
+fn cut_if_fresh{ck:int | 1 <= ck; ck <= UNDO_CHUNKS}(
     es: !arrayptr(HEntry, HIST_CAP),
     rg: HistRing,
-    pl: HistPool,
+    pl: HistPool(ck),
     cc: PatchCount
-):<> @(HistRing, HistPool) =
+):<> @(HistRing, HistPool(ck)) =
     if cc <= 0 then
         cut_redo(es, rg, pl)
     else
         @(rg, pl)
 
 // Kayit halkasi doluysa en eski kaydi atar (commit oncesi).
-fn drop_if_full(
+fn drop_if_full{ck:int | 1 <= ck; ck <= UNDO_CHUNKS}(
     es: !arrayptr(HEntry, HIST_CAP),
     rg: HistRing,
-    pl: HistPool
-):<> @(HistRing, HistPool) = let
+    pl: HistPool(ck)
+):<> @(HistRing, HistPool(ck)) = let
     val @{head = hd, len = ln, cursor = cu} = rg
 in
     if ln >= HIST_CAP then
@@ -147,42 +140,32 @@ in
         @(rg, pl)
 end
 
-// --- Damga sifirlama (seri numarasi tasarken) ---
-fun wipe_stamps{i:nat | i <= STAMP_CAP} .<STAMP_CAP-i>. (
-    st: !arrayptr(int, STAMP_CAP),
-    i: int(i)
-):<!wrt> void =
-    if i < STAMP_CAP then let
-        val () = arrayptr_set_at(st, i, 0)
-    in
-        wipe_stamps(st, i + 1)
-    end else
-        ()
-
 implement hist_new() =
     HIST(@{
         entries = arrayptr_make_elt<HEntry>(i2sz(HIST_CAP), @{pstart = 0, pcount = 0}),
         patches = arrayptr_make_elt<HPatch>(i2sz(PATCH_CAP), @{tile = 0, bx = 0, by = 0}),
-        stamps = arrayptr_make_elt<int>(i2sz(STAMP_CAP), 0),
+        home = arrayptr_make_elt<PatchIx>(i2sz(TILE_ARR), 0),
+        marks = mark_new(),
         ring = ring_empty(),
-        pool = pool_empty(0),
-        stroke = @{serial = 1, first = 0, count = 0, overflow = false}
+        pool = pool_empty(1),
+        stroke = @{first = 0, count = 0, overflow = false}
     })
 
 implement hist_free(h) = let
     val+ ~HIST(r) = h
     val () = arrayptr_free(r.entries)
     val () = arrayptr_free(r.patches)
+    val () = mark_free(r.marks)
 in
-    arrayptr_free(r.stamps)
+    arrayptr_free(r.home)
 end
 
 // --- hist_begin ---
 // Commit edilmemis vurusun yamalarini geri verir: pused -= count, phead kalan bolgenin sonu (= vurusun ilk yamasi;
 // tutarsizsa her sey temizlenir).
-fn rollback_stroke(rg: HistRing, pl: HistPool, sk: HistStroke):<> @(HistRing, HistPool) = let
+fn rollback_stroke{ck:int | 1 <= ck; ck <= UNDO_CHUNKS}(rg: HistRing, pl: HistPool(ck), sk: HistStroke):<> @(HistRing, HistPool(ck)) = let
     val @{ptail = pt, phead = ph, pused = pu, chunks = ck} = pl
-    val @{serial = sr, first = cf, count = cc, overflow = ov} = sk
+    val @{first = cf, count = cc, overflow = ov} = sk
 in
     if cc <= 0 then
         @(rg, pl)
@@ -194,24 +177,12 @@ in
         @(ring_empty(), pool_empty(ck))
 end
 
-// Yeni seri: INT_MAX'ta damgalar sifirlanir ve seri 1'e doner (damga 0 = hic; seri >= 1).
-fn next_serial(st: !arrayptr(int, STAMP_CAP), sr: [s:nat] int(s)):<!wrt> [s:nat] int(s) =
-    if sr < HIST_SERIAL_MAX then
-        sr + 1
-    else let
-        val () = wipe_stamps(st, 0)
-    in
-        1
-    end
-
 implement hist_begin(h) = let
     val+ @HIST(r) = h
     val @(rg, pl) = rollback_stroke(r.ring, r.pool, r.stroke)
-    val @{serial = sr, first = cf, count = cc, overflow = ov} = r.stroke
-    val sr2 = next_serial(r.stamps, sr)
     val () = r.ring := rg
     val () = r.pool := pl
-    val () = r.stroke := @{serial = sr2, first = cf, count = 0, overflow = false}
+    val () = r.stroke := @{first = 0, count = 0, overflow = false}
     prval () = fold@(h)
 in
     ()
@@ -220,35 +191,88 @@ end
 // --- hist_claim ---
 fn claim_none(k: ClaimKind):<> ClaimResult = @{kind = k, slot = 0, atlas = 0, ax = 0, ay = 0}
 
-fn claim_overflow(r: &HistRec, sk: HistStroke):<!wrt> ClaimResult = let
-    val @{serial = sr, first = cf, count = cc, overflow = ov} = sk
-    val () = r.stroke := @{serial = sr, first = cf, count = cc, overflow = true}
+fn claim_overflow{ck:int}(r: &HistRec(ck), sk: HistStroke):<!wrt> ClaimResult = let
+    val @{first = cf, count = cc, overflow = ov} = sk
+    val () = r.stroke := @{first = cf, count = cc, overflow = true}
 in
     claim_none(ClaimOverflow())
 end
 
-// Havuzda yer varken yamayi yazar: yama halkasi + damga + sayaclar. Yer acilamadiysa (vurus eldeki yuvalara sigmadi)
+implement stroke_holds(cap, first, count, s) =
+    if s >= first then
+        s - first < count
+    else
+        s + cap - first < count
+
+// Tile'in acik vurustaki ilk yamasi (history_pure.sats HIST degismezi): found = false ise vurus tile'dan bir sey almadi.
+fn tile_home{ck:int | 1 <= ck; ck <= UNDO_CHUNKS}(
+    r: &HistRec(ck),
+    tile: TileIx
+):<> @(bool, natLt(CHUNK_PATCHES * ck)) = let
+    val s = arrayptr_get_at(r.home, tile)
+    val cap = r.pool.chunks * CHUNK_PATCHES
+    val @{first = cf, count = cc, overflow = ov} = r.stroke
+    val @{tile = t, bx = bx, by = by} = arrayptr_get_at(r.patches, s)
+in
+    if (t = tile) * (s < cap) * (cf < cap) then
+        @(stroke_holds(cap, cf, cc, s), s)
+    else
+        @(false, 0)
+end
+
+// Blok bu vurusta alindi mi.
+fn is_claimed{ck:int | 1 <= ck; ck <= UNDO_CHUNKS}(
+    r: &HistRec(ck),
+    tile: TileIx,
+    bx: BlockIx,
+    by: BlockIx
+):<> bool = let
+    val @(found, s) = tile_home(r, tile)
+in
+    if found then mark_has(r.marks, s, bx, by) else false
+end
+
+// Isaret, tile'in vurustaki ilk yamasinin yuvasina konur; ilk yama buysa (yuva ph) isaretler once silinir.
+fn mark_claim{ck:int | 1 <= ck; ck <= UNDO_CHUNKS}{ph:nat | ph < CHUNK_PATCHES * ck}(
+    r: &HistRec(ck),
+    ph: int(ph),
+    tile: TileIx,
+    bx: BlockIx,
+    by: BlockIx
+):<!wrt> void = let
+    val @(found, s) = tile_home(r, tile)
+in
+    if found then
+        mark_add(r.marks, s, bx, by)
+    else let
+        val () = arrayptr_set_at(r.home, tile, ph)
+        val () = mark_clear(r.marks, ph)
+    in
+        mark_add(r.marks, ph, bx, by)
+    end
+end
+
+// Havuzda yer varken yamayi yazar: isaret + yama halkasi + sayaclar. Yer acilamadiysa (vurus eldeki yuvalara sigmadi)
 // tasma.
-fn claim_place(
-    r: &HistRec,
-    pl: HistPool,
+fn claim_place{ck:int | 1 <= ck; ck <= UNDO_CHUNKS}(
+    r: &HistRec(ck),
+    pl: HistPool(ck),
     sk: HistStroke,
-    idx: natLt(STAMP_CAP),
     tile: TileIx,
     bx: BlockIx,
     by: BlockIx
 ):<!wrt> ClaimResult = let
     val @{ptail = pt, phead = ph, pused = pu, chunks = ck} = pl
-    val @{serial = sr, first = cf, count = cc, overflow = ov} = sk
+    val @{first = cf, count = cc, overflow = ov} = sk
 in
     if (pu < ck * CHUNK_PATCHES) * (cc < PATCH_CAP) then let
+        val () = mark_claim(r, ph, tile, bx, by)
         val () = arrayptr_set_at(r.patches, ph, @{tile = tile, bx = bx, by = by})
-        val () = arrayptr_set_at(r.stamps, idx, sr)
-        val first2 = (if cc <= 0 then ph else cf): PatchIx
         val ph2 = pat_slot(ck, ph, 1)
-        val np: HistPool = @{ptail = pt, phead = ph2, pused = pu + 1, chunks = ck}
-        val ns: HistStroke = @{serial = sr, first = first2, count = cc + 1, overflow = false}
+        val np: HistPool(ck) = @{ptail = pt, phead = ph2, pused = pu + 1, chunks = ck}
         val () = r.pool := np
+        val first2 = (if cc <= 0 then ph else cf): PatchIx
+        val ns: HistStroke = @{first = first2, count = cc + 1, overflow = false}
         val () = r.stroke := ns
         val @(a, ax, ay) = slot_atlas(ph)
     in
@@ -258,8 +282,8 @@ in
 end
 
 // Ilk gercek claim'de yineleme dali kesilir (cc = 0: henuz yama alinmamis), sonra gerekirse yer acilir.
-fn claim_prepare(r: &HistRec):<!wrt> void = let
-    val @{serial = sr, first = cf, count = cc, overflow = ov} = r.stroke
+fn claim_prepare{ck:int | 1 <= ck; ck <= UNDO_CHUNKS}(r: &HistRec(ck)):<!wrt> void = let
+    val @{first = cf, count = cc, overflow = ov} = r.stroke
     val @(rg1, pl1) = cut_if_fresh(r.entries, r.ring, r.pool, cc)
     val @(rg2, pl2) = make_room(r.entries, rg1, pl1)
     val () = r.ring := rg2
@@ -267,21 +291,20 @@ in
     r.pool := pl2
 end
 
-fn claim_fresh(
-    r: &HistRec,
-    idx: natLt(STAMP_CAP),
+fn claim_fresh{ck:int | 1 <= ck; ck <= UNDO_CHUNKS}(
+    r: &HistRec(ck),
     tile: TileIx,
     bx: BlockIx,
     by: BlockIx
 ):<!wrt> ClaimResult = let
     val () = claim_prepare(r)
 in
-    claim_place(r, r.pool, r.stroke, idx, tile, bx, by)
+    claim_place(r, r.pool, r.stroke, tile, bx, by)
 end
 
 // --- Parca istegi ---
-// Kullanilan bolge [pt, pt + pu) halkanin sonuna dayali mi (sarmamis ve son yuva dolu; parca yokken de dogru).
-fn pool_at_end(pl: HistPool):<> bool = let
+// Kullanilan bolge [pt, pt + pu) halkanin sonuna dayali mi (sarmamis ve son yuva dolu).
+fn pool_at_end{ck:int | 1 <= ck; ck <= UNDO_CHUNKS}(pl: HistPool(ck)):<> bool = let
     val @{ptail = pt, phead = ph, pused = pu, chunks = ck} = pl
 in
     pt + pu = ck * CHUNK_PATCHES
@@ -290,16 +313,9 @@ end
 // Alma yineleme dalini kesecekse kesilen kayitlarin yuvalari yeter (bir kayit >= 1 yama): parca istenmez.
 fn redo_frees(rg: HistRing, sk: HistStroke):<> bool = let
     val @{head = hd, len = ln, cursor = cu} = rg
-    val @{serial = sr, first = cf, count = cc, overflow = ov} = sk
+    val @{first = cf, count = cc, overflow = ov} = sk
 in
     (cc <= 0) * (cu < ln)
-end
-
-// Blok bu vurusta ilk kez mi aliniyor (hist_claim'in claim_fresh kolu).
-fn claim_is_fresh(st: !arrayptr(int, STAMP_CAP), sk: HistStroke, idx: natLt(STAMP_CAP)):<> bool = let
-    val @{serial = sr, first = cf, count = cc, overflow = ov} = sk
-in
-    (arrayptr_get_at(st, idx) != sr) * not(ov)
 end
 
 implement hist_room(h, tile, bx, by) = let
@@ -307,8 +323,8 @@ implement hist_room(h, tile, bx, by) = let
     val ck = r.pool.chunks
     val res = (
         if ck < UNDO_CHUNKS then
-            (if pool_at_end(r.pool) * not(redo_frees(r.ring, r.stroke))
-                * claim_is_fresh(r.stamps, r.stroke, stamp_idx(tile, bx, by)) then
+            (if pool_at_end(r.pool) * not(redo_frees(r.ring, r.stroke)) * not(r.stroke.overflow)
+                * not(is_claimed(r, tile, bx, by)) then
                 @{want = true, have = ck}
             else
                 @{want = false, have = ck})
@@ -321,34 +337,42 @@ in
 end
 
 // Bolge sona dayaliyken eski son, yeni halkada siradaki bos yuvadir.
-fn pool_grown(pl: HistPool, k: ChunkCount):<> HistPool = let
+fn add_chunk{ck:int | 1 <= ck; ck < UNDO_CHUNKS}{pt,ph,pu:nat | pt < CHUNK_PATCHES * ck; pt + pu == CHUNK_PATCHES * ck}(
+    r: &HistRec(ck) >> HistRec(ck + 1),
+    pl: HistPoolI(pt, ph, pu, ck),
+    p: MarkPage
+):<!wrt> void = let
     val @{ptail = pt, phead = ph, pused = pu, chunks = ck} = pl
+    val () = mark_push(r.marks, p)
 in
-    if (k > ck) * (pt + pu = ck * CHUNK_PATCHES) then
-        @{ptail = pt, phead = pt + pu, pused = pu, chunks = k}
-    else
-        pl
+    r.pool := @{ptail = pt, phead = pt + pu, pused = pu, chunks = ck + 1}
 end
 
-implement hist_room_set(h, k) = let
+implement hist_grow(h, p) = let
     val+ @HIST(r) = h
-    val () = r.pool := pool_grown(r.pool, k)
-    prval () = fold@(h)
+    val pl = r.pool
 in
-    ()
+    if (pl.chunks < UNDO_CHUNKS) * (pl.ptail + pl.pused = pl.chunks * CHUNK_PATCHES) then let
+        val () = add_chunk(r, pl, p)
+        prval () = fold@(h)
+    in
+        ()
+    end else let
+        prval () = fold@(h)
+    in
+        arrayptr_free(p)
+    end
 end
 
 implement hist_claim(h, tile, bx, by) = let
     val+ @HIST(r) = h
-    val idx = stamp_idx(tile, bx, by)
-    val @{serial = sr, first = cf, count = cc, overflow = ov} = r.stroke
     val res = (
-        if arrayptr_get_at(r.stamps, idx) = sr then
+        if is_claimed(r, tile, bx, by) then
             claim_none(ClaimSkip())
-        else if ov then
+        else if r.stroke.overflow then
             claim_none(ClaimOverflow())
         else
-            claim_fresh(r, idx, tile, bx, by)
+            claim_fresh(r, tile, bx, by)
     ): ClaimResult
     prval () = fold@(h)
 in
@@ -356,19 +380,19 @@ in
 end
 
 // --- hist_commit ---
-fn commit_clear(r: &HistRec):<!wrt> CommitResult = let
-    val @{serial = sr, first = cf, count = cc, overflow = ov} = r.stroke
+fn commit_clear{ck:int | 1 <= ck; ck <= UNDO_CHUNKS}(r: &HistRec(ck)):<!wrt> CommitResult = let
+    val @{first = cf, count = cc, overflow = ov} = r.stroke
     val @{ptail = pt, phead = ph, pused = pu, chunks = ck} = r.pool
     val () = r.ring := ring_empty()
     val () = r.pool := pool_empty(ck)
-    val () = r.stroke := @{serial = sr, first = 0, count = 0, overflow = false}
+    val () = r.stroke := @{first = 0, count = 0, overflow = false}
 in
     CommitOverflow()
 end
 
 // Kaydi iter: halka doluysa en eskisi atilir; kayit (first, count) yeni sona yazilir, imlec sona gelir.
-fn commit_push(r: &HistRec):<!wrt> CommitResult = let
-    val @{serial = sr, first = cf, count = cc, overflow = ov} = r.stroke
+fn commit_push{ck:int | 1 <= ck; ck <= UNDO_CHUNKS}(r: &HistRec(ck)):<!wrt> CommitResult = let
+    val @{first = cf, count = cc, overflow = ov} = r.stroke
     val @(rg1, pl1) = drop_if_full(r.entries, r.ring, r.pool)
     val @{head = hd, len = ln, cursor = cu} = rg1
 in
@@ -376,7 +400,7 @@ in
         val () = arrayptr_set_at(r.entries, ent_slot(hd, ln), @{pstart = cf, pcount = cc})
         val () = r.ring := @{head = hd, len = ln + 1, cursor = ln + 1}
         val () = r.pool := pl1
-        val () = r.stroke := @{serial = sr, first = cf, count = 0, overflow = false}
+        val () = r.stroke := @{first = cf, count = 0, overflow = false}
     in
         CommitEntry()
     end else
@@ -385,7 +409,7 @@ end
 
 implement hist_commit(h) = let
     val+ @HIST(r) = h
-    val @{serial = sr, first = cf, count = cc, overflow = ov} = r.stroke
+    val @{first = cf, count = cc, overflow = ov} = r.stroke
     val res = (
         if ov then
             commit_clear(r)
@@ -404,7 +428,7 @@ fn no_range():<> EntryRange = @{found = false, pstart = 0, pcount = 0}
 
 // Vurus acikken (yama alinmisken) imlec oynamaz.
 fn stroke_open(sk: HistStroke):<> bool = let
-    val @{serial = sr, first = cf, count = cc, overflow = ov} = sk
+    val @{first = cf, count = cc, overflow = ov} = sk
 in
     cc > 0
 end
@@ -501,23 +525,6 @@ implement hist_chunks(h) = let
     prval () = fold@(h)
 in
     ck
-end
-
-implement hist_serial(h) = let
-    val+ @HIST(r) = h
-    val @{serial = sr, first = cf, count = cc, overflow = ov} = r.stroke
-    prval () = fold@(h)
-in
-    sr
-end
-
-implement hist_serial_jump(h, n) = let
-    val+ @HIST(r) = h
-    val @{serial = sr, first = cf, count = cc, overflow = ov} = r.stroke
-    val () = if n > sr then r.stroke := @{serial = n, first = cf, count = cc, overflow = ov}
-    prval () = fold@(h)
-in
-    ()
 end
 
 // --- Dab geometrisi ---

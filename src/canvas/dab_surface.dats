@@ -8,6 +8,7 @@
 #include "sys/bounded_int.hats"
 staload "gfx/gfx.sats"
 staload "sys/mem_io.sats"
+staload "canvas/mark_pure.sats"
 staload "canvas/surface_target.sats"
 staload "canvas/canvas_id.sats"
 staload "canvas/layer_box.sats"
@@ -17,9 +18,23 @@ staload "draw_engine/brush_view.sats"
 staload "canvas/history_pure.sats"
 staload "canvas/dab_surface.sats"
 
+// Geri al halkasi bir parca buyur: once isaret sayfasi, sonra pikselleri. Biri gelmezse hicbir sey degismez.
+fn undo_page{k:pos | k < UNDO_CHUNKS}(
+    mio: !MEM_IO, gio: !GFX_IO | k: int(k),
+    hs: !Hist,
+    gfx: !Gfx
+):<!exn,!ref,!wrt> void = let
+    val p = uint_try(mio | i2sz(MARK_N))
+in
+    if page_here(p) then
+        (if gfx_undo_grow(mio, gio | k, gfx) then hist_grow(hs, p) else arrayptr_free(p))
+    else
+        arrayptr_free(p)
+end
+
 // Blok bu vurusta ilk kez degisecekse (ClaimSlot) once-goruntusu kaydedilir; atlanmis / taskin blokta cizim yok. Geri al
-// halkasi eldeki piksel parcalarinin sonuna dayandiysa once yenisi istenir; gelmezse halka eldekilerde sarar: gecmis
-// kisalir, cizim surer.
+// halkasi eldeki parcalarin sonuna dayandiysa once yenisi istenir; gelmezse halka o anda basa sarar: en eski degisikligin
+// yerine yazilir, cizim surer.
 fn claim_block(
     mio: !MEM_IO, gio: !GFX_IO | tile: TileIx,
     bx: BlockIx,
@@ -28,7 +43,7 @@ fn claim_block(
     gfx: !Gfx
 ):<!exn,!ref,!wrt> void = let
     val q = hist_room(hs, tile, bx, by)
-    val () = if q.want then hist_room_set(hs, gfx_undo_grow(mio, gio | q.have, gfx)) else ()
+    val () = if q.want then undo_page(mio, gio | q.have, hs, gfx) else ()
     val c = hist_claim(hs, tile, bx, by)
 in
     case+ c.kind of

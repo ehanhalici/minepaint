@@ -6,6 +6,7 @@ staload "sys/fs_io.sats"
 staload "sys/buf.sats"
 staload "sys/clock_io.sats"
 staload "sys/log_io.sats"
+staload "sys/mem_io.sats"
 staload "sys/nzfloat.sats"
 staload "sys/ret.sats"
 #include "sys/airlock.hats"
@@ -73,7 +74,12 @@ in
         SleepInterrupted()
 end
 
-// --- Bellek: ham tahsis cagrisi YOK (kural R10). Tek tahsis yolu prelude'dur (asagida text_new: array_ptr_alloc ->
+// Kosarken istenen bellek (sys/mem_io.sats): calloc(3)'un kendisi; NULL sonucu tiptedir, surec durmaz.
+extern fun c_calloc_uint{n:pos}(n: size_t(n), sz: sizeof_t(uint)):<!exn,!ref,!wrt> MemGot(uint, n) = "mac#calloc"
+
+implement uint_try(mio | n) = c_calloc_uint(n, sizeof<uint>)
+
+// --- Bellek: baslangicta ham tahsis cagrisi YOK (kural R10). Tek tahsis yolu prelude'dur (asagida text_new: array_ptr_alloc ->
 // ATS_MALLOC). Ayirici ATS calisma zamaninin libc ayiricisidir (cmake/c_sysflags.txt -DATS_MEMALLOC_LIBC ->
 // $PATSHOME/ccomp/runtime/pats_ccomp_memalloc_libc.h); elle yazilmis ayirici YOKTUR.
 // GUVENILEN ARAC ZINCIRI SOZLESMESI: atsruntime_*_libc_exn islevleri NULL dondurmez; malloc/calloc/realloc NULL

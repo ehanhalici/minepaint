@@ -5,14 +5,14 @@
 // (takas kendi tersidir: ayni yama hem geri almaya hem yinelemeye yarar); bu dosya yalniz kimin hangi yuvada
 // oldugunu, hangi kayitlarin geri alinabilir / yinelenebilir oldugunu tutar ve veriyi dondurur.
 //
-// Bellek: hist_new defteri BIR KEZ ayirir (kayit halkasi, yama halkasi, damga dizisi); sonra ne realloc ne free vardir
-// (hist_free kapanista). Kayitlar isaretci degil indeks tasir; diziler ardisiktir. Halka dolunca en eski kayit atilir.
+// Bellek: hist_new sabit dizileri ve ILK parcayi ayirir. Kayitlar isaretci degil indeks tasir; diziler ardisiktir.
 //
-// Kapasite: yamalarin PIKSELLERI arka uctadir ve parca parca (CHUNK_PATCHES yama) gelir. Defter elindeki parca sayisini
-// (chunks) tutar; halka [0, chunks * CHUNK_PATCHES) yuvalarinda doner. Kullanilan bolge halkanin sonuna dayaninca
-// (hist_room want) kabuk yeni parca ister (gfx/gfx.sats gfx_undo_grow) ve sonucu hist_room_set ile yazar. Parca
-// gelmezse halka eldeki yuvalarda sarar: gecmis kisalir, baska hicbir sey degismez. Buyume yalniz bolge sarmamisken
-// olur, yani tutulan hicbir kaydin yuvasi degismez.
+// Kapasite parca parca buyur. Bir parca CHUNK_PATCHES yamadir: pikselleri arka uctadir (gfx/gfx.sats gfx_undo_grow), isaret
+// sayfasi buradadir (canvas/mark_pure.sats). Parca sayisi ck TIPTEDIR: 1 <= ck <= UNDO_CHUNKS, sayfa sayisi da ayni ck'dir;
+// halka [0, ck * CHUNK_PATCHES) yuvalarinda doner. Kullanilan bolge halkanin sonuna dayaninca (hist_room want) kabuk yeni
+// parca ister ve hist_grow ile verir. Parca gelmezse halka o anda basa sarar: yeni yama en eski kaydin yerine yazilir.
+// Ilk parca acilista kuruldugundan saracak yer her zaman vardir. Buyume yalniz bolge sarmamisken olur, yani tutulan
+// hicbir kaydin yuvasi degismez.
 //
 // Yama yuvasi = yama halkasi indeksi; GPU atlasi: atlas = yuva / 4096, ax = (yuva mod 64) * 64, ay = ((yuva / 64) mod 64) * 64
 // (4 atlas x 64x64 yama x 64 piksel = 4096x4096 piksel). Blok koordinatlari tile'in FBO piksel uzayindadir
@@ -26,24 +26,19 @@
 // alinamaz). Gerceklemesi canvas/history_pure.dats.
 staload "canvas/layer_box.sats"
 staload "canvas/dab_pure.sats"
+staload "canvas/mark_pure.sats"
 staload "sys/units.sats"
 
 #define HIST_CAP 1000
 #define PATCH_CAP 16384
-// Piksel parcasi: 256 yama (bir tile kadar piksel); PATCH_CAP = UNDO_CHUNKS * CHUNK_PATCHES.
-#define CHUNK_PATCHES 256
-#define UNDO_CHUNKS 64
 #define BLOCK 64
-#define BLOCKS_PER_SIDE 16
 #define ATLAS_PATCHES 4096
-#define STAMP_CAP (TILE_ARR * 256)
 
 typedef HistIx = natLt(HIST_CAP)
 typedef HistCount = natLte(HIST_CAP)
 typedef PatchIx = natLt(PATCH_CAP)
 typedef PatchCount = natLte(PATCH_CAP)
-typedef ChunkCount = natLte(UNDO_CHUNKS)
-typedef BlockIx = natLt(BLOCKS_PER_SIDE)
+typedef ChunkCount = [k:int | 1 <= k; k <= UNDO_CHUNKS] int(k)
 typedef AtlasIx = natLt(4)
 typedef AtlasPx = natLt(4096)
 typedef TilePx = natLt(1024)
@@ -84,65 +79,62 @@ typedef HistRing = [hd,ln,cu:int |
 }
 
 // Yama halkasi sayaclari: ptail = en eski kullanilan yama, phead = sonraki bos yuva, pused = kullanilan yama
-// (kayitlarin yamalari + acik vurusun yamalari), chunks = eldeki piksel parcasi. Yuvalar eldeki parcalarin icindedir:
-// kapasite sifirsa ikisi de 0'dir.
+// (kayitlarin yamalari + acik vurusun yamalari), chunks = eldeki parca. Yuvalar eldeki parcalarin icindedir.
 typedef HistPoolI(pt:int,ph:int,pu:int,ck:int) = @{
     ptail = int(pt),
     phead = int(ph),
     pused = int(pu),
     chunks = int(ck)
 }
-typedef HistPool = [pt,ph,pu,ck:int |
-    0 <= ck;
-    ck <= UNDO_CHUNKS;
-    0 <= pt;
-    pt == 0 || pt < CHUNK_PATCHES * ck;
-    0 <= ph;
-    ph == 0 || ph < CHUNK_PATCHES * ck;
-    0 <= pu;
+typedef HistPool(ck:int) = [pt,ph,pu:nat |
+    pt < CHUNK_PATCHES * ck;
+    ph < CHUNK_PATCHES * ck;
     pu <= CHUNK_PATCHES * ck
 ] HistPoolI(pt, ph, pu, ck)
 
-// Acik vurus: serial = vurus seri numarasi (damga karsilastirmasi), first/count = vurusun ilk yamasi ve sayisi,
-// overflow = havuz tasti.
-typedef HistStroke = [sr,cf,cc:int | 0 <= sr; 0 <= cf; cf < PATCH_CAP; 0 <= cc; cc <= PATCH_CAP] @{
-    serial = int(sr),
+// Acik vurus: first/count = vurusun ilk yamasi ve sayisi, overflow = havuz tasti.
+typedef HistStroke = [cf,cc:int | 0 <= cf; cf < PATCH_CAP; 0 <= cc; cc <= PATCH_CAP] @{
     first = int(cf),
     count = int(cc),
     overflow = bool
 }
 
-vtypedef HistRec = @{
+vtypedef HistRec(ck:int) = @{
     entries = arrayptr(HEntry, HIST_CAP),
     patches = arrayptr(HPatch, PATCH_CAP),
-    stamps = arrayptr(int, STAMP_CAP),
+    home = arrayptr(PatchIx, TILE_ARR),
+    marks = Marks(ck),
     ring = HistRing,
-    pool = HistPool,
+    pool = HistPool(ck),
     stroke = HistStroke
 }
 
 // DEGISMEZ: kayit i (mantiksal, 0 <= i < len) halka yuvasi (head + i) mod HIST_CAP'tadir; kayitlarin yamalari
-// ptail'den baslayarak kayit sirasiyla ardisiktir, ardindan acik vurusun yamalari gelir (phead = sonuncunun ardi);
-// stamps[tile*256 + by*16 + bx] = o blogu en son alan vurusun seri numarasi (0 = hic).
+// ptail'den baslayarak kayit sirasiyla ardisiktir, ardindan acik vurusun yamalari gelir (phead = sonuncunun ardi).
+// Acik vurusun bir tile'dan aldigi ILK yamanin yuvasi home[tile]'dir ve o yuvanin isaretleri (mark_pure) tile'in bu vurusta
+// alinan bloklaridir. home[tile] ancak yuva acik vurusun araligindaysa (stroke_holds) ve yama o tile'inkiyse gecerlidir:
+// vurus tile'dan bir sey almadiysa araliktaki hicbir yama onun degildir, yani eski bir deger gecerli gorunmez. Bir yuva bir
+// vurusta en cok bir kez alinir (halka vurusun kendi yamasini ezmez, tasar), yani isaretleri baska tile ile paylasilmaz.
 datavtype Hist =
-    | HIST of (HistRec)
+    | {ck:int | 1 <= ck; ck <= UNDO_CHUNKS} HIST of (HistRec(ck))
 
 fun hist_new():<!wrt> Hist = "ext#hist_new"
 fun hist_free(h: Hist):<!wrt> void = "ext#hist_free"
 
-// Yeni vurus: seri numarasi artar (tasmada damgalar sifirlanir), sayac ve tasma bayragi sifirlanir. Onceki vurus
-// commit edilmemis yama almissa o yamalar geri verilir (halka ardisikligi korunur). Yineleme dalini KESMEZ.
+// Yeni vurus: sayac ve tasma bayragi sifirlanir. Onceki vurus commit edilmemis yama almissa o yamalar geri verilir (halka
+// ardisikligi korunur). Yineleme dalini KESMEZ.
 fun hist_begin(h: !Hist):<!wrt> void
 
-// Bu blogun alinmasi yeni bir piksel parcasi istiyor mu: kullanilan bolge halkanin sonuna dayandi ve parca tavanina
-// ulasilmadi (tipte: want ise have < UNDO_CHUNKS). hist_claim'den ONCE sorulur; hayirsa hicbir sey degismez.
-typedef RoomAsk = [b:bool][k:nat | k <= UNDO_CHUNKS; ~b || k < UNDO_CHUNKS] @{
+// Bu blogun alinmasi yeni bir parca istiyor mu: kullanilan bolge halkanin sonuna dayandi ve parca tavanina ulasilmadi
+// (tipte: want ise have < UNDO_CHUNKS). hist_claim'den ONCE sorulur; hayirsa hicbir sey degismez.
+typedef RoomAsk = [b:bool][k:int | 1 <= k; k <= UNDO_CHUNKS; ~b || k < UNDO_CHUNKS] @{
     want = bool(b),
     have = int(k)
 }
 fun hist_room(h: !Hist, tile: TileIx, bx: BlockIx, by: BlockIx):<> RoomAsk
-// Eldeki parca sayisi k olur (yalniz buyur ve yalniz bolge halkanin sonuna dayaliyken; aksi halde degismez).
-fun hist_room_set(h: !Hist, k: ChunkCount):<!wrt> void
+// Yeni parcanin sayfasi (pikselleri arka uctadir): bir parca eklenir. Yalniz bolge halkanin sonuna dayaliyken ve tavan
+// altinda; aksi halde sayfa birakilir ve hicbir sey degismez.
+fun hist_grow(h: !Hist, p: MarkPage):<!wrt> void
 
 datatype ClaimKind =
     | ClaimSkip
@@ -202,10 +194,14 @@ fun hist_len(h: !Hist):<> HistCount
 fun hist_cursor(h: !Hist):<> HistCount
 fun hist_pused(h: !Hist):<> PatchCount
 fun hist_chunks(h: !Hist):<> ChunkCount
-fun hist_serial(h: !Hist):<> [s:nat] int(s)
 
-// Seri numarasini ileri atlatir (yalniz sayac tasmasini sinamak icin; n mevcut seriden buyuk degilse etkisizdir).
-fun hist_serial_jump(h: !Hist, n: [s:nat] int(s)):<!wrt> void
+// Yuva s acik vurusun yamalarindan biri mi: vurus cap yuvalik halkada first'ten baslayan count ardisik yuvadir.
+fun stroke_holds{c:pos | c <= PATCH_CAP}{f,s:nat | f < c; s < c}(
+    cap: int(c),
+    first: int(f),
+    count: PatchCount,
+    s: int(s)
+):<> bool = "ext#stroke_holds"
 
 // --- Dab geometrisi: bir dab'in bir tile'da yazabilecegi bloklar ---
 // Kapali blok araligi [bx0, bx1] x [by0, by1] (FBO piksel uzayi); any = false ise dab tile'a degmez (araliklar 0).

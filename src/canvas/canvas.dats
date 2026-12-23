@@ -90,7 +90,7 @@ fn fresh_record{nb:int}(brush: BrushIx(nb)):<> canvas_state_record(nb) =
 // vurus penceresi her canvas kaydinda duz bir kayittir. g_dab_limit / g_input_range raporlanmamis retlerdir
 // (cv_take_rejects / cv_take_input_reject); g_hist_overflow ve g_mem_short da raporlanmamis retlerdir
 // (cv_take_history_overflow, cv_take_memory_short).
-// g_hist geri al / yinele defteridir (hist_new acilista her seyi bir kez ayirir; bloklarin pikselleri cizim ara
+// g_hist geri al / yinele defteridir (parca parca buyur; bloklarin pikselleri cizim ara
 // katmanindadir). g_count = n olusturulan canvas sayisidir ve kutunun statik indeksidir
 // (0 <= n <= CANVAS_CAP): canvas'lar yok edilmez, yuvalar sirayla verilir, yani tutamac c yasiyor <=> c < n ve bu
 // olgu tutamacin tipindedir (CanvasIn(n)). CanvasBox(n, nb) CanvasArena(n, nb)'nin (canvas.sats) temsilidir;

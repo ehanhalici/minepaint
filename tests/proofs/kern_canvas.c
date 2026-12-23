@@ -1,5 +1,5 @@
 /* tests/proofs/kern_canvas.c: src/canvas/{dab_pure,view_pure,stroke_pure,tile_pure}.dats saf cekirdekleri (uretilen C).
-   Ayni TU'ya tek uretilen birim girer: MP_UNIT_DAB / MP_UNIT_VIEW / MP_UNIT_STROKE / MP_UNIT_TILE (manifest -D). */
+   Ayni TU'ya tek uretilen birim girer: MP_UNIT_DAB / MP_UNIT_VIEW / MP_UNIT_MARK / MP_UNIT_HIST / MP_UNIT_STROKE / MP_UNIT_TILE (manifest -D). */
 #include "proof.h"
 
 #if defined(MP_UNIT_DAB)
@@ -187,6 +187,32 @@ void p_view_focus(void) {
   MP_CHECK(f.atslab__known == (!f_isnan(c.atslab__cam_x) && !f_isnan(c.atslab__cam_y)), "odak yok <-> kamera NaN");
   MP_CHECK(-1048576 <= f.atslab__fx && f.atslab__fx <= 1048576 && -1048576 <= f.atslab__fy && f.atslab__fy <= 1048576, "TileCoord");
   MP_CHECK(!f.atslab__known || f.atslab__l == l, "katman");
+  MP_END();
+}
+#elif defined(MP_UNIT_MARK)
+#include "canvas_mark_pure_dats.c"
+
+/* Isaret satiri: ekleme yalniz kendi bitini degistirir, silinmis satirda hicbir blok alinmis gorunmez. */
+void p_mark_row(void) {
+  unsigned w = nondet_uint();
+  int b = nondet_int(), c = nondet_int();
+  MP_ASSUME_TYPE(0 <= b && b < 16 && 0 <= c && c < 16);
+  MP_CHECK(mark_row_has(mark_row_add(w, b), c) == (b == c || mark_row_has(w, c)), "ekle: yalniz kendi biti");
+  MP_CHECK(!mark_row_has(0u, c), "silinmis satir bos");
+  MP_END();
+}
+#elif defined(MP_UNIT_HIST)
+#include "canvas_history_pure_dats.c"
+
+/* Vurus araligi: her halka boyu (1..64 parca), baslangic ve sayi icin stroke_holds(s) <-> s, first'ten sonraki count
+   yuvadan biridir (her k icin (first + k) mod cap tutulur; tutulan her s'nin sirasi count'tan kucuktur). */
+void p_stroke_holds(void) {
+  int ck = nondet_int(), first = nondet_int(), count = nondet_int(), s = nondet_int(), k = nondet_int();
+  MP_ASSUME_TYPE(1 <= ck && ck <= 64);
+  int cap = ck * 256;
+  MP_ASSUME_TYPE(0 <= first && first < cap && 0 <= count && count <= 16384 && 0 <= s && s < cap && 0 <= k && k < cap);
+  int at = first + k < cap ? first + k : first + k - cap;
+  MP_CHECK(!(at == s) || (_Bool)stroke_holds(cap, first, count, s) == (k < count), "tutulur <-> sirasi count'tan kucuk");
   MP_END();
 }
 #elif defined(MP_UNIT_STROKE)

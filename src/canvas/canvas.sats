@@ -172,8 +172,8 @@ fun cv_take_rejects{n,nb:int}(ca: !CanvasArena(n, nb)):<!wrt> CanvasRejects = "e
 fun cv_take_input_reject{n,nb:int}(ca: !CanvasArena(n, nb)):<!wrt> bool = "ext#cv_take_input_reject"
 
 // Geri al / yinele gecmisi (canvas/history_pure.sats defteri + gfx havuzu). Gecmis TEK ve duzdur (vurus = kayit, en cok
-// HIST_CAP kayit, havuz PATCH_CAP yama); tutamac yalniz arenaya erisim sozlesmesidir. Havuzun pikselleri (~256 MB) cizim
-// ara katmanindadir (gfx/gfx.sats gfx_new / gfx_init: acilista BIR kez).
+// HIST_CAP kayit, havuz PATCH_CAP yama); tutamac yalniz arenaya erisim sozlesmesidir. Havuzun pikselleri cizim ara
+// katmanindadir (gfx/gfx.sats gfx_undo_grow); parca parca buyur, bellek gelmezse halka eldeki parcalarda basa sarar.
 // Son vurusu geri al / yinele: her yamada tile bloku ile atlas yuvasi takas edilir (takas kendi tersidir). Geri alinacak
 // ya da yinelenecek kayit yoksa (ya da vurus aciksa: yama alinmis) islemsizdir.
 fun cv_undo{n,nb:int}(
@@ -187,7 +187,7 @@ fun cv_redo{n,nb:int}(
     gfx: !Gfx
 ):<!exn,!ref,!wrt> void = "ext#cv_redo"
 // Gecmis tasma reti (ayri okuyucu): son cagridan beri en az bir vurus havuza sigmadi (tek vurusun degistirdigi 64x64
-// blok sayisi PATCH_CAP'i asti); vurus geri alinamaz ve gecmisin tamami silindi. Okuma bayragi temizler. Kabuk bir kez
+// blok sayisi eldeki yuvalari, en cok PATCH_CAP'i asti); vurus geri alinamaz ve gecmisin tamami silindi. Okuma bayragi temizler. Kabuk bir kez
 // yazar: {"level":"warn","event":"history_overflow","status":"rejected","reason":"stroke_exceeds_patch_pool",
 // "fallback":"clear_history"}
 fun cv_take_history_overflow{n,nb:int}(

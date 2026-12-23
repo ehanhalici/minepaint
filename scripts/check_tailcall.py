@@ -226,11 +226,13 @@ NOALLOC_ROOTS = (
 )
 # T006 adli istisnalar: kosarken bellek ISTEYEN islevler ("dosya:islev" -> gerekce). Yalniz bu islevlerin NOALLOC_RUNTIME
 # adli cagriya DOGRUDAN kenari ihlal degildir; baska her yol (baska islevden calloc, bu islevlerden *_exn ya da malloc)
-# ihlaldir. Ucu de `!MEM_IO` ister ve NULL sonucu tiptedir (gfx_cpu/mem.sats PxGot): basarisiz istek sureci durdurmaz.
+# ihlaldir. Hepsi `!MEM_IO` ister ve NULL sonucu tiptedir (sys/mem_io.sats MemGot): basarisiz istek sureci durdurmaz.
 # Arka ucta derlenip istisnasini kullanmayan satir bayattir (ihlal).
 NOALLOC_ALLOWED = {
     "src/gfx_cpu/cpu_store.dats:spare_fill": "odagin halkasindaki eksik tile'lar kadar yedek; olmazsa kamera durur",
-    "src/gfx_cpu/cpu_store.dats:undo_chunk": "geri al havuzunun bir parcasi; olmazsa gecmis kisa kalir",
+    "src/gfx_cpu/cpu_store.dats:undo_chunk": "geri al havuzunun bir parcasi; olmazsa halka basa sarar",
+    "src/sys/libc.dats:uint_try": "geri al parcasinin isaret sayfasi (tek cagiran canvas/dab_surface.dats undo_page, iki arka "
+                                  "uc); olmazsa halka basa sarar",
     "src/gfx_cpu/cpu_store.dats:surf_fit": "pencere boyutunda goruntu ve dock yedegi; olmazsa eski boyut kalir",
 }
 NOALLOC_RUNTIME = "calloc"
@@ -269,6 +271,8 @@ ALLOC_SITES = {
     "src/canvas/canvas.dats:canvas_arena_new": "canvas arenasi kutusu ve dizileri; ui_init, bir kez",
     "src/canvas/layer.dats:layer_arena_new": "katman/tile arenasi; yalniz canvas_arena_new",
     "src/canvas/history_pure.dats:hist_new": "geri al defteri kutusu ve dizileri; yalniz canvas_arena_new",
+    "src/canvas/mark_pure.dats:mark_new": "isaret sayfalarinin yer dizisi; yalniz hist_new",
+    "src/canvas/mark_pure.dats:page_new": "ilk isaret sayfasi (16 KB); yalniz mark_new",
     "src/ui/state.dats:pal_new": "UiState paleti ve dock onbellegi palet kopyasi (36 float); yalniz ui_state_new "
                                  "(run_window, bir kez)",
     "src/sys/libc.dats:text_new": "Text(n) tamponu (array_ptr_alloc); cagiranlar yalniz ui_state_new, xi2_state_new, "
@@ -281,11 +285,13 @@ ALLOC_SITES = {
     "src/gfx_gl/gl_win.dats:gfx_win_visual": "Some_vt(Vis) kutusu; app_with_display, bir kez",
     "src/gfx_gl/gl_win.dats:context_activate": "Some_vt(GfxWin) kutusu; yalniz gfx_win_open",
     "src/gfx_cpu/cpu_store.dats:gfx_new": "Gfx kutusu ve muhasebe dizileri; run_app, dongu oncesi bir kez",
+    "src/gfx_cpu/cpu_store.dats:undo_new": "geri al havuzunun yer dizisi ve ilk parcasi (4 MB); yalniz gfx_new",
     "src/gfx_cpu/cpu_store.dats:surf_new": "ilk goruntu (1 x 1); yalniz gfx_new",
     "src/gfx_cpu/spare_pure.dats:spare_new": "yedek yigininin kutusu ve isaretci dizisi; yalniz gfx_new",
     # Kosarken (T006 NOALLOC_ALLOWED: MEM_IO ile, NULL sonucu tipte).
     "src/gfx_cpu/cpu_store.dats:spare_fill": "4 MB'lik bos tile'lar; layer_focus ve create_tile",
     "src/gfx_cpu/cpu_store.dats:undo_chunk": "4 MB'lik geri al parcasi; claim_block",
+    "src/sys/libc.dats:uint_try": "16 KB'lik isaret sayfasi; yalniz dab_surface undo_page",
     "src/gfx_cpu/cpu_store.dats:surf_fit": "pencere boyutunda goruntu ve dock yedegi; kare basinda, boyut degisince",
     "src/gfx_cpu/cpu_win.dats:gfx_win_visual": "Some_vt(Vis) kutusu; app_with_display, bir kez",
     "src/gfx_cpu/cpu_win.dats:gfx_win_open": "Some_vt(GfxWin) kutusu; gfx_start, bir kez",

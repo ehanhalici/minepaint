@@ -11,6 +11,7 @@
 staload "canvas/layer_box.sats"
 staload "canvas/surface_target.sats"
 staload "canvas/dab_pure.sats"
+staload "canvas/mark_pure.sats"
 staload "canvas/history_pure.sats"
 
 // --- C geri cagrilari (tests/history/hist_main.c) ---
@@ -37,7 +38,7 @@ extern fun histt_begin(h: !Hist): void = "ext#histt_begin"
 implement histt_begin(h) = hist_begin(h)
 
 // Parca istegi (hist_room): doner have, isteniyorsa have + 1000; arguman aralik disi -1. Kabugun yaptigi gibi claim'den once
-// sorulur, yanit histt_set ile verilir.
+// sorulur, yanit histt_grow ile verilir.
 extern fun histt_room(h: !Hist, tile: int, bx: int, by: int): int = "ext#histt_room"
 
 implement histt_room(h, tile, bx, by) = let
@@ -53,13 +54,15 @@ in
         ~1
 end
 
-extern fun histt_set(h: !Hist, k: int): void = "ext#histt_set"
+// Yeni parca: sayfayi surucu verir (icerigi coptur: isaretler okunmadan once silinmelidir).
+extern fun histc_page(): MarkPage = "ext#histc_page"
+extern fun histt_grow(h: !Hist): void = "ext#histt_grow"
 
-implement histt_set(h, k) = let
-    val @(ok, n) = ix_try(k, 65)
-in
-    if ok then hist_room_set(h, n) else ()
-end
+implement histt_grow(h) = hist_grow(h, histc_page())
+
+extern fun histt_chunks(h: !Hist): int = "ext#histt_chunks"
+
+implement histt_chunks(h) = hist_chunks(h)
 
 // Doner: 0 ClaimSkip, 1 ClaimOverflow, 2 ClaimSlot (histc_claim ile ayrintilar), -1 argumanlar aralik disi.
 extern fun histt_claim(h: !Hist, tile: int, bx: int, by: int): int = "ext#histt_claim"
@@ -134,18 +137,6 @@ implement histt_cursor(h) = hist_cursor(h)
 extern fun histt_pused(h: !Hist): int = "ext#histt_pused"
 
 implement histt_pused(h) = hist_pused(h)
-
-extern fun histt_serial(h: !Hist): int = "ext#histt_serial"
-
-implement histt_serial(h) = hist_serial(h)
-
-extern fun histt_jump(h: !Hist, n: int): void = "ext#histt_jump"
-
-implement histt_jump(h, n) = let
-    val @(ok, k) = nat_try(n)
-in
-    if ok then hist_serial_jump(h, k)
-end
 
 // --- Dab geometrisi ---
 fn emit_blocks(b: BlockRange): void = histc_blocks(bool_code(b.any), b.bx0, b.bx1, b.by0, b.by1)

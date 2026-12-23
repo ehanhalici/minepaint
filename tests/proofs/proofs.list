@@ -98,6 +98,8 @@ k.calc_tile_bounds|kern_canvas.c|p_calc_tile_bounds|src/sys/nzfloat.dats,src/sys
 k.wheel_zoom|kern_canvas.c|p_wheel_zoom|src/sys/nzfloat.dats,src/sys/fmath.dats|-D MP_UNIT_VIEW| view_pure wheel_zoom: PosF ve NaN degil -> [0.02, 50] (tumevarimsal Zoom degismezi)
 k.view_finite|kern_canvas.c|p_view_finite|src/sys/nzfloat.dats,src/sys/fmath.dats|-D MP_UNIT_VIEW| view_pure view_rect/stroke_input/wheel_camera: zoom [0.02,50], |kamera|,|fare| <= 1e30 -> sonlu [SINIR: 1e30, tipte degil]
 k.view_focus|kern_canvas.c|p_view_focus|src/sys/nzfloat.dats,src/sys/fmath.dats,src/canvas/tile_pure.dats|-D MP_UNIT_VIEW| view_pure view_focus: her kamera (NaN, sonsuz), zoom [0.02,50], pencere [0,65535] -> UB yok, TileCoord araligi, odak yok <-> kamera NaN
+k.mark_row|kern_canvas.c|p_mark_row||-D MP_UNIT_MARK| mark_pure row_add/row_has: her satir (32 bit) ve blok, ekleme yalniz kendi bitini degistirir; silinmis satir bos
+k.stroke_holds|kern_canvas.c|p_stroke_holds||-D MP_UNIT_HIST| history_pure stroke_holds: her halka boyu (1..64 parca), first, count: yuva tutulur <-> first'ten sirasi count'tan kucuk
 k.step_count|kern_canvas.c|p_step_count|src/sys/nzfloat.dats,src/sys/fmath.dats|-D MP_UNIT_STROKE| stroke_pure calc_step_count: her girdi ve her sqrt sonucu (fm_sqrtf, __builtin_sqrtf), UB yok, adim [1,100]
 k.spline_t|kern_canvas.c|p_spline_t|src/sys/nzfloat.dats,src/sys/fmath.dats|-D MP_UNIT_STROKE| stroke_pure spline_t: [0,1], t(steps)=1, t(0)=+0
 k.catmull_t0|kern_canvas.c|p_catmull_t0|src/sys/nzfloat.dats,src/sys/fmath.dats|-D MP_UNIT_STROKE| stroke_pure catmull(t=0) == p1 (|.| <= 1e30)

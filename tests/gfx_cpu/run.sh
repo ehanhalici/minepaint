@@ -17,7 +17,7 @@ trap 'rm -rf "$WORK"' EXIT
 BASE=(-std=gnu99 -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime" "${MP_SYSFLAGS[@]}")
 SAN=("${MP_ASAN_FLAGS[@]}" -fsanitize=undefined -fno-sanitize-recover=undefined)
 UNITS=(src/gfx_cpu/dab_kern_pure.dats src/gfx_cpu/blend_pure.dats src/gfx_cpu/patch_kern_pure.dats src/gfx_cpu/rot_pure.dats
-       src/canvas/dab_pure.dats src/canvas/tile_pure.dats src/canvas/history_pure.dats src/sys/nzfloat.dats src/sys/fmath.dats
+       src/canvas/dab_pure.dats src/canvas/tile_pure.dats src/canvas/history_pure.dats src/canvas/mark_pure.dats src/sys/nzfloat.dats src/sys/fmath.dats
        src/canvas/view_pure.dats src/gfx_cpu/frame_pure.dats src/gfx_cpu/raster_pure.dats src/gfx_cpu/scene_pure.dats
        src/gfx_cpu/spare_pure.dats src/gfx_cpu/surf_pure.dats
        src/gfx_cpu/cpu_store.dats tests/gfx_cpu/cpu_glue.dats tests/gfx_cpu/scene_glue.dats)

@@ -5,6 +5,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
+staload "canvas/layer_box.sats"
 staload "canvas/history_pure.sats"
 staload "gfx_cpu/px.sats"
 staload "gfx_cpu/patch_kern_pure.sats"
@@ -73,8 +74,6 @@ fun swap_rows{bx,by:nat | bx < BLOCKS_PER_SIDE; by < BLOCKS_PER_SIDE}{s:nat | s 
         ()
 
 implement chunk_allowed(k) = k < UNDO_LIMIT
-
-implement chunk_next(k) = k + 1
 
 implement patch_chunk(p) = p.slot / CHUNK_PATCHES
 

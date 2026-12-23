@@ -316,9 +316,9 @@ static void memory(void) {
   check(gfx_tile_reserve(9, g) == 1 && g_asked == 7, "yedek zaten tam", g_asked);
   /* geri al parcalari */
   g_ok_left = 0;
-  check(gfx_undo_grow(0, g) == 0, "parca gelmedi", 0);
+  check(gfx_undo_grow(1, g) == 0, "parca gelmedi", 0);
   g_ok_left = -1;
-  for (int k = 0; k < 3; k++) check(gfx_undo_grow(k, g) == k + 1, "parca geldi", k);
+  for (int k = 1; k < 4; k++) check(gfx_undo_grow(k, g) == 1, "parca geldi", k);
   /* goruntu: ilk ya da ikinci dizi gelmezse eskisi kalir ve calisir */
   fit(g, 40, 30);
   for (int k = 0; k < 2; k++) {
@@ -347,7 +347,6 @@ static void memory(void) {
 int main(void) {
   memory();
   Gfx *g = scn_new();
-  check(gfx_undo_grow(0, g) == 1, "parca", 0);
   fit(g, MAXW, MAXH);
   incremental(g);
   fit(g, MAXW, MAXH);

@@ -8,6 +8,8 @@
  *      (bit bit), degilse onerilen kameradir; tikaniklik bir kez bildirilir; geri kaydirma calisir.
  *   3. Kamera nerede durursa dursun, bellek TAMAMEN yokken o karenin ve sekiz komsusunun hepsine cizilir: her tile kurulur,
  *      baska tile kurulmaz.
+ *   4. Geri al halkasi: acilistan sonra hic bellek yokken her vurus kaydedilir, halka basa sarar (en eski degisiklik
+ *      ezilir) ve kalanlar geri / ileri alininca butun tile pikselleri bit bit doner; bellek gelince halka buyur.
  * Son satir (stderr): `gfx_cpu_camera: total=N fail=0`. */
 #include <math.h>
 #include <stdint.h>
@@ -32,6 +34,9 @@ void cv_on_mouse_move(int raw, float mx, float my, void *g, float pressure, doub
 void cv_on_mouse_up(int raw, float mx, float my, void *g, double now, void *ca, void *gfx);
 void cv_settle_camera(int raw, void *ca, void *gfx);
 int cv_take_memory_short(void *ca);
+void cv_undo(int raw, void *ca, void *gfx);
+void cv_redo(int raw, void *ca, void *gfx);
+int cv_take_history_overflow(void *ca);
 void cv_set_brush_setting(int raw, int id, float v, void *ca);
 #define G_PAN ((void *)1)
 #define G_PAINT ((void *)2)
@@ -41,6 +46,7 @@ int camt_ring(int *table, int *txs, int *tys, int known, int fl, int fx, int fy,
 void camt_view(void *g, float *x, float *y, float *z);
 int camt_spare(void *g);
 int camt_has(void *g, int t);
+uint8_t *camt_px(void *g, int t);
 
 #define DL(n) void n(void);
 #include "cam_dl.h"
@@ -197,12 +203,70 @@ static void camera(void) {
   fprintf(stderr, "kamera: durdu %d, kaydi %d, tile %d\n", held, moved, nmade);
 }
 
+static uint64_t pixels(void) {
+  uint64_t h = 1469598103934665603ull;
+  for (int t = 0; t < 9; t++) {
+    if (!camt_has(gfx, t)) continue;
+    const uint64_t *p = (const uint64_t *)(const void *)camt_px(gfx, t);
+    for (int i = 0; i < 1024 * 1024 / 2; i++) h = (h ^ p[i]) * 1099511628211ull, h ^= h >> 29;
+  }
+  return h;
+}
+/* k. vurus: her biri baska yerde, uzun bir cizgi (onlarca 64 x 64 blok). */
+static void stroke(int k) {
+  float x = (float)(60 + k * 97 % 500), y = (float)(60 + k * 61 % 700);
+  now += 0.2;
+  cv_on_mouse_down(cv, x, y, G_PAINT, 0.8f, now, ca, gfx);
+  for (int i = 1; i <= 8; i++) cv_on_mouse_move(cv, x + (float)i * 45, y + (float)(i % 3) * 20, G_PAINT, 0.8f, now + i * 0.02, ca, gfx);
+  cv_on_mouse_up(cv, x + 360, y + 20, G_PAINT, now + 0.18, ca, gfx);
+}
+static void undo_ring(void) {
+  enum { N = 60 };
+  static uint64_t h[N + 1];
+  void *ba = brush_arena_new();
+  int b = minepaint_brush_new(ba), kept = 0;
+  minepaint_brush_apply_startup(b, ba);
+  ca = canvas_arena_new(ba);
+  gfx = gfx_new();
+  cv = canvas_create(b, ca);
+  cv_set_brush_setting(cv, 3, 3.0f, ca);
+  view();
+  cv_settle_camera(cv, ca, gfx);
+  g_ok_left = 0; g_denied = 0;
+  h[0] = pixels();
+  for (int k = 0; k < N; k++) {
+    stroke(k);
+    h[k + 1] = pixels();
+    check(h[k + 1] != h[k], "bellek yokken vurus cizilir", k);
+    check(!cv_take_history_overflow(ca), "bellek yokken vurus kaydedilir", k);
+  }
+  check(g_denied > 0, "yeni parca istendi ve gelmedi", g_denied);
+  while (kept < N) {
+    cv_undo(cv, ca, gfx);
+    if (pixels() == h[N - kept]) break; /* geri alinacak kayit kalmadi */
+    kept++;
+    check(pixels() == h[N - kept], "geri al: onceki pikseller bit bit", kept);
+  }
+  check(kept >= 5 && kept < N, "son degisiklikler durur, bastakiler ezilmistir", kept);
+  for (int i = kept; i > 0; i--) {
+    cv_redo(cv, ca, gfx);
+    check(pixels() == h[N - i + 1], "yinele: sonraki pikseller bit bit", i);
+  }
+  g_ok_left = -1;
+  for (int k = 0; k < N; k++) { stroke(k); h[k + 1] = pixels(); }
+  for (int k = N; k-- > 0;) { cv_undo(cv, ca, gfx); if (k) check(pixels() == h[k], "bellek gelince halka buyur: hepsi geri alinir", k); }
+  canvas_arena_free(ca);
+  gfx_free(gfx);
+  fprintf(stderr, "halka: bellek yokken %d vurustan son %d'i geri alindi\n", N, kept);
+}
+
 int main(void) {
 #define DL(n) n();
 #include "cam_dl.h"
 #undef DL
   ring_all();
   camera();
+  undo_ring();
   fprintf(stderr, "gfx_cpu_camera: total=%ld fail=%ld\n", g_total, g_fail);
   return g_fail != 0;
 }

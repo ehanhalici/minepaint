@@ -4,8 +4,8 @@
  * tests/history/hist_glue.dats'tadir (tests/history/run.sh derler ve baglar).
  *
  * Referans model ayni SPESIFIKASYONU ayri bicimde yazar: kayitlar mantiksal bir dizidir (halka degil), her kaydin
- * yama listesi ve baslangic yuvasi acik saklanir, damga dizisi modelin kendi vurus sayaciyla tutulur (gercek serinin
- * tasmasindan etkilenmez), sonraki yama yuvasi `base` ile (son kaydin sonu) hesaplanir. Her islemden sonra:
+ * yama listesi ve baslangic yuvasi acik saklanir, vurusun aldigi bloklar tile x blok boyunda tam bir damga dizisinde
+ * modelin vurus sayaciyla tutulur (gercekte: parca basina isaret sayfasi), sonraki yama yuvasi `base` ile (son kaydin sonu) hesaplanir. Her islemden sonra:
  * len/cursor/pused, her claim/commit sonucu, her undo/redo araligi ve araligin her yamasi (tile, bx, by, yuva, atlas
  * formulu, tile piksel kosesi) karsilastirilir; periyodik olarak tum gecmis geri sarilip ileri sarilarak
  * dogrulanir. Son satir (stderr): `history_tests: total=N fail=F`.
@@ -26,7 +26,8 @@ void hist_free(void *h);
 void histt_begin(void *h);
 int histt_claim(void *h, int tile, int bx, int by);
 int histt_room(void *h, int tile, int bx, int by);
-void histt_set(void *h, int k);
+void histt_grow(void *h);
+int histt_chunks(void *h);
 int histt_commit(void *h);
 int histt_undo(void *h);
 int histt_redo(void *h);
@@ -34,8 +35,9 @@ int histt_patch(void *h, int pstart, int k);
 int histt_len(void *h);
 int histt_cursor(void *h);
 int histt_pused(void *h);
-int histt_serial(void *h);
-void histt_jump(void *h, int n);
+int stroke_holds(int cap, int first, int count, int s);
+int mark_row_has(unsigned w, int bx);
+unsigned mark_row_add(unsigned w, int bx);
 void histt_disk(float lx, float ly, float r);
 int histt_dab(float x, float y, float soft_r, float hard_r, int hard, int scale, float sx, float sy, int tx, int ty);
 
@@ -52,6 +54,14 @@ void histc_patch(int slot, int tile, int bx, int by, int atlas, int ax, int ay, 
 }
 void histc_blocks(int any, int bx0, int bx1, int by0, int by1) {
   g_blocks.any = any; g_blocks.bx0 = bx0; g_blocks.bx1 = bx1; g_blocks.by0 = by0; g_blocks.by1 = by1;
+}
+
+unsigned *histc_page(void);
+unsigned *histc_page(void) {
+  unsigned *p = malloc(4096 * sizeof *p);
+  if (!p) { fputs("sayfa yok\n", stderr); exit(2); }
+  memset(p, 0xff, 4096 * sizeof *p);
+  return p;
 }
 
 /* --- Sayac ve denetim --- */
@@ -86,10 +96,9 @@ static unsigned *mark;                   /* blok -> son alan vurus (model sayaci
 static unsigned mserial;
 static void *H;
 
-/* Halka boyu: eldeki piksel parcalari * 256 (parca yokken yuva hep 0). g_grant: parca istegine yanit (b_claim). */
+/* Halka boyu: eldeki parcalar * 256 (ilk parca acilista vardir). g_grant: parca istegine yanit (b_room). */
 static int g_cap;
-static int g_mod(void) { return g_cap > 0 ? g_cap : 1; }
-static enum { GRANT_ALL, GRANT_ONE, GRANT_SOME, GRANT_LIMIT } g_grant;
+static enum { GRANT_ONE, GRANT_SOME, GRANT_LIMIT } g_grant;
 static int g_limit; /* GRANT_LIMIT: en cok parca */
 static void m_init(void) {
   mark = calloc(STAMP_CAP, sizeof(unsigned));
@@ -116,7 +125,7 @@ static int m_claim(int t, int bx, int by, int *slot) {
   if (mark[idx] == mserial) return 0;
   if (coverflow) return 1;
   if (ccount == 0 && mlen > mcur) {
-    mbase = mcur > 0 ? (me[mcur - 1].ps + me[mcur - 1].n) % g_mod() : me[0].ps;
+    mbase = mcur > 0 ? (me[mcur - 1].ps + me[mcur - 1].n) % g_cap : me[0].ps;
     for (int i = mcur; i < mlen; i++) { msum -= me[i].n; m_free_entry(i); }
     mlen = mcur;
   }
@@ -124,7 +133,7 @@ static int m_claim(int t, int bx, int by, int *slot) {
     if (mlen > 0) m_drop_front();
     else { coverflow = 1; return 1; }
   }
-  *slot = (mbase + ccount) % g_mod();
+  *slot = (mbase + ccount) % g_cap;
   cur[ccount].tile = t; cur[ccount].bx = bx; cur[ccount].by = by;
   ccount++;
   mark[idx] = mserial;
@@ -134,14 +143,14 @@ static int m_commit(void) {
   if (coverflow) { m_clear_all(); ccount = 0; coverflow = 0; return 2; }
   if (ccount == 0) return 0;
   if (mlen == HIST_CAP) m_drop_front();
-  me[mlen].ps = mbase % g_mod();
+  me[mlen].ps = mbase % g_cap;
   me[mlen].n = ccount;
   me[mlen].p = malloc((size_t)ccount * sizeof(P));
   memcpy(me[mlen].p, cur, (size_t)ccount * sizeof(P));
   mlen++;
   mcur = mlen;
   msum += ccount;
-  mbase = (mbase + ccount) % g_mod();
+  mbase = (mbase + ccount) % g_cap;
   ccount = 0;
   return 1;
 }
@@ -170,8 +179,9 @@ static void b_room(int t, int bx, int by) {
   CHECK(r == have + (want ? 1000 : 0), "room %d != %d%s", r, have, want ? " + istek" : "");
   if (!want) return;
   int got = g_grant == GRANT_SOME ? rn(2) : g_grant == GRANT_LIMIT ? have < g_limit : 1;
-  histt_set(H, have + got);
   if (!got) return;
+  histt_grow(H);
+  CHECK(histt_chunks(H) == have + 1, "bir parca buyudu: %d", histt_chunks(H));
   /* bolge sarmamistir: yeni son, eski sonun hemen ardidir */
   mbase = first + msum;
   g_cap += 256;
@@ -204,7 +214,7 @@ static void check_entry(int mi, const char *what) {
   for (int k = 0; k < me[mi].n; k++) {
     int ok = histt_patch(H, g_range.ps, k);
     CHECK(ok == 1, "%s: patch_at", what);
-    int slot = (me[mi].ps + k) % g_mod();
+    int slot = (me[mi].ps + k) % g_cap;
     CHECK(g_patch.slot == slot, "%s: patch slot %d != %d", what, g_patch.slot, slot);
     CHECK(g_patch.tile == me[mi].p[k].tile && g_patch.bx == me[mi].p[k].bx && g_patch.by == me[mi].p[k].by,
           "%s: patch (%d,%d,%d) != (%d,%d,%d) k=%d", what, g_patch.tile, g_patch.bx, g_patch.by, me[mi].p[k].tile,
@@ -294,18 +304,17 @@ static void random_run(long nops) {
 }
 
 /* --- Hedefli senaryolar --- */
-static void reset_with(int chunks) {
+static void reset_with(void) {
   histt_begin(H); m_begin();         /* acik vurusu birak */
   m_clear_all();
   hist_free(H);
   H = hist_new();
-  histt_set(H, chunks);
-  g_cap = chunks * 256;
+  g_cap = 256;
   ccount = coverflow = 0;
   memset(mark, 0, STAMP_CAP * sizeof(unsigned));
   mserial = 1;
 }
-static void reset_all(void) { g_grant = GRANT_ALL; reset_with(64); }
+static void reset_all(void) { g_grant = GRANT_ONE; reset_with(); }
 static void stroke_of(int first_tile, int nblocks) {
   b_begin();
   for (int i = 0; i < nblocks; i++) b_claim((first_tile + i / 256) % 16384, (i / 16) % 16, i % 16);
@@ -479,23 +488,53 @@ static void test_overflow(void) {
   sweep();
 }
 
-static void test_serial_wrap(void) {
+/* Isaret satiri ve vurus araligi (saf islevler): dogrudan tanimla karsilastirma. */
+static void test_marks(void) {
+  for (int i = 0; i < 20000; i++) {
+    unsigned w = rnd() & 0xffff;
+    int b = rn(16), c = rn(16);
+    CHECK(mark_row_has(w, b) == (int)(w >> b & 1), "row_has");
+    CHECK(mark_row_has(mark_row_add(w, b), c) == (b == c || (w >> c & 1)), "row_add");
+  }
+  for (int i = 0; i < 20000; i++) {
+    int cap = 256 * (1 + rn(4)), first = rn(cap), count = rn(cap + 1), s = rn(cap), in = 0;
+    for (int k = 0; k < count; k++) in |= (first + k) % cap == s;
+    CHECK(stroke_holds(cap, first, count, s) == in, "stroke_holds");
+  }
+  /* ayni yuvalar baska tile'larla yeniden kullanilir: eski isaret gorunmez */
   reset_all();
-  b_begin(); b_claim(3, 3, 3); b_commit();            /* vurus 2: damga (3,3,3) = 2 */
-  histt_jump(H, 2147483646);                           /* gercek seri INT_MAX - 1 */
+  g_grant = GRANT_LIMIT; g_limit = 1;
+  for (int i = 0; i < 300; i++) {
+    b_begin();
+    for (int k = 0; k < 100; k++) { b_claim((i + k) % 7, k % 16, i % 16); b_claim((i + k) % 7, k % 16, i % 16); }
+    b_commit();
+  }
+  /* bir vurus, her tile'dan bir blok: ev sayisi havuz boyu kadar */
   b_begin();
-  CHECK(histt_serial(H) == 2147483647, "seri INT_MAX");
-  b_claim(4, 4, 4); b_commit();
-  b_begin();                                           /* tasma: damgalar sifirlanir, seri 1 */
-  CHECK(histt_serial(H) == 1, "seri sarildi: %d", histt_serial(H));
-  b_claim(4, 4, 4);
-  b_commit();
-  b_begin();                                           /* seri 2: eski damga (3,3,3) = 2 SIFIRLANMIS olmali */
-  CHECK(histt_serial(H) == 2, "seri 2");
-  CHECK(b_claim(3, 3, 3) == 2, "tasma sonrasi eski damga Skip DEGIL");
-  b_commit();
-  histt_jump(H, 1);                                    /* geriye atlama etkisiz */
-  CHECK(histt_serial(H) == 2, "geriye atlama etkisiz");
+  for (int t = 0; t < 256; t++) CHECK(b_claim(t * 64, t % 16, 5) == 2, "tile basina bir blok");
+  for (int t = 0; t < 256; t++) CHECK(b_claim(t * 64, t % 16, 5) == 0, "hepsi alinmis");
+  CHECK(b_commit() == 1, "havuz boyu vurus");
+  sweep();
+}
+
+/* Bellek ilk parcadan sonra hic gelmezse: halka basa sarar, yeni degisiklik en eskinin yerine yazilir. */
+static void test_small_ring(void) {
+  g_grant = GRANT_LIMIT; g_limit = 1;
+  reset_with();
+  for (int i = 0; i < 200; i++) {
+    stroke_of(i, 30);
+    CHECK(b_commit() == 1, "her vurus kaydedilir");
+    CHECK(histt_len(H) == (i < 8 ? i + 1 : 8), "256 / 30 = 8 kayit kalir: %d", histt_len(H));
+  }
+  CHECK(histt_chunks(H) == 1, "tek parca");
+  for (int i = 199; i > 191; i--) {
+    CHECK(b_undo() == 1 && histt_patch(H, g_range.ps, 0) == 1 && g_patch.tile == i, "en yeniden geriye: %d", g_patch.tile);
+  }
+  CHECK(b_undo() == 0, "daha eskiler ezildi");
+  /* bellek sonra gelirse halka yeniden buyur */
+  g_grant = GRANT_ONE;
+  for (int i = 0; i < 100; i++) { stroke_of(i, 30); b_commit(); }
+  CHECK(histt_len(H) == 100 && histt_chunks(H) > 1, "bellek gelince buyur: %d", histt_len(H));
   sweep();
 }
 
@@ -636,37 +675,36 @@ static void test_dab(void) {
 
 /* Parca parca buyuyen havuz: istek hep, bazen ya da bir sinira kadar karsilanir; sonuc her adimda modelle aynidir. */
 static void test_growth(void) {
-  g_grant = GRANT_ONE; reset_with(0);
+  g_grant = GRANT_ONE; reset_with();
   random_run(60000);
   CHECK(g_cap == PATCH_CAP, "buyuyen havuz tavana ulasir: %d", g_cap);
-  g_grant = GRANT_SOME; reset_with(0);
+  histt_begin(H); m_begin();
+  histt_grow(H);
+  CHECK(histt_chunks(H) == 64, "tavanda buyume yok");
+  check_state("tavan");
+  g_grant = GRANT_SOME; reset_with();
   random_run(60000);
-  for (g_limit = 0; g_limit < 4; g_limit++) {
-    g_grant = GRANT_LIMIT; reset_with(0);
+  for (g_limit = 1; g_limit < 5; g_limit++) {
+    g_grant = GRANT_LIMIT; reset_with();
+    histt_grow(H); /* bolge sonda degil: etkisiz */
+    CHECK(histt_chunks(H) == 1, "istenmeyen parca alinmaz");
     random_run(20000);
     CHECK(g_cap == g_limit * 256, "sinirli havuz %d parcada kalir: %d", g_limit, g_cap / 256);
   }
-  /* parca hic gelmezse: vurus tasar, kayit yoktur, sonraki bellek gelince gecmis yine calisir */
-  g_limit = 0; reset_with(0);
-  stroke_of(3, 10);
-  CHECK(b_commit() == 2 && histt_len(H) == 0, "parcasiz vurus kaydedilmez");
-  g_limit = 1;
-  stroke_of(3, 10);
-  CHECK(b_commit() == 1 && b_undo() == 1 && histt_pused(H) == 10, "parca gelince kayit ve geri al calisir");
 }
 
 int main(void) {
   m_init();
   H = hist_new();
-  histt_set(H, 64);
-  g_cap = PATCH_CAP;
+  g_cap = 256;
   CHECK(H != NULL, "hist_new");
   test_boundaries();
   test_ring_wrap();
   test_redo_cut();
   test_pool_eviction();
   test_overflow();
-  test_serial_wrap();
+  test_marks();
+  test_small_ring();
   reset_all();
   random_run(200000);
   test_growth();

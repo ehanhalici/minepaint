@@ -1,4 +1,4 @@
-// CPU arka ucu: kosarken istenen bellegin sonucu NULL olabilir; denetlenmeden okunamaz (mem.sats PxGot: NULL kolunda dizi
+// CPU arka ucu: kosarken istenen bellegin sonucu NULL olabilir; denetlenmeden okunamaz (sys/mem_io.sats MemGot: NULL kolunda dizi
 // sifir ogelidir, hicbir indeks gecerli degildir).
 // modul: gfx
 // beklenen: unsolved constraint: .*S2Ecst\(<\)

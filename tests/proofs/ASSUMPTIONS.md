@@ -50,6 +50,11 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
   demektir (`bool(j >= n)`), false kolunda yedek azalmaz (`k <= j`); halka icindeki eksik tile icin `ring_need` = eksik sayisi
   >= 1 (TAM SAYIM, tests/gfx_cpu/cam_main.c), yani `spare_fill` hic istek yapmadan true doner ve yedek ile eksik birlikte bir
   azalir; halka disi tile icin `ring_need` = eksik + 1. Rastgele calloc hatasiyla uctan uca da sinanir (ayni dosya).
+- Geri al isaretleri (`canvas/history_pure.sats` HIST degismezi): "blok bu vurusta alindi" yaniti dogrudur. Adimlar ispatli
+  (`k.stroke_holds`, `k.mark_row`; sayfa ve yuva sinirlari tipte), birlestiren tumevarim yazili arguman: tile'in vurustaki ilk
+  yamasi `home`'u yazar ve o yuvanin satirlarini siler; vurus tile'dan bir sey almadiysa araliktaki hicbir yama onun degildir;
+  bir yuva bir vurusta en cok bir kez alinir (halka vurusun kendi yamasini ezmez, tasar). `tests/history/run.sh` tam damga
+  dizili modele karsi, `tests/gfx_cpu/memory_run.sh` gercek tuvalde bit bit sinar.
 - `calloc(3)`: NULL ya da sifirli n ogeli blok (C standardi); sifir baytli isaretci NULL'dur (POSIX). Isletim sistemi verdigi
   sayfayi yazilirken geri alabilir (Linux asiri tahsisi, OOM killer): o durumda surec isletim sistemince sonlandirilir, program
   bunu goremez. Garanti yalniz calloc'un NULL dondurdugu durum icindir.

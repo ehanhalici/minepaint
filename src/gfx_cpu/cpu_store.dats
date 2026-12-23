@@ -2,8 +2,8 @@
 // CPU arka ucunun kabugu (yuz: gfx/gfx.sats): bellegin sahibi ve saf muhasebenin (gfx_cpu/scene_pure) cagrilari. Burada
 // hesap yoktur (M008).
 //
-// Kosarken bellek isteyen TEK dosya budur ve yalniz uc islevde: spare_fill (tile), undo_chunk (geri al parcasi), surf_fit
-// (pencere goruntusu). Ucu de MEM_IO ister; NULL donus tipte sifir ogeli dizidir (mem.sats PxGot) ve burada birakilip
+// Kosarken bellek isteyen uc islev buradadir: spare_fill (tile), undo_chunk (geri al parcasi), surf_fit (pencere goruntusu);
+// dorduncusu canvas/dab_surface.dats undo_page'dir (geri al parcasinin isaret sayfasi). Hepsi MEM_IO ister; NULL donus tipte sifir ogeli dizidir (mem.sats PxGot) ve burada birakilip
 // sonuca cevrilir: surec durmaz.
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
@@ -33,12 +33,20 @@ in
     SURF(d, image_px_calloc(n, sizeof<XPixel>), image_px_calloc(n, sizeof<XPixel>))
 end
 
+// Ilk parca bastan vardir: bellek sonra yetmezse geri al halkasi en az bu yuvalarda sarar.
+fn undo_new():<!wrt> arrayptr(TileCell, UNDO_CHUNKS) = let
+    val cs = cells_calloc(i2sz(UNDO_CHUNKS), sizeof<TileCell>)
+    val () = cell_put(cs, 0, tile_px_calloc(i2sz(TILE_N), sizeof<TilePixel>))
+in
+    cs
+end
+
 implement gfx_new() =
     GFX_BOX(@{
         tiles = cells_calloc(i2sz(TILE_ARR), sizeof<TileCell>),
         spare = spare_new(),
         dirt = arrayptr_make_elt<BlockRange>(i2sz(TILE_ARR), blocks_none()),
-        undo = cells_calloc(i2sz(UNDO_CHUNKS), sizeof<TileCell>),
+        undo = undo_new(),
         ents = arrayptr_make_elt<DrawEnt>(i2sz(TILE_ARR), ent_none()),
         line = tile_px_calloc(i2sz(LINE_N), sizeof<TilePixel>),
         surf = surf_new(),
@@ -132,7 +140,7 @@ implement gfx_undo_grow(mio, gio | k, g) = let
     val ok = undo_chunk(mio | r.undo, k)
     prval () = fold@(g)
 in
-    if ok then chunk_next(k) else k
+    ok
 end
 
 // Goruntu ve dock yedegi birlikte degisir: ikisi de gelmeden eskisine dokunulmaz.

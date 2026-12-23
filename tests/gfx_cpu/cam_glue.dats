@@ -88,3 +88,16 @@ implement camt_has(g, t) = let
 in
     if ok then 1 else 0
 end
+
+// Dolu tile'in piksellerinin adresi (yalniz okunur; bos yerde NULL).
+extern fun camt_px(g: !Gfx, t: int): ptr = "ext#camt_px"
+implement camt_px(g, t) = let
+    val @(_, k) = ix_try(t, TILE_ARR)
+    val+ @GFX_BOX(r) = g
+    val (at, back | p) = cell_borrow(r.tiles, k)
+    val q = ptrcast(!p)
+    prval () = arrayptr_addback(back(at) | r.tiles)
+    prval () = fold@(g)
+in
+    q
+end
