@@ -6,7 +6,7 @@
 #  2. oturum (session.dats + session_io.c): gercek session_save/session_load; dosya Linux surumunun yazdigiyla bayt bayt ayni.
 #     Yollar: Turkce, ANSI kod sayfasinda olmayan ve BMP disi harfler; APPDATA yok, bos, tam sinirda, cok uzun; salt okunur
 #     hedef; acilamayan ve silinemeyen gecici dosya.
-#  3. saat ve uyku (pace.dats) ve basarisiz Win32 cagrilari (win_fault.c).
+#  3. saat ve uyku (pace.dats), sayac -> saniye taramasi (ticks.dats) ve basarisiz Win32 cagrilari (win_fault.c).
 # Kullanim (nix-shell windows.nix icinde): bash tests/os/run_win.sh     MP_TEST_JOBS: es zamanli derleme (varsayilan 5)
 set -u
 
@@ -53,7 +53,7 @@ one() {
   grep -q '^#define ATS_DYNLOADFLAG 0' "$d" || grep -o '^[A-Za-z0-9_]*__dynload()' "${b}_dats.c" | head -n 1 | sed 's/()$//; s/.*/DL(&)/' > "$b.dl"
 }
 spawn() { while [ "$(jobs -rp | wc -l)" -ge "${MP_TEST_JOBS:-5}" ]; do wait -n; done; one "$@" & }
-PROGS=(tests/os/contract.dats tests/os/pace.dats)
+PROGS=(tests/os/contract.dats tests/os/pace.dats tests/os/ticks.dats)
 for d in "${NEUTRAL[@]}" "${APP[@]}" "${PROGS[@]}"; do spawn "$d" posix win; done
 for d in "${POSIX[@]}" "${FAKE[@]}"; do spawn "$d" posix; done
 for d in "${WIN[@]}"; do spawn "$d" win fault; done
@@ -83,6 +83,7 @@ link_p fake "$C.posix.o" "${N_P[@]}" "${O_F[@]}" tests/os/fake/fake_fs.c tests/o
 link_p session tests/os/session_io.c "${A_P[@]}" "${N_P[@]}" "${O_P[@]}"
 link_w contract.exe "$C.win.o" "${N_W[@]}" "${O_W[@]}"
 link_w pace.exe "$P.win.o" "${N_W[@]}" "${O_W[@]}"
+link_w ticks.exe "$(base tests/os/ticks.dats).win.o" "${N_W[@]}" "${O_W[@]}"
 link_w session.exe tests/os/session_io.c "${A_W[@]}" "${N_W[@]}" "${O_W[@]}"
 link_w contract_x.exe "$C.win.o" "${N_W[@]}" "${O_X[@]}" "$X"
 link_w pace_x.exe "$P.win.o" "${N_W[@]}" "${O_X[@]}" "$X"
@@ -218,6 +219,8 @@ paced() { # AD: pace ciktisi butun iddialar ok, gecen sure dis saatle tutarli
 }
 now() { echo "${EPOCHREALTIME/[.,]/}"; }
 t0="$(now)"; win pace.exe uyku -; paced uyku $(($(now) - t0))
+win ticks.exe adim -
+[ "$rc" = 0 ] && [ "$(grep -c '^ok ' "$WORK/adim.out")" = 1 ] && ok "adim: $(sed 's/^ok *//' "$WORK/adim.out" | tr -d '\r')" || bad "adim (rc=$rc)" "$WORK/adim.out"
 export OS_DEBUG_OUT="$(dos "$WORK/debug")"
 for f in timer timer_set timer_wait timer_close; do
   rm -f "$WORK/debug"; t0="$(now)"
