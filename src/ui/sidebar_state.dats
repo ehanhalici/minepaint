@@ -326,7 +326,7 @@ end
 
 // Sonuc kabukta kaydedildi; cekirdek kaydetmeden sonra durum tutmaz. Kapsamli eslesme: yeni bir sonuc turu
 // eklenirse burada karar verilmesi zorunlu olur. Dizin ve gecici dosya sonuclari effect/need.sats DirFate/TmpFate
-// aciklamasindaki nedenle eylem gerektirmez (karar fopen/rename'dir; artik .tmp iyi dosyayi etkilemez).
+// aciklamasindaki nedenle eylem gerektirmez (karar acma ve yerine koymadir; artik .tmp iyi dosyayi etkilemez).
 fn save_fate_settled(f: SaveFate):<> void =
     case+ f of
     | SaveOk() => ()

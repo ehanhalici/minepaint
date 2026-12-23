@@ -827,7 +827,7 @@ def main(argv):
     for r, (_, code, _) in sorted(srcs.items()):
         for line, tgt in imports(r, code):
             if BACKEND_DIR_RE.match(tgt) and not backend_visible(r, tgt):
-                add("M005", r, line, "arka uc dosyasi %s kendi ara katmani disindan ice aliniyor; yalniz gfx/ ve win/ "
+                add("M005", r, line, "arka uc dosyasi %s kendi ara katmani disindan ice aliniyor; yalniz gfx/, win/ ve sys/ "
                     "yuzleri kullanilir" % tgt)
 
     # M004 test alani

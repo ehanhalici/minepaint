@@ -115,6 +115,9 @@ make
 
 Add `-DMINEPAINT_BACKEND=cpu` for the CPU build and `-DMINEPAINT_WINDOW=wayland` for Wayland.
 
+MinePaint runs on POSIX systems. The code that depends on the operating system is in `src/os_posix`, `src/win_*` and `src/surf_*`;
+there is no Windows or macOS back end yet.
+
 ### Tests
 
 Inside `nix-shell`:

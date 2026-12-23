@@ -45,7 +45,7 @@ Bir `mac#`/`ext#` C baglamasinin annotasyonu denetlenmez; C govdesi hakkinda bir
 - `sys/nzfloat.dats` `mp_nzf_div_float`, `mp_nzf_div_double` (`atspre_g0float_div_*`): kayan bolme, durum yok.
 - `sys/bounded_int.hats` `mp_proved_{add,sub,mul,neg,div,nmod}_int` (`atspre_g0int_*_int32`): tamsayi islemi.
 - `sys/airlock.sats` `c_strnlen`: `strnlen(3)`, en cok `cap` bayt okur.
-- `sys/fs_io.sats` `file_is_open` (`atspre_ptr_isnot_null`), `sys/libc.dats` `c_file_drop_null`
+- `os_posix/posix.sats` `file_is_open` (`atspre_ptr_isnot_null`), `c_file_drop_null`
   (`atspre_ptr_is_null`): isaretci karsilastirmasi.
 
 `:<!wrt>` (yalniz cagiranin verdigi bellege yazar ya da ayiricidan alir/birakir):
@@ -56,10 +56,11 @@ Bir `mac#`/`ext#` C baglamasinin annotasyonu denetlenmez; C govdesi hakkinda bir
 - `sys/text_io.dats` `c_snprintf_d`, `c_snprintf_i`, `c_snprintf_ddd`, `c_snprintf_iddd`, `c_snprintf_ss`
   (`snprintf`): `!TextRawAt(l, n)` tamponuna en cok n bayt yazar.
 
-`:<!exn,!ref,!wrt>` (G/C; kanit tutar ya da kanitli bir G/C govdesinin icindedir): `sys/fs_io.sats` `file_open`
-(`fopen`), `c_fgets_raw`, `fputs`, `fflush`, `fileno`, `fsync`, `rename`, `mkdir`; `sys/libc.dats` `c_clock_gettime`,
-`c_nanosleep`, `c_getenv`, `c_fclose`, `c_ferror`, `c_unlink`, `c_fprint_string`, `c_fprint_newline`
-(`atspre_fprint_*`, eski `fprintln!(stderr_ref, ..)`'in actigi C).
+`:<!exn,!ref,!wrt>` (G/C; kanit tutar ya da kanitli bir G/C govdesinin icindedir): `os_posix/posix.sats`: `c_clock_gettime`,
+`c_nanosleep` (CLOCK_IO); `c_fopen`, `c_fgets_raw`, `c_fputs`, `c_ferror`, `c_fflush`, `c_fileno`, `c_fsync`, `c_fclose`, `c_rename`,
+`c_unlink`, `c_mkdir` (FS_IO); `c_fprint_string`, `c_fprint_newline` (LOG_IO; `atspre_fprint_*`, eski
+`fprintln!(stderr_ref, ..)`'in actigi C). `sys/libc.dats` `c_getenv`. `sys/{clock_io,fs_io,log_io}.sats` yuzleri C'ye baglanmaz:
+gerceklemeleri secili isletim sistemi arka ucundadir (`src/os_<ad>`).
 
 ## Kosarken bellek: MEM_IO
 
@@ -100,16 +101,16 @@ Kural (`scripts/check_modules.py` M009, engelleyici): etki kaniti tutan kabuk fo
 `!FS_IO`, `!CLOCK_IO`, `!GFX_IO`, ... ya da `:<!exn,!ref,!wrt>` G/C kumesi) YALNIZ YORUMLAR. Govdesinde su ogeler vardir:
 saf plan/yanit uzerinde `case+`, baglama cagrilari, saf islev cagrilari, kanit tasima (kanit parametreleri cagrilara
 gecirilir) ve metrik bekcili kendi ozyinelemesi. `if`/`case+` yalniz bir islev cagrisinin sonucu, bir kayit alani ya da
-bir degisken uzerinde olur (`if ret_zero(fflush(..)) then ..`, `if file_is_open(f) then ..`, `not(..)` serbest).
+bir degisken uzerinde olur (`if ret_zero(XFlush(..)) then ..`, `if file_is_open(f) then ..`, `not(..)` serbest).
 Karsilastirma (`= != <> < <= > >=`) ve mantik (`&& || andalso orelse`) islecleri YASAKTIR: karar saf bir siniflayiciya
 (`:<>`/`:<!wrt>`, saf dosyada ya da `:<>` yerel `fn` olarak) tasinir. Kisa devre gerekiyorsa `andalso` yerine
 `if a then b else false` yazilir (cagri sirasi ve kisa devre ayni kalir).
 
 - Istisna (metrik bekcisi): kosulu yalniz tanimlayici/tamsayi (`ad +/- n`) karsilastirmalarindan olusan ve bir dali
   fonksiyonun KENDI adini cagiran `if i < n then ... self(i + 1)`; sayac ilerletmek karar degil siralamadir.
-- M008s: `src/sys` kabuk dosyalarinda (saf olmayan: `libc.dats`, ...) kanit tutan fonksiyonlar M008'in hesap yasagina da
+- M008s: `src/sys` ve `src/os_*` kabuk dosyalarinda (saf olmayan: `libc.dats`, `os_files.dats`, ...) kanit tutan fonksiyonlar M008'in hesap yasagina da
   tabidir (aritmetik, `g0int_*`/`g0uint_*`/`g0float_*` yardimcilari); zaman/boyut donusumu saf yuze tasinir
-  (`timespec_seconds`, `usec_to_sec`, `usec_to_nsec`).
+  (`os_posix/os_pure`: `timespec_seconds`, `usec_to_sec`, `usec_to_nsec`).
 - `sys/ret.{sats,dats}` (PURE_SYS_FILES, saf): C donus degeri siniflayicilari. `ret_zero`, `ret_nonneg`, `ret_pos`,
   `ret_nonzero`, `ret_eq`, `ret_ne`, `ret_eq_either` (X sabitleri ikinci arguman olarak kabuktan gelir),
   `ret_fits(r, cap)`, `ret_both(a, b)` (iki taraf onceden degerlendirilmistir; kisa devre YOKTUR), `ulint_is_zero`,

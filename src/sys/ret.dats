@@ -1,5 +1,5 @@
 // src/sys/ret.dats
-// Yuz: sys/ret.sats. Saf (etkisiz) siniflayicilar; govdeler libc.dats / window/effects.dats'taki
+// Yuz: sys/ret.sats. Saf (etkisiz) siniflayicilar; govdeler cagri yerlerindeki
 // eski ifadelerin birebir aynisidir.
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"

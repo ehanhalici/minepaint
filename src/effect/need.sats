@@ -69,8 +69,8 @@ datatype SaveFate =
     | SaveSyncFailed
     | SaveRenameFailed
 
-// Kayit dizinlerinin olusturulmasi (mkdir ~/.config, ~/.config/minepaint): mkdir sonucu bilgi tasir ama karar gecici
-// dosyanin fopen'idir (dizin zaten varsa EEXIST ya da baska hata zararsizdir; yoksa fopen basarisiz olur ve
+// Kayit dizinlerinin olusturulmasi (sys/fs_io.sats config_dirs): sonucu bilgi tasir ama karar gecici
+// dosyanin acilmasidir (dizin zaten varsa hata zararsizdir; yoksa acma basarisiz olur ve
 // SaveOpenFailed tek satir loglanir: fault_tests (k7)/(k8)). Cekirdek kapsamli eslesmeyle karsilar.
 datatype DirFate =
     | DirsReady

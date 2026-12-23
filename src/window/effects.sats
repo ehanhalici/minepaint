@@ -29,7 +29,7 @@ fun session_load{n,nb:int}(
     u: &UiState
 ):<!exn,!ref,!wrt> SavePolicy = "ext#session_load"
 
-// Oturumu atomik olarak yazar (gecici dosya + fflush + fsync + denetimli fclose + rename); basarisizlik tek satir.
+// Oturumu atomik olarak yazar (gecici dosya, diske indirip kapatma, yerine koyma); basarisizlik tek satir.
 fun session_save(
     fsio: !FS_IO, logio: !LOG_IO | b: &SessionBufs,
     u: &UiState

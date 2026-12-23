@@ -1,5 +1,5 @@
 // src/sys/ret.sats
-// Etki kaniti tutan baglama islevlerinin (libc.dats, window/effects.dats) donus degerini sinifladigi SAF yuz. Kanit tutan
+// Etki kaniti tutan baglama islevlerinin (src/os_*, src/win_*, window) donus degerini sinifladigi SAF yuz. Kanit tutan
 // islev yalniz YORUMLAR (kural M009): `= 0`, `>= 0`, `&&` gibi karar burada, etkisiz yazilir.
 // Ifadeler eski cagri yerlerindekilerin aynisidir (ayni karsilastirma, ayni islem sirasi).
 
