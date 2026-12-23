@@ -16,7 +16,7 @@ trap 'rm -rf "$WORK"' EXIT
 BASE=(-std=gnu99 -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime" "${MP_SYSFLAGS[@]}")
 SAN=("${MP_ASAN_FLAGS[@]}" -fsanitize=undefined -fno-sanitize-recover=undefined)
 UNITS=(src/canvas/*.dats src/draw_engine/*.dats src/brushes/*.dats
-       src/sys/libc.dats src/sys/ret.dats src/sys/text_io.dats src/sys/nzfloat.dats src/sys/fmath.dats tests/gfx_cpu/cam_glue.dats)
+       "${MP_SYS_UNITS[@]}" tests/gfx_cpu/cam_glue.dats)
 for d in src/gfx_cpu/*.dats; do [ "$d" = src/surf_cpu_x11/surf_cpu_x11.dats ] || UNITS+=("$d"); done
 one() {
   local d="$1" b="$2"

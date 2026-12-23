@@ -1,0 +1,13 @@
+# cmake/c_sysflags_posix.txt: POSIX isletim sistemi arka ucunun (src/os_posix, MINEPAINT_OS=posix) ek bayraklari; bicim
+# c_sysflags.txt ile ayni. POSIX basligi ya da makrosu ortak listede YOKTUR.
+# Yalniz POSIX.1-2008 yuzu (kullanici karari 2026-12-23): GNU/BSD uzantilari basliklarda bildirilmez, kullanimlari derleme
+# hatasidir; glibc'nin sscanf -> __isoc23_sscanf (GLIBC_2.38) yonlendirmesi de olmaz. Kapi: scripts/check_posix.py.
+# _XOPEN_SOURCE=700 = POSIX.1-2008 + XSI bolumu (_POSIX_C_SOURCE=200809L'yi kendisi kurar). XSI yalniz ATS2 prelude'unun
+# CATS/char.cats'i isascii'yi andigi icin gerekir; uygulama XSI islevi baglamaz (check_posix P001 tablosu).
+-D_XOPEN_SOURCE=700
+-include
+unistd.h
+-include
+sys/time.h
+-include
+sys/stat.h

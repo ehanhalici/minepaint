@@ -59,7 +59,7 @@ regex kurallarinin AST karsiligi; kimlik ve anlam ayni, kapsam regex'inkine esit
   R4  mp_id_ptr kullanimi .sats disinda           R7  Some/None kurucusu (D2Econ; ad "ignored" uyarisindan)
   R8  airlock_*_n / airlock_alloc adlari          R9  gl* bildirimi gl_io.sats, glX* bildirimi glx.sats disinda
   R10 malloc/free/memset/realloc libc.dats disinda
-  R11 stderr/stdout yazim adlari libc.dats disinda; X*/mp_x_/c_xi2_ bildirimi x_io.sats, dosya/ortam bildirimi
+  R11 stderr/stdout yazim adlari src/os_*/os_log.dats disinda; X*/mp_x_/c_xi2_ bildirimi x_io.sats, dosya/ortam bildirimi
       fs_io.sats, gettimeofday/clock_gettime/usleep bildirimi libc.dats disinda
   R13 odunc gorunum adlari (text_of, dpy_of, ...) R14 yasam dongusu adlari cr.LIFECYCLE_OWNERS disinda
   R15 tek P2Tany kolu (.dats/.hats)               R18 EFF_* kurucusu (D2Econ) cr.CAP_SITES disinda; cap_mint/cap_burn/CAP_*
@@ -406,7 +406,7 @@ TWIN_NAME_RULES = (
     ("R10", re.compile(r"malloc|free|memset|realloc"), lambda r: not r.endswith("sys/libc.dats"),
      "ham bellek cagrisi yalniz libc.dats"),
     ("R11", re.compile(r"stderr_ref|stdout_ref|fprint\w*!?|println!?|prerr\w*"),
-     lambda r: _ats_impl(r) and not r.endswith("sys/libc.dats"), "stderr/stdout yazimi yalniz libc.dats (LOG_IO)"),
+     lambda r: _ats_impl(r) and not cr.OS_LOG_RE.search(r), "stderr/stdout yazimi yalniz src/os_*/os_log.dats (LOG_IO)"),
     ("R13", re.compile(r"text_of|xev_of|swa_of|hints_of|buf_ptr|dpy_of|text_str"), lambda r: True,
      "odunc gorunum erisicisi yasak"),
     ("R14", re.compile(cr.LIFECYCLE),
@@ -424,8 +424,8 @@ TWIN_DECL_RULES = (
     ("R11", re.compile(r"X[A-Z]\w*|mp_x_\w+|mp_XCreateWindow|c_xi2_\w+"), lambda r: not r.endswith("win_x11/x_io.sats"),
      "X11 bildirimi yalniz x_io.sats"),
     ("R11", re.compile(r"fopen|fclose|fgets|fputs|fflush|fileno|fsync|rename|perror|fseek|ftell|rewind|getenv|mkdir"),
-     lambda r: not r.endswith("sys/fs_io.sats"), "dosya/ortam bildirimi yalniz fs_io.sats"),
-    ("R11", re.compile(r"gettimeofday|clock_gettime|usleep"), lambda r: not r.endswith("sys/libc.dats"), "zaman bildirimi yalniz libc.dats"),
+     lambda r: not r.endswith("sys/fs_io.sats") and not cr.OS_BACKEND_RE.search(r), "dosya/ortam bildirimi yalniz fs_io.sats ve src/os_*"),
+    ("R11", re.compile(r"gettimeofday|clock_gettime|usleep"), lambda r: not cr.OS_BACKEND_RE.search(r), "zaman bildirimi yalniz src/os_*"),
 )
 TWIN_FUN_DCK = ("DCKfun", "DCKfn", "DCKfnx")
 CON_RULES = (   # D2Econ (jsonize: ignored; ad uyari satirindan): kurucu kurallari

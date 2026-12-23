@@ -24,7 +24,7 @@ Kurallar (eski, hepsi engelleyici):
   R9 `gl*` (GL) bildirimleri yalniz src/gfx_gl/gl_io.sats icinde (GL_IO efekt kaniti); glX* yalniz src/surf_gl_x11/glx.sats
   R10 malloc/free/memset/realloc cagrilari yalniz src/sys/libc.dats (bugun hic yok: tek tahsis prelude array_ptr_alloc; ayirici arac zincirinin
       ATS libc ayiricisidir, src/ altinda elle yazilmis ayirici yoktur: G17)
-  R11 etki bildirimleri tek yerde: X11 sunucu cagrilari (X*, mp_x_*, c_xi2_query_*/cookie_get|free_data...; salt veri okuyucular serbest) win_x11/x_io.sats; dosya/ortam (fopen..getenv) sys/fs_io.sats; zaman (gettimeofday, usleep) sys/libc.dats + clock_io.sats
+  R11 etki bildirimleri tek yerde: X11 sunucu cagrilari (X*, mp_x_*, c_xi2_query_*/cookie_get|free_data...; salt veri okuyucular serbest) win_x11/x_io.sats; dosya/ortam (fopen..getenv) sys/fs_io.sats ve src/os_*; zaman (gettimeofday, usleep) src/os_*; stderr/stdout src/os_*/os_log.dats
   R13 odunc "gorunum" tipi yok: MpText/MpXEvent/MpSwa/MpHints/MpDisplay/MpVisual/MpXVisual/MpGlCtx yasak (sahipli Text/XEvent degeri/Display + `!`)
   R15 joker kolu yok: `| _ =>` yasak (kapsamli case+; dis dunya tamsayilari tipli tablolarla ayristirilir)
   R16 .cats/.h/.c icinde algoritma yok: for/while yalniz R16_LOOP_ALLOWED'deki sinir korumalarinda (bugun liste bos:
@@ -381,12 +381,12 @@ def check_tokens(s):
             report("R10", path, n, "ham bellek cagrisi yalniz libc.dats", raw)
         if re.search(r"\bfun\s+(X[A-Z]\w*|mp_x_\w+|mp_XCreateWindow|c_xi2_\w+)\s*[({]", b) and not path.endswith("win_x11/x_io.sats"):
             report("R11", path, n, "X11 bildirimi yalniz x_io.sats", raw)
-        if re.search(r"\bfun\s+(fopen|fclose|fgets|fputs|fflush|fileno|fsync|rename|perror|fseek|ftell|rewind|getenv|mkdir)\s*[({]", b) and not path.endswith("sys/fs_io.sats"):
-            report("R11", path, n, "dosya/ortam bildirimi yalniz fs_io.sats", raw)
-        if re.search(r"\bfun\s+(gettimeofday|clock_gettime|usleep)\s*\(", b) and not path.endswith("sys/libc.dats"):
-            report("R11", path, n, "zaman bildirimi yalniz libc.dats", raw)
-        if path.endswith((".dats", ".hats")) and re.search(r"\b(stderr_ref|stdout_ref|fprint\w*!?|println!?|prerr\w*)\b", b) and not path.endswith("sys/libc.dats"):
-            report("R11", path, n, "stderr/stdout yazimi yalniz libc.dats (LOG_IO)", raw)
+        if re.search(r"\bfun\s+(fopen|fclose|fgets|fputs|fflush|fileno|fsync|rename|perror|fseek|ftell|rewind|getenv|mkdir)\s*[({]", b) and not path.endswith("sys/fs_io.sats") and not OS_BACKEND_RE.search(path):
+            report("R11", path, n, "dosya/ortam bildirimi yalniz fs_io.sats ve src/os_*", raw)
+        if re.search(r"\bfun\s+(gettimeofday|clock_gettime|usleep)\s*\(", b) and not OS_BACKEND_RE.search(path):
+            report("R11", path, n, "zaman bildirimi yalniz src/os_*", raw)
+        if path.endswith((".dats", ".hats")) and re.search(r"\b(stderr_ref|stdout_ref|fprint\w*!?|println!?|prerr\w*)\b", b) and not OS_LOG_RE.search(path):
+            report("R11", path, n, "stderr/stdout yazimi yalniz src/os_*/os_log.dats (LOG_IO)", raw)
         if re.search(r"\b(MpText|MpXEvent|MpSwa|MpHints|MpDisplay|MpVisual|MpXVisual|MpGlCtx)\b|\b(text_of|xev_of|swa_of|hints_of|buf_ptr|dpy_of|text_str)\(", b):
             report("R13", path, n, "odunc gorunum tipi yasak (sahipli Text/XEvent degeri/Display kullanin)", raw)
         if re.search(r"\b(%s)\(" % LIFECYCLE, b) and path.endswith((".dats", ".hats")) and not path.endswith(LIFECYCLE_OWNERS):
@@ -1105,9 +1105,13 @@ def check_g14(s):
 G06_RE = re.compile(r"\$effmask\w*|\$extmcall\b|\$vcopyenv\w*|\$tempenver\b|\$raise\b|\btry\b|\bexception\b|\bwhile\*?(?![\w])|\bfor\*?(?![\w])|\bptr0_(?:get|set)\b|\bptr_(?:get|set)0\b")
 G06B_RE = re.compile(r"\$extval\b|\$extype_struct\b|\$extype\b|\$extkind\b|\bextern\s+va[lr]\b")
 
+# R11: isletim sistemi arka uclari (kapali dizinler, M005) ve gunlugu yazan tek dosyalari.
+OS_BACKEND_RE = re.compile(r"(?:^|/)src/os_[a-z0-9]+/")
+OS_LOG_RE = re.compile(r"(?:^|/)src/os_[a-z0-9]+/os_log\.dats$")
+
 # G06b: $extval/$extype/extern val yalniz bu sinir dosyalarinda (bugunku yerler; liste yalniz kuculur).
 EXT_BOUNDARY = (
-    "src/sys/libc.dats",          # $extype_struct mp_timespec (clock_gettime, nanosleep), $extval CLOCK_MONOTONIC
+    "src/os_posix/posix.sats",    # $extype_struct mp_timespec (clock_gettime, nanosleep), $extval CLOCK_MONOTONIC
     "src/win_x11/x11_window.dats",     # XC_crosshair, CW* maske sabitleri
     "src/win_x11/x11_events.dats",     # X11 olay turu / tus sabitleri
     "src/win_wl/posix.sats",          # $extype_struct sockaddr_un, pollfd, iovec, msghdr, cmsghdr (B008); soket ve mmap sabitleri
@@ -1317,7 +1321,8 @@ BIND_BOUNDARY = (
     "src/sys/nzfloat.dats",     # kanitli kayan bolme ilkelleri: prelude atspre_g0float_div_* (kosul tipte, G03d/T004)
     "src/sys/fmath.dats",       # derleyici yerlesikleri __builtin_sqrt / __builtin_sqrtf (libm portlarinin tek C baglamalari)
     "src/sys/libc.sats",        # libm, sscanf
-    "src/sys/libc.dats",        # heap, zaman (clock_gettime, nanosleep), getenv, stderr
+    "src/sys/libc.dats",        # heap, getenv, dosya kapanisi
+    "src/os_posix/posix.sats",  # POSIX isletim sistemi: zaman (CLOCK_IO), stderr (LOG_IO); arka ucun tek C yuzu
     "src/sys/text_io.dats",     # snprintf (arguman turu basina bir baglama)
     "src/sys/fs_io.sats",       # dosya/ortam (FS_IO)
     "src/gfx_gl/gl_io.sats",    # GL cagrilari ve sabitleri (GL_IO)

@@ -4,7 +4,8 @@
 # Okuyanlar: CMakeLists.txt, scripts/verify.sh, scripts/negative_tests.sh, scripts/xi2_tests.sh,
 # scripts/check_c_bindings.py, scripts/check_tailcall.py, tests/{alloc,app,canvas,engine,ui}/run.sh
 # (scripts/cflags.sh ve scripts/cflags.py bu dosyayi okur). Burasi her arka ucun ortak listesidir; ardina
-# cmake/c_sysflags_<gl|cpu>.txt (MINEPAINT_BACKEND), _<x11|wl>.txt (MINEPAINT_WINDOW) ve _<cizim>_<pencere>.txt eklenir. src/ altinda elle yazilmis C yoktur: `-include` yalniz sistem basliklaridir.
+# cmake/c_sysflags_<posix>.txt (MINEPAINT_OS), _<gl|cpu>.txt (MINEPAINT_BACKEND), _<x11|wl>.txt (MINEPAINT_WINDOW) ve
+# _<cizim>_<pencere>.txt eklenir. Buradaki basliklar ISO C'dir. src/ altinda elle yazilmis C yoktur: `-include` yalniz sistem basliklaridir.
 # -DATS_MEMALLOC_LIBC: ATS_MALLOC/ATS_CALLOC/ATS_REALLOC/ATS_MFREE arac zincirinin libc ayiricisidir
 # ($PATSHOME/ccomp/runtime/pats_ccomp_memalloc_libc.h; hata: stderr'e mesaj + exit(1)). Sizinti denetimi LeakSanitizer'dir.
 # -mfma ZORUNLU (hedef islemci tabani x86-64-v3; kullanici karari). Bugun acik fma cagrisi yok (tek kullanicisi CORE-MATH
@@ -18,11 +19,6 @@
 # yan etkisini varsaymaz, __builtin_sqrt/__builtin_sqrtf libm geri donusu olmadan tek vsqrtsd/vsqrtss komutuna iner
 # (sys/fmath.dats) ve B009 :<> iddiasi C tarafinda da tam dogru olur.
 -fno-math-errno
-# Yalniz POSIX.1-2008 yuzu (kullanici karari 2026-12-23): GNU/BSD uzantilari basliklarda bildirilmez, kullanimlari derleme
-# hatasidir; glibc'nin sscanf -> __isoc23_sscanf (GLIBC_2.38) yonlendirmesi de olmaz. Kapi: scripts/check_posix.py.
-# _XOPEN_SOURCE=700 = POSIX.1-2008 + XSI bolumu (_POSIX_C_SOURCE=200809L'yi kendisi kurar). XSI yalniz ATS2 prelude'unun
-# CATS/char.cats'i isascii'yi andigi icin gerekir; uygulama XSI islevi baglamaz (check_posix P001 tablosu).
--D_XOPEN_SOURCE=700
 -DATS_MEMALLOC_LIBC
 -include
 math.h
@@ -33,10 +29,4 @@ string.h
 -include
 stdio.h
 -include
-unistd.h
--include
-sys/time.h
--include
 time.h
--include
-sys/stat.h

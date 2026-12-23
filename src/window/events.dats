@@ -39,17 +39,14 @@ staload "window/step_pure.sats"
 fn perform_pending(cio: !CONN_IO, logio: !LOG_IO | c: !WinConn):<!exn,!ref,!wrt> Reply(nk_pending, PendingCount) =
     @{kind = 3, body = win_pending(cio, logio | c)}
 
-// Saat okunamazsa (clock_gettime hata dondurdu: pratikte hic) tipli ret: tek satir loglanir, zaman 0.0 olur.
+// Saat okunamazsa (pratikte hic) tipli ret: tek satir loglanir, zaman 0.0 olur.
 fn read_clock(logio: !LOG_IO, clk: !CLOCK_IO |):<!exn,!ref,!wrt> ClockSec = let
     val @(ok, t) = get_time_seconds(clk | )
 in
     if ok then
         @{clk = t}
     else let
-        val () = log_error(
-            logio |
-            "{\"level\":\"warn\",\"event\":\"clock_read\",\"status\":\"rejected\",\"reason\":\"clock_gettime_failed\",\"fallback\":\"time_zero\"}"
-        )
+        val () = log_error(logio | clock_refused_line())
     in
         @{clk = 0.0}
     end

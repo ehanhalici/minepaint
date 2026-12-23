@@ -28,9 +28,16 @@ set(MINEPAINT_SURF "${MINEPAINT_BACKEND}_${MINEPAINT_WIN}")
 if(NOT IS_DIRECTORY "${CMAKE_SOURCE_DIR}/src/surf_${MINEPAINT_SURF}")
   message(FATAL_ERROR "MINEPAINT_BACKEND=${MINEPAINT_BACKEND} ile MINEPAINT_WINDOW=${MINEPAINT_WINDOW} birlikte desteklenmiyor (src/surf_${MINEPAINT_SURF} yok)")
 endif()
+# Isletim sistemi arka ucu: src/os_<ad> (saat, uyku, ayar dosyalari, gunluk). Bugun tek deger posix'tir ve butun pencere
+# arka uclari onu ister; yeni bir isletim sistemi kendi dizinini ve cmake/c_sysflags_<ad>.txt'ini getirir.
+set(MINEPAINT_OS "posix" CACHE STRING "Isletim sistemi arka ucu: posix")
+set_property(CACHE MINEPAINT_OS PROPERTY STRINGS posix)
+if(NOT MINEPAINT_OS STREQUAL "posix")
+  message(FATAL_ERROR "MINEPAINT_OS=${MINEPAINT_OS}: posix olmalı")
+endif()
 # Sistem basliklari ve ozellik makrolari (_XOPEN_SOURCE, -include <baslik>): TEK liste cmake/c_sysflags.txt +
-# _<cizim>.txt + _<pencere>.txt + _<cizim>_<pencere>.txt (scripts/cflags.sh ve cflags.py de onlari okur; -DATS_MEMALLOC_LIBC dahil).
-set(MINEPAINT_SYSFLAGS_FILES "${CMAKE_SOURCE_DIR}/cmake/c_sysflags.txt" "${CMAKE_SOURCE_DIR}/cmake/c_sysflags_${MINEPAINT_BACKEND}.txt"
+# _<os>.txt + _<cizim>.txt + _<pencere>.txt + _<cizim>_<pencere>.txt (scripts/cflags.sh ve cflags.py de onlari okur; -DATS_MEMALLOC_LIBC dahil).
+set(MINEPAINT_SYSFLAGS_FILES "${CMAKE_SOURCE_DIR}/cmake/c_sysflags.txt" "${CMAKE_SOURCE_DIR}/cmake/c_sysflags_${MINEPAINT_OS}.txt" "${CMAKE_SOURCE_DIR}/cmake/c_sysflags_${MINEPAINT_BACKEND}.txt"
   "${CMAKE_SOURCE_DIR}/cmake/c_sysflags_${MINEPAINT_WIN}.txt" "${CMAKE_SOURCE_DIR}/cmake/c_sysflags_${MINEPAINT_SURF}.txt")
 set(MINEPAINT_SYSFLAGS_LIST "")
 foreach(_f IN LISTS MINEPAINT_SYSFLAGS_FILES)
@@ -131,8 +138,8 @@ file(GLOB_RECURSE ATS_SATS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.sats")
 list(SORT ATS_SATS)
 file(GLOB_RECURSE ATS_HEADERS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/src/*.sats" "${CMAKE_SOURCE_DIR}/src/*.hats" "${CMAKE_SOURCE_DIR}/src/*.cats")
 # Secilmeyen arka uclarin dizinleri (scripts/cflags.sh mp_src_files ile ayni secim).
-file(GLOB _backend_dirs RELATIVE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/gfx_*" "${CMAKE_SOURCE_DIR}/src/win_*" "${CMAKE_SOURCE_DIR}/src/surf_*")
-list(REMOVE_ITEM _backend_dirs "gfx_${MINEPAINT_BACKEND}" "win_${MINEPAINT_WIN}" "surf_${MINEPAINT_SURF}")
+file(GLOB _backend_dirs RELATIVE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/gfx_*" "${CMAKE_SOURCE_DIR}/src/win_*" "${CMAKE_SOURCE_DIR}/src/surf_*" "${CMAKE_SOURCE_DIR}/src/os_*")
+list(REMOVE_ITEM _backend_dirs "gfx_${MINEPAINT_BACKEND}" "win_${MINEPAINT_WIN}" "surf_${MINEPAINT_SURF}" "os_${MINEPAINT_OS}")
 foreach(_other IN LISTS _backend_dirs)
   foreach(_list ATS_SOURCES ATS_SATS ATS_HEADERS)
     list(FILTER ${_list} EXCLUDE REGEX "/src/${_other}/")

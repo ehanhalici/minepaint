@@ -56,9 +56,9 @@ UNITS=(src/canvas/*.dats src/gfx_gl/gl.dats src/gfx_gl/gl_names_pure.dats src/gf
        src/brushes/kaerhon.dats src/brushes/brush_art.dats src/brushes/art_dieterle.dats
        src/brushes/art_classic.dats src/brushes/art_deevad.dats src/brushes/art_ramon.dats
        src/brushes/art_experimental.dats src/brushes/art_tanda.dats src/brushes/art_kaerhon.dats
-       src/sys/libc.dats src/sys/ret.dats src/sys/text_io.dats src/sys/nzfloat.dats src/sys/fmath.dats)
+       "${MP_SYS_UNITS[@]}")
 for u in "${UNITS[@]}"; do
-  case "$u" in src/canvas/*|src/gfx_gl/gl*.dats|src/draw_engine/*|src/brushes/*|src/sys/*) ;;
+  case "$u" in src/canvas/*|src/gfx_gl/gl*.dats|src/draw_engine/*|src/brushes/*|src/sys/*|src/os_*) ;;
     *) echo "FAIL birim listesi kapsam disi: $u"; exit 1 ;; esac
 done
 

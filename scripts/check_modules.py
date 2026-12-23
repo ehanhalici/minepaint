@@ -77,9 +77,10 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(SELF), ".."))
 # ilk bulunan (GL) cozulur, arka uc dosyalarindan kendi dizinindeki (goreli yol once denenir).
 INCLUDE_DIRS = ("src", "src/draw_engine", "src/gfx_gl", "src/gfx_cpu", "src/win_x11", "src/win_wl", "src/surf_gl_x11",
                 "src/surf_cpu_x11", "src/surf_cpu_wl", "src/surf_gl_wl")
-# M005: kapali arka uc dizinleri. gfx_* ve surf_* gfx modulunun, win_* win modulunun parcasidir; surf_<cizim>_<pencere>
+# M005: kapali arka uc dizinleri. gfx_* ve surf_* gfx, win_* win, os_* sys modulunun parcasidir; surf_<cizim>_<pencere>
 # ayrica kendi pencere arka ucunun dizinini gorur (WIN_DIR_OF).
-BACKEND_DIR_RE = re.compile(r"^src/(gfx|surf|win)_\w+/")
+BACKEND_DIR_RE = re.compile(r"^src/(gfx|surf|win|os)_\w+/")
+BACKEND_MODULE = {"gfx": "gfx", "surf": "gfx", "win": "win", "os": "sys"}
 WIN_DIR_OF = re.compile(r"^src/surf_[a-z]+_([a-z0-9]+)/")
 ROOT_SHELL = ("src/main.dats",)
 SHELL_MODULES = ("app", "window")           # kok kabuk (src/main.dats) ayrica ROOT_SHELL'de
@@ -159,7 +160,7 @@ def effect_class(r):
         return "shell"
     if r.startswith("src/ui/"):
         return "pure"
-    if PURE_FILE_RE.search(r) and module_of(r) in OUTER_SHELL_MODULES or r in GFX_PURE_EXTRA:
+    if PURE_FILE_RE.search(r) and (module_of(r) in OUTER_SHELL_MODULES or BACKEND_DIR_RE.match(r)) or r in GFX_PURE_EXTRA:
         return "pure"
     if r in OUTER_PURE_FACES:
         return "pure"
@@ -253,12 +254,15 @@ def module_of(r):
     parts = r.split("/")
     if len(parts) >= 3 and parts[0] == "src":
         m = BACKEND_DIR_RE.match(r)   # arka uclar ara katmanin gerceklemesidir
-        return parts[1] if m is None else "win" if m.group(1) == "win" else "gfx"
+        return parts[1] if m is None else BACKEND_MODULE[m.group(1)]
     return ""   # kok (src/main.dats)
 
 
 def backend_visible(r, tgt):
-    """r, kapali arka uc dizinindeki tgt'yi ice alabilir mi? Ayni modul; pencere dizini yalniz kendi surf_* dizinlerinden."""
+    """r, kapali arka uc dizinindeki tgt'yi ice alabilir mi? Ayni modul; pencere dizini yalniz kendi surf_* dizinlerinden;
+    isletim sistemi dizini yalniz kendi icinden (src/sys yuzu de goremez)."""
+    if tgt.startswith("src/os_"):
+        return os.path.dirname(r) == os.path.dirname(tgt)
     if module_of(r) == module_of(tgt):
         return not (tgt.startswith("src/surf_") and r.startswith("src/gfx_"))   # cizim arka ucu pencere tanimaz
     m = WIN_DIR_OF.match(r)

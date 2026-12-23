@@ -1,8 +1,9 @@
 """scripts/cflags.py: derleme listelerinin okuyucusu (TEK kaynak; scripts/cflags.sh ve CMakeLists.txt ayni dosyalari okur).
 
-Iki arka uc ekseni derleme zamaninda secilir ve birbirinden bagimsizdir:
+Arka uc eksenleri derleme zamaninda secilir ve birbirinden bagimsizdir:
   cizim    MINEPAINT_BACKEND=gl|cpu     (varsayilan gl)   src/gfx_<cizim>
   pencere  MINEPAINT_WINDOW=x11|wl      (varsayilan x11)  src/win_<pencere>; "wayland" adi da kabul edilir
+  isletim sistemi  MINEPAINT_OS=posix  (varsayilan ve bugun tek deger)  src/os_<ad>; butun pencere arka uclari POSIX ister
   yuzey    ikisinin birlesimi                             src/surf_<cizim>_<pencere>
 Secilmeyen dizinler derlenmez; ortak birimler arka ucun durum tiplerini -IATS ile bulur (gfx_state.sats, win_state.sats,
 surf_state.sats). Agacta yuzey dizini olmayan birlesim desteklenmez (combos)."""
@@ -12,6 +13,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 BACKENDS = ("gl", "cpu")
 WINDOWS = ("x11", "wl")
 WINDOW_ALIAS = {"wayland": "wl"}
+OSES = ("posix",)
 
 
 def backend():
@@ -27,6 +29,13 @@ def window():
     if w not in WINDOWS:
         raise SystemExit("HATA: MINEPAINT_WINDOW=%s (x11 ya da wayland olmali)" % w)
     return w
+
+
+def os_name():
+    o = os.environ.get("MINEPAINT_OS", "posix")
+    if o not in OSES:
+        raise SystemExit("HATA: MINEPAINT_OS=%s (posix olmali)" % o)
+    return o
 
 
 def combos():
@@ -50,7 +59,9 @@ def unit_axes(rel):
 
 
 def in_build(rel, b, w):
-    """rel, (b, w) birlesimiyle derlenen uygulamanin parcasi mi?"""
+    """rel, (b, w) birlesimiyle (ve secili isletim sistemiyle) derlenen uygulamanin parcasi mi?"""
+    if rel.startswith("src/os_") and not rel.startswith("src/os_%s/" % os_name()):
+        return False
     ub, uw = unit_axes(rel)
     return ub in (None, b) and uw in (None, w)
 
@@ -66,7 +77,7 @@ def sysflags(*pairs):
     names = []
     for b, w in pairs or ((backend(), window()),):
         names += [n for n in ("c_sysflags_%s.txt" % b, "c_sysflags_%s.txt" % w, "c_sysflags_%s_%s.txt" % (b, w)) if n not in names]
-    out = _flags("c_sysflags.txt")
+    out = _flags("c_sysflags.txt") + _flags("c_sysflags_%s.txt" % os_name())
     for n in names:
         out += _flags(n)
     return out

@@ -31,7 +31,7 @@ CFLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O1 -g
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-history.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
-UNITS=(src/canvas/history_pure.dats src/canvas/mark_pure.dats src/canvas/dab_pure.dats src/canvas/tile_pure.dats src/sys/nzfloat.dats src/sys/fmath.dats src/sys/libc.dats src/sys/ret.dats src/sys/text_io.dats
+UNITS=(src/canvas/history_pure.dats src/canvas/mark_pure.dats src/canvas/dab_pure.dats src/canvas/tile_pure.dats "${MP_SYS_UNITS[@]}"
        tests/history/hist_glue.dats)
 
 CS=()

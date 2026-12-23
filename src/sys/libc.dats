@@ -4,74 +4,18 @@
 staload "sys/io_box.sats"
 staload "sys/fs_io.sats"
 staload "sys/buf.sats"
-staload "sys/clock_io.sats"
-staload "sys/log_io.sats"
 staload "sys/mem_io.sats"
-staload "sys/nzfloat.sats"
 staload "sys/ret.sats"
 #include "sys/airlock.hats"
 #include "sys/bounded_int.hats"
 
-// Saat ve uyku dogrudan libc'ye baglanir (C yardimcisi yoktur). Yapilar `$extype_struct` ile, ikisi de LP64'te
-// iki `long` alanlidir (time_t, long). Sonuc int'i ATS'te tuketilir: sifirdan farkli donus tipli ret olur.
-typedef mp_timespec = $extype_struct "struct timespec" of {
-    tv_sec = lint,
-    tv_nsec = lint
-}
-
-extern fun c_clock_gettime(clk: int, ts: &mp_timespec):<!exn,!ref,!wrt> int = "mac#clock_gettime"
-extern fun c_nanosleep(req: &mp_timespec, rem: ptr null):<!exn,!ref,!wrt> int = "mac#nanosleep"
 extern fun c_getenv(name: string):<!exn,!ref,!wrt> Stropt0 = "mac#getenv"
-
-// Monoton saat (S4): CLOCK_MONOTONIC geri gitmez ve saat ayarindan (NTP, elle) etkilenmez; tum ClockSec kullanimlari
-// suredir (sys/time_units.sats). POSIX clock_gettime basarida 0, hatada -1 doner (Linux: yalniz gecersiz saat kimligi ya
-// da isaretci; burada sabit CLOCK_MONOTONIC ve yigin degiskeni, yani pratikte hic). Hata deger olarak doner:
-// @(false, 0.0); cagiran (window/events.dats) tek satir loglar.
-implement get_time_seconds(pf | ) = let
-    var ts: mp_timespec
-    val () = ts.tv_sec := 0L
-    val () = ts.tv_nsec := 0L
-    val r = c_clock_gettime($extval(int, "CLOCK_MONOTONIC"), ts)
-in
-    if ret_zero(r) then
-        @(true, timespec_seconds(ts.tv_sec, ts.tv_nsec))
-    else
-        @(false, 0.0)
-end
 
 implement getenv_or_empty(pf | name) = let
     val v = c_getenv(name)
 in
     // getenv NULL ise (degisken tanimsiz) bos dize: belgelenmis sozlesme (fs_io.sats), hata degil
     if stropt_is_some(v) then stropt_unsome(v) else ""
-end
-
-// fprintln!(stderr_ref, msg)'in actigi iki prelude C islevi (atspre_fprint_string + atspre_fprint_newline: fprintf "%s",
-// fprintf "\n" + fflush) etkisi acik yazilmis baglamalarla cagrilir: prelude bildirimi etkisizdir (tum etkiler, ntm
-// dahil) ve G/C kumesine (sys/EFFECTS.md) sigmaz. Uretilen C cagri dizisi ayni.
-extern fun c_fprint_string(
-    out: FILEref,
-    s: string
-):<!exn,!ref,!wrt> void = "mac#atspre_fprint_string"
-extern fun c_fprint_newline(out: FILEref):<!exn,!ref,!wrt> void = "mac#atspre_fprint_newline"
-
-implement log_error(pf | msg) = let
-    val () = c_fprint_string(stderr_ref, msg)
-in
-    c_fprint_newline(stderr_ref)
-end
-
-// nanosleep: tv_nsec = (usec mod 1e6) * 1000 < 1e9 her zaman kurulur (isaretsiz bolme/kalan; tasma yok: tv_sec <= 4294,
-// tv_nsec < 1e9 uint'e sigar), yani EINVAL yoktur; tek hata yolu sinyalle erken uyanmadir (EINTR, -1).
-implement sleep_usec(pf | usec) = let
-    var ts: mp_timespec
-    val () = ts.tv_sec := usec_to_sec(usec)
-    val () = ts.tv_nsec := usec_to_nsec(usec)
-in
-    if ret_zero(c_nanosleep(ts, the_null_ptr)) then
-        SleepFull()
-    else
-        SleepInterrupted()
 end
 
 // Kosarken istenen bellek (sys/mem_io.sats): calloc(3)'un kendisi; NULL sonucu tiptedir, surec durmaz.

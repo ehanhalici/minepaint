@@ -131,6 +131,7 @@ CASES = [
     ("check_modules", "M005", [("a", U + "layout.dats", 'staload "sys/fs_io.sats"')], None),
     ("check_modules", "M006", [("a", U + "scene.dats", "val zz_m006 = env_open()")], None),
     ("check_modules", "M007", [("a", D + "color.dats", 'staload "gfx/gfx.sats"')], None),
+    ("check_modules", "M005", [("a", "src/sys/ret.dats", 'staload "os_posix/posix.sats"')], None),
     ("check_modules", "M008", [("a", C + "dab_pure.dats", 'staload "sys/log_io.sats"')], None),
     ("check_modules", "M008s", [("a", "src/sys/libc.dats", "fn zz_m008s(clk: !CLOCK_IO | x: int): int = x + 1")], None),
     ("check_modules", "M009", [("a", "src/window/effects.dats", "fn zz_m009(cio: !CONN_IO | r: int): void = if r = 0 then ()")],

@@ -20,8 +20,7 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-wayland.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 CFLAGS=(-std=gnu99 -Wall -Wextra -U_FORTIFY_SOURCE -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined
         -I src -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime" "${MP_SYSFLAGS[@]}")
-UNITS=(src/win_wl/*_pure.dats src/win/win_event_pure.dats src/ui/ui_scale.dats src/sys/nzfloat.dats src/sys/fmath.dats src/sys/libc.dats
-       src/sys/ret.dats)
+UNITS=(src/win_wl/*_pure.dats src/win/win_event_pure.dats src/ui/ui_scale.dats "${MP_SYS_UNITS[@]}")
 
 compile_unit() {
   local d="$1" b

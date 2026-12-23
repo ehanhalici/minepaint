@@ -179,6 +179,10 @@ k.cpu_dirty_offset|kern_gfx_cpu.c|p_dirty_offset|src/sys/nzfloat.dats,src/sys/fm
 k.cpu_dirty_sum|kern_gfx_cpu.c|p_dirty_sum|src/sys/nzfloat.dats,src/sys/fmath.dats|-D MP_UNIT_FRAME| dirty_clip kapsamasi, lemma 2: kenarlar m0 + w -+ 2 degerinden en cok 2^-5 sapar [SINIR: |m0| <= 2^16, |w| <= 51250; lemma 3: k.cpu_edge_px; son adim tam sayim: tests/gfx_cpu dirty]
 k.cpu_over|kern_gfx_cpu.c|p_over|src/sys/nzfloat.dats,src/sys/fmath.dats|-D MP_UNIT_RASTER --unwind 3| flat_row / over_px: en yakin tamsayi; s = 0 -> ayni
 k.cpu_q8_edge|kern_gfx_cpu.c|p_q8_edge|src/sys/nzfloat.dats,src/sys/fmath.dats|-D MP_UNIT_RASTER| q8_edge: merkezi q'dan kesin sonra gelen ilk piksel, her Q8
+# --- Isletim sistemi arka ucu: src/os_posix/os_pure.dats ---
+os.sleep|os.c|p_os_sleep|src/sys/nzfloat.dats|| nanosleep istegi: butun 2^32 mikrosaniye degerinde alanlar gecerli (EINVAL yok) ve sure aynen kurulur
+os.clock|os.c|p_os_clock|src/sys/nzfloat.dats|| saat: tv_sec < 2^53 ve gecerli tv_nsec icin sonlu, [sn, sn + 1] icinde
+
 # --- win_wl: Wayland tel bicimi, nesne tablosu ve durum makinesi (uretilen C; numaralar ayrica scripts/check_wayland.py ile XML'e karsi) ---
 wl.word_int|wl_wire.c|p_wl_word_int||-no:--conversion-check| word_of_int / int_of_word: ikiye tumleyen, her iki yonde ozdeslik (butun 2^32 deger) [--conversion-check KAPALI: kehanetin kendi donusumu]
 wl.word|wl_wire.c|p_wl_word||--arrays-uf-always| wire_put sonra wire_word = ozdeslik, little-endian, yalniz 4 bayt yazar (her yer, her deger)
