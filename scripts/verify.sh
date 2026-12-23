@@ -89,6 +89,9 @@ run_gate "kural kapisi (scripts/check_rules.py)" python3 scripts/check_rules.py 
 # Yalniz POSIX.1-2008 / C99 (glibc/GNU uzantisi yok): baglama tablosu ve ozellik makrosu; ikili denetimi asagida.
 run_gate "POSIX kapisi (scripts/check_posix.py)" python3 scripts/check_posix.py
 run_gate "POSIX kapisi oz-sinamasi" python3 scripts/check_posix.py --selftest
+# Wayland protokolu: win_wl'deki her istek/olay numarasi, arguman yeri ve surum resmi XML'e karsi.
+run_gate "Wayland protokol kapisi (scripts/check_wayland.py)" python3 scripts/check_wayland.py
+run_gate "Wayland protokol kapisi oz-sinamasi" python3 scripts/check_wayland.py --selftest
 # G24 modul sinirlari (M001..M004) + G21 ham dis dunya yuzleri (M005, yalniz kuculen ice alici tablosu),
 # etki koku / tek acilis (M006), saf cekirdek (M007: draw_engine/brushes/effect kabuk/etki yuzu ve *_IO kaniti yok) ve
 # kabuk modulu icinde saf/kabuk ayrimi (M008: canvas *_pure ve ui; GL kabugunda aritmetik yok).
@@ -157,6 +160,8 @@ run_gate "sys/fmath MPFR dogruluk testi (tests/fmath/run.sh ${fmath_mode[*]})" b
 run_gate "dab acisi tam sayim testi (tests/dab_angle/run.sh)" bash tests/dab_angle/run.sh
 # XI2 kalem yolu: gercek xi2/xi2_axis/input + sahte libX11/libXi (X sunucusu gerekmez).
 run_gate "XI2 kosum takimi (scripts/xi2_tests.sh)" bash scripts/xi2_tests.sh
+# Wayland saf cekirdegi: tus haritasi butun duzenlerde libxkbcommon ile ayni; basinc tam sayimi.
+run_gate "Wayland saf cekirdek testleri (tests/wayland/run.sh)" bash tests/wayland/run.sh
 # Makinece ispatlar (CBMC, bit-kesin IEEE-754 + C anlami): NzF kurucularinin son kosullari ve FLit tablosu, kanitli int
 # ilkelleri, elle yazilmis C'nin bellek guvenligi/UB yoklugu, saf cekirdegin float cekirdekleri; once oz-sinama (yanlis
 # ozellik BASARISIZ raporlanmali). cbmc shell.nix'tedir; yoksa gorunur ATLANDI satiri, VERIFY_STRICT=1 iken hata.

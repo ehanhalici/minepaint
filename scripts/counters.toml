@@ -143,6 +143,16 @@ yakit = 0
 if_derinligi = 0
 kopya_pencere = 0
 
+[sayac.win_wl]
+etki_cagrisi = 1
+kanitsiz_aritmetik = 0
+cast_airlock = 13
+olamaz_dali = 8
+bool_bayrak = 7
+yakit = 0
+if_derinligi = 17
+kopya_pencere = 13
+
 [sayac.win_x11]
 etki_cagrisi = 94
 kanitsiz_aritmetik = 0

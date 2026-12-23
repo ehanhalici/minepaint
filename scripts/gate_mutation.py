@@ -40,7 +40,7 @@ from collections import Counter
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 COPY_ITEMS = ("src", "scripts", "tests", "cmake", "CMakeLists.txt")
-ID_RE = re.compile(r"^(?:PX\d+|[RGMBTECKSP]\d+[a-z]?)$")
+ID_RE = re.compile(r"^(?:PX\d+|[RGMBTECKSPW]\d+[a-z]?)$")
 
 # kapi -> (komut, PATSHOME/clang gerekir mi, engelleyici mi)
 GATES = {
@@ -54,12 +54,14 @@ GATES = {
     "check_proof_coverage": (["python3", "scripts/check_proof_coverage.py"], False, True),
     "check_posix": (["python3", "scripts/check_posix.py"], False, True),
     "check_settings": (["python3", "scripts/check_settings.py"], False, True),
+    "check_wayland": (["python3", "scripts/check_wayland.py"], True, True),
 }
 
 # Vaka: (kapi, kural, duzenlemeler, capa). Duzenleme: ("a", yol, metin) dosya sonuna satir(lar) ekler; ("r", yol, eski,
 # yeni) dosyadaki ilk `eski` metnini degistirir; ("n", yol, metin) yeni dosya. Capa None ise `yol:L` (ilk duzenlemenin
 # satiri); capada {L} / {L1} / {L2} = ilk duzenlemenin satiri (+1, +2); `re:` oneki duzenli ifade.
 U, C, D, B = "src/ui/", "src/canvas/", "src/draw_engine/", "src/brushes/"
+WL = "src/win_wl/"
 CASES = [
     # ---------------------------------------------------------------- check_rules (metin kapisi)
     ("check_rules", "R1", [("a", U + "layout.dats", 'val zz_r1: int = $extfcall(int, "abs", 1)')], None),
@@ -257,6 +259,17 @@ CASES = [
      "re:S006 src/draw_engine/brush.dats:\\d+: girdi dizisi"),
     ("check_settings", "S007", [("r", "scripts/check_settings.py", '    "attackangle": "E4: vurus yonune bagli",\n', "")],
      "re:S007 src/draw_engine/brush.dats:\\d+: notr girdi attackangle"),
+    # ---------------------------------------------------------------- check_wayland (protokol sayilari resmi XML'e karsi)
+    ("check_wayland", "W001", [("r", WL + "proto_pure.sats", "#define EV_wl_pointer_button 3", "#define EV_wl_pointer_button 4")], None),
+    ("check_wayland", "W002", [("r", WL + "req_pure.dats", "implement wl_surface_commit(o, m, self) = put0(o, m, self.id, 6)",
+                                "implement wl_surface_commit(o, m, self) = put0(o, m, self.id, 7)")], None),
+    ("check_wayland", "W003", [("a", WL + "proto_pure.sats", "#define EV_wl_surface_enter 0")], None),
+    ("check_wayland", "W004", [("r", WL + "open_pure.dats", "if k = G_SEAT then 8u", "if k = G_SEAT then 99u")],
+     "re:W004 src/win_wl/open_pure.dats:\\d+: G_SEAT"),
+    ("check_wayland", "W005", [("r", WL + "handler_pure.dats", "if opc = EV_wl_keyboard_keymap then with_act(n, m, WaDropFd())",
+                                "if opc = 0 then with_act(n, m, WaDropFd())")], "re:W005 .*EV_wl_keyboard_keymap"),
+    ("check_wayland", "W006", [("r", WL + "handler_pure.dats", "arg_fixed(r, s, z, ATF_wl_pointer_motion_surface_x)",
+                                "arg_int(r, s, z, ATF_wl_pointer_motion_surface_x)")], None),
     # ---------------------------------------------------------------- check_proof_coverage (tip/ispat koprusu)
     ("check_proof_coverage", "K001", [("r", "tests/proofs/proofs.list", "|g_posf_lit|", "|g_posf_lit_yok|")],
      "K001 tests/proofs/proofs.list: posf_lit"),

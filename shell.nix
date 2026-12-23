@@ -24,6 +24,8 @@ pkgs.mkShell {
     gmp
     # tests/refdiff: referans fark testi (gercek libmypaint 1.6.1; run.sh baska surumu reddeder)
     libmypaint
+    # tests/wayland: tus haritasi ayristiricisinin karsilastirma referansi (uygulama baglamaz)
+    libxkbcommon
   ];
 
   shellHook = ''
@@ -33,6 +35,11 @@ pkgs.mkShell {
       export PATSHOME=$(ls -d ${pkgs.ats2}/share/ats2-postiats-* 2>/dev/null | head -n 1)
     fi
     export PATSHOMERELOC=$PATSHOME
+
+    # Wayland protokol tanimlari (scripts/check_wayland.py) ve klavye duzenleri (tests/wayland); yalniz kapi ve test okur
+    export WAYLAND_XML="${pkgs.wayland-scanner}/share/wayland/wayland.xml"
+    export WAYLAND_PROTOCOLS="${pkgs.wayland-protocols}/share/wayland-protocols"
+    export XKB_CONFIG_ROOT="${pkgs.xkeyboard-config}/share/X11/xkb"
 
     # Donanım hızlandırmalı OpenGL sürücü yolu
     export LD_LIBRARY_PATH="/run/opengl-driver/lib:${pkgs.libGL}/lib:$LD_LIBRARY_PATH"
