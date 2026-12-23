@@ -7,10 +7,13 @@ let
   mingw = pkgs.pkgsCross.mingwW64.windows;
   clang = pkgs.llvmPackages.clang-unwrapped;
   # ATS2 calisma zamani size_t'yi `unsigned long` sayar; Windows'ta o 32 bittir (LLP64). Basligin iki satiri C'nin kendi
-  # size_t / ptrdiff_t'sine cevrilir ve bu dizin arama yolunda ATS'inkinden once gelir (kapi: check_c_bindings.py B007).
+  # size_t / ptrdiff_t'sine cevrilir. Dizin ccomp/runtime'in tam karsiligidir: CMake yalniz bunu verir, sira onemsizdir
+  # (kapi: check_c_bindings.py B007).
   atsLlp64 = pkgs.runCommand "minepaint-ats-llp64" {} ''
     mkdir $out
-    src=$(ls ${pkgs.ats2}/lib/ats2-postiats-*/ccomp/runtime/pats_ccomp_typedefs.h)
+    ln -s ${pkgs.ats2}/lib/ats2-postiats-*/ccomp/runtime/* $out/
+    src=$(readlink $out/pats_ccomp_typedefs.h)
+    rm $out/pats_ccomp_typedefs.h
     sed -e 's/^typedef atstype_lint atstype_ssize ;$/typedef __PTRDIFF_TYPE__ atstype_ssize ;/' \
         -e 's/^typedef atstype_ulint atstype_size ;$/typedef __SIZE_TYPE__ atstype_size ;/' $src > $out/pats_ccomp_typedefs.h
     [ "$(diff $src $out/pats_ccomp_typedefs.h | grep -c '^>')" = 2 ]

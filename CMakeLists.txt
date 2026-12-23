@@ -75,7 +75,12 @@ if("${PATSHOME}" STREQUAL "")
   message(FATAL_ERROR "HATA: PATSHOME ortam değişkeni bulunamadı. nix-shell içinde olduğunuzdan emin olun.")
 endif()
 
-include_directories("${PATSHOME}" "${PATSHOME}/ccomp/runtime")
+# ATS calisma zamani basliklari; Windows'ta size_t'si duzeltilmis esi (windows.nix atsLlp64) onun YERINE gecer.
+set(ATS_RUNTIME_DIR "${PATSHOME}/ccomp/runtime")
+if(MINEPAINT_OS STREQUAL "win")
+  set(ATS_RUNTIME_DIR "${MINEPAINT_ATS_LLP64}")
+endif()
+include_directories("${PATSHOME}" "${ATS_RUNTIME_DIR}")
 
 if(MINEPAINT_MUSL OR NOT MINEPAINT_WIN STREQUAL "x11")
   # musl: yollar tek dizindedir (MINEPAINT_SYSROOT), ev sahibinin X11'i aranmaz. Wayland: X kutuphanesi baglanmaz.

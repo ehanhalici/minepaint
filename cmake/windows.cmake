@@ -12,7 +12,7 @@ endif()
 
 # Sarmalanmamis clang: nixpkgs sarmalayicisi ev sahibinin glibc basliklarini ekler. Basliklar yalniz MinGW'den gelir.
 set(CMAKE_C_COMPILER "${MINEPAINT_WINCC}" CACHE FILEPATH "clang" FORCE)
-string(PREPEND CMAKE_C_FLAGS "--target=x86_64-w64-mingw32 -resource-dir ${MINEPAINT_WIN_RESOURCE_DIR} -nostdlibinc -isystem ${MINEPAINT_MINGW_INCLUDE} -I${MINEPAINT_ATS_LLP64} ")
+string(PREPEND CMAKE_C_FLAGS "--target=x86_64-w64-mingw32 -resource-dir ${MINEPAINT_WIN_RESOURCE_DIR} -nostdlibinc -isystem ${MINEPAINT_MINGW_INCLUDE} ")
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 
 set(_chk "${CMAKE_BINARY_DIR}/libchkstk.a")
