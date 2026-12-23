@@ -25,7 +25,7 @@ if [ -n "${MINEPAINT_MINGW_INCLUDE:-}" ]; then python3 tests/windows/check_const
 else echo "atla sabitler MinGW ile: windows.nix ortami yok"; fi
 
 UNITS=(src/win_win32/*.dats src/window/input.dats src/win/win_event_pure.dats src/ui/ui_scale.dats
-       src/sys/{libc,ret,text_io,nzfloat,fmath}.dats tests/windows/driver.dats)
+       src/sys/{libc,ret,text_io,nzfloat,fmath}.dats tests/win_win32/driver.dats)
 OBJS=()
 for d in "${UNITS[@]}"; do
   o="$WORK/$(basename "$d" .dats)"

@@ -1,8 +1,8 @@
-// tests/windows/driver.dats
-// modul: win
+// tests/win_win32/driver.dats
+// modul: win_win32
 // Win32 pencere arka ucunun iki sinamasinin ortak yarisi: win/win.sats yuzuyle pencere acilir, olaylar uygulamanin sirasiyla
 // (win_pending, sayisi kadar win_next + win_decode; kalem olayinda win_pen_sample) okunur ve her biri C surucusune verilir
-// (drv_emit; metni o yazar). Ayni program sahte Win32 ile (win32_harness.c) ve wine'da (window_main.c) kosar.
+// (drv_emit; metni o yazar). Ayni program sahte Win32 ile (tests/windows/win32_harness.c) ve wine'da (window_main.c) kosar.
 //
 // Kanitlar derlemede silinir ve CONN_IO'yu yalniz window/window.dats uretir: burada ayni C adlari kanitsiz bildirilir.
 #define ATS_DYNLOADFLAG 0
@@ -91,7 +91,7 @@ in
     )
 end
 
-fun drain(c: !$W.WinConn, inp: !InputState, now: ClockSec, n: int): void =
+fun drain{n:nat} .<n>. (c: !$W.WinConn, inp: !InputState, now: ClockSec, n: int(n)): void =
     if n > 0 then let
         val () = read1(c, inp, now)
     in

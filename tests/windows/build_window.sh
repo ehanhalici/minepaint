@@ -14,7 +14,7 @@ trap 'rm -rf "$WORK"' EXIT
 CFLAGS=("${MP_SYSFLAGS[@]}" -std=gnu99 -O1 -I src -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime" -I "$WORK")
 OBJS=()
 : > "$WORK/dl.h"
-for d in src/win_win32/*.dats src/window/input.dats src/win/win_event_pure.dats src/ui/ui_scale.dats src/sys/{libc,ret,text_io,nzfloat,fmath}.dats tests/windows/driver.dats; do
+for d in src/win_win32/*.dats src/window/input.dats src/win/win_event_pure.dats src/ui/ui_scale.dats src/sys/{libc,ret,text_io,nzfloat,fmath}.dats tests/win_win32/driver.dats; do
   o="$WORK/$(basename "$d" .dats)"
   patsopt "${MP_IATS[@]}" -o "$o.c" -d "$d" > "$o.out" 2>&1 || { cat "$o.out"; exit 1; }
   "$MP_CC" "${CFLAGS[@]}" -w -c -o "$o.o" "$o.c"
