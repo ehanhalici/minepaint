@@ -22,6 +22,7 @@ int gp_cmd(void *p, Vert *vs, int n, int tag, int prim, float x0, float y0, floa
 int gp_ring(int u, int n, int *mode);
 int gp_fit(int ow, int oh, int w, int h, int seen, int lost);
 int gp_hr(int r);
+float gp_cos_sin(float deg, float *s);
 void gp_batch(int m, int tex);
 
 enum { STATE2D, FILL, FRAME, BEGIN, COLOR3, COLOR4, VERTEX, VERTEXC, END, TEXON, VERTEXT };
@@ -165,6 +166,29 @@ static void dabs(void) {
   check(worst <= 1.0 / 512, "dab konumu", (long)(worst * 1e6));
 }
 
+/* (-360, 360) araliginda her 97. binary32 ve katlama sinirlari. */
+static void angles(void) {
+  double worst = 0;
+  long n = 0;
+  uint32_t top;
+  float lim = 360.0f;
+  memcpy(&top, &lim, 4);
+  for (uint32_t u = 0; u < top; u += 97) {
+    float d, s, c;
+    memcpy(&d, &u, 4);
+    c = gp_cos_sin(d, &s);
+    double a = (double)d * M_PI / 180;
+    worst = fmax(worst, fmax(fabs((double)c - cos(a)), fabs((double)s - sin(a))));
+    float s2, c2 = gp_cos_sin(-d, &s2);
+    if (c2 != c || s2 != -s) check(0, "ters aci", (long)u);
+    n++;
+  }
+  static const float edge[][3] = {{0, 1, 0}, {90, 0, 1}, {180, -1, 0}, {270, 0, -1}, {-90, 0, -1}};
+  for (int i = 0; i < 5; i++) { float s, c = gp_cos_sin(edge[i][0], &s); check(c == edge[i][1] && s == edge[i][2], "dik acilar tam", i); }
+  fprintf(stderr, "aci: %ld deger, en buyuk hata 2^%.2f\n", n, log2(worst));
+  check(worst <= 0x1p-22, "cos/sin hatasi", (long)(worst * 1e12));
+}
+
 /* --- 4. halka --- */
 static void ring(void) {
   static unsigned char used[RING];
@@ -204,6 +228,7 @@ int main(void) {
   primitives();
   boxes();
   dabs();
+  angles();
   ring();
   tables();
   gp_verts_free(g_vs);

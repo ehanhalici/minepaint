@@ -26,9 +26,9 @@ implement tileset_push{d}{k}(s, t) = let
     val+ @TILE_SET(full, rest, pfm | p, k) = s
     prval @(at, rest1) = array_v_uncons(rest)
     val () = ptr_set<TileGpu(d)>(at | ptr_add<TileGpu(d)>(p, k), t)
-    prval () = full := array_v_extend(full, at)
-    prval () = rest := rest1
     val () = k := k + 1
+    prval () = rest := rest1
+    prval () = full := array_v_extend(full, at)
     prval () = fold@(s)
 in
     ()
@@ -38,12 +38,12 @@ implement tileset_pop{d}{k}(s) = let
     val+ @TILE_SET(full, rest, pfm | p, k) = s
     val () = k := k - 1
     prval @(full1, at) = array_v_unextend(full)
-    val t = ptr_get<TileGpu(d)>(at | ptr_add<TileGpu(d)>(p, k))
-    prval () = full := full1
+    val top = ptr_get<TileGpu(d)>(at | ptr_add<TileGpu(d)>(p, k))
     prval () = rest := array_v_cons(at, rest)
+    prval () = full := full1
     prval () = fold@(s)
 in
-    t
+    top
 end
 
 // Sifir oge ilerisi dizinin basidir (k carpani cozucuye dogrusal degildir: MUL ile acilir).

@@ -31,6 +31,13 @@ end
 implement gfx_win_config(logio | l) = Some_vt(W32_CFG())
 
 // --- DXGI ureteci: aygit -> DXGI yuzu -> bagdastirici -> uretec ---
+// Onceki adim basarisiz: bu adim da.
+fn slot_none{d:addr}{k,j:dxkind}{n:int}(pd: !dev_v(d, n) | x: Com(d, k, 0)):<!wrt> Slot(d, j, 0) = let
+    val () = slot_free(pd | @{ok = false, x = x})
+in
+    @{ok = false, x = com_none()}
+end
+
 fn adapter_make{d:agz}{n:int}(
     cio: !WIN_IO(0), pd: !dev_v(d, n) >> dev_v(d, n + b) | d: ptr(d)
 ):<!exn,!ref,!wrt> #[b:nat | b <= 1] Slot(d, DkAdapter, b) = let
@@ -46,11 +53,8 @@ in
         val () = released(com_release(pd | x))
     in
         @{ok = hr_ok(r), x = y}
-    end else let
-        val () = slot_free(pd | @{ok = false, x = x})
-    in
-        @{ok = false, x = com_none()}
-    end
+    end else
+        slot_none(pd | x)
 end
 
 fn factory_make{d:agz}{n:int}(
@@ -66,11 +70,8 @@ in
         val () = released(com_release(pd | x))
     in
         @{ok = hr_ok(r), x = y}
-    end else let
-        val () = slot_free(pd | @{ok = false, x = x})
-    in
-        @{ok = false, x = com_none()}
-    end
+    end else
+        slot_none(pd | x)
 end
 
 fn ignored(r: int):<> void = ()

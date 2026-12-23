@@ -8,11 +8,11 @@
 staload "sys/log_io.sats"
 staload "sys/mem_io.sats"
 staload "win/win.sats"
-staload "win_state.sats"
+staload "win_win32/win_state.sats"
 staload "win_win32/hwnd.sats"
 staload "gfx/gfx.sats"
 staload "gfx/gfx_win.sats"
-staload "gfx_state.sats"
+staload "gfx_dx/gfx_state.sats"
 staload "gfx_dx/d3d.sats"
 staload "gfx_dx/frame.sats"
 

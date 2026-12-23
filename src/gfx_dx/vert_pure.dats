@@ -253,14 +253,11 @@ fn pen_color(p: &UiPen, r: float, g: float, b: float, a: float):<!wrt> void =
 fn pen_push(p: &UiPen, v: Vert):<!wrt> void = let
     val n = p.n
 in
-    if n = 0 then
-        (p.p0 := v; p.n := 1)
-    else if n = 1 then
-        (p.p1 := v; p.n := 2)
-    else if n = 2 then
-        (p.p2 := v; p.n := 3)
-    else
-        ()
+    if n >= 3 then () else let
+        val () = p.n := n + 1
+    in
+        if n = 0 then p.p0 := v else if n = 1 then p.p1 := v else p.p2 := v
+    end
 end
 
 // Yeni kose v: ilkelin kapanan ucgenleri dizide biter.

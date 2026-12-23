@@ -537,6 +537,8 @@ fn mixes_ok{d:addr}{a,b,c,e:nat | a <= 1; b <= 1; c <= 1; e <= 1}(y: &MixesAt(d,
 fn fault_of(shaders: bool, objects: bool):<> DxFault =
     if shaders then (if objects then DxNoPool() else DxNoObject()) else DxNoShader()
 
+fn both{a,b:bool}(a: bool(a), b: bool(b)):<> bool(a && b) = if a then b else false
+
 // Butun gruplar denenir; hepsi tamsa durum kurulur, degilse ayni birakma islevleri geri alir.
 implement gpu_build{d,c,s}(cio, pd, pc, ps | d, c, s) = let
     prval pd = pd
@@ -551,8 +553,9 @@ implement gpu_build{d,c,s}(cio, pd, pc, ps | d, c, s) = let
     val b = states_ok(states)
     val e = mixes_ok(mixes)
     val f = pool_ok(pool)
+    val g = both(b, both(e, ring.ok))
 in
-    if a * b * e * ring.ok * f then let
+    if both(a, both(g, f)) then let
         val () = bind_fixed(cio, pc | c, shaders, states, ring)
         var last: int = 0
         val back = back_make(cio, pd, ps | d, s, last)
@@ -570,6 +573,6 @@ in
         val () = shaders_free(pd | shaders)
         val () = base_free(pd, pc, ps | d, c, s)
     in
-        BuiltNot(fault_of(a, b * e * ring.ok))
+        BuiltNot(fault_of(a, g))
     end
 end

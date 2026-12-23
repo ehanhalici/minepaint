@@ -3,37 +3,39 @@
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
-#include "sys/bounded_int.hats"
-#include "sys/narrow.hats"
-#include "sys/airlock.hats"
-staload "sys/nzfloat.sats"
 staload "gfx_dx/rot_pure.sats"
 
-// r in [-45, 45] derece, t = r^2. Katsayilar cift duyarlikli Chebyshev dugumlerinden, en yakin binary32'ye yuvarlanmis.
-fn sin_poly(r: float, t: float):<> float =
-    r * (0.017453292f - t * (8.860953e-7f - t * (1.3493915e-11f - t * 9.621951e-17f)))
-
-fn cos_poly(t: float):<> float =
-    1.0f - t * (1.5230871e-4f - t * (3.8663224e-9f - t * (3.9254648e-14f - t * 2.1064087e-19f)))
-
-// h = |deg| < 360: k = floor(h / 90 + 1/2) in [0, 4]; r = h - 90 k KESINDIR (90 k kesin; sonuc h'nin ulp'unun kati ve |r| <= h).
-// Ceyrek k mod 4 bilesenleri yer degistirir; isaret sinuse geri verilir.
-implement dx_cos_sin(deg) = let
-    val neg = deg < 0.0f
-    val h = (if neg then 0.0f - deg else deg): float
-    val k = float_trunc_sat(h * 0.011111111f + 0.5f, 4)
-    val kf = int2float_exact(k)
-    val r = h - 90.0f * kf
+// |r| <= 45 derece. Katsayilar Chebyshev dugumlerinden, en yakin binary32'ye yuvarlanmis (gfx_cpu/rot_pure.dats ile ayni).
+fn small_sin(r: float):<> float = let
     val t = r * r
-    val s0 = sin_poly(r, t)
-    val c0 = cos_poly(t)
-    val @(c, s) = (
-        case+ k mod 4 of
-        | 0 => @(c0, s0)
-        | 1 => @(0.0f - s0, c0)
-        | 2 => @(0.0f - c0, 0.0f - s0)
-        | _q => @(s0, 0.0f - c0)
-    ): @(float, float)
 in
-    @(c, if neg then 0.0f - s else s)
+    r * (0.017453292f - t * (8.860953e-7f - t * (1.3493915e-11f - t * 9.621951e-17f)))
 end
+
+fn small_cos(r: float):<> float = let
+    val t = r * r
+in
+    1.0f - t * (1.5230871e-4f - t * (3.8663224e-9f - t * (3.9254648e-14f - t * 2.1064087e-19f)))
+end
+
+// 0 <= a <= 180. 90 - a ve 180 - a KESINDIR (terimlerin orani 1/2 ile 2 arasinda: Sterbenz).
+fn half_turn(a: float):<> @(float, float) =
+    if a < 45.0f then @(small_cos(a), small_sin(a))
+    else if a <= 135.0f then @(small_sin(90.0f - a), small_cos(90.0f - a))
+    else @(0.0f - small_cos(180.0f - a), small_sin(180.0f - a))
+
+// Yarim turdan fazlasi ters yonde 360 - h'dir (o da kesin).
+fn full_turn(h: float):<> @(float, float) =
+    if h <= 180.0f then half_turn(h) else let
+        val @(c, s) = half_turn(360.0f - h)
+    in
+        @(c, 0.0f - s)
+    end
+
+implement dx_cos_sin(deg) =
+    if deg < 0.0f then let
+        val @(c, s) = full_turn(0.0f - deg)
+    in
+        @(c, 0.0f - s)
+    end else
+        full_turn(deg)

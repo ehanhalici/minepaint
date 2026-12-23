@@ -17,6 +17,7 @@ staload "canvas/tile_pure.sats"
 staload "canvas/dab_pure.sats"
 staload "canvas/history_pure.sats"
 staload "gfx/draw_cmd.sats"
+staload "gfx_dx/rot_pure.sats"
 staload "gfx_dx/vert_pure.sats"
 staload "gfx_dx/patch_pure.sats"
 staload "gfx_dx/fate_pure.sats"
@@ -104,3 +105,11 @@ implement gp_hr(r) =
     | HrNoMemory() => 2
     | HrLost() => 3
     | HrFailed() => 4
+
+extern fun gp_cos_sin(deg: float, s: &float? >> _): float = "ext#gp_cos_sin"
+implement gp_cos_sin(deg, s) = let
+    val @(c, sn) = dx_cos_sin(deg)
+    val () = s := sn
+in
+    c
+end
