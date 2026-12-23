@@ -161,6 +161,8 @@ run_gate "dab acisi tam sayim testi (tests/dab_angle/run.sh)" bash tests/dab_ang
 # XI2 kalem yolu: gercek xi2/xi2_axis/input + sahte libX11/libXi (X sunucusu gerekmez).
 run_gate "XI2 kosum takimi (scripts/xi2_tests.sh)" bash scripts/xi2_tests.sh
 # Wayland saf cekirdegi: tus haritasi butun duzenlerde libxkbcommon ile ayni; basinc tam sayimi.
+# Isletim sistemi katmani: yuzlerin sozlesmesi gercek ve sahte arka ucta, oturum kaydi butun hata ikilileriyle.
+run_gate "isletim sistemi katmani testleri (tests/os/run.sh)" bash tests/os/run.sh
 run_gate "Wayland saf cekirdek testleri (tests/wayland/run.sh)" bash tests/wayland/run.sh
 # Makinece ispatlar (CBMC, bit-kesin IEEE-754 + C anlami): NzF kurucularinin son kosullari ve FLit tablosu, kanitli int
 # ilkelleri, elle yazilmis C'nin bellek guvenligi/UB yoklugu, saf cekirdegin float cekirdekleri; once oz-sinama (yanlis

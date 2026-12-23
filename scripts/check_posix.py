@@ -9,6 +9,9 @@ Kaynak denetimi (varsayilan; ikili gerekmez):
   P003 ozellik makrosu: cmake/c_sysflags*.txt ve CMakeLists.txt'te tam bir `-D_XOPEN_SOURCE=700` (POSIX.1-2008 + XSI; XSI'yi
        yalniz ATS2 prelude basligi ister: isascii); GNU/BSD yuzunu acan makro (GNU_MACROS) yok. Bu makroyla GNU islevleri basliklarda bildirilmez: kullanim derleme hatasidir ve glibc'nin
        `sscanf` -> `__isoc23_sscanf` yonlendirmesi olmaz.
+  P005 isletim sistemi katmani: POSIX'e ozgu islev (tablodaki standardi `ISO C99` ile baslamayan) yalniz arka uc dizinlerinde
+       (OS_DIRS: src/os_*, src/win_*, src/surf_*) baglanir. Boylece ortak kod yeni bir isletim sistemine oldugu gibi tasinir.
+       Tek istisna P005_EVERYWHERE'dedir (yalniz kuculur).
 Ikili denetimi (`--binary YOL`; sanitizer'siz derleme; statik ikilide dinamik sembol yoktur, bos gecer):
   P004 ikilinin disaridan istedigi her sembol POSIX_API, COMPILER_CALLS (derleyicinin/ATS calisma zamaninin urettigi C99
        cagrilari), CRT (C calisma zamani baslangici) ya da X11/GL'dir.
@@ -36,7 +39,7 @@ POSIX_API = {
     "unlink": "POSIX.1-2008 XSH",
     "strnlen": "POSIX.1-2008 XSH",
     "getenv": "ISO C99 7.20.4.5",
-    "rename": "ISO C99 7.19.4.2 (atomik yer degistirme: POSIX.1-2008)",
+    "rename": "POSIX.1-2008 XSH (var olanin uzerine atomik yer degistirme; ISO C99 7.19.4.2 bunu soz vermez)",
     "fopen": "ISO C99 7.19.5.3",
     "fclose": "ISO C99 7.19.5.1",
     "fflush": "ISO C99 7.19.5.2",
@@ -57,6 +60,9 @@ POSIX_API = {
     # Ekran karti dugumu (surf_gl_wl/gbm.sats)
     "open": "POSIX.1-2008 XSH (O_CLOEXEC, O_DIRECTORY)",
 }
+# P005
+OS_DIRS = re.compile(r"^src/(?:os|win|surf)_\w+/")
+P005_EVERYWHERE = {"strnlen": "sys/airlock.sats: POSIX, Windows ve macOS'ta ayni ad ve anlam"}
 # ATS calisma zamaninin ince sarmalayicisina baglanan ad -> cagirdigi standart islev (POSIX_API'de olmali).
 BIND_NAMES = {"atsruntime_calloc_libc_exn": "calloc"}   # calloc + NULL'da ATS'in hata satiri ve exit(1)
 # Kaynakta baglanmayan ama ikilide gorulen C99 cagrilari: derleyicinin urettikleri ve ATS calisma zamani basliklari.
@@ -89,7 +95,7 @@ def report(rule, where, text):
 
 def check_source(root):
     check_rules.SRC = os.path.join(root, "src")
-    used = set()
+    used, shared = set(), set()
     for path, s in sorted(check_rules.load_srcs().items()):
         if not s.ats:
             continue
@@ -98,11 +104,19 @@ def check_source(root):
                 continue
             cname = BIND_NAMES.get(cname, cname)
             used.add(cname)
+            rel = os.path.relpath(path, root)
             if cname not in POSIX_API:
-                report("P001", "%s:%d" % (os.path.relpath(path, root), line),
+                report("P001", "%s:%d" % (rel, line),
                        "libc baglamasi `%s` POSIX_API tablosunda yok (yalniz POSIX.1-2008 / C99)" % cname)
+            elif not POSIX_API[cname].startswith("ISO C99") and not OS_DIRS.match(rel):
+                shared.add(cname)
+                if cname not in P005_EVERYWHERE:
+                    report("P005", "%s:%d" % (rel, line),
+                           "`%s` ISO C degil: yalniz isletim sistemi arka ucunda (src/os_*, src/win_*, src/surf_*) baglanir" % cname)
     for name in sorted(set(POSIX_API) - used):
         report("P002", "scripts/check_posix.py", "POSIX_API bayat satir: `%s` artik baglanmiyor" % name)
+    for name in sorted(set(P005_EVERYWHERE) - shared):
+        report("P002", "scripts/check_posix.py", "P005_EVERYWHERE bayat satir: `%s`" % name)
 
 
 def flag_lines(root):
@@ -157,16 +171,25 @@ def selftest():
 
     with tempfile.TemporaryDirectory() as t:
         os.makedirs(os.path.join(t, "src", "sys"))
+        os.makedirs(os.path.join(t, "src", "os_posix"))
         os.makedirs(os.path.join(t, "cmake"))
         body = "\n".join('extern fun c_%s(x: int): int = "mac#%s"' % (n, n) for n in POSIX_API)
         good = body + '\nextern fun x(x: int): int = "mac#XFree"\n// strcasestr yorumda sayilmaz: "mac#strcasestr"\n'
-        src = os.path.join(t, "src", "sys", "a.dats")
+        src = os.path.join(t, "src", "os_posix", "a.dats")
 
         def put(p, s):
             with open(p, "w", encoding="utf-8") as fh:
                 fh.write(s)
 
+        core = os.path.join(t, "src", "sys", "b.dats")
+        put(core, 'extern fun n(x: ptr): int = "mac#strnlen"\nextern fun g(x: ptr): int = "mac#getenv"\n')
         put(src, good)
+        check_source(t)
+        want("P005", 0, "arka ucta POSIX, cekirdekte ISO C ve strnlen sessiz")
+        put(core, 'extern fun n(x: ptr): int = "mac#strnlen"\nextern fun g(x: ptr): int = "mac#clock_gettime"\n')
+        check_source(t)
+        want("P005", 1, "cekirdekte POSIX islevi")
+        put(core, 'extern fun n(x: ptr): int = "mac#strnlen"\n')
         check_source(t)
         want("P001", 0, "tam tablo + X islevi + yorum sessiz")
         put(src, good + 'extern fun bad(x: ptr): ptr = "mac#strcasestr"\n')

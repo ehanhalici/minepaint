@@ -122,6 +122,7 @@ CASES = [
     ("check_posix", "P001", [("a", "src/sys/libc.sats", 'fun zz_p001(s: ptr, t: ptr): ptr = "mac#strcasestr"')], None),
     ("check_posix", "P002", [("r", "scripts/check_posix.py", '\nPOSIX_API = {\n', '\nPOSIX_API = {\n    "zz_p002": "x",\n')],
      "zz_p002"),
+    ("check_posix", "P005", [("a", "src/sys/libc.dats", 'extern fun zz_p005(x: int): int = "mac#fsync"')], None),
     ("check_posix", "P003", [("a", "cmake/c_sysflags.txt", "-D_GNU_SOURCE")], None),
     # ---------------------------------------------------------------- check_modules
     ("check_modules", "M001", [("a", U + "palette.dats", 'staload "canvas/tile_pure.dats"')], None),

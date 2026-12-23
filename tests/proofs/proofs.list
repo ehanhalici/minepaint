@@ -182,6 +182,7 @@ k.cpu_q8_edge|kern_gfx_cpu.c|p_q8_edge|src/sys/nzfloat.dats,src/sys/fmath.dats|-
 # --- Isletim sistemi arka ucu: src/os_posix/os_pure.dats ---
 os.sleep|os.c|p_os_sleep|src/sys/nzfloat.dats|| nanosleep istegi: butun 2^32 mikrosaniye degerinde alanlar gecerli (EINVAL yok) ve sure aynen kurulur
 os.clock|os.c|p_os_clock|src/sys/nzfloat.dats|| saat: tv_sec < 2^53 ve gecerli tv_nsec icin sonlu, [sn, sn + 1] icinde
+os.path|os.c|p_os_path|src/sys/nzfloat.dats,src/sys/ret.dats,src/sys/text_io.dats,src/sys/libc.dats|--unwind 60| ayar dosyasinin yolu: keyfi HOME ve kapasite; tampona ancak HOME doluysa ve sigarsa yazilir, icerik HOME + dosyanin yeri [SINIR: HOME en cok 12 bayt, kapasite en cok 52; genel sinir tipte: yazici tamponun kapasitesini alir]
 
 # --- win_wl: Wayland tel bicimi, nesne tablosu ve durum makinesi (uretilen C; numaralar ayrica scripts/check_wayland.py ile XML'e karsi) ---
 wl.word_int|wl_wire.c|p_wl_word_int||-no:--conversion-check| word_of_int / int_of_word: ikiye tumleyen, her iki yonde ozdeslik (butun 2^32 deger) [--conversion-check KAPALI: kehanetin kendi donusumu]
