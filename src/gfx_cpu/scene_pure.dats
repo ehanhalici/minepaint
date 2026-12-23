@@ -17,6 +17,8 @@ staload "gfx_cpu/dab_kern_pure.sats"
 staload "gfx_cpu/patch_kern_pure.sats"
 staload "gfx_cpu/frame_pure.sats"
 staload "gfx_cpu/raster_pure.sats"
+staload "gfx_cpu/spare_pure.sats"
+staload "gfx_cpu/surf_pure.sats"
 staload "gfx_state.sats"
 staload "gfx_cpu/scene_pure.sats"
 
@@ -41,6 +43,7 @@ implement scene_none() =
         n_seen = 0,
         same = false,
         force = true,
+        short = false,
         win = clip_none(),
         dmg = clip_none(),
         ui_old = clip_none(),
@@ -54,91 +57,90 @@ in
     @{t = 0, q = @{x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f, tex0 = z, tex1 = z}}
 end
 
-// --- Tile havuzu ---
-implement pool_claim(r, t) = let
-    val s = r.used
+// --- Tile'lar ---
+// Yer (tile ya da geri al parcasi) dizide kalir, gorunumu odunc alinir; bos yer (NULL) atlanir.
+fn tile_dab(r: &GfxRec, t: TileIx, tx: TileCoord, ty: TileCoord, cmd: DabCmd, br: BlockRange):<!wrt> bool = let
+    val (at, back | p) = cell_borrow(r.tiles, t)
+    val ok = px_here(!p)
+    val () = if ok then dab_tile(!p, tx, ty, cmd, br) else ()
+    prval () = arrayptr_addback(back(at) | r.tiles)
 in
-    if s < POOL_N then let
-        val () = arrayptr_set_at(r.slot, t, s)
-        val () = r.used := s + 1
-    in
-        true
-    end else
-        false
+    ok
 end
 
-// Havuzun s. dizisi ile `hold` yer degistirir (iki isaretci; piksel kopyasi yok). Dizinin gorunumu ispatla ayrilip geri
-// konur; prelude'un arrayptr bicimi bildirilmis ama gerceklenmemistir.
-fn slot_exch(tiles: !TilePool, s: PoolIx, hold: &TilePx1024 >> TilePx1024):<!wrt> void = let
-    val p = ptrcast(tiles)
-    prval pf = arrayptr_takeout(tiles)
-    val () = array_exch_at_gint<TilePx1024><intknd>(!p, s, hold)
-    prval () = arrayptr_addback(pf | tiles)
+fn cells_save{l,k:agez}{n,m:int | l == null || n == TILE_N; k == null || m == TILE_N}(
+    px: !arrayptr(TilePixel, l, n),
+    ch: !arrayptr(TilePixel, k, m),
+    p: PatchInfo
+):<!wrt> void =
+    if px_here(px) then (if px_here(ch) then patch_save(px, ch, p) else ()) else ()
+
+fn cells_swap{l,k:agez}{n,m:int | l == null || n == TILE_N; k == null || m == TILE_N}(
+    px: !arrayptr(TilePixel, l, n),
+    ch: !arrayptr(TilePixel, k, m),
+    p: PatchInfo
+):<!wrt> void =
+    if px_here(px) then (if px_here(ch) then patch_swap(px, ch, p) else ()) else ()
+
+fn tile_save(r: &GfxRec, p: PatchInfo):<!wrt> void = let
+    val (at, back | pt) = cell_borrow(r.tiles, p.tile)
+    val (au, backu | pu) = cell_borrow(r.undo, patch_chunk(p))
+    val () = cells_save(!pt, !pu, p)
+    prval () = arrayptr_addback(backu(au) | r.undo)
+    prval () = arrayptr_addback(back(at) | r.tiles)
 in
     ()
 end
 
-// Yuva s'nin dizisi `hold` ile yer degistirerek odunc alinir ve geri konur. Tek odunc noktalari asagidaki dort islevdir.
-fn slot_dab(r: &GfxRec, s: PoolIx, tx: TileCoord, ty: TileCoord, cmd: DabCmd, br: BlockRange):<!wrt> void = let
-    val () = slot_exch(r.tiles, s, r.hold)
-    val () = dab_tile(r.hold, tx, ty, cmd, br)
+fn tile_swap(r: &GfxRec, p: PatchInfo):<!wrt> void = let
+    val (at, back | pt) = cell_borrow(r.tiles, p.tile)
+    val (au, backu | pu) = cell_borrow(r.undo, patch_chunk(p))
+    val () = cells_swap(!pt, !pu, p)
+    prval () = arrayptr_addback(backu(au) | r.undo)
+    prval () = arrayptr_addback(back(at) | r.tiles)
 in
-    slot_exch(r.tiles, s, r.hold)
+    ()
 end
 
-fn slot_save(r: &GfxRec, s: PoolIx, p: PatchInfo):<!wrt> void = let
-    val () = slot_exch(r.tiles, s, r.hold)
-    val () = patch_save(r.hold, r.undo, p)
-in
-    slot_exch(r.tiles, s, r.hold)
-end
-
-fn slot_swap(r: &GfxRec, s: PoolIx, p: PatchInfo):<!wrt> void = let
-    val () = slot_exch(r.tiles, s, r.hold)
-    val () = patch_swap(r.hold, r.undo, p)
-in
-    slot_exch(r.tiles, s, r.hold)
-end
-
-fn slot_onto(r: &GfxRec, s: PoolIx, m: TileMap, c: Clip):<!wrt> void = let
-    val () = slot_exch(r.tiles, s, r.hold)
-    val () = tile_onto(r.frame, r.line, r.hold, m, c)
-in
-    slot_exch(r.tiles, s, r.hold)
-end
-
-fn slot_touch(r: &GfxRec, s: PoolIx, br: BlockRange):<!wrt> void = let
-    val old = arrayptr_get_at(r.dirt, s)
-in
-    arrayptr_set_at(r.dirt, s, blocks_join(old, br))
-end
-
-implement pool_dab(r, t, tx, ty, cmd, br) = let
-    val s = arrayptr_get_at(r.slot, t)
-in
-    if s >= 0 then let
-        val () = slot_dab(r, s, tx, ty, cmd, br)
+fn cell_onto{l:agez}{n:int | l == null || n == TILE_N}(
+    sf: !Surf,
+    line: !LinePx,
+    px: !arrayptr(TilePixel, l, n),
+    m: TileMap,
+    c: Clip
+):<!wrt> void =
+    if px_here(px) then let
+        val+ @SURF(d, frame, _) = sf
+        val () = tile_onto(frame, d, line, px, m, c)
+        prval () = fold@(sf)
     in
-        slot_touch(r, s, br)
+        ()
     end else
         ()
+
+fn tile_blend(r: &GfxRec, t: TileIx, m: TileMap, c: Clip):<!wrt> void = let
+    val (at, back | p) = cell_borrow(r.tiles, t)
+    val () = cell_onto(r.surf, r.line, !p, m, c)
+    prval () = arrayptr_addback(back(at) | r.tiles)
+in
+    ()
 end
 
-implement pool_patch_save(r, p) = let
-    val s = arrayptr_get_at(r.slot, p.tile)
+fn tile_touch(r: &GfxRec, t: TileIx, br: BlockRange):<!wrt> void = let
+    val old = arrayptr_get_at(r.dirt, t)
 in
-    if s >= 0 then slot_save(r, s, p) else ()
+    arrayptr_set_at(r.dirt, t, blocks_join(old, br))
 end
+
+implement pool_dab(r, t, tx, ty, cmd, br) =
+    if tile_dab(r, t, tx, ty, cmd, br) then tile_touch(r, t, br) else ()
+
+implement pool_patch_save(r, p) = tile_save(r, p)
 
 implement pool_patch_swap(r, p) = let
-    val s = arrayptr_get_at(r.slot, p.tile)
+    val () = tile_swap(r, p)
 in
-    if s >= 0 then let
-        val () = slot_swap(r, s, p)
-    in
-        slot_touch(r, s, @{any = true, bx0 = p.bx, bx1 = p.bx, by0 = p.by, by1 = p.by})
-    end else
-        ()
+    tile_touch(r, p.tile, @{any = true, bx0 = p.bx, bx1 = p.bx, by0 = p.by, by1 = p.by})
 end
 
 // --- Kare ---
@@ -177,32 +179,23 @@ end
 fun dirty_ents{n:nat | n <= TILE_ARR}{i:nat | i <= n} .<n-i>. (r: &GfxRec, i: int(i), n: int(n), acc: Clip):<!wrt> Clip =
     if i < n then let
         val e = arrayptr_get_at(r.ents, i)
-        val s = arrayptr_get_at(r.slot, e.t)
+        val br = arrayptr_get_at(r.dirt, e.t)
+        val () = arrayptr_set_at(r.dirt, e.t, blocks_none())
+        val k = clip_meet(tile_clip(r.sc.view, e.q), dirty_clip(tile_map(r.sc.view, e.q.x0, e.q.y0), br))
     in
-        if s >= 0 then let
-            val br = arrayptr_get_at(r.dirt, s)
-            val () = arrayptr_set_at(r.dirt, s, blocks_none())
-            val k = clip_meet(tile_clip(r.sc.view, e.q), dirty_clip(tile_map(r.sc.view, e.q.x0, e.q.y0), br))
-        in
-            dirty_ents(r, i + 1, n, clip_join(acc, k))
-        end else
-            dirty_ents(r, i + 1, n, acc)
+        dirty_ents(r, i + 1, n, clip_join(acc, k))
     end else
         acc
 
-fn ent_onto(r: &GfxRec, s: SlotE, e: DrawEnt, c: Clip):<!wrt> void =
-    if s >= 0 then
-        if clip_is_none(c) then () else slot_onto(r, s, tile_map(r.sc.view, e.q.x0, e.q.y0), c)
-    else
-        ()
+fn ent_onto(r: &GfxRec, e: DrawEnt, c: Clip):<!wrt> void =
+    if clip_is_none(c) then () else tile_blend(r, e.t, tile_map(r.sc.view, e.q.x0, e.q.y0), c)
 
 // Liste sirasiyla (ilk cizilen en altta) k dikdortgenine bindirilir.
 fun onto_ents{n:nat | n <= TILE_ARR}{i:nat | i <= n} .<n-i>. (r: &GfxRec, i: int(i), n: int(n), k: Clip):<!wrt> void =
     if i < n then let
         val e = arrayptr_get_at(r.ents, i)
-        val s = arrayptr_get_at(r.slot, e.t)
         val c = clip_meet(k, tile_clip(r.sc.view, e.q))
-        val () = ent_onto(r, s, e, c)
+        val () = ent_onto(r, e, c)
     in
         onto_ents(r, i + 1, n, k)
     end else
@@ -210,7 +203,9 @@ fun onto_ents{n:nat | n <= TILE_ARR}{i:nat | i <= n} .<n-i>. (r: &GfxRec, i: int
 
 fn compose_clip(r: &GfxRec, k: Clip):<!wrt> void = let
     val v = r.sc.view
-    val () = rect_fill(r.frame, k, xpixel_of(v.bg_r, v.bg_g, v.bg_b))
+    val+ @SURF(d, frame, _) = r.surf
+    val () = rect_fill(frame, d, k, xpixel_of(v.bg_r, v.bg_g, v.bg_b))
+    prval () = fold@(r.surf)
 in
     onto_ents(r, 0, r.sc.n, k)
 end
@@ -232,16 +227,57 @@ in
     r.sc.pen := pen_begin(v.scale, win)
 end
 
-implement scene_ui(r, c) = pen_cmd(r.frame, r.dock, r.sc.dockr, r.sc.pen, c)
+implement scene_ui(r, c) = let
+    val+ @SURF(d, frame, dock) = r.surf
+    val () = pen_cmd(frame, dock, d, r.sc.dockr, r.sc.pen, c)
+    prval () = fold@(r.surf)
+in
+    ()
+end
 
 implement scene_dock_save(r, d) = let
     val k = clip_meet(r.sc.win, clip_of(px_of_int(d.px0), px_of_int(d.px1), 0, px_of_int(d.ph)))
     val () = r.sc.dockr := k
+    val+ @SURF(d, frame, dock) = r.surf
+    val () = rect_copy(dock, frame, d, k)
+    prval () = fold@(r.surf)
 in
-    rect_copy(r.dock, r.frame, k)
+    ()
 end
 
 implement scene_expose(r) = r.sc.force := true
+
+implement scene_surf_is(r, d) = let
+    val+ @SURF(e, _, _) = r.surf
+    val same = dim_same(d, e)
+    prval () = fold@(r.surf)
+in
+    same
+end
+
+// Yeni goruntuler sifirdir: butun pencere yeniden birlestirilir. Dock yedegi tasinir: pencere genisleyince soldaki dock'un
+// yerlesimi (ve ui'nin onbellek anahtari) degismez, icerigi yeniden cizilmez.
+implement scene_surf_put(r, d, frame, dock) = let
+    // Kutu yerinde guncellenir: yeni kutu tahsis etmek gerekmez (T006).
+    val+ @SURF(e, frame0, dock0) = r.surf
+    val () = image_carry(dock, d, dock0, e, r.sc.dockr)
+    val () = arrayptr_free(frame0)
+    val () = arrayptr_free(dock0)
+    val () = e := d
+    val () = frame0 := frame
+    val () = dock0 := dock
+    prval () = fold@(r.surf)
+    val () = r.sc.short := false
+in
+    r.sc.force := true
+end
+
+implement scene_surf_short(r) = let
+    val told = r.sc.short
+    val () = r.sc.short := true
+in
+    not(told)
+end
 
 implement scene_send(sc) = let
     val ui = clip_meet(sc.win, clip_join(sc.ui_old, sc.pen.touched))

@@ -55,6 +55,8 @@ sidebar_panel/out_of_range                   tests/app/golden.txt#"event":"sideb
 sidebar_wheel/out_of_range                   tests/app/golden.txt#"event":"sidebar_wheel"
 sidebar_text/text_too_long                   tests/app/golden.txt#"event":"sidebar_text"
 history_overflow/stroke_exceeds_patch_pool   tests/canvas/dab_limit_report.c#static const char *const HIST_OVERFLOW_LINE
+canvas_memory/tile_reserve                   scripts/fault_tests.sh#run_app m1
+surface_memory/image_alloc                   scripts/fault_tests.sh#run_app m2
 #
 # --- Oturum (window/effects.dats; scripts/app_smoke.sh, scripts/fault_tests.sh fault_shim) ---
 session_load/read_failed                     scripts/fault_tests.sh#for spec in "fgets:15" "fgets:1"

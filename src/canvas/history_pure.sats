@@ -5,8 +5,14 @@
 // (takas kendi tersidir: ayni yama hem geri almaya hem yinelemeye yarar); bu dosya yalniz kimin hangi yuvada
 // oldugunu, hangi kayitlarin geri alinabilir / yinelenebilir oldugunu tutar ve veriyi dondurur.
 //
-// Bellek: hist_new HEPSINI BIR KEZ ayirir (kayit halkasi, yama halkasi, damga dizisi); sonra ne realloc ne free vardir
+// Bellek: hist_new defteri BIR KEZ ayirir (kayit halkasi, yama halkasi, damga dizisi); sonra ne realloc ne free vardir
 // (hist_free kapanista). Kayitlar isaretci degil indeks tasir; diziler ardisiktir. Halka dolunca en eski kayit atilir.
+//
+// Kapasite: yamalarin PIKSELLERI arka uctadir ve parca parca (CHUNK_PATCHES yama) gelir. Defter elindeki parca sayisini
+// (chunks) tutar; halka [0, chunks * CHUNK_PATCHES) yuvalarinda doner. Kullanilan bolge halkanin sonuna dayaninca
+// (hist_room want) kabuk yeni parca ister (gfx/gfx.sats gfx_undo_grow) ve sonucu hist_room_set ile yazar. Parca
+// gelmezse halka eldeki yuvalarda sarar: gecmis kisalir, baska hicbir sey degismez. Buyume yalniz bolge sarmamisken
+// olur, yani tutulan hicbir kaydin yuvasi degismez.
 //
 // Yama yuvasi = yama halkasi indeksi; GPU atlasi: atlas = yuva / 4096, ax = (yuva mod 64) * 64, ay = ((yuva / 64) mod 64) * 64
 // (4 atlas x 64x64 yama x 64 piksel = 4096x4096 piksel). Blok koordinatlari tile'in FBO piksel uzayindadir
@@ -24,6 +30,9 @@ staload "sys/units.sats"
 
 #define HIST_CAP 1000
 #define PATCH_CAP 16384
+// Piksel parcasi: 256 yama (bir tile kadar piksel); PATCH_CAP = UNDO_CHUNKS * CHUNK_PATCHES.
+#define CHUNK_PATCHES 256
+#define UNDO_CHUNKS 64
 #define BLOCK 64
 #define BLOCKS_PER_SIDE 16
 #define ATLAS_PATCHES 4096
@@ -33,6 +42,7 @@ typedef HistIx = natLt(HIST_CAP)
 typedef HistCount = natLte(HIST_CAP)
 typedef PatchIx = natLt(PATCH_CAP)
 typedef PatchCount = natLte(PATCH_CAP)
+typedef ChunkCount = natLte(UNDO_CHUNKS)
 typedef BlockIx = natLt(BLOCKS_PER_SIDE)
 typedef AtlasIx = natLt(4)
 typedef AtlasPx = natLt(4096)
@@ -74,19 +84,24 @@ typedef HistRing = [hd,ln,cu:int |
 }
 
 // Yama halkasi sayaclari: ptail = en eski kullanilan yama, phead = sonraki bos yuva, pused = kullanilan yama
-// (kayitlarin yamalari + acik vurusun yamalari).
-typedef HistPool = [pt,ph,pu:int |
-    0 <= pt;
-    pt < PATCH_CAP;
-    0 <= ph;
-    ph < PATCH_CAP;
-    0 <= pu;
-    pu <= PATCH_CAP
-] @{
+// (kayitlarin yamalari + acik vurusun yamalari), chunks = eldeki piksel parcasi. Yuvalar eldeki parcalarin icindedir:
+// kapasite sifirsa ikisi de 0'dir.
+typedef HistPoolI(pt:int,ph:int,pu:int,ck:int) = @{
     ptail = int(pt),
     phead = int(ph),
-    pused = int(pu)
+    pused = int(pu),
+    chunks = int(ck)
 }
+typedef HistPool = [pt,ph,pu,ck:int |
+    0 <= ck;
+    ck <= UNDO_CHUNKS;
+    0 <= pt;
+    pt == 0 || pt < CHUNK_PATCHES * ck;
+    0 <= ph;
+    ph == 0 || ph < CHUNK_PATCHES * ck;
+    0 <= pu;
+    pu <= CHUNK_PATCHES * ck
+] HistPoolI(pt, ph, pu, ck)
 
 // Acik vurus: serial = vurus seri numarasi (damga karsilastirmasi), first/count = vurusun ilk yamasi ve sayisi,
 // overflow = havuz tasti.
@@ -118,6 +133,16 @@ fun hist_free(h: Hist):<!wrt> void = "ext#hist_free"
 // Yeni vurus: seri numarasi artar (tasmada damgalar sifirlanir), sayac ve tasma bayragi sifirlanir. Onceki vurus
 // commit edilmemis yama almissa o yamalar geri verilir (halka ardisikligi korunur). Yineleme dalini KESMEZ.
 fun hist_begin(h: !Hist):<!wrt> void
+
+// Bu blogun alinmasi yeni bir piksel parcasi istiyor mu: kullanilan bolge halkanin sonuna dayandi ve parca tavanina
+// ulasilmadi (tipte: want ise have < UNDO_CHUNKS). hist_claim'den ONCE sorulur; hayirsa hicbir sey degismez.
+typedef RoomAsk = [b:bool][k:nat | k <= UNDO_CHUNKS; ~b || k < UNDO_CHUNKS] @{
+    want = bool(b),
+    have = int(k)
+}
+fun hist_room(h: !Hist, tile: TileIx, bx: BlockIx, by: BlockIx):<> RoomAsk
+// Eldeki parca sayisi k olur (yalniz buyur ve yalniz bolge halkanin sonuna dayaliyken; aksi halde degismez).
+fun hist_room_set(h: !Hist, k: ChunkCount):<!wrt> void
 
 datatype ClaimKind =
     | ClaimSkip
@@ -176,6 +201,7 @@ fun hist_patch_at(h: !Hist, pstart: PatchIx, k: PatchIx):<> PatchInfo
 fun hist_len(h: !Hist):<> HistCount
 fun hist_cursor(h: !Hist):<> HistCount
 fun hist_pused(h: !Hist):<> PatchCount
+fun hist_chunks(h: !Hist):<> ChunkCount
 fun hist_serial(h: !Hist):<> [s:nat] int(s)
 
 // Seri numarasini ileri atlatir (yalniz sayac tasmasini sinamak icin; n mevcut seriden buyuk degilse etkisizdir).

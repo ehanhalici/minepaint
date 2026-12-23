@@ -137,6 +137,8 @@ run_gate "gecmis defteri testi (tests/history/run.sh)" bash tests/history/run.sh
 # CPU arka ucunun saf cekirdekleri (src/gfx_cpu/*_pure): bagimsiz cift duyarlikli referans, artimli kare = tam kare, tarayici
 # (ASan + UBSan + LSan) ve deg_cos_sin tam sayimi.
 run_gate "CPU cizim cekirdekleri testi (tests/gfx_cpu/run.sh)" bash tests/gfx_cpu/run.sh
+# Kosarken istenen bellek: halka sayimi (tam sayim), kameranin bellek yetmezliginde durmasi, calloc hata enjeksiyonu.
+run_gate "Bellek yetmezligi testi (tests/gfx_cpu/memory_run.sh)" bash tests/gfx_cpu/memory_run.sh
 # sys/fmath matematiksel dogruluk (MPFR referansi; ayrinti tests/fmath/fmath_main.c): varsayilan HIZLI kip (ornek alt
 # kumeler). TAM kip (--full: tek degiskenliler tum 2^32, 10^9 rastgele ciftler) yalniz sys/fmath.{dats,sats} ya da
 # tests/fmath (ya da tam sayim kaydinin dayandigi sys/nzfloat) HEAD'e gore degistiyse ya da tests/fmath izlenmeyen dosya

@@ -37,4 +37,11 @@ fun pen_begin(scale: float, win: Clip):<> UiPen
 
 // Tek komut. CmdTexOn dock onbellegini (dock, dockr dikdortgeni) yerine kopyalar; ardindan gelen dokulu dortgen ayni
 // dikdortgendir (ui/widgets.dats dock_key_same: yerlesim degismedi) ve ayrica cizilmez.
-fun pen_cmd(fr: !ImagePx, dock: !ImagePx, dockr: Clip, p: &UiPen, c: DrawCmd):<!wrt> void
+fun pen_cmd{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(
+    fr: !ImagePx(n),
+    dock: !ImagePx(n),
+    d: ImageDim(w, h, n),
+    dockr: Clip,
+    p: &UiPen,
+    c: DrawCmd
+):<!wrt> void

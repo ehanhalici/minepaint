@@ -5,11 +5,12 @@
 typedef XPixelI(b:int, g:int, r:int) = @{xb = uchar(b), xg = uchar(g), xr = uchar(r), xx = uchar(0)}
 typedef XPixel = [b,g,r:nat | b <= 255; g <= 255; r <= 255] XPixelI(b, g, r)
 
-// Goruntu IMAGE_SIDE x IMAGE_SIDE pikseldir, satir 0 ust kenar; satir adimi sabittir (pencere boyutu degisince yeniden
-// tahsis yok). Bundan buyuk pencerenin tasan kismi cizilmez.
+// Goruntu w x h pikseldir (pencere boyutu), satir 0 ust kenar, satirlar bitisiktir: (x, y) pikseli y w + x. Boy n = h w
+// kanitiyla tasinir (ImageDim); en buyuk goruntu IMAGE_SIDE x IMAGE_SIDE'dir, daha buyuk pencerenin tasan kismi cizilmez.
 #define IMAGE_SIDE 8192
 #define IMAGE_N 67108864
-vtypedef ImagePx = arrayptr(XPixel, IMAGE_N)
+typedef ImageDim(w:int,h:int,n:int) = @(MUL(h, w, n) | int(w), int(h))
+vtypedef ImagePx(n:int) = arrayptr(XPixel, n)
 
 // Pencerenin X grafik baglami (`GC`): sahipli C tutamaci (x11/visual_box.sats VisAt ile ayni desen; `assume` yok).
 absvtype GcAt(l:addr) = ptr(l)

@@ -22,12 +22,12 @@ staload "gfx_cpu/patch_kern_pure.sats"
 extern fun gcpu_blocks(any: int, bx0: int, bx1: int, by0: int, by1: int): void = "ext#gcpu_blocks"
 extern fun gcpu_tile_new(): TilePx1024 = "ext#gcpu_tile_new"
 extern fun gcpu_tile_free(px: TilePx1024): void = "ext#gcpu_tile_free"
-extern fun gcpu_undo_new(): arrayptr(TilePixel, UNDO_N) = "ext#gcpu_undo_new"
-extern fun gcpu_undo_free(u: arrayptr(TilePixel, UNDO_N)): void = "ext#gcpu_undo_free"
+extern fun gcpu_undo_new(): TilePx1024 = "ext#gcpu_undo_new"
+extern fun gcpu_undo_free(u: TilePx1024): void = "ext#gcpu_undo_free"
 
 implement gcpu_tile_new() = tile_px_calloc(i2sz(TILE_N), sizeof<TilePixel>)
 implement gcpu_tile_free(px) = arrayptr_free(px)
-implement gcpu_undo_new() = tile_px_calloc(i2sz(UNDO_N), sizeof<TilePixel>)
+implement gcpu_undo_new() = tile_px_calloc(i2sz(TILE_N), sizeof<TilePixel>)
 implement gcpu_undo_free(u) = arrayptr_free(u)
 
 // erase: 0 boya, 1 silgi. draw = 0 ise yalniz bloklar raporlanir (gcpu_blocks), cizilmez.
@@ -67,8 +67,8 @@ in
     @{slot = s, tile = 0, bx = x, by = y, atlas = 0, ax = 0, ay = 0, px = x * 64, py = y * 64}
 end
 
-extern fun gcpu_save(px: !TilePx1024, u: !arrayptr(TilePixel, UNDO_N), slot: int, bx: int, by: int): void = "ext#gcpu_save"
-extern fun gcpu_swap(px: !TilePx1024, u: !arrayptr(TilePixel, UNDO_N), slot: int, bx: int, by: int): void = "ext#gcpu_swap"
+extern fun gcpu_save(px: !TilePx1024, u: !TilePx1024, slot: int, bx: int, by: int): void = "ext#gcpu_save"
+extern fun gcpu_swap(px: !TilePx1024, u: !TilePx1024, slot: int, bx: int, by: int): void = "ext#gcpu_swap"
 
 implement gcpu_save(px, u, slot, bx, by) = patch_save(px, u, patch_of(slot, bx, by))
 implement gcpu_swap(px, u, slot, bx, by) = patch_swap(px, u, patch_of(slot, bx, by))

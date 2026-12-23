@@ -72,6 +72,10 @@ back end and with `-r` or `-d`. Use `-march=x86-64-v3` for a binary that has to 
 bash compile.sh -r musl -march=x86-64-v3
 ```
 
+The CPU back end asks for memory as it goes: 4 MB for each 1024 x 1024 tile, reserved for the tile in the middle of the view
+and its eight neighbours, plus undo history in 4 MB steps (up to 256 MB) and an image the size of the window. When memory runs
+out the program keeps running: the canvas stops panning at that point and painting goes on.
+
 The musl build opens its own Nix shell (`musl.nix`). The static X libraries are not in the Nix binary cache, so the first
 run compiles them from source. The static binary needs nothing but a running X server with a 24-bit TrueColor visual.
 

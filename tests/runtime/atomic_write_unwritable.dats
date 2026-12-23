@@ -25,7 +25,7 @@ in
 end
 
 implement main0() = let
-    val (logio, clk, fsio | ()) = env_open()
+    val (logio, clk, fsio, mio | ()) = env_open()
     val dir = getenv_or_empty(fsio | "MP_TEST_DIR")
     val tmp = text_new(256)
     val src = text_new(256)
@@ -49,7 +49,7 @@ implement main0() = let
     val () = text_free(src)
     val () = text_free(dst)
     val () = text_free(sub)
-    val () = env_close(logio, clk, fsio |)
+    val () = env_close(logio, clk, fsio, mio |)
 in
     if ok0 && ok1 && ok2 && ok3 && ok4 && ok5 && ok6 then
         prerrln!("atomic_write_unwritable ok")

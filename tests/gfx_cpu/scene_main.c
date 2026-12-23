@@ -5,6 +5,8 @@
  *      atlamaz; gonderim hatasi sonraki karede onarilir).
  *   2. Birlestirici cift duyarlikli cift dogrusal referanstan en cok 1.5/255 sapar; tile dikislerinde bosluk ve cift
  *      karisim yoktur.
+ *   4. Bellek yetmezligi: halkanin icindeki tile'lar bellek ISTEMEDEN kurulur; basarisiz istek hicbir seyi degistirmez,
+ *      sonraki istek kaldigi yerden surer; goruntu ayrilamazsa eskisi kullanilir. calloc baglayici --wrap ile sarilidir.
  *   3. Tarayici: ortak kenarli ucgenler her pikseli tam bir kez boyar; kapsama kenardan 0.01 pikselden uzak her pikselde
  *      cift duyarlikli icerme testiyle aynidir; renk araya girmesi referanstan en cok 1.5/255 sapar.
  * Son satir (stderr): `gfx_cpu_scene: total=N fail=0`. */
@@ -18,7 +20,11 @@ typedef struct Gfx Gfx;
 Gfx *scn_new(void);
 void scn_free(Gfx *g);
 uint8_t *scn_frame(Gfx *g);
-int scn_claim(Gfx *g, int t);
+/* cpu_store.dats: bellek isteyen kabuk (kanit parametreleri C'de yoktur) */
+int gfx_tile_reserve(int n, Gfx *g);
+int gfx_tile_create(int t, int need, Gfx *g);
+int gfx_undo_grow(int k, Gfx *g);
+void *gfx_resize(int w, int h, Gfx *g); /* SurfaceFate: 0 hazir, 1 ilk kez yetmedi, 2 hala yetmiyor */
 void scn_dab(Gfx *g, int t, int tx, int ty, int erase, float x, float y, float r, float cr, float cg, float cb, float opq);
 void scn_patch(Gfx *g, int swap, int slot, int t, int bx, int by);
 void scn_open(Gfx *g, int vx, int w, int h, float cx, float cy, float zoom, float bg);
@@ -30,12 +36,13 @@ void scn_expose(Gfx *g);
 void scn_send(Gfx *g, int ok);
 void scnc_send(int x0, int x1, int y0, int y1);
 
-#define STRIDE ((size_t)8192 * 4)
+#define STRIDE ((size_t)g_w * 4)
 #define MAXW 700
 #define MAXH 500
 static int g_total, g_fail;
 static uint8_t g_win[MAXH][MAXW * 4];
 static uint8_t *g_frame;
+static int g_w, g_h; /* goruntu boyutu */
 static int g_drop;
 static long g_sent, g_full;
 
@@ -55,6 +62,23 @@ static uint32_t rng = 777;
 static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng; }
 static int ri(int lo, int hi) { return lo + (int)(rnd() % (uint32_t)(hi - lo + 1)); }
 static float rf(float lo, float hi) { return lo + (hi - lo) * (float)(rnd() % 100000) / 100000.0f; }
+
+/* --- calloc sarmalayicisi (-Wl,--wrap=calloc): g_ok_left istek sonra NULL doner (-1: hep basarili) --- */
+void *__real_calloc(size_t n, size_t sz);
+void *__wrap_calloc(size_t n, size_t sz);
+static int g_ok_left = -1, g_asked;
+void *__wrap_calloc(size_t n, size_t sz) {
+  g_asked++;
+  if (g_ok_left == 0) return NULL;
+  if (g_ok_left > 0) g_ok_left--;
+  return __real_calloc(n, sz);
+}
+
+/* Goruntu w x h olur (kabugun kare basindaki adimi). */
+static void fit(Gfx *g, int w, int h) {
+  check((intptr_t)gfx_resize(w, h, g) == 0, "goruntu boyutu", w * 10000 + h);
+  g_frame = scn_frame(g); g_w = w; g_h = h;
+}
 
 /* --- 1. artimli = tam --- */
 typedef struct { int vx, w, h, winw, dock, ui; float cx, cy, zoom, scale; } View;
@@ -90,7 +114,12 @@ static void incremental(Gfx *g) {
   int n = 0, hist[64][3], nh = 0;
   uint32_t seed = 5;
   for (int k = 0; k < 500; k++) {
-    if (n < NT && k % 6 == 0) { check(scn_claim(g, n) == 1, "havuz yuvasi", k); n++; }
+    if (n < NT && k % 6 == 0) { check(gfx_tile_create(n, 1, g) == 1, "tile kurulur", k); n++; }
+    if (k % 25 == 24) { /* pencere boyutu degisir: icerik (dock yedegi dahil) yeni goruntude ayni olmalidir */
+      int w = ri(600, MAXW), h = ri(480, MAXH);
+      fit(g, w, h);
+      v.winw = w; if (!v.dock) v.w = w - v.vx;
+    }
     int op = ri(0, 15);
     if (op > 11) op = 7;
     if (op <= 5)
@@ -269,18 +298,66 @@ static void raster(Gfx *g) {
   scn_send(g, 1);
 }
 
-int main(void) {
+/* --- 4. bellek yetmezligi --- */
+static void memory(void) {
   Gfx *g = scn_new();
-  g_frame = scn_frame(g);
+  g_asked = 0;
+  check(gfx_tile_reserve(9, g) == 1 && g_asked == 9, "yedek: bir kare ve sekiz komsusu", g_asked);
+  g_ok_left = 0;
+  for (int t = 0; t < 9; t++) check(gfx_tile_create(t, 9 - t, g) == 1, "halkadaki tile bellek yokken kurulur", t);
+  check(g_asked == 9, "halkadaki tile bellek istemez", g_asked);
+  check(gfx_tile_create(9, 1, g) == 0, "bellek yokken halka disi tile reddedilir", 0);
+  check(gfx_tile_reserve(4, g) == 0, "bellek yokken yedek kurulamaz", 0);
+  g_ok_left = 3;
+  check(gfx_tile_reserve(9, g) == 0, "yarim kalan yedek", 0);
+  g_ok_left = -1; g_asked = 0;
+  check(gfx_tile_reserve(9, g) == 1 && g_asked == 6, "sonraki istek kaldigi yerden surer", g_asked);
+  check(gfx_tile_create(9, 10, g) == 1 && g_asked == 7, "halka disi tile: halkanin yedegi tam kalir", g_asked);
+  check(gfx_tile_reserve(9, g) == 1 && g_asked == 7, "yedek zaten tam", g_asked);
+  /* geri al parcalari */
+  g_ok_left = 0;
+  check(gfx_undo_grow(0, g) == 0, "parca gelmedi", 0);
+  g_ok_left = -1;
+  for (int k = 0; k < 3; k++) check(gfx_undo_grow(k, g) == k + 1, "parca geldi", k);
+  /* goruntu: ilk ya da ikinci dizi gelmezse eskisi kalir ve calisir */
+  fit(g, 40, 30);
+  for (int k = 0; k < 2; k++) {
+    g_ok_left = k;
+    check((intptr_t)gfx_resize(80, 60, g) == 1 + k, "goruntu yetmedi: bir kez bildirilir", k);
+    check(scn_frame(g) == g_frame, "eski goruntu kalir", k);
+  }
+  g_ok_left = -1;
+  View v = {0, 80, 60, 80, 0, 2, 0, 0, 1, 1}; /* istenen boyut, eldeki goruntuden buyuk: tasan kisim cizilmez (ASan) */
+  frame(g, &v, 9, 3);
+  scn_dock(g, 0, 80, 60, 80);
+  scn_expose(g);
+  frame(g, &v, 9, 3);
+  fit(g, 80, 60);
+  frame(g, &v, 9, 3);
+  g_ok_left = 0;
+  check((intptr_t)gfx_resize(80, 60, g) == 0, "boyut ayniyken bellek istenmez", 0);
+  check((intptr_t)gfx_resize(81, 60, g) == 1, "yeni tikaniklik yeniden bildirilir", 0);
+  g_ok_left = -1;
+  /* tavan: pencere tavandan buyukse goruntu 8192'de kalir */
+  check((intptr_t)gfx_resize(20000, 2, g) == 0, "tavandan buyuk pencere", 0);
+  check((intptr_t)gfx_resize(8192, 2, g) == 0 && (intptr_t)gfx_resize(-5, 0, g) == 0, "bos boyut", 0);
+  scn_free(g);
+}
+
+int main(void) {
+  memory();
+  Gfx *g = scn_new();
+  check(gfx_undo_grow(0, g) == 1, "parca", 0);
+  fit(g, MAXW, MAXH);
   incremental(g);
+  fit(g, MAXW, MAXH);
   scn_expose(g);
   raster(g);
   scn_free(g);
   g = scn_new();
-  g_frame = scn_frame(g);
   g_drop = 0;
-  for (int t = 0; t < 4096; t++) check(scn_claim(g, t) == 1, "havuz 4096 tile alir", t);
-  check(scn_claim(g, 4096) == 0, "dolu havuz reddeder", 0);
+  fit(g, MAXW, MAXH);
+  for (int t = 0; t < 2; t++) check(gfx_tile_create(t, 1, g) == 1, "tile kurulur", t);
   compose_ref(g);
   scn_free(g);
   fprintf(stderr, "gfx_cpu_scene: total=%d fail=%d\n", g_total, g_fail);

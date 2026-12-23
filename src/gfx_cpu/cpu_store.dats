@@ -1,12 +1,17 @@
 // src/gfx_cpu/cpu_store.dats
 // CPU arka ucunun kabugu (yuz: gfx/gfx.sats): bellegin sahibi ve saf muhasebenin (gfx_cpu/scene_pure) cagrilari. Burada
 // hesap yoktur (M008).
+//
+// Kosarken bellek isteyen TEK dosya budur ve yalniz uc islevde: spare_fill (tile), undo_chunk (geri al parcasi), surf_fit
+// (pencere goruntusu). Ucu de MEM_IO ister; NULL donus tipte sifir ogeli dizidir (mem.sats PxGot) ve burada birakilip
+// sonuca cevrilir: surec durmaz.
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
 staload "x11/image_box.sats"
 staload "canvas/layer_box.sats"
+staload "canvas/tile_pure.sats"
 staload "canvas/history_pure.sats"
 staload "gfx/draw_cmd.sats"
 staload "gfx/gfx.sats"
@@ -15,101 +20,165 @@ staload "gfx_cpu/mem.sats"
 staload "gfx_cpu/frame_pure.sats"
 staload "gfx_state.sats"
 staload "gfx_cpu/scene_pure.sats"
+staload "gfx_cpu/spare_pure.sats"
+staload "gfx_cpu/surf_pure.sats"
+staload "gfx_cpu/patch_kern_pure.sats"
+staload "sys/mem_io.sats"
 
-// --- Bellek (gfx_new: bir kez; sifir baytlar saydam tile / siyah goruntu pikselidir) ---
-fn tile_new():<!wrt> TilePx1024 = tile_px_calloc(i2sz(TILE_N), sizeof<TilePixel>)
-
-// Havuzun yuvalari sirayla kurulur: ilk i yuvanin gorunumu dolu, kalaninki bostur; her yuva tam bir kez yazilir.
-fun pool_fill{l:addr}{i:nat | i <= POOL_N} .<POOL_N-i>. (
-    done: array_v(TilePx1024, l, i),
-    rest: array_v(TilePx1024?, l + i * sizeof(TilePx1024), POOL_N - i) | p: ptr(l + i * sizeof(TilePx1024)),
-    i: int(i)
-):<!wrt> (array_v(TilePx1024, l, POOL_N) | void) =
-    if i < POOL_N then let
-        prval @(at, rest) = array_v_uncons(rest)
-        val () = ptr_set<TilePx1024>(at | p, tile_new())
-    in
-        pool_fill(array_v_extend(done, at), rest | ptr_succ<TilePx1024>(p), i + 1)
-    end else let
-        prval () = array_v_unnil(rest)
-    in
-        (done | ())
-    end
-
-// Ters yol: ilk i yuva birakildi.
-fun pool_clear{l:addr}{i:nat | i <= POOL_N} .<POOL_N-i>. (
-    done: array_v(TilePx1024?, l, i),
-    rest: array_v(TilePx1024, l + i * sizeof(TilePx1024), POOL_N - i) | p: ptr(l + i * sizeof(TilePx1024)),
-    i: int(i)
-):<!wrt> (array_v(TilePx1024?, l, POOL_N) | void) =
-    if i < POOL_N then let
-        prval @(at, rest) = array_v_uncons(rest)
-        val () = arrayptr_free(ptr_get<TilePx1024>(at | p))
-    in
-        pool_clear(array_v_extend(done, at), rest | ptr_succ<TilePx1024>(p), i + 1)
-    end else let
-        prval () = array_v_unnil(rest)
-    in
-        (done | ())
-    end
-
-fn pool_new():<!wrt> TilePool = let
-    val a = arrayptr_make_uninitized<TilePx1024>(i2sz(POOL_N))
-    val p = ptrcast(a)
-    prval pf = arrayptr_takeout(a)
-    val (pf | ()) = pool_fill(array_v_nil(), pf | p, 0)
-    prval () = arrayptr_addback(pf | a)
+// --- Baslangic (gfx_new: bir kez) ---
+// Ilk goruntu 1 x 1'dir: boyutu ilk kare gfx_resize ile kurar.
+fn surf_new():<!wrt> Surf = let
+    val @(d, n) = dim_of(1, 1)
 in
-    a
-end
-
-fn pool_free(a: TilePool):<!wrt> void = let
-    val p = ptrcast(a)
-    prval pf = arrayptr_takeout(a)
-    val (pf | ()) = pool_clear(array_v_nil(), pf | p, 0)
-    prval () = arrayptr_addback(pf | a)
-in
-    arrayptr_free(a)
+    SURF(d, image_px_calloc(n, sizeof<XPixel>), image_px_calloc(n, sizeof<XPixel>))
 end
 
 implement gfx_new() =
     GFX_BOX(@{
-        tiles = pool_new(),
-        hold = tile_new(),
-        slot = arrayptr_make_elt<SlotE>(i2sz(TILE_ARR), ~1),
-        used = 0,
-        dirt = arrayptr_make_elt<BlockRange>(i2sz(POOL_N), blocks_none()),
-        undo = tile_px_calloc(i2sz(UNDO_N), sizeof<TilePixel>),
+        tiles = cells_calloc(i2sz(TILE_ARR), sizeof<TileCell>),
+        spare = spare_new(),
+        dirt = arrayptr_make_elt<BlockRange>(i2sz(TILE_ARR), blocks_none()),
+        undo = cells_calloc(i2sz(UNDO_CHUNKS), sizeof<TileCell>),
         ents = arrayptr_make_elt<DrawEnt>(i2sz(TILE_ARR), ent_none()),
         line = tile_px_calloc(i2sz(LINE_N), sizeof<TilePixel>),
-        frame = image_px_calloc(i2sz(IMAGE_N), sizeof<XPixel>),
-        dock = image_px_calloc(i2sz(IMAGE_N), sizeof<XPixel>),
+        surf = surf_new(),
         sc = scene_none()
     })
 
 implement gfx_free(g) = let
     val+ ~GFX_BOX(r) = g
-    val () = pool_free(r.tiles)
-    val () = arrayptr_free(r.hold)
-    val () = arrayptr_free(r.slot)
+    val () = cells_free(r.tiles, TILE_ARR)
+    val () = spare_free(r.spare)
     val () = arrayptr_free(r.dirt)
-    val () = arrayptr_free(r.undo)
+    val () = cells_free(r.undo, UNDO_CHUNKS)
     val () = arrayptr_free(r.ents)
     val () = arrayptr_free(r.line)
-    val () = arrayptr_free(r.frame)
+    val+ ~SURF(_, frame, dock) = r.surf
+    val () = arrayptr_free(frame)
 in
-    arrayptr_free(r.dock)
+    arrayptr_free(dock)
 end
 
-// Bellek gfx_new'da hazirdir.
 implement gfx_init(gio | g) = ()
 
-implement gfx_tile_create(gio | t, g) = let
+// --- Kosarken istenen bellek ---
+// Yedek n tile'a tamamlanir. Donus TIPTE yedek sayisina baglidir: true ise n tile elde demektir. Olcu SPARE_N - k.
+fun spare_fill{n:nat | n <= SPARE_N}{k:nat | k <= SPARE_N} .<SPARE_N-k>. (
+    mio: !MEM_IO | s: !Spare(k) >> Spare(j),
+    n: int(n)
+):<!exn,!ref,!wrt> #[j:int | k <= j; j <= SPARE_N] bool(j >= n) = let
+    val k = spare_count(s)
+in
+    if k < n then let
+        val t = tile_px_try(mio | i2sz(TILE_N), sizeof<TilePixel>)
+    in
+        if px_here(t) then let
+            val () = spare_push(s, t)
+        in
+            spare_fill(mio | s, n)
+        end else let
+            val () = arrayptr_free(t)
+        in
+            false
+        end
+    end else
+        true
+end
+
+implement gfx_tile_reserve(mio, gio | n, g) = let
     val+ @GFX_BOX(r) = g
-    val ok = pool_claim(r, t)
+    val s = r.spare
+    val ok = spare_fill(mio | s, n)
+    val () = r.spare := s
     prval () = fold@(g)
 in
     ok
+end
+
+implement gfx_tile_create(mio, gio | t, need, g) = let
+    val+ @GFX_BOX(r) = g
+    val s = r.spare
+in
+    if spare_fill(mio | s, need) then let
+        val () = cell_put(r.tiles, t, spare_pop(s))
+        val () = r.spare := s
+        prval () = fold@(g)
+    in
+        true
+    end else let
+        val () = r.spare := s
+        prval () = fold@(g)
+    in
+        false
+    end
+end
+
+// Parca k (yamalar [256 k, 256 k + 256)): tavanin altindaysa istenir.
+fn undo_chunk{k:nat | k < UNDO_CHUNKS}(
+    mio: !MEM_IO | cs: !arrayptr(TileCell, UNDO_CHUNKS),
+    k: int(k)
+):<!exn,!ref,!wrt> bool =
+    if chunk_allowed(k) then let
+        val t = tile_px_try(mio | i2sz(TILE_N), sizeof<TilePixel>)
+        val ok = px_here(t)
+        val () = cell_put(cs, k, t)
+    in
+        ok
+    end else
+        false
+
+implement gfx_undo_grow(mio, gio | k, g) = let
+    val+ @GFX_BOX(r) = g
+    val ok = undo_chunk(mio | r.undo, k)
+    prval () = fold@(g)
+in
+    if ok then chunk_next(k) else k
+end
+
+// Goruntu ve dock yedegi birlikte degisir: ikisi de gelmeden eskisine dokunulmaz.
+fn surf_fit{w,h:pos | w <= IMAGE_SIDE; h <= IMAGE_SIDE}{n:pos | n <= IMAGE_N}(
+    mio: !MEM_IO | r: &GfxRec,
+    d: ImageDim(w, h, n),
+    n: size_t(n)
+):<!exn,!ref,!wrt> bool = let
+    val frame = image_px_try(mio | n, sizeof<XPixel>)
+    val dock = image_px_try(mio | n, sizeof<XPixel>)
+in
+    if px_here(frame) then
+        if px_here(dock) then let
+            val () = scene_surf_put(r, d, frame, dock)
+        in
+            true
+        end else let
+            val () = arrayptr_free(frame)
+            val () = arrayptr_free(dock)
+        in
+            false
+        end
+    else let
+        val () = arrayptr_free(frame)
+        val () = arrayptr_free(dock)
+    in
+        false
+    end
+end
+
+implement gfx_resize(mio, gio | w, h, g) = let
+    val+ @GFX_BOX(r) = g
+    val @(d, n) = dim_of(w, h)
+    val fate = (
+        if scene_surf_is(r, d) then
+            SurfaceReady()
+        else if surf_fit(mio | r, d, n) then
+            SurfaceReady()
+        else if scene_surf_short(r) then
+            SurfaceShort()
+        else
+            SurfaceStillShort()
+    ): SurfaceFate
+    prval () = fold@(g)
+in
+    fate
 end
 
 implement gfx_dab(gio | t, tx, ty, cmd, br, g) = let

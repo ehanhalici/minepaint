@@ -7,7 +7,8 @@
 // x_io_with_fs_io.dats, gl_without_cap.dats, effect_owner_wrong_view.dats).
 //
 //   WIN_IO(k)  sahibi window/window.dats      X_IO = WIN_IO(0) (display_open), GFX_IO = WIN_IO(1) (gfx_start)
-//   ENV_IO(k)  sahibi sys/effect_root.dats    LOG_IO = ENV_IO(0), CLOCK_IO = ENV_IO(1), FS_IO = ENV_IO(2) (env_open)
+//   ENV_IO(k)  sahibi sys/effect_root.dats    LOG_IO = ENV_IO(0), CLOCK_IO = ENV_IO(1), FS_IO = ENV_IO(2),
+//                                                 MEM_IO = ENV_IO(3) (env_open)
 //
 // Kanitlar derlemede silinir (calisma zamani temsili yok). Sahip icinde NE ZAMAN uretildigi (yalniz kaynak gercekten
 // acildiginda) sahibin acilis islevinin govdesiyle korunur.

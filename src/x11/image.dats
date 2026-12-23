@@ -42,9 +42,14 @@ end
 implement gc_close(xio | d, gc) = ret_eq(XFreeGC(xio | d, gc), 1)
 
 // XInitImage'in okudugu alanlar (libX11 ImUtil.c); bicim sabittir, isaretci alanlari XInitImage kurar.
-fn image_header(im: &XImage? >> XImage, px: !ImagePx):<!wrt> void = let
-    val () = im.width := IMAGE_SIDE
-    val () = im.height := IMAGE_SIDE
+fn image_header{w,h:pos | w <= IMAGE_SIDE; h <= IMAGE_SIDE}{n:nat}(
+    im: &XImage? >> XImage,
+    px: !ImagePx(n),
+    d: ImageDim(w, h, n)
+):<!wrt> void = let
+    val @(_ | w, h) = d
+    val () = im.width := w
+    val () = im.height := h
     val () = im.xoffset := 0
     val () = im.format := Z_PIXMAP
     val () = im.data := ptrcast(px)
@@ -53,7 +58,7 @@ fn image_header(im: &XImage? >> XImage, px: !ImagePx):<!wrt> void = let
     val () = im.bitmap_bit_order := LSB_FIRST
     val () = im.bitmap_pad := 32
     val () = im.depth := 24
-    val () = im.bytes_per_line := 32768
+    val () = im.bytes_per_line := w * 4
     val () = im.bits_per_pixel := 32
     val () = im.red_mask := 16711680UL
     val () = im.green_mask := 65280UL
@@ -66,9 +71,9 @@ end
 fn width_of{a,b:nat | a < b; b <= IMAGE_SIDE}(a: int(a), b: int(b)):<> uint = g1int2uint_int_uint(b - a)
 
 // XInitImage basari 1, XPutImage 0 dondurur (libX11 ImUtil.c, PutImage.c).
-implement image_put(xio | d, win, gc, px, x0, y0, x1, y1) = let
+implement image_put(xio | d, win, gc, px, dim, x0, y0, x1, y1) = let
     var im: XImage
-    val () = image_header(im, px)
+    val () = image_header(im, px, dim)
 in
     if ret_nonzero(XInitImage(im)) then
         ret_zero(XPutImage(xio | d, win, gc, im, x0, y0, x0, y0, width_of(x0, x1), width_of(y0, y1)))

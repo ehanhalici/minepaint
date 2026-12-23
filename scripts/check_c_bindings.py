@@ -109,7 +109,7 @@ EFFECT_CLAIMS = {
     "c_strncpy": (":<!wrt>", "en cok n bayt yazar, dizge n'den uzunsa NUL eklemez (ATS tarafi muhurler); yalniz dst'ye yazar"),
     "c_memcpy": (":<!wrt>", "yalniz dst'ye n bayt yazar; src/dst ortusmez (G31 denetler)"),
     # ayirici
-    "tile_px_calloc": _CALLOC, "image_px_calloc": _CALLOC,
+    "tile_px_calloc": _CALLOC, "image_px_calloc": _CALLOC, "cells_calloc": _CALLOC,
     "mp_proved_byte": (":<>", "prelude atspre_int2uchar0: C (unsigned char) donusumu; 0 <= b <= 255 imzada, deger korunur"),
     "XIFreeDeviceInfo": (":<!wrt>", "istemci tarafi serbest birakma (sunucuya gitmez); DevListAt tuketilir"),
     # prelude makrolari / isaretci yardimcilari
@@ -145,7 +145,7 @@ KNOWN_TRUST = {
                               "*_isnot_null: p != 0 testi; tipte l > null verir"),
     "atsruntime_calloc_libc_exn": (("src/gfx_cpu/mem.sats",),
                                    "sifir baytlar dort indeksli baytli pikselin (dolgusuz) gecerli degeridir: TilePixelI(0, 0, 0, 0), "
-                                   "XPixelI(0, 0, 0); tahsis basarisizsa donmez"),
+                                   "XPixelI(0, 0, 0); sifir baytli isaretci NULL'dur (POSIX): bos tile yeri; tahsis basarisizsa donmez"),
     "XGetVisualInfo": (("src/x11/x_io.sats",),
                        "libX11 VisUtil.c: sablonun yalniz maskede secilen alanlarini okur; donen dizi XFree ile birakilir"),
     "XCreateGC": (("src/x11/x_io.sats",), "valuemask 0 iken values okunmaz (NULL gecerli); NULL donus = tahsis hatasi"),

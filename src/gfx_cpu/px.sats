@@ -17,16 +17,17 @@ typedef TilePixel = [a,r,g,b:nat | a <= 255; r <= a; g <= a; b <= a] TilePixelI(
 // ayni): blok ve yama koordinatlari (canvas/history_pure.sats) iki arka ucta ayni pikseli gosterir.
 #define TILE_SIDE 1024
 #define TILE_N 1048576
-vtypedef TilePx1024 = arrayptr(TilePixel, TILE_N)
+vtypedef TilePx1024 = [l:agz] arrayptr(TilePixel, l, TILE_N)
 
-// Fiziksel tile havuzu: bir katmanin butun tile'lari (MAX_TILES). Yuva SlotE = ~1 ise tile henuz kurulmamistir.
-#define POOL_N 4096
-typedef PoolIx = natLt(POOL_N)
-typedef SlotE = [s:int | ~1 <= s; s < POOL_N] int(s)
+// Tile'in yeri: pikselleri ya da (henuz ayrilmadiysa) NULL ve SIFIR oge. Dolu mu sorusu spare_pure.sats px_here'dir;
+// sorulmadan piksele erisim tipten gecmez.
+vtypedef TileCell = [l:agez][m:nat | (l > null && m == TILE_N) || (l == null && m == 0)] arrayptr(TilePixel, l, m)
 
-// Geri al havuzu: PATCH_CAP (16384) yama x 64 x 64 piksel (canvas/history_pure.sats PatchInfo.slot sirasiyla).
+// Geri al yamalari: yama = 64 x 64 = 4096 piksel; bir piksel parcasi (canvas/history_pure.sats CHUNK_PATCHES = 256 yama)
+// tam bir tile dizisidir (256 * 4096 = TILE_N). UNDO_LIMIT: en cok kac parca istenir (1 parca = 4 MB; en cok
+// UNDO_CHUNKS). Kucuk bellekli hedefte dusurulur: gecmis kisalir, baska bir sey degismez.
 #define PATCH_N 4096
-#define UNDO_N 67108864
+#define UNDO_LIMIT 64
 
 // Birlestiricinin satir tamponu: 4 x 8192 piksel (frame_pure.dats gather_row).
 #define LINE_N 32768

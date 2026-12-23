@@ -42,7 +42,7 @@ in
 end
 
 implement main0() = let
-    val (logio, clk, fsio | ()) = env_open()
+    val (logio, clk, fsio, mio | ()) = env_open()
     val dir = getenv_or_empty(fsio | "MP_TEST_DIR")
     val path = text_new(256)
     val pr = mp_format_path(path, 256, dir, "/a.txt")
@@ -57,7 +57,7 @@ implement main0() = let
     val ok7 = check(not(write_close(fsio | full)), "/dev/full: file_close_ok false olmali (ENOSPC)")
     val () = text_free(full)
     val () = text_free(path)
-    val () = env_close(logio, clk, fsio |)
+    val () = env_close(logio, clk, fsio, mio |)
 in
     if ok1 && ok2 && ok3 && ok4 && ok5 && ok6 && ok7 then
         prerrln!("file_close_remove ok")

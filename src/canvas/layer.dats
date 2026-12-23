@@ -9,6 +9,7 @@
 staload "sys/ret.sats"
 staload "gfx/draw_cmd.sats"
 staload "gfx/gfx.sats"
+staload "sys/mem_io.sats"
 staload "sys/units.sats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
@@ -24,7 +25,8 @@ vtypedef LayerRec = @{
     g_lcount = arrayptr(TileCount, LAYER_CAP),
     g_tx = arrayptr(TileCoord, TILE_ARR),
     g_ty = arrayptr(TileCoord, TILE_ARR),
-    g_table = arrayptr(Entry, TABLE_ARR)
+    g_table = arrayptr(Entry, TABLE_ARR),
+    g_focus = Focus
 }
 
 datavtype LayerBox =
@@ -42,7 +44,8 @@ implement layer_arena_new() =
         g_lcount = arrayptr_make_elt<TileCount>(i2sz(LAYER_CAP), 0),
         g_tx = arrayptr_make_elt<TileCoord>(i2sz(TILE_ARR), 0),
         g_ty = arrayptr_make_elt<TileCoord>(i2sz(TILE_ARR), 0),
-        g_table = arrayptr_make_elt<Entry>(i2sz(TABLE_ARR), NO_ENTRY)
+        g_table = arrayptr_make_elt<Entry>(i2sz(TABLE_ARR), NO_ENTRY),
+        g_focus = focus_none()
     })
 
 // Yalniz defter birakilir; pikselleri cizim ara katmani birakir (gfx_free).
@@ -95,7 +98,7 @@ end
 // olusturulmaz: @(false, 0) ("yok") doner ve dab o tile'a cizilmez (gorunur ret: cizim o bolgede durur). GFX_IO
 // tasiyan bu yolda LOG_IO yoktur; ret loglanmaz.
 fn create_tile(
-    gio: !GFX_IO | l: LIx,
+    mio: !MEM_IO, gio: !GFX_IO | l: LIx,
     tx: TileCoord,
     ty: TileCoord,
     ls: &LayerRec,
@@ -104,7 +107,9 @@ fn create_tile(
     val plan = tile_create_plan(ls.g_table, l, arrayptr_get_at(ls.g_lcount, l), tx, ty)
 in
     if plan.ok then
-        if gfx_tile_create(gio | plan.tile, gfx) then let
+        if gfx_tile_create(
+            mio, gio | plan.tile, ring_need(ls.g_table, ls.g_tx, ls.g_ty, ls.g_focus, l, tx, ty), gfx
+        ) then let
             val () = commit_tile(l, plan, tx, ty, ls)
             val tile = plan.tile
         in
@@ -115,7 +120,30 @@ in
         @(false, 0)
 end
 
-implement layer_get_or_create_tile(gio | c, tx, ty, la, gfx) = let
+// Ayni odakta is yoktur: degismez zaten saglanir.
+fn focus_move(
+    mio: !MEM_IO, gio: !GFX_IO | f: Focus,
+    ls: &LayerRec,
+    gfx: !Gfx
+):<!exn,!ref,!wrt> FocusFate =
+    if focus_same(f, ls.g_focus) then
+        FocusKept()
+    else if gfx_tile_reserve(mio, gio | ring_missing(ls.g_table, ls.g_tx, ls.g_ty, f), gfx) then let
+        val () = ls.g_focus := f
+    in
+        FocusMoved()
+    end else
+        FocusRefused()
+
+implement layer_focus(mio, gio | f, la, gfx) = let
+    val+ @LAYER_BOX(ls) = la
+    val r = focus_move(mio, gio | f, ls, gfx)
+    prval () = fold@(la)
+in
+    r
+end
+
+implement layer_get_or_create_tile(mio, gio | c, tx, ty, la, gfx) = let
     val l = canvas_index(c)
     val+ @LAYER_BOX(ls) = la
     val r =
@@ -125,7 +153,7 @@ implement layer_get_or_create_tile(gio | c, tx, ty, la, gfx) = let
             if found then
                 @(true, e)
             else
-                create_tile(gio | l, tx, ty, ls, gfx)
+                create_tile(mio, gio | l, tx, ty, ls, gfx)
         end)
     prval () = fold@(la)
 in

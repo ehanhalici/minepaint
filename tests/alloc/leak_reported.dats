@@ -24,9 +24,9 @@ in
 end
 
 implement main0() = let
-    val (logio, clk, fsio | ()) = env_open()
+    val (logio, clk, fsio, mio | ()) = env_open()
     val () = leak()
     val () = scrub()
 in
-    env_close(logio, clk, fsio |)
+    env_close(logio, clk, fsio, mio |)
 end

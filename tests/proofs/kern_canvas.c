@@ -176,6 +176,19 @@ void p_view_finite(void) {
   MP_END();
 }
 
+/* view_focus: her kamera (NaN ve sonsuz dahil), zoom ve pencere boyutu icin tanimsiz donusum yok, tile koordinati aralikta;
+   odak yalniz kamera sayi degilken yoktur (sonsuz kamera sinirdaki tile'a oturur). */
+void p_view_focus(void) {
+  wcam c;
+  int w = nondet_int(), h = nondet_int(), l = nondet_int();
+  MP_ASSUME_TYPE(0 <= w && w <= 65535 && 0 <= h && h <= 65535 && 0 <= l && l < 4);
+  c.atslab__cam_x = nondet_float(), c.atslab__cam_y = nondet_float(), c.atslab__zoom = zoom_in();
+  __typeof__(S_view_focus(0, c, 0, 0)) f = S_view_focus(l, c, w, h);
+  MP_CHECK(f.atslab__known == (!f_isnan(c.atslab__cam_x) && !f_isnan(c.atslab__cam_y)), "odak yok <-> kamera NaN");
+  MP_CHECK(-1048576 <= f.atslab__fx && f.atslab__fx <= 1048576 && -1048576 <= f.atslab__fy && f.atslab__fy <= 1048576, "TileCoord");
+  MP_CHECK(!f.atslab__known || f.atslab__l == l, "katman");
+  MP_END();
+}
 #elif defined(MP_UNIT_STROKE)
 #include "canvas_stroke_pure_dats.c"
 

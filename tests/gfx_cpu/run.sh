@@ -19,6 +19,7 @@ SAN=("${MP_ASAN_FLAGS[@]}" -fsanitize=undefined -fno-sanitize-recover=undefined)
 UNITS=(src/gfx_cpu/dab_kern_pure.dats src/gfx_cpu/blend_pure.dats src/gfx_cpu/patch_kern_pure.dats src/gfx_cpu/rot_pure.dats
        src/canvas/dab_pure.dats src/canvas/tile_pure.dats src/canvas/history_pure.dats src/sys/nzfloat.dats src/sys/fmath.dats
        src/canvas/view_pure.dats src/gfx_cpu/frame_pure.dats src/gfx_cpu/raster_pure.dats src/gfx_cpu/scene_pure.dats
+       src/gfx_cpu/spare_pure.dats src/gfx_cpu/surf_pure.dats
        src/gfx_cpu/cpu_store.dats tests/gfx_cpu/cpu_glue.dats tests/gfx_cpu/scene_glue.dats)
 # Butun birimler iki surucuye de baglanir; surucunun kullanmadigi sarmalayicinin geri cagrisi bostur.
 echo 'void scnc_send(int a, int b, int c, int d); void scnc_send(int a, int b, int c, int d) { (void)a; (void)b; (void)c; (void)d; }' > "$WORK/s1.c"
@@ -35,7 +36,7 @@ done
 wait
 WARN=(-Wall -Wextra -Wshadow -pedantic -Werror)
 if ! clang "${BASE[@]}" "${WARN[@]}" -O2 -g "${SAN[@]}" -o "$WORK/cpu_test" tests/gfx_cpu/cpu_main.c "$WORK/s1.c" "${OS[@]}" -lm > "$WORK/out" 2>&1 \
-   || ! clang "${BASE[@]}" "${WARN[@]}" -O2 -g "${SAN[@]}" -o "$WORK/scene_test" tests/gfx_cpu/scene_main.c "$WORK/s2.c" "${OS[@]}" -lm >> "$WORK/out" 2>&1 \
+   || ! clang "${BASE[@]}" "${WARN[@]}" -O2 -g "${SAN[@]}" -Wl,--wrap=calloc -o "$WORK/scene_test" tests/gfx_cpu/scene_main.c "$WORK/s2.c" "${OS[@]}" -lm >> "$WORK/out" 2>&1 \
    || ! clang "${BASE[@]}" "${WARN[@]}" -O2 -o "$WORK/rot_test" tests/gfx_cpu/rot_main.c "$WORK/s1.c" "${OR[@]}" -lm -lpthread >> "$WORK/out" 2>&1; then
   echo "FAIL baglama"; grep -E "error|undefined" "$WORK/out" | head -n 20; exit 1
 fi
@@ -46,7 +47,7 @@ if ! python3 tests/proofs/gen_names.py "$WORK/x" "$ROOT" src/gfx_cpu/frame_pure.
   echo "FAIL ad tablosu (tests/proofs/gen_names.py)"; head -n 15 "$WORK/out"; exit 1
 fi
 OX=()
-for o in "${OR[@]}"; do case "$o" in *gfx_cpu_frame_pure.o|*gfx_cpu_raster_pure.o|*glue*|*scene*|*cpu_store*) ;; *) OX+=("$o") ;; esac; done
+for o in "${OR[@]}"; do case "$o" in *gfx_cpu_frame_pure.o|*gfx_cpu_raster_pure.o|*glue*|*scene*|*cpu_store*|*spare*|*surf*) ;; *) OX+=("$o") ;; esac; done
 
 fail=0
 exact() {

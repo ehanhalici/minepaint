@@ -1,6 +1,6 @@
 // src/gfx_cpu/patch_kern_pure.dats
 // SAF: 64 x 64 yama kopyasi ve takasi (patch_kern_pure.sats). Satir j, sutun i: tile indeksi (py + j) 1024 + px + i, yuva
-// indeksi 4096 s + 64 j + i.
+// indeksi 4096 s + 64 j + i (s: parca icindeki yuva).
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
@@ -9,11 +9,9 @@ staload "canvas/history_pure.sats"
 staload "gfx_cpu/px.sats"
 staload "gfx_cpu/patch_kern_pure.sats"
 
-vtypedef UndoPool = arrayptr(TilePixel, UNDO_N)
-
-fun save_row{a,b:nat | a + 64 <= TILE_N; b + 64 <= UNDO_N}{i:nat | i <= 64} .<64-i>. (
+fun save_row{a,b:nat | a + 64 <= TILE_N; b + 64 <= TILE_N}{i:nat | i <= 64} .<64-i>. (
     px: !TilePx1024,
-    undo: !UndoPool,
+    undo: !TilePx1024,
     a: int(a),
     b: int(b),
     i: int(i)
@@ -26,9 +24,9 @@ fun save_row{a,b:nat | a + 64 <= TILE_N; b + 64 <= UNDO_N}{i:nat | i <= 64} .<64
     end else
         ()
 
-fun swap_row{a,b:nat | a + 64 <= TILE_N; b + 64 <= UNDO_N}{i:nat | i <= 64} .<64-i>. (
+fun swap_row{a,b:nat | a + 64 <= TILE_N; b + 64 <= TILE_N}{i:nat | i <= 64} .<64-i>. (
     px: !TilePx1024,
-    undo: !UndoPool,
+    undo: !TilePx1024,
     a: int(a),
     b: int(b),
     i: int(i)
@@ -44,9 +42,9 @@ fun swap_row{a,b:nat | a + 64 <= TILE_N; b + 64 <= UNDO_N}{i:nat | i <= 64} .<64
         ()
 
 // Blok kosesi (px, py) = (64 bx, 64 by): blogun tile icinde kaldigi bx, by < 16'dan gelir.
-fun save_rows{bx,by:nat | bx < BLOCKS_PER_SIDE; by < BLOCKS_PER_SIDE}{s:nat | s < PATCH_CAP}{j:nat | j <= 64} .<64-j>. (
+fun save_rows{bx,by:nat | bx < BLOCKS_PER_SIDE; by < BLOCKS_PER_SIDE}{s:nat | s < CHUNK_PATCHES}{j:nat | j <= 64} .<64-j>. (
     px: !TilePx1024,
-    undo: !UndoPool,
+    undo: !TilePx1024,
     bx: int(bx),
     by: int(by),
     s: int(s),
@@ -59,9 +57,9 @@ fun save_rows{bx,by:nat | bx < BLOCKS_PER_SIDE; by < BLOCKS_PER_SIDE}{s:nat | s 
     end else
         ()
 
-fun swap_rows{bx,by:nat | bx < BLOCKS_PER_SIDE; by < BLOCKS_PER_SIDE}{s:nat | s < PATCH_CAP}{j:nat | j <= 64} .<64-j>. (
+fun swap_rows{bx,by:nat | bx < BLOCKS_PER_SIDE; by < BLOCKS_PER_SIDE}{s:nat | s < CHUNK_PATCHES}{j:nat | j <= 64} .<64-j>. (
     px: !TilePx1024,
-    undo: !UndoPool,
+    undo: !TilePx1024,
     bx: int(bx),
     by: int(by),
     s: int(s),
@@ -74,6 +72,12 @@ fun swap_rows{bx,by:nat | bx < BLOCKS_PER_SIDE; by < BLOCKS_PER_SIDE}{s:nat | s 
     end else
         ()
 
-implement patch_save(px, undo, p) = save_rows(px, undo, p.bx, p.by, p.slot, 0)
+implement chunk_allowed(k) = k < UNDO_LIMIT
 
-implement patch_swap(px, undo, p) = swap_rows(px, undo, p.bx, p.by, p.slot, 0)
+implement chunk_next(k) = k + 1
+
+implement patch_chunk(p) = p.slot / CHUNK_PATCHES
+
+implement patch_save(px, undo, p) = save_rows(px, undo, p.bx, p.by, p.slot mod CHUNK_PATCHES, 0)
+
+implement patch_swap(px, undo, p) = swap_rows(px, undo, p.bx, p.by, p.slot mod CHUNK_PATCHES, 0)

@@ -25,6 +25,8 @@ void *hist_new(void);
 void hist_free(void *h);
 void histt_begin(void *h);
 int histt_claim(void *h, int tile, int bx, int by);
+int histt_room(void *h, int tile, int bx, int by);
+void histt_set(void *h, int k);
 int histt_commit(void *h);
 int histt_undo(void *h);
 int histt_redo(void *h);
@@ -84,6 +86,11 @@ static unsigned *mark;                   /* blok -> son alan vurus (model sayaci
 static unsigned mserial;
 static void *H;
 
+/* Halka boyu: eldeki piksel parcalari * 256 (parca yokken yuva hep 0). g_grant: parca istegine yanit (b_claim). */
+static int g_cap;
+static int g_mod(void) { return g_cap > 0 ? g_cap : 1; }
+static enum { GRANT_ALL, GRANT_ONE, GRANT_SOME, GRANT_LIMIT } g_grant;
+static int g_limit; /* GRANT_LIMIT: en cok parca */
 static void m_init(void) {
   mark = calloc(STAMP_CAP, sizeof(unsigned));
   cur = malloc((PATCH_CAP + 2) * sizeof(P));
@@ -109,15 +116,15 @@ static int m_claim(int t, int bx, int by, int *slot) {
   if (mark[idx] == mserial) return 0;
   if (coverflow) return 1;
   if (ccount == 0 && mlen > mcur) {
-    mbase = mcur > 0 ? (me[mcur - 1].ps + me[mcur - 1].n) % PATCH_CAP : me[0].ps;
+    mbase = mcur > 0 ? (me[mcur - 1].ps + me[mcur - 1].n) % g_mod() : me[0].ps;
     for (int i = mcur; i < mlen; i++) { msum -= me[i].n; m_free_entry(i); }
     mlen = mcur;
   }
-  if (msum + ccount == PATCH_CAP) {
+  if (msum + ccount == g_cap) {
     if (mlen > 0) m_drop_front();
     else { coverflow = 1; return 1; }
   }
-  *slot = (mbase + ccount) % PATCH_CAP;
+  *slot = (mbase + ccount) % g_mod();
   cur[ccount].tile = t; cur[ccount].bx = bx; cur[ccount].by = by;
   ccount++;
   mark[idx] = mserial;
@@ -127,14 +134,14 @@ static int m_commit(void) {
   if (coverflow) { m_clear_all(); ccount = 0; coverflow = 0; return 2; }
   if (ccount == 0) return 0;
   if (mlen == HIST_CAP) m_drop_front();
-  me[mlen].ps = mbase % PATCH_CAP;
+  me[mlen].ps = mbase % g_mod();
   me[mlen].n = ccount;
   me[mlen].p = malloc((size_t)ccount * sizeof(P));
   memcpy(me[mlen].p, cur, (size_t)ccount * sizeof(P));
   mlen++;
   mcur = mlen;
   msum += ccount;
-  mbase = (mbase + ccount) % PATCH_CAP;
+  mbase = (mbase + ccount) % g_mod();
   ccount = 0;
   return 1;
 }
@@ -153,8 +160,25 @@ static void check_atlas(int slot, int atlas, int ax, int ay, const char *what) {
   CHECK(ay == ((slot / 64) % 64) * 64, "%s: ay", what);
 }
 static int b_begin(void) { histt_begin(H); m_begin(); check_state("begin"); return 0; }
+/* Kabugun claim'den onceki adimi (canvas/dab_surface.dats claim_block): istek tam olarak, kullanilan bolge eldeki
+   parcalarin sonuna dayandiginda, tavan altinda, blok ilk kez alinacakken ve alma yineleme dalini kesmeyecekken gelir. */
+static void b_room(int t, int bx, int by) {
+  int first = mlen > 0 ? me[0].ps : mbase, used = msum + ccount, have = g_cap / 256;
+  int fresh = mark[t * 256 + by * 16 + bx] != mserial && !coverflow;
+  int want = have < 64 && first + used == g_cap && fresh && !(ccount == 0 && mcur < mlen);
+  int r = histt_room(H, t, bx, by);
+  CHECK(r == have + (want ? 1000 : 0), "room %d != %d%s", r, have, want ? " + istek" : "");
+  if (!want) return;
+  int got = g_grant == GRANT_SOME ? rn(2) : g_grant == GRANT_LIMIT ? have < g_limit : 1;
+  histt_set(H, have + got);
+  if (!got) return;
+  /* bolge sarmamistir: yeni son, eski sonun hemen ardidir */
+  mbase = first + msum;
+  g_cap += 256;
+}
 static int b_claim(int t, int bx, int by) {
   int slot = -1;
+  b_room(t, bx, by);
   int mk = m_claim(t, bx, by, &slot);
   int rk = histt_claim(H, t, bx, by);
   CHECK(rk == mk, "claim kind %d != %d (tile %d bx %d by %d)", rk, mk, t, bx, by);
@@ -180,7 +204,7 @@ static void check_entry(int mi, const char *what) {
   for (int k = 0; k < me[mi].n; k++) {
     int ok = histt_patch(H, g_range.ps, k);
     CHECK(ok == 1, "%s: patch_at", what);
-    int slot = (me[mi].ps + k) % PATCH_CAP;
+    int slot = (me[mi].ps + k) % g_mod();
     CHECK(g_patch.slot == slot, "%s: patch slot %d != %d", what, g_patch.slot, slot);
     CHECK(g_patch.tile == me[mi].p[k].tile && g_patch.bx == me[mi].p[k].bx && g_patch.by == me[mi].p[k].by,
           "%s: patch (%d,%d,%d) != (%d,%d,%d) k=%d", what, g_patch.tile, g_patch.bx, g_patch.by, me[mi].p[k].tile,
@@ -270,15 +294,18 @@ static void random_run(long nops) {
 }
 
 /* --- Hedefli senaryolar --- */
-static void reset_all(void) {
+static void reset_with(int chunks) {
   histt_begin(H); m_begin();         /* acik vurusu birak */
   m_clear_all();
   hist_free(H);
   H = hist_new();
+  histt_set(H, chunks);
+  g_cap = chunks * 256;
   ccount = coverflow = 0;
   memset(mark, 0, STAMP_CAP * sizeof(unsigned));
   mserial = 1;
 }
+static void reset_all(void) { g_grant = GRANT_ALL; reset_with(64); }
 static void stroke_of(int first_tile, int nblocks) {
   b_begin();
   for (int i = 0; i < nblocks; i++) b_claim((first_tile + i / 256) % 16384, (i / 16) % 16, i % 16);
@@ -607,9 +634,32 @@ static void test_dab(void) {
   }
 }
 
+/* Parca parca buyuyen havuz: istek hep, bazen ya da bir sinira kadar karsilanir; sonuc her adimda modelle aynidir. */
+static void test_growth(void) {
+  g_grant = GRANT_ONE; reset_with(0);
+  random_run(60000);
+  CHECK(g_cap == PATCH_CAP, "buyuyen havuz tavana ulasir: %d", g_cap);
+  g_grant = GRANT_SOME; reset_with(0);
+  random_run(60000);
+  for (g_limit = 0; g_limit < 4; g_limit++) {
+    g_grant = GRANT_LIMIT; reset_with(0);
+    random_run(20000);
+    CHECK(g_cap == g_limit * 256, "sinirli havuz %d parcada kalir: %d", g_limit, g_cap / 256);
+  }
+  /* parca hic gelmezse: vurus tasar, kayit yoktur, sonraki bellek gelince gecmis yine calisir */
+  g_limit = 0; reset_with(0);
+  stroke_of(3, 10);
+  CHECK(b_commit() == 2 && histt_len(H) == 0, "parcasiz vurus kaydedilmez");
+  g_limit = 1;
+  stroke_of(3, 10);
+  CHECK(b_commit() == 1 && b_undo() == 1 && histt_pused(H) == 10, "parca gelince kayit ve geri al calisir");
+}
+
 int main(void) {
   m_init();
   H = hist_new();
+  histt_set(H, 64);
+  g_cap = PATCH_CAP;
   CHECK(H != NULL, "hist_new");
   test_boundaries();
   test_ring_wrap();
@@ -619,6 +669,7 @@ int main(void) {
   test_serial_wrap();
   reset_all();
   random_run(200000);
+  test_growth();
   test_disk();
   test_dab();
   m_clear_all();

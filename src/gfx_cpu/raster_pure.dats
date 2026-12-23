@@ -5,7 +5,7 @@
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
 #include "sys/narrow.hats"
-#include "gfx_cpu/blend_pure.hats"
+#include "gfx_cpu/row_pure.hats"
 staload "sys/nzfloat.sats"
 staload "x11/image_box.sats"
 staload "gfx/draw_cmd.sats"
@@ -49,8 +49,8 @@ in
 end
 
 // --- Tek renkli dikdortgen ---
-fun flat_row{b,n:nat | b + n <= IMAGE_N}{i:nat | i <= n} .<n-i>. (
-    fr: !ImagePx,
+fun flat_row{m:nat | m <= IMAGE_N}{b,n:nat | b + n <= m}{i:nat | i <= n} .<n-i>. (
+    fr: !ImagePx(m),
     b: int(b),
     n: int(n),
     i: int(i),
@@ -64,8 +64,9 @@ fun flat_row{b,n:nat | b + n <= IMAGE_N}{i:nat | i <= n} .<n-i>. (
     end else
         ()
 
-fun flat_rows{x0,x1:nat | x0 <= x1; x1 <= IMAGE_SIDE}{y1:nat | y1 <= IMAGE_SIDE}{y:nat | y <= y1} .<y1-y>. (
-    fr: !ImagePx,
+fun flat_rows{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}{x0,x1:nat | x0 <= x1; x1 <= w}{y1:nat | y1 <= h}{y:nat | y <= y1} .<y1-y>. (
+    fr: !ImagePx(n),
+    d: ImageDim(w, h, n),
     x0: int(x0),
     x1: int(x1),
     y: int(y),
@@ -73,13 +74,14 @@ fun flat_rows{x0,x1:nat | x0 <= x1; x1 <= IMAGE_SIDE}{y1:nat | y1 <= IMAGE_SIDE}
     c: ScreenSrc
 ):<!wrt> void =
     if y < y1 then let
-        val () = flat_row(fr, y * IMAGE_SIDE + x0, x1 - x0, 0, c)
+        val () = flat_row(fr, row_at(d, y) + x0, x1 - x0, 0, c)
     in
-        flat_rows(fr, x0, x1, y + 1, y1, c)
+        flat_rows(fr, d, x0, x1, y + 1, y1, c)
     end else
         ()
 
-fn flat_rect(fr: !ImagePx, k: Clip, c: ScreenSrc):<!wrt> void = flat_rows(fr, k.x0, k.x1, k.y0, k.y1, c)
+fn flat_rect{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), k: ClipIn(w, h), c: ScreenSrc):<!wrt> void =
+    flat_rows(fr, d, k.x0, k.x1, k.y0, k.y1, c)
 
 fn f_min(a: float, b: float):<> float = if a < b then a else b
 
@@ -99,34 +101,35 @@ fn pen_touch(p: &UiPen, k: Clip):<!wrt> void = p.touched := clip_join(p.touched,
 fn cmd_clip(p: &UiPen, c: DrawCmd):<> Clip =
     box_clip(p, p.scale * c.x0, p.scale * c.y0, p.scale * c.x1, p.scale * c.y1)
 
-fn pen_fill(fr: !ImagePx, p: &UiPen, c: DrawCmd):<!wrt> void = let
+fn pen_fill{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), p: &UiPen, c: DrawCmd):<!wrt> void = let
     val k = cmd_clip(p, c)
     val () = pen_touch(p, k)
 in
-    flat_rect(fr, k, src_of(c.r, c.g, c.b, c.a))
+    flat_rect(fr, d, clip_in(k, d), src_of(c.r, c.g, c.b, c.a))
 end
 
 // Cerceve: dikdortgenin 1 fiziksel piksellik ic halkasi; her piksel bir kez (kose cift karismaz).
-fn pen_frame(fr: !ImagePx, p: &UiPen, c: DrawCmd):<!wrt> void = let
-    val k = cmd_clip(p, c)
-    val s = src_of(c.r, c.g, c.b, c.a)
+fn frame_rows{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), k: ClipIn(w, h), s: ScreenSrc):<!wrt> void = let
     val x0 = k.x0
     val x1 = k.x1
     val y0 = k.y0
     val y1 = k.y1
 in
     if (x1 - x0 >= 2) * (y1 - y0 >= 2) then let
-        val () = pen_touch(p, k)
-        val () = flat_rows(fr, x0, x1, y0, y0 + 1, s)
-        val () = flat_rows(fr, x0, x1, y1 - 1, y1, s)
-        val () = flat_rows(fr, x0, x0 + 1, y0 + 1, y1 - 1, s)
+        val () = flat_rows(fr, d, x0, x1, y0, y0 + 1, s)
+        val () = flat_rows(fr, d, x0, x1, y1 - 1, y1, s)
+        val () = flat_rows(fr, d, x0, x0 + 1, y0 + 1, y1 - 1, s)
     in
-        flat_rows(fr, x1 - 1, x1, y0 + 1, y1 - 1, s)
-    end else let
-        val () = pen_touch(p, k)
-    in
-        flat_rect(fr, k, s)
-    end
+        flat_rows(fr, d, x1 - 1, x1, y0 + 1, y1 - 1, s)
+    end else
+        flat_rect(fr, d, k, s)
+end
+
+fn pen_frame{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), p: &UiPen, c: DrawCmd):<!wrt> void = let
+    val k = cmd_clip(p, c)
+    val () = pen_touch(p, k)
+in
+    frame_rows(fr, d, clip_in(k, d), src_of(c.r, c.g, c.b, c.a))
 end
 
 // --- Ucgen ---
@@ -183,29 +186,38 @@ in
     src_of(plane_at(s.r, dx, dy), plane_at(s.g, dx, dy), plane_at(s.b, dx, dy), plane_at(s.a, dx, dy))
 end
 
-fun tri_row{y:nat | y < IMAGE_SIDE}{x1:nat | x1 <= IMAGE_SIDE}{x:nat | x <= x1} .<x1-x>. (
-    fr: !ImagePx,
+// b: satir y'nin ilk pikselinin indeksi.
+fun tri_row{m:nat | m <= IMAGE_N}{b:nat}{y:nat | y < IMAGE_SIDE}{x1:nat | x1 <= IMAGE_SIDE; b + x1 <= m}{x:nat | x <= x1} .<x1-x>. (
+    fr: !ImagePx(m),
+    b: int(b),
     y: int(y),
     x: int(x),
     x1: int(x1),
     s: Shade
 ):<!wrt> void =
     if x < x1 then let
-        val k = y * IMAGE_SIDE + x
-        val d = arrayptr_get_at(fr, k)
-        val () = arrayptr_set_at(fr, k, over_px(d, shade_at(s, x, y)))
+        val d = arrayptr_get_at(fr, b + x)
+        val () = arrayptr_set_at(fr, b + x, over_px(d, shade_at(s, x, y)))
     in
-        tri_row(fr, y, x + 1, x1, s)
+        tri_row(fr, b, y, x + 1, x1, s)
     end else
         ()
 
-fn tri_span(fr: !ImagePx, y: natLt(IMAGE_SIDE), x0: EdgePx, x1: EdgePx, s: Shade):<!wrt> void =
-    if x0 <= x1 then tri_row(fr, y, x0, x1, s) else ()
+fn tri_span{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(
+    fr: !ImagePx(n),
+    d: ImageDim(w, h, n),
+    y: natLt(h),
+    x0: natLte(w),
+    x1: natLte(w),
+    s: Shade
+):<!wrt> void =
+    if x0 <= x1 then tri_row(fr, row_at(d, y), y, x0, x1, s) else ()
 
 // Iki kenar arasindaki satirlar [y, y1); sutunlar ucgenin kirpik kutusunda (k) aranir.
-fun tri_rows{y1:nat | y1 <= IMAGE_SIDE}{y:nat | y <= y1} .<y1-y>. (
-    fr: !ImagePx,
-    k: Clip,
+fun tri_rows{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}{y1:nat | y1 <= h}{y:nat | y <= y1} .<y1-y>. (
+    fr: !ImagePx(n),
+    d: ImageDim(w, h, n),
+    k: ClipIn(w, h),
     y: int(y),
     y1: int(y1),
     e: Edge,
@@ -216,17 +228,17 @@ fun tri_rows{y1:nat | y1 <= IMAGE_SIDE}{y:nat | y <= y1} .<y1-y>. (
         val yc = 256 * y + 128
         val p = edge_col(e, i2d(yc - e.a.vy) * e.dx, k.x0, k.x1)
         val q = edge_col(f, i2d(yc - f.a.vy) * f.dx, k.x0, k.x1)
-        val () = tri_span(fr, y, bounded_min(p, q), bounded_max(p, q), s)
+        val () = tri_span(fr, d, y, bounded_min(p, q), bounded_max(p, q), s)
     in
-        tri_rows(fr, k, y + 1, y1, e, f, s)
+        tri_rows(fr, d, k, y + 1, y1, e, f, s)
     end else
         ()
 
-fn tri_band(fr: !ImagePx, k: Clip, ya: Q8, yb: Q8, e: Edge, f: Edge, s: Shade):<!wrt> void = let
+fn tri_band{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), k: ClipIn(w, h), ya: Q8, yb: Q8, e: Edge, f: Edge, s: Shade):<!wrt> void = let
     val y0 = bounded_max(k.y0, q8_edge(ya))
     val y1 = bounded_min(k.y1, q8_edge(yb))
 in
-    if y0 <= y1 then tri_rows(fr, k, y0, y1, e, f, s) else ()
+    if y0 <= y1 then tri_rows(fr, d, k, y0, y1, e, f, s) else ()
 end
 
 // Kose farklari (1/256 piksel): c - a ve b - a.
@@ -252,8 +264,8 @@ fn tri_area(a: Vtx, b: Vtx, c: Vtx):<> double =
     i2d(b.vx - a.vx) * i2d(c.vy - a.vy) - i2d(c.vx - a.vx) * i2d(b.vy - a.vy)
 
 // Koseler sirali: a once, c sonra. Yalniz alani TAM sifir olan ucgen atlanir (piksel boyamaz).
-fn tri_sorted(fr: !ImagePx, k: Clip, a: Vtx, b: Vtx, c: Vtx):<!wrt> void = let
-    val d = span_of(a, b, c)
+fn tri_sorted{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), k: ClipIn(w, h), a: Vtx, b: Vtx, c: Vtx):<!wrt> void = let
+    val e = span_of(a, b, c)
     val @(flat, det) = nzf_eq0_test(double2float_round(tri_area(a, b, c)))
 in
     if flat then
@@ -261,35 +273,35 @@ in
     else let
         val s = @{
             o = a,
-            r = plane_of(a.r, b.r, c.r, d, det),
-            g = plane_of(a.g, b.g, c.g, d, det),
-            b = plane_of(a.b, b.b, c.b, d, det),
-            a = plane_of(a.a, b.a, c.a, d, det)
+            r = plane_of(a.r, b.r, c.r, e, det),
+            g = plane_of(a.g, b.g, c.g, e, det),
+            b = plane_of(a.b, b.b, c.b, e, det),
+            a = plane_of(a.a, b.a, c.a, e, det)
         }: Shade
         val long = edge_of(a, c)
-        val () = tri_band(fr, k, a.vy, b.vy, edge_of(a, b), long, s)
+        val () = tri_band(fr, d, k, a.vy, b.vy, edge_of(a, b), long, s)
     in
-        tri_band(fr, k, b.vy, c.vy, edge_of(b, c), long, s)
+        tri_band(fr, d, k, b.vy, c.vy, edge_of(b, c), long, s)
     end
 end
 
-fn tri_fill(fr: !ImagePx, k: Clip, a: Vtx, b: Vtx, c: Vtx):<!wrt> void =
+fn tri_fill{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), k: ClipIn(w, h), a: Vtx, b: Vtx, c: Vtx):<!wrt> void =
     if vtx_before(a, b) then
         if vtx_before(b, c) then
-            tri_sorted(fr, k, a, b, c)
+            tri_sorted(fr, d, k, a, b, c)
         else if vtx_before(a, c) then
-            tri_sorted(fr, k, a, c, b)
+            tri_sorted(fr, d, k, a, c, b)
         else
-            tri_sorted(fr, k, c, a, b)
+            tri_sorted(fr, d, k, c, a, b)
     else if vtx_before(a, c) then
-        tri_sorted(fr, k, b, a, c)
+        tri_sorted(fr, d, k, b, a, c)
     else if vtx_before(b, c) then
-        tri_sorted(fr, k, b, c, a)
+        tri_sorted(fr, d, k, b, c, a)
     else
-        tri_sorted(fr, k, c, b, a)
+        tri_sorted(fr, d, k, c, b, a)
 
 // Ucgenin kutusu: her kenarin her satirdaki sutunu bu araliktadir, kutu aramayi yalniz kisaltir.
-fn pen_tri(fr: !ImagePx, p: &UiPen, a: Vtx, b: Vtx, c: Vtx):<!wrt> void = let
+fn pen_tri{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), p: &UiPen, a: Vtx, b: Vtx, c: Vtx):<!wrt> void = let
     val k = clip_meet(
         p.win,
         clip_of(
@@ -299,7 +311,7 @@ fn pen_tri(fr: !ImagePx, p: &UiPen, a: Vtx, b: Vtx, c: Vtx):<!wrt> void = let
     )
     val () = pen_touch(p, k)
 in
-    tri_fill(fr, k, a, b, c)
+    tri_fill(fr, d, clip_in(k, d), a, b, c)
 end
 
 // --- Yorumlayici ---
@@ -341,69 +353,69 @@ in
 end
 
 // Bagimsiz ucgenler: ucuncu kose ucgeni kapatir.
-fn vtx_triangles(fr: !ImagePx, p: &UiPen, v: Vtx):<!wrt> void =
+fn vtx_triangles{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), p: &UiPen, v: Vtx):<!wrt> void =
     if p.n = 2 then let
-        val () = pen_tri(fr, p, p.p0, p.p1, v)
+        val () = pen_tri(fr, d, p, p.p0, p.p1, v)
     in
         p.n := 0
     end else
         pen_push(p, v)
 
 // Dortgen (0, 1, 2, 3) = ucgenler (0, 1, 2) ve (0, 2, 3).
-fn vtx_quads(fr: !ImagePx, p: &UiPen, v: Vtx):<!wrt> void =
+fn vtx_quads{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), p: &UiPen, v: Vtx):<!wrt> void =
     if p.n = 3 then let
-        val () = pen_tri(fr, p, p.p0, p.p1, p.p2)
-        val () = pen_tri(fr, p, p.p0, p.p2, v)
+        val () = pen_tri(fr, d, p, p.p0, p.p1, p.p2)
+        val () = pen_tri(fr, d, p, p.p0, p.p2, v)
     in
         p.n := 0
     end else
         pen_push(p, v)
 
 // Yelpaze: ilk kose sabit, son kose kayar.
-fn vtx_fan(fr: !ImagePx, p: &UiPen, v: Vtx):<!wrt> void =
+fn vtx_fan{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), p: &UiPen, v: Vtx):<!wrt> void =
     if p.n >= 2 then let
-        val () = pen_tri(fr, p, p.p0, p.p1, v)
+        val () = pen_tri(fr, d, p, p.p0, p.p1, v)
     in
         p.p1 := v
     end else
         pen_push(p, v)
 
 // Serit (ucgen ya da dortgen: ayni alan): son iki kose kayar.
-fn vtx_strip(fr: !ImagePx, p: &UiPen, v: Vtx):<!wrt> void =
+fn vtx_strip{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), p: &UiPen, v: Vtx):<!wrt> void =
     if p.n >= 2 then let
-        val () = pen_tri(fr, p, p.p0, p.p1, v)
+        val () = pen_tri(fr, d, p, p.p0, p.p1, v)
         val () = p.p0 := p.p1
     in
         p.p1 := v
     end else
         pen_push(p, v)
 
-fn pen_vertex(fr: !ImagePx, p: &UiPen, x: float, y: float):<!wrt> void = let
+fn pen_vertex{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), p: &UiPen, x: float, y: float):<!wrt> void = let
     val v = @{vx = q8_of(p.scale * x), vy = q8_of(p.scale * y), r = p.cr, g = p.cg, b = p.cb, a = p.ca}: Vtx
 in
     case+ p.prim of
-    | PrimQuads() => vtx_quads(fr, p, v)
-    | PrimQuadStrip() => vtx_strip(fr, p, v)
-    | PrimTriangleFan() => vtx_fan(fr, p, v)
-    | PrimTriangles() => vtx_triangles(fr, p, v)
-    | PrimTriangleStrip() => vtx_strip(fr, p, v)
+    | PrimQuads() => vtx_quads(fr, d, p, v)
+    | PrimQuadStrip() => vtx_strip(fr, d, p, v)
+    | PrimTriangleFan() => vtx_fan(fr, d, p, v)
+    | PrimTriangles() => vtx_triangles(fr, d, p, v)
+    | PrimTriangleStrip() => vtx_strip(fr, d, p, v)
 end
 
-implement pen_cmd(fr, dock, dockr, p, c) =
+implement pen_cmd(fr, dock, d, dockr, p, c) =
     case+ c.tag of
     | CmdState2D() => ()
-    | CmdFill() => pen_fill(fr, p, c)
-    | CmdFrame() => pen_frame(fr, p, c)
+    | CmdFill() => pen_fill(fr, d, p, c)
+    | CmdFrame() => pen_frame(fr, d, p, c)
     | CmdBegin() => (p.prim := c.prim; p.n := 0)
     | CmdColor3() => pen_color(p, c.r, c.g, c.b, 1.0f)
     | CmdColor4() => pen_color(p, c.r, c.g, c.b, c.a)
-    | CmdVertex() => pen_vertex(fr, p, c.x0, c.y0)
-    | CmdVertexC() => (pen_color(p, c.r, c.g, c.b, c.a); pen_vertex(fr, p, c.x0, c.y0))
+    | CmdVertex() => pen_vertex(fr, d, p, c.x0, c.y0)
+    | CmdVertexC() => (pen_color(p, c.r, c.g, c.b, c.a); pen_vertex(fr, d, p, c.x0, c.y0))
     | CmdEnd() => p.n := 0
     | CmdTexOn() => let
             val k = clip_meet(p.win, dockr)
             val () = pen_touch(p, k)
         in
-            rect_copy(fr, dock, k)
+            rect_copy(fr, dock, d, k)
         end
     | CmdVertexT() => ()

@@ -12,12 +12,13 @@ fun gc_open(xio: !WIN_IO(0) | d: !Display, win: ulint):<!exn,!ref,!wrt> Option_v
 fun gc_close(xio: !WIN_IO(0) | d: !Display, gc: GcBox):<!exn,!ref,!wrt> bool = "ext#gc_close"
 
 // Goruntunun [x0, x1) x [y0, y1) dikdortgeni pencerede ayni yere gonderilir. Dikdortgenin goruntu icinde kaldigi ve
-// dizinin IMAGE_SIDE x IMAGE_SIDE piksel oldugu TIPTEDIR. Donus: Xlib beklenen degeri verdi mi.
-fun image_put{x0,x1,y0,y1:nat | x0 < x1; x1 <= IMAGE_SIDE; y0 < y1; y1 <= IMAGE_SIDE}(
+// dizinin w h piksel oldugu (ImageDim kaniti) TIPTEDIR. Donus: Xlib beklenen degeri verdi mi.
+fun image_put{w,h:pos | w <= IMAGE_SIDE; h <= IMAGE_SIDE}{n:nat}{x0,x1,y0,y1:nat | x0 < x1; x1 <= w; y0 < y1; y1 <= h}(
     xio: !WIN_IO(0) | d: !Display,
     win: ulint,
     gc: !GcBox,
-    px: !ImagePx,
+    px: !ImagePx(n),
+    d: ImageDim(w, h, n),
     x0: int(x0),
     y0: int(y0),
     x1: int(x1),

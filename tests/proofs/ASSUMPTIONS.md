@@ -44,6 +44,15 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
   bitmedi (minisat ve cadical). Dayanak yazili ispattir (tests/proofs/kern_gfx_cpu.c G3): carpanlar tipte 2^25'ten kucuk
   tamsayi, carpim kesin. Ayni dosyada G1 (cokgen formulu) ve G2 (atlanan piksel) geometrik yazili ispatlardir; sayisal adimlari
   makine ispatlidir. Cokgen, bagimsiz cift duyarlikli referansla da sinanir (tests/gfx_cpu).
+- Kosarken bellek (CPU arka ucu): "odagin halkasindaki tile bellek istemeden kurulur" degismezi (yedek >= halkadaki eksik
+  tile) `src/canvas/layer.dats` uzerinden tumevarimdir ve tumevarim adimlarini zincirleyen yazili argumandir. Adimlari:
+  basta odak yok, eksik 0; `layer_focus` odagi yalniz `spare_fill` true dondurunce degistirir ve true TIPTE yedek >= istenen
+  demektir (`bool(j >= n)`), false kolunda yedek azalmaz (`k <= j`); halka icindeki eksik tile icin `ring_need` = eksik sayisi
+  >= 1 (TAM SAYIM, tests/gfx_cpu/cam_main.c), yani `spare_fill` hic istek yapmadan true doner ve yedek ile eksik birlikte bir
+  azalir; halka disi tile icin `ring_need` = eksik + 1. Rastgele calloc hatasiyla uctan uca da sinanir (ayni dosya).
+- `calloc(3)`: NULL ya da sifirli n ogeli blok (C standardi); sifir baytli isaretci NULL'dur (POSIX). Isletim sistemi verdigi
+  sayfayi yazilirken geri alabilir (Linux asiri tahsisi, OOM killer): o durumda surec isletim sistemince sonlandirilir, program
+  bunu goremez. Garanti yalniz calloc'un NULL dondurdugu durum icindir.
 - IEEE 754 yuvarlamasinin tekduzeligi (x <= y ve c >= 0 iken x * c <= y * c, yuvarlanmis degerlerde de): `dirty` tam sayimi
   (tests/gfx_cpu/exact_main.c) sinirdaki tek ornegin daha uzaktakileri kapsadigini bundan alir.
 
@@ -57,6 +66,7 @@ olur); asagidaki "testle sinanan" satirlar aralik iddiasi icindir.
 | `ui/state` `byte_of`: renk * 255 + 0.5 -> `float_trunc_sat(., 255)` | `nzf.float_trunc_sat` (her float, sonuc [0, 255]); tip `natLte(255)` |
 | `canvas/stroke_pure` `step_candidate` -> `float_trunc_sat(., 101)` | `nzf.float_trunc_sat`; `k.step_count` (adim [1, 100]) |
 | `canvas/history_pure` dab blok sinirlari -> `float_floor_sat(., BLOCK_PX_LIM)` | `nzf.float_floor_sat` (NaN -> ret, doyma) |
+| `canvas/view_pure` `view_focus`: gorunumun ortasi / 1024 -> `float_floor_sat(., TILE_COORD_MAX)` | `nzf.float_floor_sat`; `k.view_focus` |
 | `canvas/dab_pure` `tile_of` -> `float_floor_try(., TILE_PX_LIM)` | `k.tile_coord_of`, `k.calc_tile_bounds`; tip `TileCoord` |
 | `sys/fmath` `exp_fast` / `log_fast` tablo indeksi -> `float_trunc_try` | `nzf.float_trunc_try`; `fm_expf`/`fm_logf` tam sayim (tests/fmath/exhaustive.txt) |
 | dab rengi `glColor4f` (`dab_rgba` = `premul_of(StraightRgb, opaklik)`: tek on-carpma; yelpaze yalniz `PremulRgba` alir, karisim `BlendEq(ENC_PREMUL, TILE_ENC)`) | renk: `k.hsv_to_rgb` ([0, 1], NaN yok); opaklik (`d.opaque`, tek kaynak `compute_opaque_final`): `k.dab_opaque` (her BrushRec -> UnitF; D'de dogrusallastirma kapali kol NaN yok), `k.dab_opaque_lin` (D'de dogrusallastirma kolu [0, 1], NaN yok; powf_unit genel kolu bu baglamda uctan uca); sertlik (`dab_shape`): `k.dab_hardness` (her durum UnitF; D'de NaN yok); dort yelpaze rengi: `k.dab_plan_gl` (r, g, b, opaklik [0, 1] -> [0, 1]). [SINIR D: ureticinin okudugu ayar/durum floatlari sonlu (motor tanim kumesi; hesaplanmis ayar = mapping ciktisi, aralik siniri BEKLIYOR)] |

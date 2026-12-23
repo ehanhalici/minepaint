@@ -3,6 +3,7 @@
 // tum hesap saftir (canvas/dab_pure.sats dab_plan: tile dikdortgeni, donusum, yelpaze renkleri); burasi plandaki
 // tile'lari gezer, geri al bloklarini kaydeder ve komutu cizim ara katmanina (gfx/gfx.sats gfx_dab) verir.
 staload "gfx/gfx.sats"
+staload "sys/mem_io.sats"
 staload "canvas/surface_target.sats"
 staload "canvas/layer_view.sats"
 staload "draw_engine/brush_view.sats"
@@ -16,7 +17,7 @@ staload "canvas/history_pure.sats"
 // gecmise kaydedilir (canvas/history_pure.sats hist_claim; ClaimSlot ise blok gfx_patch_save ile havuza kopyalanir).
 // hs gecmis defteridir (silgi ayni kancayi kullanir).
 fun draw_dab_on(
-    gio: !GFX_IO | t: MpTarget,
+    mio: !MEM_IO, gio: !GFX_IO | t: MpTarget,
     d: Dab,
     la: !LayerArena,
     hs: !Hist,

@@ -776,6 +776,8 @@ implement frame_reject_due(r, k) =
     | RejectSidebarWheel() => r.ui.wheel_input
     | RejectSidebarText() => r.ui.text_clip
     | RejectHistoryOverflow() => r.history_overflow
+    | RejectCanvasMemory() => r.canvas_memory
+    | RejectSurfaceMemory() => r.surface_memory
 
 implement frame_reject_kind_at(k) =
     case+ k of
@@ -784,7 +786,9 @@ implement frame_reject_kind_at(k) =
     | 2 => RejectSidebarPanel()
     | 3 => RejectSidebarWheel()
     | 4 => RejectSidebarText()
-    | k => RejectHistoryOverflow()
+    | 5 => RejectHistoryOverflow()
+    | 6 => RejectCanvasMemory()
+    | k => RejectSurfaceMemory()
 
 // Ayristirici reti (ui/ui_scale.dats): q = 4 ile surer, acilista tek satir.
 implement ui_scale_rejected(v) =
@@ -814,6 +818,10 @@ implement frame_reject_line(k) =
         "{\"level\":\"warn\",\"event\":\"sidebar_text\",\"status\":\"rejected\",\"reason\":\"text_too_long\",\"fallback\":\"truncate\"}"
     | RejectHistoryOverflow() =>
         "{\"level\":\"warn\",\"event\":\"history_overflow\",\"status\":\"rejected\",\"reason\":\"stroke_exceeds_patch_pool\",\"fallback\":\"clear_history\"}"
+    | RejectCanvasMemory() =>
+        "{\"level\":\"warn\",\"event\":\"canvas_memory\",\"status\":\"failed\",\"reason\":\"tile_reserve\",\"fallback\":\"hold_camera\"}"
+    | RejectSurfaceMemory() =>
+        "{\"level\":\"warn\",\"event\":\"surface_memory\",\"status\":\"failed\",\"reason\":\"image_alloc\",\"fallback\":\"keep_old_size\"}"
 
 // --- Cikis ---
 // Okuma hatasi ya da tavanda kesilmis dosya varken cikis onceki dosyanin uzerine yazmaz (SavePolicy).

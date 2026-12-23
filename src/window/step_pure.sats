@@ -279,6 +279,8 @@ typedef FrameRejects = @{
     canvas = CanvasRejects,
     canvas_input = bool,
     history_overflow = bool,
+    canvas_memory = bool,
+    surface_memory = bool,
     ui = UiRejects
 }
 
@@ -289,13 +291,15 @@ datatype RejectKind =
     | RejectSidebarWheel
     | RejectSidebarText
     | RejectHistoryOverflow
+    | RejectCanvasMemory
+    | RejectSurfaceMemory
 
 fun frame_reject_due(r: FrameRejects, k: RejectKind):<> bool = "ext#frame_reject_due"
 // Rapor sirasi: k. tur (0 dab_limit, 1 canvas_input, 2 sidebar_panel, 3 sidebar_wheel, 4 sidebar_text,
-// 5 history_overflow). Kabuk
+// 5 history_overflow, 6 canvas_memory, 7 surface_memory). Kabuk
 // (window/events.dats report_frame_rejects) ve kare reti uctan uca testi (tests/canvas/limit_report.dats) ayni sirayi
 // buradan alir.
-#define FRAME_REJECT_KINDS 6
+#define FRAME_REJECT_KINDS 8
 fun frame_reject_kind_at{k:nat | k < FRAME_REJECT_KINDS}(
     k: int(k)
 ):<> RejectKind = "ext#frame_reject_kind_at"

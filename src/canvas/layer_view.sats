@@ -6,6 +6,7 @@
 
 staload "gfx/draw_cmd.sats"
 staload "gfx/gfx.sats"
+staload "sys/mem_io.sats"
 staload "sys/units.sats"
 staload "canvas/layer_box.sats"
 staload "canvas/tile_pure.sats"
@@ -24,9 +25,22 @@ fun layer_find_tile{l:nat | l < LAYER_CAP}(
     ty: TileCoord,
     la: !LayerArena
 ):<> [b:bool][t:nat | t < TILE_ARR; b || t == 0] @(bool(b), int(t)) = "ext#layer_find_tile"
-// Katman dolu (MAX_TILES) ise @(false, 0): tile olusturulmaz (karar saf: tile_pure.sats tile_create_plan).
+// Odak degisir: yeni odagin halkasindaki eksik tile'lar kadar yedek istenir. FocusRefused: bellek yetmedi, odak eski
+// yerinde kaldi (cagiran kamerayi da eski yerine alir). DEGISMEZ (canvas/tile_pure.sats Focus): yedek >= odagin
+// halkasindaki eksik tile sayisi; odagi yalniz bu islev, yedegi harcayani yalniz layer_get_or_create_tile degistirir.
+datatype FocusFate =
+    | FocusKept
+    | FocusMoved
+    | FocusRefused
+fun layer_focus(
+    mio: !MEM_IO, gio: !GFX_IO | f: Focus,
+    la: !LayerArena,
+    gfx: !Gfx
+):<!exn,!ref,!wrt> FocusFate = "ext#layer_focus"
+// Katman dolu (MAX_TILES) ya da bellek yok ise @(false, 0): tile olusturulmaz (karar saf: tile_pure.sats
+// tile_create_plan). Odagin halkasindaki tile icin bellek zaten ayrilmistir.
 fun layer_get_or_create_tile{l:nat | l < LAYER_CAP}(
-    gio: !GFX_IO | l: CanvasId(l),
+    mio: !MEM_IO, gio: !GFX_IO | l: CanvasId(l),
     tx: TileCoord,
     ty: TileCoord,
     la: !LayerArena,

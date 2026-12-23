@@ -2,6 +2,8 @@
 // modul: gfx
 // CPU arka ucunun kare muhasebesi, birlestiricisi ve tarayicisinin C surucusu (tests/gfx_cpu/scene_main.c) icin ince
 // sarmalayicilar: durum kutusu GERCEK gfx_new'dan gelir, islemler scene_pure yuzunden surulur (kabugun cagirdigi islevler).
+// Bellek isteyen kabugu (gfx_tile_reserve, gfx_tile_create, gfx_undo_grow, gfx_resize) surucu `ext#` adiyla cagirir:
+// kanitlar C'de yoktur, burada uretilemez.
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
@@ -23,6 +25,7 @@ staload "gfx/gfx.sats"
 staload "gfx_cpu/frame_pure.sats"
 staload "gfx_state.sats"
 staload "gfx_cpu/scene_pure.sats"
+staload "gfx_cpu/surf_pure.sats"
 
 extern fun scn_new(): Gfx = "ext#scn_new"
 extern fun scn_free(g: Gfx): void = "ext#scn_free"
@@ -31,7 +34,9 @@ implement scn_new() = gfx_new()
 implement scn_free(g) = gfx_free(g)
 implement scn_frame(g) = let
     val+ @GFX_BOX(r) = g
-    val p = ptrcast(r.frame)
+    val+ @SURF(_, frame, _) = r.surf
+    val p = ptrcast(frame)
+    prval () = fold@(r.surf)
     prval () = fold@(g)
 in
     p
@@ -44,15 +49,6 @@ in
 end
 
 fn coord(c: int): TileCoord = bounded_clamp(airlock_int(c), ~1000, 1000)
-
-extern fun scn_claim(g: !Gfx, t: int): int = "ext#scn_claim"
-implement scn_claim(g, t) = let
-    val+ @GFX_BOX(r) = g
-    val ok = pool_claim(r, tile_of(t))
-    prval () = fold@(g)
-in
-    if ok then 1 else 0
-end
 
 extern fun scn_dab(
     g: !Gfx, t: int, tx: int, ty: int, erase: int, x: float, y: float, radius: float, cr: float, cg: float, cb: float, opq: float

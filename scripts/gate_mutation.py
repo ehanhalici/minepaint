@@ -202,8 +202,8 @@ CASES = [
     ("check_tailcall", "T004", [("a", U + "session.dats",
                                  "fn zz_t004(x: float, y: float): float = g0float_div_float(x, y)")], None),
     ("check_tailcall", "T005", [("a", U + "palette.dats", "assume NzF(s:int) = float")], "re:T005 NzF:.*src/ui/palette\\.dats"),
-    ("check_tailcall", "T006", [("r", "src/window/events.dats", "    val more = step_frame(gio, clk, xio, logio | r)\n",
-                                 "    val more = step_frame(gio, clk, xio, logio | r) val zzref = ref_make_elt<int>(0)\n")],
+    ("check_tailcall", "T006", [("r", "src/window/events.dats", "    val more = step_frame(mio, gio, clk, xio, logio | r)\n",
+                                 "    val more = step_frame(mio, gio, clk, xio, logio | r) val zzref = ref_make_elt<int>(0)\n")],
      "src/window/events.dats:app_step: kok tahsis"),
     # ---------------------------------------------------------------- check_paranoid (--all; engelleyici degil)
     ("check_paranoid", "PX00", [("a", "src/window/events.dats", 'val zz_px00: int = $extval(int, "1")')], None),

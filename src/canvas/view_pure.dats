@@ -8,6 +8,7 @@
 #include "sys/narrow.hats"
 staload "sys/screen_px.sats"
 staload "canvas/surface_target.sats"
+staload "canvas/layer_box.sats"
 staload "canvas/tile_pure.sats"
 staload "canvas/view_pure.sats"
 staload "sys/nzfloat.sats"
@@ -63,6 +64,27 @@ in
 end
 
 implement pan_cam(cam, mouse, last_mouse) = f_add(cam, f_sub(mouse, last_mouse))
+
+// Ekrandaki orta noktanin dunya koordinati / 1024 (tile kenari; 2^-10 ile carpim kesin).
+fn focus_axis(size: ScreenExtent, cam: float, zoom: PosF):<> @(bool, TileCoord) =
+    float_floor_sat(f_mul(nzf_div(f_sub(f_mul(i2f(size), 0.5f), cam), zoom), 0.0009765625f), TILE_COORD_MAX)
+
+implement view_focus(l, cam, w, h) = let
+    val @(okx, fx) = focus_axis(w, cam.cam_x, cam.zoom)
+    val @(oky, fy) = focus_axis(h, cam.cam_y, cam.zoom)
+in
+    if okx * oky then @{known = true, l = l, fx = fx, fy = fy} else focus_none()
+end
+
+implement hold_first(cam) = @{cam = cam, vw = 0, vh = 0, told = false}
+
+implement hold_slide(p, cam) = @{cam = cam, vw = p.vw, vh = p.vh, told = p.told}
+
+implement hold_accept(p, cam) = @{cam = cam, vw = p.vw, vh = p.vh, told = false}
+
+implement hold_refuse(p) = @{cam = p.cam, vw = p.vw, vh = p.vh, told = true}
+
+implement hold_view(p, w, h) = @{cam = p.cam, vw = w, vh = h, told = p.told}
 
 implement stroke_input(mx, my, pressure, cam_x, cam_y, zoom) =
     @{

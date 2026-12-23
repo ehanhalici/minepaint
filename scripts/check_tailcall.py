@@ -224,6 +224,16 @@ NOALLOC_ROOTS = (
     "src/window/effects.dats:session_load",   # oturum yukleme (cagiran sahipli tamponlar: SessionBufs)
     "src/window/effects.dats:session_save",   # oturum kaydetme (ayni tamponlar)
 )
+# T006 adli istisnalar: kosarken bellek ISTEYEN islevler ("dosya:islev" -> gerekce). Yalniz bu islevlerin NOALLOC_RUNTIME
+# adli cagriya DOGRUDAN kenari ihlal degildir; baska her yol (baska islevden calloc, bu islevlerden *_exn ya da malloc)
+# ihlaldir. Ucu de `!MEM_IO` ister ve NULL sonucu tiptedir (gfx_cpu/mem.sats PxGot): basarisiz istek sureci durdurmaz.
+# Arka ucta derlenip istisnasini kullanmayan satir bayattir (ihlal).
+NOALLOC_ALLOWED = {
+    "src/gfx_cpu/cpu_store.dats:spare_fill": "odagin halkasindaki eksik tile'lar kadar yedek; olmazsa kamera durur",
+    "src/gfx_cpu/cpu_store.dats:undo_chunk": "geri al havuzunun bir parcasi; olmazsa gecmis kisa kalir",
+    "src/gfx_cpu/cpu_store.dats:surf_fit": "pencere boyutunda goruntu ve dock yedegi; olmazsa eski boyut kalir",
+}
+NOALLOC_RUNTIME = "calloc"
 # Tahsis eden son dugumler (ad regex'i, tam eslesme). Uretilen C'de gercekten gorulen adlar (--tahsis-ozet):
 #   ATS_MALLOC/ATS_CALLOC/ATS_REALLOC makrolari -DATS_MEMALLOC_LIBC ile atsruntime_{malloc,calloc,realloc}_libc_exn
 #   (pats_ccomp_memalloc_libc.h; govdeleri atsruntime_*_libc -> malloc/calloc/realloc), prelude CATS sarmalayicilari
@@ -270,9 +280,13 @@ ALLOC_SITES = {
     "src/x11/visual_box.dats:vis_opt": "Some_vt(Vis) kutusu; gfx_win_visual (app_with_display), bir kez",
     "src/gfx_gl/gl_win.dats:gfx_win_visual": "Some_vt(Vis) kutusu; app_with_display, bir kez",
     "src/gfx_gl/gl_win.dats:context_activate": "Some_vt(GfxWin) kutusu; yalniz gfx_win_open",
-    "src/gfx_cpu/cpu_store.dats:gfx_new": "Gfx kutusu, geri al havuzu, goruntu ve muhasebe dizileri; run_app, dongu oncesi bir kez",
-    "src/gfx_cpu/cpu_store.dats:pool_new": "tile isaretci dizisi (4096); yalniz gfx_new",
-    "src/gfx_cpu/cpu_store.dats:tile_new": "bir tile'in 4 MB sifirli dizisi; yalniz gfx_new ve pool_new",
+    "src/gfx_cpu/cpu_store.dats:gfx_new": "Gfx kutusu ve muhasebe dizileri; run_app, dongu oncesi bir kez",
+    "src/gfx_cpu/cpu_store.dats:surf_new": "ilk goruntu (1 x 1); yalniz gfx_new",
+    "src/gfx_cpu/spare_pure.dats:spare_new": "yedek yigininin kutusu ve isaretci dizisi; yalniz gfx_new",
+    # Kosarken (T006 NOALLOC_ALLOWED: MEM_IO ile, NULL sonucu tipte).
+    "src/gfx_cpu/cpu_store.dats:spare_fill": "4 MB'lik bos tile'lar; layer_focus ve create_tile",
+    "src/gfx_cpu/cpu_store.dats:undo_chunk": "4 MB'lik geri al parcasi; claim_block",
+    "src/gfx_cpu/cpu_store.dats:surf_fit": "pencere boyutunda goruntu ve dock yedegi; kare basinda, boyut degisince",
     "src/gfx_cpu/cpu_win.dats:gfx_win_visual": "Some_vt(Vis) kutusu; app_with_display, bir kez",
     "src/gfx_cpu/cpu_win.dats:gfx_win_open": "Some_vt(GfxWin) kutusu; gfx_start, bir kez",
     "src/x11/image.dats:gc_open": "Some_vt(GcBox) kutusu; yalniz gfx_win_open (gfx_cpu)",
@@ -773,11 +787,14 @@ def build_full_graph(results, extras):
     return succ, ind, ours
 
 
-def check_noalloc(results, extras, roots):
-    """roots: ("dosya:islev", ...). Dondurur (ihlaller[(kok, yol[ad...] )], hatalar[str], istatistik{kok: (erisilen, dolayli_bizim, dolayli_baslik)})."""
+def check_noalloc(results, extras, roots, allowed=()):
+    """roots: ("dosya:islev", ...); allowed: NOALLOC_RUNTIME'a dogrudan kenari serbest islevler ("dosya:islev"); hicbir
+    kokten kullanilmayan satir hatadir. Dondurur (ihlaller[(kok, yol[ad...] )], hatalar[str], istatistik{kok: (erisilen, dolayli_bizim, dolayli_baslik)})."""
     succ, ind, ours = build_full_graph(results, extras)
     viol, errs, stats = [], [], {}
     unit_defs = {rel: defs for rel, defs, _ in results}
+    owner = unit_of(results)
+    used = set()
     for root in roots:
         rel, _, fn = root.rpartition(":")
         defs = unit_defs.get(rel)
@@ -796,7 +813,11 @@ def check_noalloc(results, extras, roots):
             if ALLOC_SINKS.fullmatch(u[1]):
                 sinks.append(u)
                 continue
+            uname = "%s:%s" % (u[0] if u[0] is not None else owner.get(u[1], "?"), short_name(u[1]))
             for v in sorted(succ.get(u, ()), key=lambda x: (str(x[0]), x[1])):
+                if v[1] == NOALLOC_RUNTIME and uname in allowed:
+                    used.add(uname)
+                    continue
                 if v not in parent:
                     parent[v] = u
                     queue.append(v)
@@ -808,6 +829,8 @@ def check_noalloc(results, extras, roots):
             viol.append((root, list(reversed(path))))
         stats[root] = (len(parent), sum(ind.get(k, 0) for k in parent if k in ours),
                        sum(ind.get(k, 0) for k in parent if k not in ours))
+    for name in sorted(set(allowed) - used):
+        errs.append("NOALLOC_ALLOWED bayat satir: %s kosarken bellek istemiyor" % name)
     return viol, errs, stats
 
 
@@ -1112,6 +1135,7 @@ def selftest(jobs):
              ("ats", os.path.join("tests", "tailcall_fixtures", "intop_wide_bad.dats")),
              ("ats", os.path.join("tests", "tailcall_fixtures", "noalloc_bad.dats")),
              ("ats", os.path.join("tests", "tailcall_fixtures", "noalloc_good.dats")),
+             ("ats", os.path.join("tests", "tailcall_fixtures", "noalloc_named.dats")),
              ("c", os.path.join("tests", "tailcall_fixtures", "noalloc_indirect.c"))]
     # T008-T011 (Faz 7) fiksturleri
     units += [("c", os.path.join("tests", "tailcall_fixtures", f))
@@ -1227,6 +1251,18 @@ def selftest(jobs):
     missing_ok = len(errs6) == 1 and "na_yok" in errs6[0]
     for lbl, good in (("noalloc_bad (kok -> mid -> leaf -> tahsis)", bad_ok), ("noalloc_good (temiz)", good_ok),
                       ("olmayan kok (hata)", missing_ok)):
+        if not good:
+            ok = False
+        print("selftest T006 %-44s %s" % (lbl, "ok" if good else "HATA"))
+    # Adli istisna: tabloda olan islevin dogrudan calloc'u sessiz; tablosuz ayni kok ihlal; *_exn yolu tabloyla da ihlal;
+    # kullanilmayan satir bayat.
+    named_root, named = fx + "noalloc_named.dats:nn_root", fx + "noalloc_named.dats:nn_ask"
+    v_named, e_named, _ = check_noalloc(results, extras, (named_root,), {named: ""})
+    v_plain, _, _ = check_noalloc(results, extras, (named_root,))
+    v_exn, e_exn, _ = check_noalloc(results, extras, (bad_root,), {fx + "noalloc_bad.dats:na_leaf_bad": ""})
+    for lbl, good in (("adli istisna (dogrudan calloc sessiz)", not v_named and not e_named),
+                      ("istisnasiz ayni kok (ihlal)", [p for _, p in v_plain] == [["nn_root", "nn_ask", "calloc"]]),
+                      ("istisna *_exn'i kapsamaz (ihlal + bayat)", bool(v_exn) and len(e_exn) == 1)):
         if not good:
             ok = False
         print("selftest T006 %-44s %s" % (lbl, "ok" if good else "HATA"))
@@ -1385,7 +1421,7 @@ def main(argv):
                   "kurucularindan gecmeli" % (rel, where, op[5:], FLOAT_DIV_OWNER))
             continue
         print("T003 %s: %s (%s) tasmasi tipte kanitlanmamis int islemi; %s islemlerini kullanin" % (rel, where, op, BOUNDED_INT_HATS))
-    viol6, errs6, stats6 = check_noalloc(results, extras, NOALLOC_ROOTS)
+    viol6, errs6, stats6 = check_noalloc(results, extras, NOALLOC_ROOTS, backend_sites(NOALLOC_ALLOWED))
     for e in errs6:
         n += 1
         print("T006 %s" % e)

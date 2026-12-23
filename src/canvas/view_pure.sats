@@ -4,6 +4,7 @@
 // pencere ortografisi ve fare olayinin yonlendirilmesi (pan / vurus / yok sayma). Canvas GL kabugu
 // (canvas/canvas.dats) bu sonuclari yalniz GL'e ve vurus kuyruguna iletir. Gerceklemesi canvas/view_pure.dats.
 staload "canvas/surface_target.sats"
+staload "canvas/layer_box.sats"
 staload "canvas/tile_pure.sats"
 staload "sys/screen_px.sats"
 staload "sys/nzfloat.sats"
@@ -33,6 +34,26 @@ fun wheel_camera(
 ):<> Camera
 // Pan: kamera fare hareketi kadar kayar (bir eksen).
 fun pan_cam(cam: float, mouse: float, last_mouse: float):<> float
+
+// Gorunumun ortasindaki tile (canvas/tile_pure.sats Focus). Kamera sayi degilse known = false; TILE_COORD_MAX'tan uzak
+// kamera sinirdaki tile'a oturur.
+fun view_focus(l: LIx, cam: Camera, w: ScreenExtent, h: ScreenExtent):<> Focus
+
+// Son kabul edilen kamera ve gorunum boyutu. Kamera ancak odagin halkasina bellek ayrilabildiyse kabul edilir
+// (canvas/canvas.dats cv_settle_camera); ayrilamadiysa buraya doner: kaydirma durur, cizim surer. told: bu tikaniklik
+// bildirildi (kamera yeni bir kareye gecene dek ikinci kez bildirilmez; ayni kare icinde kaydirmak saymaz).
+typedef CamHold = @{
+    cam = Camera,
+    vw = ScreenExtent,
+    vh = ScreenExtent,
+    told = bool
+}
+fun hold_first(cam: Camera):<> CamHold
+// slide: ayni kare icinde. accept: yeni bir karenin ustune gecildi (bellek alindi): sonraki tikaniklik yeniden bildirilir.
+fun hold_slide(p: CamHold, cam: Camera):<> CamHold
+fun hold_accept(p: CamHold, cam: Camera):<> CamHold
+fun hold_refuse(p: CamHold):<> CamHold
+fun hold_view(p: CamHold, w: ScreenExtent, h: ScreenExtent):<> CamHold
 
 // Vurus girdisi: dunya koordinati ve basinc. Basinc birim araliktadir (UnitF): kaynagi pencerenin girdi durumudur
 // (window/input.sats input_get_pressure: kalem ornegi ya da fare/basincsiz aygit icin acik INPUT_MOUSE_PRESSURE); canvas

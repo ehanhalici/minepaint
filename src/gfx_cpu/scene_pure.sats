@@ -1,5 +1,5 @@
 // src/gfx_cpu/scene_pure.sats
-// SAF (`:<!wrt>`): CPU arka ucunun kare muhasebesi: tile havuzu, cizim listesi, neyin yeniden birlestirilecegi ve neyin
+// SAF (`:<!wrt>`): CPU arka ucunun kare muhasebesi: tile'lar, cizim listesi, neyin yeniden birlestirilecegi ve neyin
 // pencereye gonderilecegi. Kabuk (cpu_store.dats, cpu_ui.dats, cpu_win.dats) yalniz cagirir.
 staload "canvas/layer_box.sats"
 staload "canvas/tile_pure.sats"
@@ -9,14 +9,13 @@ staload "x11/image_box.sats"
 staload "gfx/draw_cmd.sats"
 staload "gfx_cpu/px.sats"
 staload "gfx_cpu/frame_pure.sats"
+staload "gfx_cpu/surf_pure.sats"
 staload "gfx_state.sats"
 
 fun scene_none():<> Scene
 fun ent_none():<> DrawEnt
 
-// --- Tile havuzu ---
-// Bos yuva varsa tile'a verilir (yuvanin pikselleri calloc'tan beri dokunulmamistir: saydam); havuz doluysa false.
-fun pool_claim(r: &GfxRec, t: TileIx):<!wrt> bool
+// --- Tile'lar ---
 // Dab / yama tile'in pikseline uygulanir ve bloklar kirli yazilir. Kurulmamis tile'da is yoktur.
 fun pool_dab(r: &GfxRec, t: TileIx, tx: TileCoord, ty: TileCoord, cmd: DabCmd, br: BlockRange):<!wrt> void
 fun pool_patch_save(r: &GfxRec, p: PatchInfo):<!wrt> void
@@ -31,6 +30,18 @@ fun scene_compose(r: &GfxRec, v: UiView):<!wrt> void
 fun scene_ui(r: &GfxRec, c: DrawCmd):<!wrt> void
 fun scene_dock_save(r: &GfxRec, d: DockPhys):<!wrt> void
 fun scene_expose(r: &GfxRec):<!wrt> void
+
+// --- Goruntu boyutu (bellegi kabuk ister: cpu_store.dats) ---
+fun scene_surf_is{w,h,n:int}(r: &GfxRec, d: ImageDim(w, h, n)):<> bool
+// Eski goruntuler birakilir, yenileri yerine gecer.
+fun scene_surf_put{w,h:pos | w <= IMAGE_SIDE; h <= IMAGE_SIDE}{n:pos | n <= IMAGE_N}(
+    r: &GfxRec,
+    d: ImageDim(w, h, n),
+    frame: ImagePx(n),
+    dock: ImagePx(n)
+):<!wrt> void
+// Yeni boyut ayrilamadi: eski goruntu kalir, tasan kisim cizilmez. Donus: ilk kez mi (bir kez bildirilir).
+fun scene_surf_short(r: &GfxRec):<!wrt> bool
 
 // Gonderilecek iki dikdortgen: yeniden birlestirilen alan ve (onun icinde degilse) arayuzun bu ya da onceki karede
 // boyadigi alan. Pencerede degisen her piksel ikisinden birindedir.

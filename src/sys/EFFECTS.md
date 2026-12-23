@@ -50,8 +50,8 @@ Bir `mac#`/`ext#` C baglamasinin annotasyonu denetlenmez; C govdesi hakkinda bir
 
 `:<!wrt>` (yalniz cagiranin verdigi bellege yazar ya da ayiricidan alir/birakir):
 - `sys/libc.sats` `sscanf_i`, `sscanf_f`, `sscanf_fff`, `sscanf_ifff`: `!Text(n)` okur, `&` hedeflere yazar.
-- `gfx_cpu/mem.sats` `tile_px_calloc`, `image_px_calloc` (ATS libc ayiricisinin `calloc`'u): sifirli yeni blok ya da hata
-  satiri + `exit(1)`; yalniz baslangic kuruculari cagirir (T009). `x11/x_io.sats` `XInitImage`: istemci tarafi, yalniz
+- `gfx_cpu/mem.sats` `tile_px_calloc`, `image_px_calloc`, `cells_calloc` (ATS libc ayiricisinin `calloc`'u): sifirli yeni
+  blok ya da hata satiri + `exit(1)`; yalniz baslangic kuruculari cagirir (T009). `x11/x_io.sats` `XInitImage`: istemci tarafi, yalniz
   verilen `XImage`'i yazar.
 - `sys/text_io.dats` `c_snprintf_d`, `c_snprintf_i`, `c_snprintf_ddd`, `c_snprintf_iddd`, `c_snprintf_ss`
   (`snprintf`): `!TextRawAt(l, n)` tamponuna en cok n bayt yazar.
@@ -60,6 +60,23 @@ Bir `mac#`/`ext#` C baglamasinin annotasyonu denetlenmez; C govdesi hakkinda bir
 (`fopen`), `c_fgets_raw`, `fputs`, `fflush`, `fileno`, `fsync`, `rename`, `mkdir`; `sys/libc.dats` `c_clock_gettime`,
 `c_nanosleep`, `c_getenv`, `c_fclose`, `c_ferror`, `c_unlink`, `c_fprint_string`, `c_fprint_newline`
 (`atspre_fprint_*`, eski `fprintln!(stderr_ref, ..)`'in actigi C).
+
+## Kosarken bellek: MEM_IO
+
+`sys/mem_io.sats` `MEM_IO` = `ENV_IO(3)`: LOG, CLOCK ve FS ile ayni soyut gorunum, ayni sahip (`sys/effect_root.dats`); yeni
+`assume` yoktur. Kosarken `calloc` cagiran iki baglama (`gfx_cpu/mem.sats` `tile_px_try`, `image_px_try`) onu odunc alir ve
+sonucu TIPTE iki halli dondurur (`PxGot`: NULL ise dizi sifir ogelidir): denetlenmemis sonuc okunamaz
+(`tests/negative/mem_unchecked.dats`), birakilmadan dusurulemez (dogrusal). Hata surecten degil, cagirandan gecer:
+
+| Isteyen (T006 `NOALLOC_ALLOWED`) | Ne icin | Gelmezse |
+|---|---|---|
+| `cpu_store.dats` `spare_fill` | gorunumun ortasindaki kare ve sekiz komsusunun henuz kurulmamis tile'lari (4 MB) | kamera son kabul edilen yerde kalir (`cv_settle_camera`), `canvas_memory/tile_reserve`; cizim surer |
+| `cpu_store.dats` `undo_chunk` | geri al parcasi (256 yama, 4 MB; en cok `UNDO_LIMIT` = 64) | halka eldeki parcalarda sarar: gecmis kisalir |
+| `cpu_store.dats` `surf_fit` | pencere boyutunda goruntu ve dock yedegi | eski boyutla cizilir, her kare yeniden denenir, `surface_memory/image_alloc` |
+
+Cizim ve arayuz yolu (`cv_render_at`, `ui_render`, `gfx_present`, geri al / yinele) MEM_IO ALMAZ: bellek isteyemez. T006 uc
+islevin yalniz `calloc`'a dogrudan kenarina izin verir; `*_exn` ayiricilar (basarisizlikta sureci durdurur) kare adiminda yine
+yasaktir. GL arka ucunda tile'lar surucudedir, bu uc istek islemsizdir.
 
 ## canvas, ui ve cizim ara katmani (saf/kabuk siniflari)
 

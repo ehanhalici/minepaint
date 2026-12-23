@@ -17,6 +17,7 @@
 #include "sys/narrow.hats"
 staload "sys/fs_io.sats"
 staload "gfx/gfx.sats"
+staload "sys/mem_io.sats"
 staload "sys/clock_io.sats"
 staload "sys/time_units.sats"
 staload "sys/nzfloat.sats"
@@ -347,23 +348,23 @@ vtypedef WorldRec(n:int,nb:int) = @{
 }
 
 datavtype World(int,int) =
-    {n,nb:nat} WORLD(n, nb) of (GFX_IO, X_IO, LOG_IO, CLOCK_IO, FS_IO | WorldRec(n, nb))
+    {n,nb:nat} WORLD(n, nb) of (GFX_IO, X_IO, LOG_IO, CLOCK_IO, FS_IO, MEM_IO | WorldRec(n, nb))
 
 // --- Planlarin yerine getirilmesi ---
 fn perform_canvas{n,nb:int}(
-    gio: !GFX_IO | canvas: CanvasIn(n),
+    mio: !MEM_IO, gio: !GFX_IO | canvas: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     c: CanvasCmd,
     gfx: !Gfx
 ):<!exn,!ref,!wrt> void =
     case+ c.act of
     | CanvasIdle() => ()
-    | CanvasDown() => cv_on_mouse_down(gio | canvas, c.x, c.y, c.gesture, c.pressure, c.now.xsec, ca, gfx)
-    | CanvasMove() => cv_on_mouse_move(gio | canvas, c.x, c.y, c.gesture, c.pressure, c.now.xsec, ca, gfx)
-    | CanvasUp() => cv_on_mouse_up(gio | canvas, c.x, c.y, c.gesture, c.now.xsec, ca, gfx)
+    | CanvasDown() => cv_on_mouse_down(mio, gio | canvas, c.x, c.y, c.gesture, c.pressure, c.now.xsec, ca, gfx)
+    | CanvasMove() => cv_on_mouse_move(mio, gio | canvas, c.x, c.y, c.gesture, c.pressure, c.now.xsec, ca, gfx)
+    | CanvasUp() => cv_on_mouse_up(mio, gio | canvas, c.x, c.y, c.gesture, c.now.xsec, ca, gfx)
     | CanvasUndo() => cv_undo(gio | canvas, ca, gfx)
     | CanvasRedo() => cv_redo(gio | canvas, ca, gfx)
-    | CanvasTick() => cv_stroke_tick(gio | canvas, c.now.xsec, ca, gfx)
+    | CanvasTick() => cv_stroke_tick(mio, gio | canvas, c.now.xsec, ca, gfx)
 
 fn perform_peek_space(
     xio: !X_IO, logio: !LOG_IO | app: !MpApp,
@@ -399,7 +400,7 @@ fn perform_follow(
     | FollowRejectInput() => (log_error(logio | event_reject_line()); PeekKeep())
 
 fn handle_event{n,nb:int}(
-    gio: !GFX_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | r: &WorldRec(n, nb)
+    mio: !MEM_IO, gio: !GFX_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | r: &WorldRec(n, nb)
 ):<!exn,!ref,!wrt> PeekOutcome = let
     val p = app_on_event(
         r.model,
@@ -409,7 +410,9 @@ fn handle_event{n,nb:int}(
         r.inp,
         r.ui
     )
-    val () = perform_canvas(gio | r.canvas, r.ca, p.canvas, r.gfx)
+    val () = perform_canvas(mio, gio | r.canvas, r.ca, p.canvas, r.gfx)
+    // Pan ya da tekerlek kamerayi degistirdiyse: gidilen yere bellek ayrilir ya da kamera geri doner.
+    val () = cv_settle_camera(mio, gio | r.canvas, r.ca, r.gfx)
 in
     perform_follow(gio, xio, logio | r.app, r.ev, r.peek, r.model, r.inp, r.gfx, p)
 end
@@ -419,14 +422,14 @@ end
 // sayilmasaydi karenin son XNextEvent'i bos kuyrukta bloklar, bosluk basili tutulurken kare sonraki otomatik tekrari
 // (~33 ms) beklerdi.
 fun drain{n,nb:int}{k:nat | k <= MAX_EVENTS_PER_FRAME}{i:nat | i <= k} .<k-i>. (
-    gio: !GFX_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | i: int(i),
+    mio: !MEM_IO, gio: !GFX_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | i: int(i),
     k: int(k),
     r: &WorldRec(n, nb)
 ):<!exn,!ref,!wrt> void =
     if i < k then let
-        val o = handle_event(gio, clk, xio, logio | r)
+        val o = handle_event(mio, gio, clk, xio, logio | r)
     in
-        drain(gio, clk, xio, logio | app_drain_next(i, k, o), k, r)
+        drain(mio, gio, clk, xio, logio | app_drain_next(i, k, o), k, r)
     end else
         ()
 
@@ -491,26 +494,37 @@ fun report_frame_rejects{k:nat | k <= FRAME_REJECT_KINDS} .<FRAME_REJECT_KINDS-k
         ()
 
 // Kanitsiz okuyucular (okuma bayraklari temizler).
-fn take_frame_rejects{n,nb:int}(r: &WorldRec(n, nb)):<!wrt> FrameRejects =
+fn surface_is_short(f: SurfaceFate):<> bool =
+    case+ f of
+    | SurfaceReady() => false
+    | SurfaceShort() => true
+    | SurfaceStillShort() => false
+
+fn take_frame_rejects{n,nb:int}(r: &WorldRec(n, nb), f: SurfaceFate):<!wrt> FrameRejects =
     @{
         canvas = cv_take_rejects(r.ca),
         canvas_input = cv_take_input_reject(r.ca),
         history_overflow = cv_take_history_overflow(r.ca),
+        canvas_memory = cv_take_memory_short(r.ca),
+        surface_memory = surface_is_short(f),
         ui = widgets_take_rejects(r.ui)
     }
 
 // Tek kare: olaylari bosalt, ciz, retleri raporla, kare hizini sabitle. Toplam adim; donus devam/cik.
 fn step_frame{n,nb:int}(
-    gio: !GFX_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | r: &WorldRec(n, nb)
+    mio: !MEM_IO, gio: !GFX_IO, clk: !CLOCK_IO, xio: !X_IO, logio: !LOG_IO | r: &WorldRec(n, nb)
 ):<!exn,!ref,!wrt> bool = let
     val d = app_drain_plan(perform_pending(xio | r.app))
     val () = report_drain(logio | d.verdict)
-    val () = drain(gio, clk, xio, logio | 0, d.count, r)
+    val () = drain(mio, gio, clk, xio, logio | 0, d.count, r)
     val fp = app_frame_plan(r.model, perform_clock(logio, clk |), r.ui)
     // Zaman surucusu: tutulan vurus hareketsiz karede bir tik alir (yumusatilmis firca imlece gercek zamanda yaklasir).
-    val () = perform_canvas(gio | r.canvas, r.ca, app_tick_plan(r.model, fp.now), r.gfx)
+    val () = perform_canvas(mio, gio | r.canvas, r.ca, app_tick_plan(r.model, fp.now), r.gfx)
+    // Bellek yalniz buraya kadar istenir: present MEM_IO almaz. Boyut degisince gorunumun ortasi da degisir.
+    val () = cv_settle_camera(mio, gio | r.canvas, r.ca, r.gfx)
+    val fate = gfx_resize(mio, gio | fp.win_w, fp.win_h, r.gfx)
     val () = present(gio, xio | r, fp)
-    val () = report_frame_rejects(logio | take_frame_rejects(r), 0)
+    val () = report_frame_rejects(logio | take_frame_rejects(r, fate), 0)
     val () = report_sleep(logio | sleep_usec(clk | fp.sleep_usec))
 in
     app_continues(r.model)
@@ -520,8 +534,8 @@ end
 extern fun app_step{n,nb:int}(w: !World(n, nb)):<!exn,!ref,!wrt> bool
 
 implement app_step(w) = let
-    val+ @WORLD(gio, xio, logio, clk, fsio | r) = w
-    val more = step_frame(gio, clk, xio, logio | r)
+    val+ @WORLD(gio, xio, logio, clk, fsio, mio | r) = w
+    val more = step_frame(mio, gio, clk, xio, logio | r)
     prval () = fold@(w)
 in
     more
@@ -538,7 +552,7 @@ fun app_drive{n,nb:int}(w: !World(n, nb)):<!ntm,!exn,!ref,!wrt> void =
 // boyut ipucu onunla zaten yazildi) arayuz durumuna yazilir. Ret (q = 4) tek satir loglanir (metin: window/step_pure.dats
 // ui_scale_reject_line).
 fn load_ui_scale{n,nb:int}(w: !World(n, nb)):<!exn,!ref,!wrt> void = let
-    val+ @WORLD(gio, xio, logio, clk, fsio | r) = w
+    val+ @WORLD(gio, xio, logio, clk, fsio, mio | r) = w
     val v = app_ui_scale(r.app)
     val () = widgets_set_ui_scale(r.ui, v.q)
     val vd = v.verdict
@@ -550,7 +564,7 @@ end
 
 // Oturum yukleme: dunya kutusunun arayuz durumuna ve canvas'ina uygulanir; kaydetme politikasi kutuya yazilir.
 fn load_session{n,nb:int}(w: !World(n, nb), sb: &SessionBufs):<!exn,!ref,!wrt> void = let
-    val+ @WORLD(gio, xio, logio, clk, fsio | r) = w
+    val+ @WORLD(gio, xio, logio, clk, fsio, mio | r) = w
     val () = r.policy := session_load(fsio, logio | sb, r.canvas, r.ca, r.ui)
     prval () = fold@(w)
 in
@@ -572,19 +586,19 @@ fn save_session(
 // alir, kabuk effects.dats ile yerine getirir (G22). Yukleme sonucunun kaydetmeye etkisi tipli bir degerdir
 // (SavePolicy; yukleme oncesi kutuda SaveAllowed durur ve yukleme onu yazar).
 fn run_app{c,n,nb:nat | c < n}(
-    gio: GFX_IO, xio: X_IO, logio: LOG_IO, clk: CLOCK_IO, fsio: FS_IO | app: MpApp,
+    gio: GFX_IO, xio: X_IO, logio: LOG_IO, clk: CLOCK_IO, fsio: FS_IO, mio: MEM_IO | app: MpApp,
     canvas_ptr: CanvasId(c),
     ca: CanvasArena(n, nb),
     u: UiState
-):<!ntm,!exn,!ref,!wrt>(LOG_IO, CLOCK_IO, FS_IO | WindowRun(n, nb)) = let
+):<!ntm,!exn,!ref,!wrt>(LOG_IO, CLOCK_IO, FS_IO, MEM_IO | WindowRun(n, nb)) = let
     var sb: SessionBufs = session_bufs_new()
-    // Cizim ara katmaninin bellegi ve geri al havuzu: yuzey acikken (app_create) olay dongusunden once BIR kez kurulur.
+    // Cizim ara katmaninin muhasebesi (GL: geri al havuzu da): yuzey acikken (app_create) olay dongusunden once BIR kez kurulur.
     val gfx = gfx_new()
     val () = gfx_init(gio | gfx)
     // Olay degerleri kutunun icinde, tanimsiz baslar (XEvent?): ilk okuma XNextEvent/XPeekEvent'tir.
     var ev0: XEvent?
     val w = WORLD{n,nb}(
-        gio, xio, logio, clk, fsio | @{
+        gio, xio, logio, clk, fsio, mio | @{
             app = app,
             ev = ev0,
             peek = ev0,
@@ -600,7 +614,7 @@ fn run_app{c,n,nb:nat | c < n}(
     val () = load_ui_scale(w)
     val () = load_session(w, sb)
     val () = app_drive(w)
-    val+ ~WORLD(gio1, xio1, logio1, clk1, fsio1 | r) = w
+    val+ ~WORLD(gio1, xio1, logio1, clk1, fsio1, mio1 | r) = w
     var ui1: UiState = r.ui
     val () = save_session(fsio1, logio1 | r.policy, sb, ui1)
     val () = ui_state_free(ui1)
@@ -609,12 +623,12 @@ fn run_app{c,n,nb:nat | c < n}(
     val () = gfx_free(r.gfx)
     val () = app_destroy(logio1, gio1, xio1 | r.app)
 in
-    (logio1, clk1, fsio1 | @(0, r.ca))
+    (logio1, clk1, fsio1, mio1 | @(0, r.ca))
 end
 
 // Ortam kanitlari (LOG/CLOCK/FS) ve canvas arenasi kabuktan (app/ui.dats) devralinir ve geri verilir; arayuz durumu
 // burada birakilir. env_close ve arenanin serbest birakilmasi kabukta (G25: canli blok raporu tum sahipler birakildiktan sonra).
-implement window_create_and_run(logio, clk, fsio | canvas_ptr, ca, u) = let
+implement window_create_and_run(logio, clk, fsio, mio | canvas_ptr, ca, u) = let
     val (pfo | opt) = app_create(logio | 1000, 600, "MinePaint")
 in
     case+ opt of
@@ -622,11 +636,11 @@ in
             prval None_v() = pfo
             val () = ui_state_free(u)
         in
-            (logio, clk, fsio | @(1, ca))
+            (logio, clk, fsio, mio | @(1, ca))
         end
     | ~Some_vt(app) => let
             prval Some_v(@(gio, xio)) = pfo
         in
-            run_app(gio, xio, logio, clk, fsio | app, canvas_ptr, ca, u)
+            run_app(gio, xio, logio, clk, fsio, mio | app, canvas_ptr, ca, u)
         end
 end

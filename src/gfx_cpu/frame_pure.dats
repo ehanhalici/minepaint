@@ -6,7 +6,7 @@
 #include "sys/bounded_int.hats"
 #include "sys/narrow.hats"
 #include "sys/airlock.hats"
-#include "gfx_cpu/blend_pure.hats"
+#include "gfx_cpu/row_pure.hats"
 staload "sys/nzfloat.sats"
 staload "x11/image_box.sats"
 staload "canvas/tile_pure.sats"
@@ -48,6 +48,16 @@ implement clip_join(a, b) =
 implement clip_within(a, b) =
     clip_is_none(a) + (b.x0 <= a.x0) * (a.x1 <= b.x1) * (b.y0 <= a.y0) * (a.y1 <= b.y1)
 
+implement clip_in(c, d) = let
+    val @(_ | w, h) = d
+    val x1 = bounded_min(c.x1, w)
+    val y1 = bounded_min(c.y1, h)
+    val x0 = bounded_min(c.x0, x1)
+    val y0 = bounded_min(c.y0, y1)
+in
+    @{x0 = x0, x1 = x1, y0 = y0, y1 = y1}
+end
+
 // --- Pikseller ---
 fn channel_byte(x: float):<> natLte(255) = float_trunc_sat(x * 255.0f + 0.5f, 255)
 
@@ -59,8 +69,8 @@ in
     @{xb = uchar_of_byte(bb), xg = uchar_of_byte(gb), xr = uchar_of_byte(rb), xx = uchar_of_byte(0)}
 end
 
-fun fill_row{b,n:nat | b + n <= IMAGE_N}{i:nat | i <= n} .<n-i>. (
-    fr: !ImagePx,
+fun fill_row{m:nat | m <= IMAGE_N}{b,n:nat | b + n <= m}{i:nat | i <= n} .<n-i>. (
+    fr: !ImagePx(m),
     b: int(b),
     n: int(n),
     i: int(i),
@@ -73,8 +83,9 @@ fun fill_row{b,n:nat | b + n <= IMAGE_N}{i:nat | i <= n} .<n-i>. (
     end else
         ()
 
-fun fill_rows{x0,x1:nat | x0 <= x1; x1 <= IMAGE_SIDE}{y1:nat | y1 <= IMAGE_SIDE}{y:nat | y <= y1} .<y1-y>. (
-    fr: !ImagePx,
+fun fill_rows{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}{x0,x1:nat | x0 <= x1; x1 <= w}{y1:nat | y1 <= h}{y:nat | y <= y1} .<y1-y>. (
+    fr: !ImagePx(n),
+    d: ImageDim(w, h, n),
     x0: int(x0),
     x1: int(x1),
     y: int(y),
@@ -82,45 +93,66 @@ fun fill_rows{x0,x1:nat | x0 <= x1; x1 <= IMAGE_SIDE}{y1:nat | y1 <= IMAGE_SIDE}
     p: XPixel
 ):<!wrt> void =
     if y < y1 then let
-        val () = fill_row(fr, y * IMAGE_SIDE + x0, x1 - x0, 0, p)
+        val () = fill_row(fr, row_at(d, y) + x0, x1 - x0, 0, p)
     in
-        fill_rows(fr, x0, x1, y + 1, y1, p)
+        fill_rows(fr, d, x0, x1, y + 1, y1, p)
     end else
         ()
 
-implement rect_fill(fr, c, p) = fill_rows(fr, c.x0, c.x1, c.y0, c.y1, p)
+implement rect_fill(fr, d, c, p) = let
+    val k = clip_in(c, d)
+in
+    fill_rows(fr, d, k.x0, k.x1, k.y0, k.y1, p)
+end
 
-fun copy_row{b,n:nat | b + n <= IMAGE_N}{i:nat | i <= n} .<n-i>. (
-    dst: !ImagePx,
-    src: !ImagePx,
+// Kaynak ve hedef satir baslari ayri tutulur: iki goruntunun genisligi farkli olabilir (surf_pure.dats image_carry).
+fun copy_row{m,k:nat | m <= IMAGE_N; k <= IMAGE_N}{b,a,n:nat | b + n <= m; a + n <= k}{i:nat | i <= n} .<n-i>. (
+    dst: !ImagePx(m),
+    src: !ImagePx(k),
     b: int(b),
+    a: int(a),
     n: int(n),
     i: int(i)
 ):<!wrt> void =
     if i < n then let
-        val p = arrayptr_get_at(src, b + i)
+        val p = arrayptr_get_at(src, a + i)
         val () = arrayptr_set_at(dst, b + i, p)
     in
-        copy_row(dst, src, b, n, i + 1)
+        copy_row(dst, src, b, a, n, i + 1)
     end else
         ()
 
-fun copy_rows{x0,x1:nat | x0 <= x1; x1 <= IMAGE_SIDE}{y1:nat | y1 <= IMAGE_SIDE}{y:nat | y <= y1} .<y1-y>. (
-    dst: !ImagePx,
-    src: !ImagePx,
+// Iki goruntunun satirlari ayri ilerler (genislikleri farkli olabilir); dikdortgen ikisinin de icindedir.
+fun carry_rows{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}{v,g,m:nat | m <= IMAGE_N}{x0,x1:nat | x0 <= x1; x1 <= w; x1 <= v}{y1:nat |
+    y1 <= h;
+    y1 <= g
+}{y:nat | y <= y1} .<y1-y>. (
+    dst: !ImagePx(n),
+    d: ImageDim(w, h, n),
+    src: !ImagePx(m),
+    e: ImageDim(v, g, m),
     x0: int(x0),
     x1: int(x1),
     y: int(y),
     y1: int(y1)
 ):<!wrt> void =
     if y < y1 then let
-        val () = copy_row(dst, src, y * IMAGE_SIDE + x0, x1 - x0, 0)
+        val () = copy_row(dst, src, row_at(d, y) + x0, row_at(e, y) + x0, x1 - x0, 0)
     in
-        copy_rows(dst, src, x0, x1, y + 1, y1)
+        carry_rows(dst, d, src, e, x0, x1, y + 1, y1)
     end else
         ()
 
-implement rect_copy(dst, src, c) = copy_rows(dst, src, c.x0, c.x1, c.y0, c.y1)
+implement image_carry(dst, d, src, e, k) = let
+    val a = clip_in(k, d)
+    val @(_ | v, g) = e
+    val x1 = bounded_min(a.x1, v)
+    val y1 = bounded_min(a.y1, g)
+in
+    carry_rows(dst, d, src, e, bounded_min(a.x0, x1), x1, bounded_min(a.y0, y1), y1)
+end
+
+implement rect_copy(dst, src, d, c) = image_carry(dst, d, src, d, c)
 
 // --- Tuval geometrisi ---
 implement view_clip(v) =
@@ -314,8 +346,8 @@ fun gather_row{j0,j1:nat | j0 < TILE_SIDE; j1 < TILE_SIDE}{x0,n:nat | x0 + n <= 
         ()
 
 // 2. gecis: agirlikli toplam ve bindirme (yalniz ardisik okuma ve yazma: vektorlesir).
-fun onto_row{b:nat}{x0,n:nat | b + n <= IMAGE_N; x0 + n <= IMAGE_SIDE}{wy:nat | wy <= 256}{i:nat | i <= n} .<n-i>. (
-    fr: !ImagePx,
+fun onto_row{m:nat | m <= IMAGE_N}{b:nat}{x0,n:nat | b + n <= m; x0 + n <= IMAGE_SIDE}{wy:nat | wy <= 256}{i:nat | i <= n} .<n-i>. (
+    fr: !ImagePx(m),
     line: !LinePx,
     b: int(b),
     x0: int(x0),
@@ -340,8 +372,8 @@ fun onto_row{b:nat}{x0,n:nat | b + n <= IMAGE_N; x0 + n <= IMAGE_SIDE}{wy:nat | 
         ()
 
 // Agirliksiz satir: ekran pikseli i, tekselin (t + i) kendisidir.
-fun exact_row{b,n:nat | b + n <= IMAGE_N}{t:nat | t + n <= TILE_N}{i:nat | i <= n} .<n-i>. (
-    fr: !ImagePx,
+fun exact_row{m:nat | m <= IMAGE_N}{b,n:nat | b + n <= m}{t:nat | t + n <= TILE_N}{i:nat | i <= n} .<n-i>. (
+    fr: !ImagePx(m),
     px: !TilePx1024,
     b: int(b),
     t: int(t),
@@ -359,8 +391,9 @@ fun exact_row{b,n:nat | b + n <= IMAGE_N}{t:nat | t + n <= TILE_N}{i:nat | i <= 
 
 // Satir [x0, x1): map_whole iken ve iki uc kirpilmamissa (k = 256 (i0 + i)) her pikselde agirlik 0'dir ve teksel dogrudan
 // bindirilir; sonuc genel yolla bit bit aynidir (tests/proofs/kern_gfx_cpu.c p_sample_exact, p_weights).
-fn onto_line{x0,x1:nat | x0 < x1; x1 <= IMAGE_SIDE}{y:nat | y < IMAGE_SIDE}(
-    fr: !ImagePx,
+fn onto_line{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}{x0,x1:nat | x0 < x1; x1 <= w}{y:nat | y < h}(
+    fr: !ImagePx(n),
+    d: ImageDim(w, h, n),
     line: !LinePx,
     px: !TilePx1024,
     x0: int(x0),
@@ -372,7 +405,7 @@ fn onto_line{x0,x1:nat | x0 < x1; x1 <= IMAGE_SIDE}{y:nat | y < IMAGE_SIDE}(
     val j0 = ky / 256
     val wy = ky - j0 * 256
     val n = x1 - x0
-    val b = y * IMAGE_SIDE + x0
+    val b = row_at(d, y) + x0
     val k0 = sample_col(m, x0)
     val i0 = k0 / 256
     val whole = map_whole(m) * (wy = 0) * (k0 = i0 * 256) * (sample_col(m, x1 - 1) = (i0 + n - 1) * 256)
@@ -387,8 +420,11 @@ in
     end
 end
 
-fun onto_rows{x0,x1:nat | x0 < x1; x1 <= IMAGE_SIDE}{y1:nat | y1 <= IMAGE_SIDE}{y:nat | y <= y1} .<y1-y>. (
-    fr: !ImagePx,
+fun onto_rows{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}{x0,x1:nat | x0 < x1; x1 <= w}{y1:nat | y1 <= h}{y:nat |
+    y <= y1
+} .<y1-y>. (
+    fr: !ImagePx(n),
+    d: ImageDim(w, h, n),
     line: !LinePx,
     px: !TilePx1024,
     x0: int(x0),
@@ -398,15 +434,16 @@ fun onto_rows{x0,x1:nat | x0 < x1; x1 <= IMAGE_SIDE}{y1:nat | y1 <= IMAGE_SIDE}{
     m: TileMap
 ):<!wrt> void =
     if y < y1 then let
-        val () = onto_line(fr, line, px, x0, x1, y, m)
+        val () = onto_line(fr, d, line, px, x0, x1, y, m)
     in
-        onto_rows(fr, line, px, x0, x1, y + 1, y1, m)
+        onto_rows(fr, d, line, px, x0, x1, y + 1, y1, m)
     end else
         ()
 
-implement tile_onto(fr, line, px, m, c) = let
-    val x0 = c.x0
-    val x1 = c.x1
+implement tile_onto(fr, d, line, px, m, c) = let
+    val k = clip_in(c, d)
+    val x0 = k.x0
+    val x1 = k.x1
 in
-    if x0 < x1 then onto_rows(fr, line, px, x0, x1, c.y0, c.y1, m) else ()
+    if x0 < x1 then onto_rows(fr, d, line, px, x0, x1, k.y0, k.y1, m) else ()
 end

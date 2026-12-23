@@ -20,7 +20,7 @@ fun tree_free{s:nat} .<s>. (t: tree(s)): void =
     | ~Node(l, _, r) => (tree_free(l); tree_free(r))
 
 implement main0() = let
-    val (logio, clk, fsio | ()) = env_open()
+    val (logio, clk, fsio, mio | ()) = env_open()
     val t = Node(Node(Leaf(), 1, Leaf()), 2, Leaf())
     val xs = $list_vt{int}(1, 2, 3)
     val arr = arrayptr_make_elt<int>(i2sz(16), 7)
@@ -48,5 +48,5 @@ implement main0() = let
     val () = text_free(txt2)
     val () = prerrln!("dengeli: tamam")
 in
-    env_close(logio, clk, fsio |)
+    env_close(logio, clk, fsio, mio |)
 end

@@ -568,6 +568,78 @@ x_case y1 "XGetVisualInfo NULL (24 bit TrueColor yok)" 1 cpu_visual no_matching_
 x_case y2 "XCreateGC NULL" 1 cpu_surface gc_failed input_none XCreateGC
 x_case y3 "XFreeGC 0 dondurdu (kapanis); XPutImage 1 dondurdu (2. gonderim: sonraki kare tam gonderilir)" 0 x_free unexpected_return \
   input_none XFreeGC,XPutImage:2
+
+# --- Kosarken bellek yetmezligi (tests/fault/mem_shim.c): uygulama kapanmaz, yalniz kaydiramaz ---
+MSHIM="$WORK/mem_shim.so"
+if ! clang -shared -fPIC -O1 -Wall -Wextra -Werror -o "$MSHIM" "$ROOT/tests/fault/mem_shim.c" > "$WORK/mshim.log" 2>&1; then
+  echo "fault_tests: HATA: mem_shim derlenemedi"; head -n 20 "$WORK/mshim.log"; exit 1
+fi
+mem_count() { grep -c "^$2\$" "$WORK/$1/log" 2> /dev/null || true; }
+pan_by() { # orta dugme: 300 300'den dx dy kadar, 10 adimda
+  local w="$1" i
+  XDO mousemove --window "$w" 300 300
+  XDO mousedown 2
+  for i in $(seq 10); do XDO mousemove --window "$w" $((300 + $2 * i / 10)) $((300 + $3 * i / 10)); done
+  XDO mouseup 2
+  sleep 0.2
+}
+# (m1) uc uzun kaydirma: bellek yokken (duvara dayanir, cizilir, geri kaydirilir), bellek gelince (gecer), yine yokken.
+# Bos kareler birbirinin aynisidir: bos tuvalde kaydirmak bellek istemez, her kaydirmadan once cizilir.
+input_mem_pan() {
+  local w="$1" i
+  stroke "$w" 200 300 12 4 10
+  touch "$WORK/m1/tile"
+  for i in 1 2 3 4 5; do pan_by "$w" 500 0; done
+  M1_HELD="$(mem_count m1 "call tile")"
+  stroke "$w" 200 300 12 4 10
+  M1_DRAWN="$(mem_count m1 "call tile")"
+  pan_by "$w" -300 0
+  rm "$WORK/m1/tile"
+  for i in 1 2 3 4 5; do pan_by "$w" 500 0; done
+  M1_FREE="$(mem_count m1 "call tile")"
+  stroke "$w" 200 300 12 4 10
+  touch "$WORK/m1/tile"
+  for i in 1 2 3 4 5; do pan_by "$w" 0 500; done
+  kill -0 "$APP_PID" 2> /dev/null && M1_ALIVE=1
+}
+mkdir -p "$WORK/m1" "$WORK/m2"
+M1_HELD=0 M1_DRAWN=0 M1_FREE=0 M1_ALIVE=0
+run_app m1 "$(new_home home_m1)" input_mem_pan LD_PRELOAD="$MSHIM" MP_MEM_DIR="$WORK/m1"
+n="$(x_line m1 canvas_memory tile_reserve)"
+if [ "$RUN_RC" -eq 0 ] && [ "$M1_ALIVE" -eq 1 ] && [ "$n" -eq 2 ] && [ "$(grep -c . "$WORK/m1.err")" -eq 2 ] \
+   && [ "$M1_HELD" -ge 9 ] && [ "$M1_DRAWN" -eq "$M1_HELD" ] && [ "$M1_FREE" -gt "$M1_DRAWN" ] \
+   && [ "$(mem_count m1 "inject tile")" -ge 2 ]; then
+  ok "(m1) tile bellegi yetmedi: uygulama calisir, kaydirma durur, cizim bellek istemeden surer; bellek gelince kaydirma surer; canvas_memory/tile_reserve tikaniklik basina bir kez (2), rc=0"
+  note "$(head -n 1 "$WORK/m1.err")"
+else
+  bad "(m1) tile bellegi yetmezligi: rc=$RUN_RC canli=$M1_ALIVE satir=$n istek=$M1_HELD/$M1_DRAWN/$M1_FREE ret=$(mem_count m1 "inject tile")"
+  show_err m1
+fi
+
+# (m2) pencere buyurken goruntu bellegi yetmez (eski boyutla cizilir), sonra gelir.
+input_mem_resize() {
+  local w="$1"
+  touch "$WORK/m2/image"
+  XDO windowsize "$w" 1200 780
+  sleep 0.4
+  stroke "$w" 200 300 12 4 10
+  M2_SHORT="$(mem_count m2 "inject image")"
+  rm "$WORK/m2/image"
+  sleep 0.3
+  M2_DONE="$(mem_count m2 "call image")"
+  kill -0 "$APP_PID" 2> /dev/null && M2_ALIVE=1
+}
+M2_SHORT=0 M2_DONE=0 M2_ALIVE=0
+run_app m2 "$(new_home home_m2)" input_mem_resize LD_PRELOAD="$MSHIM" MP_MEM_DIR="$WORK/m2"
+n="$(x_line m2 surface_memory image_alloc)"
+if [ "$RUN_RC" -eq 0 ] && [ "$M2_ALIVE" -eq 1 ] && [ "$n" -eq 1 ] && [ "$(grep -c . "$WORK/m2.err")" -eq 1 ] \
+   && [ "$M2_SHORT" -ge 2 ] && [ "$M2_DONE" -ge 4 ]; then
+  ok "(m2) pencere goruntusunun bellegi yetmedi: eski boyutla cizilir, bellek gelince yeni boyuta gecer; surface_memory/image_alloc bir kez, rc=0"
+  note "$(cat "$WORK/m2.err")"
+else
+  bad "(m2) goruntu bellegi yetmezligi: rc=$RUN_RC canli=$M2_ALIVE satir=$n ret=$M2_SHORT istek=$M2_DONE"
+  show_err m2
+fi
 fi
 x_case x17 "XQueryExtension(XInputExtension) False" 0 xi2_init no_extension input_none XQueryExtension
 x_case x18 "XIQueryVersion 2.2 ve 2.0 BadRequest" 0 xi2_init version_below_2_0 input_none XIQueryVersion:0

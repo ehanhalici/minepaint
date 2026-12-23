@@ -9,6 +9,7 @@
 staload "sys/ret.sats"
 staload "gfx/draw_cmd.sats"
 staload "gfx/gfx.sats"
+staload "sys/mem_io.sats"
 
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
@@ -54,7 +55,8 @@ typedef canvas_state_record(nb:int) = @{
     last_mouse_x = float,
     last_mouse_y = float,
     last_time = double,
-    win = StrokeWindow
+    win = StrokeWindow,
+    hold = CamHold
 }
 
 // Katman yuvalari canvas yuvalarini kapsar: yuva c canvas c'nindir (layer_of), havuz dolulugu temsil edilemez.
@@ -80,12 +82,14 @@ fn fresh_record{nb:int}(brush: BrushIx(nb)):<> canvas_state_record(nb) =
         last_mouse_x = 0.0f,
         last_mouse_y = 0.0f,
         last_time = 0.0,
-        win = stroke_window_empty()
+        win = stroke_window_empty(),
+        hold = hold_first(@{cam_x = 0.0f, cam_y = 0.0f, zoom = posf_lit(FL_1())})
     }
 
 // Canvas arenasi (G25: surec omurlu global yok): canvas kayitlari ve alt arenalarin (katman, firca) dogrusal sahibi;
 // vurus penceresi her canvas kaydinda duz bir kayittir. g_dab_limit / g_input_range raporlanmamis retlerdir
-// (cv_take_rejects / cv_take_input_reject); g_hist_overflow da raporlanmamis bir rettir (cv_take_history_overflow).
+// (cv_take_rejects / cv_take_input_reject); g_hist_overflow ve g_mem_short da raporlanmamis retlerdir
+// (cv_take_history_overflow, cv_take_memory_short).
 // g_hist geri al / yinele defteridir (hist_new acilista her seyi bir kez ayirir; bloklarin pikselleri cizim ara
 // katmanindadir). g_count = n olusturulan canvas sayisidir ve kutunun statik indeksidir
 // (0 <= n <= CANVAS_CAP): canvas'lar yok edilmez, yuvalar sirayla verilir, yani tutamac c yasiyor <=> c < n ve bu
@@ -100,7 +104,8 @@ vtypedef CanvasRec(n:int,nb:int) = @{
     g_dab_limit = DabLimit,
     g_input_range = bool,
     g_hist = Hist,
-    g_hist_overflow = bool
+    g_hist_overflow = bool,
+    g_mem_short = bool
 }
 
 datavtype CanvasBox(int,int) =
@@ -125,7 +130,8 @@ in
         g_dab_limit = WithinLimit(),
         g_input_range = false,
         g_hist = hist_new(),
-        g_hist_overflow = false
+        g_hist_overflow = false,
+        g_mem_short = false
     })
 end
 
@@ -151,17 +157,22 @@ fn cput{n,nb:int}(c: CIx, v: canvas_state_record(nb), cs: &CanvasRec(n, nb)):<!w
 // Kaydin kopyasi, tek alan grubu degisir (digerleri aynen).
 fn with_win{nb:int}(s: canvas_state_record(nb), w: StrokeWindow):<> canvas_state_record(nb) = @{
     brush = s.brush, mode = s.mode, layer_ready = s.layer_ready, cam_x = s.cam_x, cam_y = s.cam_y, zoom = s.zoom,
-    last_mouse_x = s.last_mouse_x, last_mouse_y = s.last_mouse_y, last_time = s.last_time, win = w
+    last_mouse_x = s.last_mouse_x, last_mouse_y = s.last_mouse_y, last_time = s.last_time, win = w, hold = s.hold
 }
 
 fn with_cam{nb:int}(s: canvas_state_record(nb), cx: float, cy: float, z: PosF):<> canvas_state_record(nb) = @{
     brush = s.brush, mode = s.mode, layer_ready = s.layer_ready, cam_x = cx, cam_y = cy, zoom = z,
-    last_mouse_x = s.last_mouse_x, last_mouse_y = s.last_mouse_y, last_time = s.last_time, win = s.win
+    last_mouse_x = s.last_mouse_x, last_mouse_y = s.last_mouse_y, last_time = s.last_time, win = s.win, hold = s.hold
 }
 
 fn with_mouse{nb:int}(s: canvas_state_record(nb), mx: float, my: float):<> canvas_state_record(nb) = @{
     brush = s.brush, mode = s.mode, layer_ready = s.layer_ready, cam_x = s.cam_x, cam_y = s.cam_y, zoom = s.zoom,
-    last_mouse_x = mx, last_mouse_y = my, last_time = s.last_time, win = s.win
+    last_mouse_x = mx, last_mouse_y = my, last_time = s.last_time, win = s.win, hold = s.hold
+}
+
+fn with_hold{nb:int}(s: canvas_state_record(nb), p: CamHold):<> canvas_state_record(nb) = @{
+    brush = s.brush, mode = s.mode, layer_ready = s.layer_ready, cam_x = s.cam_x, cam_y = s.cam_y, zoom = s.zoom,
+    last_mouse_x = s.last_mouse_x, last_mouse_y = s.last_mouse_y, last_time = s.last_time, win = s.win, hold = p
 }
 
 // --- Render Yardımcıları (SLAP, SRP) ---
@@ -172,7 +183,7 @@ in
     if not(s.layer_ready) then
         cput(h, @{
             brush = s.brush, mode = s.mode, layer_ready = true, cam_x = s.cam_x, cam_y = s.cam_y, zoom = s.zoom,
-            last_mouse_x = s.last_mouse_x, last_mouse_y = s.last_mouse_y, last_time = s.last_time, win = s.win
+            last_mouse_x = s.last_mouse_x, last_mouse_y = s.last_mouse_y, last_time = s.last_time, win = s.win, hold = s.hold
         }, cs)
 end
 
@@ -215,6 +226,8 @@ fn render_canvas{n,nb:int}(
         vx = vx, w = canvas_w, h = canvas_h, cam_x = s.cam_x, cam_y = s.cam_y, zoom = s.zoom,
         bg_r = bg_r, bg_g = bg_g, bg_b = bg_b
     }: CanvasView
+    // Odak bu boyuta gore hesaplanir (cv_settle_camera).
+    val () = cput(h, with_hold{nb}(s, hold_view(s.hold, canvas_w, canvas_h)), cs)
     val () = gfx_canvas_begin(gio | v, gfx)
     val () = draw_layer_content(gio | h, v, cs, gfx)
 in
@@ -271,6 +284,40 @@ in
     r
 end
 
+// --- Kameranin kabulu ---
+fn camera_of{nb:int}(s: canvas_state_record(nb)):<> Camera = @{cam_x = s.cam_x, cam_y = s.cam_y, zoom = s.zoom}
+
+// Ret: kamera son duraga doner; ilk rette bir kez bildirilir.
+fn refuse_camera{n,nb:int}(h: CIx, cs: &CanvasRec(n, nb)):<!wrt> void = let
+    val s = cget(h, cs)
+    val c = s.hold.cam
+    val () = if s.hold.told then () else cs.g_mem_short := true
+in
+    cput(h, with_hold{nb}(with_cam{nb}(s, c.cam_x, c.cam_y, c.zoom), hold_refuse(s.hold)), cs)
+end
+
+fn settle_camera{n,nb:int}(
+    mio: !MEM_IO, gio: !GFX_IO | h: CIx,
+    cs: &CanvasRec(n, nb),
+    gfx: !Gfx
+):<!exn,!ref,!wrt> void = let
+    val s = cget(h, cs)
+    val f = view_focus(canvas_index(h), camera_of{nb}(s), s.hold.vw, s.hold.vh)
+in
+    case+ layer_focus(mio, gio | f, cs.g_layers, gfx) of
+    | FocusKept() => cput(h, with_hold{nb}(s, hold_slide(s.hold, camera_of{nb}(s))), cs)
+    | FocusMoved() => cput(h, with_hold{nb}(s, hold_accept(s.hold, camera_of{nb}(s))), cs)
+    | FocusRefused() => refuse_camera(h, cs)
+end
+
+implement cv_settle_camera(mio, gio | h, ca, gfx) = let
+    val+ @CANVAS_BOX(cs) = ca
+    val () = settle_camera(mio, gio | h, cs, gfx)
+    prval () = fold@(ca)
+in
+    ()
+end
+
 // --- Pan ve Çizim Ayrımı (Flag Arguments Yasağı Çözümü) ---
 fn canvas_start_pan{n,nb:int}(h: CIx, mx: float, my: float, cs: &CanvasRec(n, nb)):<!wrt> void = let
     val s = cget(h, cs)
@@ -293,7 +340,7 @@ fn commit_history{n,nb:int}(cs: &CanvasRec(n, nb)):<!wrt> void =
     | CommitOverflow() => note_history_overflow(cs)
 
 fn canvas_start_stroke{n,nb:int}(
-    gio: !GFX_IO | h: CIx,
+    mio: !MEM_IO, gio: !GFX_IO | h: CIx,
     mx: float,
     my: float,
     mode: DrawMode,
@@ -310,7 +357,7 @@ fn canvas_start_stroke{n,nb:int}(
     val () = hist_begin(cs.g_hist)
     val () = note_limit(
         stroke_queue_teleport{nb}(
-            gio | tgt_of{nb}(h, s),
+            mio, gio | tgt_of{nb}(h, s),
             s.brush,
             inp.wx,
             inp.wy,
@@ -325,7 +372,7 @@ in
     cput(h, @{
         brush = s.brush, mode = mode, layer_ready = s.layer_ready, cam_x = s.cam_x, cam_y = s.cam_y,
         zoom = s.zoom, last_mouse_x = s.last_mouse_x, last_mouse_y = s.last_mouse_y, last_time = now,
-        win = stroke_window_start(inp)
+        win = stroke_window_start(inp), hold = s.hold
     }, cs)
 end
 
@@ -343,7 +390,7 @@ fn stroke_mode{g:int | g >= 2}(g: Gesture(g)):<> DrawMode =
 
 // Jest pencerede basmada secilmistir (canvas/canvas.sats CanvasGesture): pan ya da vurus baslangici (kip jestten).
 fn mouse_down_at{n,nb:int}(
-    gio: !GFX_IO | h: CIx,
+    mio: !MEM_IO, gio: !GFX_IO | h: CIx,
     mx: float,
     my: float,
     g: CanvasGesture,
@@ -355,11 +402,11 @@ fn mouse_down_at{n,nb:int}(
     if gesture_is_pan(g) then
         canvas_start_pan(h, mx, my, cs)
     else
-        canvas_start_stroke(gio | h, mx, my, stroke_mode(g), pressure, now, cs, gfx)
+        canvas_start_stroke(mio, gio | h, mx, my, stroke_mode(g), pressure, now, cs, gfx)
 
-implement cv_on_mouse_down(gio | h, mx, my, g, pressure, now, ca, gfx) = let
+implement cv_on_mouse_down(mio, gio | h, mx, my, g, pressure, now, ca, gfx) = let
     val+ @CANVAS_BOX(cs) = ca
-    val r = mouse_down_at(gio | h, mx, my, g, pressure, now, cs, gfx)
+    val r = mouse_down_at(mio, gio | h, mx, my, g, pressure, now, cs, gfx)
     prval () = fold@(ca)
 in
     r
@@ -388,7 +435,7 @@ end
 // Nokta vurus yoluna itilir: pencere ilerler, hazir segment fircaya verilir. `step`: hareket StepReal, bekleme tiki
 // StepSynthetic (zaman dab'i yok; stroke_queue_push).
 fn canvas_push_point{n,nb:int}(
-    gio: !GFX_IO | h: CIx,
+    mio: !MEM_IO, gio: !GFX_IO | h: CIx,
     pt: StrokePoint,
     step: StepTime,
     cs: &CanvasRec(n, nb),
@@ -396,7 +443,7 @@ fn canvas_push_point{n,nb:int}(
 ):<!exn,!ref,!wrt> void = let
     val s = cget(h, cs)
     val @(w2, lim) = stroke_queue_push{nb}(
-        gio | tgt_of{nb}(h, s),
+        mio, gio | tgt_of{nb}(h, s),
         s.brush,
         nzf_val(s.zoom),
         s.win,
@@ -412,7 +459,7 @@ in
 end
 
 fn canvas_drag_stroke{n,nb:int}(
-    gio: !GFX_IO | h: CIx,
+    mio: !MEM_IO, gio: !GFX_IO | h: CIx,
     mx: float,
     my: float,
     pressure: UnitF,
@@ -426,12 +473,12 @@ fn canvas_drag_stroke{n,nb:int}(
         stroke_elapsed(now, s.last_time)
     )
 in
-    canvas_push_point(gio | h, pt, StepReal(), cs, gfx)
+    canvas_push_point(mio, gio | h, pt, StepReal(), cs, gfx)
 end
 
 // Bekleme tiki: penceredeki son nokta yeni zamanla yeniden itilir; pencere bossa (vurus yok, pan) islemsiz.
 fn canvas_tick_stroke{n,nb:int}(
-    gio: !GFX_IO | h: CIx,
+    mio: !MEM_IO, gio: !GFX_IO | h: CIx,
     now: double,
     cs: &CanvasRec(n, nb),
     gfx: !Gfx
@@ -440,21 +487,21 @@ fn canvas_tick_stroke{n,nb:int}(
     val @(live, pt) = stroke_hold_point(s.win, stroke_elapsed(now, s.last_time))
 in
     if live then
-        canvas_push_point(gio | h, pt, StepSynthetic(), cs, gfx)
+        canvas_push_point(mio, gio | h, pt, StepSynthetic(), cs, gfx)
     else
         ()
 end
 
-implement cv_stroke_tick(gio | h, now, ca, gfx) = let
+implement cv_stroke_tick(mio, gio | h, now, ca, gfx) = let
     val+ @CANVAS_BOX(cs) = ca
-    val r = canvas_tick_stroke(gio | h, now, cs, gfx)
+    val r = canvas_tick_stroke(mio, gio | h, now, cs, gfx)
     prval () = fold@(ca)
 in
     r
 end
 
 fn mouse_move_at{n,nb:int}(
-    gio: !GFX_IO | h: CIx,
+    mio: !MEM_IO, gio: !GFX_IO | h: CIx,
     mx: float,
     my: float,
     g: CanvasGesture,
@@ -466,11 +513,11 @@ fn mouse_move_at{n,nb:int}(
     if gesture_is_pan(g) then
         canvas_drag_pan(h, mx, my, cs)
     else
-        canvas_drag_stroke(gio | h, mx, my, pressure, now, cs, gfx)
+        canvas_drag_stroke(mio, gio | h, mx, my, pressure, now, cs, gfx)
 
-implement cv_on_mouse_move(gio | h, mx, my, g, pressure, now, ca, gfx) = let
+implement cv_on_mouse_move(mio, gio | h, mx, my, g, pressure, now, ca, gfx) = let
     val+ @CANVAS_BOX(cs) = ca
-    val r = mouse_move_at(gio | h, mx, my, g, pressure, now, cs, gfx)
+    val r = mouse_move_at(mio, gio | h, mx, my, g, pressure, now, cs, gfx)
     prval () = fold@(ca)
 in
     r
@@ -480,7 +527,7 @@ end
 // (spline birakma noktasina ulasir), yumusatilmis firca birakma noktasina yetistirilir (stroke_queue_settle); dab'lar hala
 // acik gecmis kaydina yazilir, sonra firca sifirlanir ve kayit islenir.
 fn canvas_finish_stroke{n,nb:int}(
-    gio: !GFX_IO | h: CIx,
+    mio: !MEM_IO, gio: !GFX_IO | h: CIx,
     mx: float,
     my: float,
     now: double,
@@ -491,7 +538,7 @@ fn canvas_finish_stroke{n,nb:int}(
     val up_inp = stroke_release_input(mx, my, s.cam_x, s.cam_y, s.zoom)
     val () = note_limit(
         stroke_queue_finish{nb}(
-            gio | tgt_of{nb}(h, s),
+            mio, gio | tgt_of{nb}(h, s),
             s.brush,
             nzf_val(s.zoom),
             s.win,
@@ -507,7 +554,7 @@ fn canvas_finish_stroke{n,nb:int}(
     // Yumusatilmis firca birakma noktasinin gerisinde kaldiysa ona yetisir (en cok SETTLE_MAX_STEPS sabit adim).
     val () = note_limit(
         stroke_queue_settle{nb}(
-            gio | tgt_of{nb}(h, s),
+            mio, gio | tgt_of{nb}(h, s),
             s.brush,
             nzf_val(s.zoom),
             s.win,
@@ -526,7 +573,7 @@ in
 end
 
 fn mouse_up_at{n,nb:int}(
-    gio: !GFX_IO | h: CIx,
+    mio: !MEM_IO, gio: !GFX_IO | h: CIx,
     mx: float,
     my: float,
     g: CanvasGesture,
@@ -537,11 +584,11 @@ fn mouse_up_at{n,nb:int}(
     if gesture_is_pan(g) then
         ()
     else
-        canvas_finish_stroke(gio | h, mx, my, now, cs, gfx)
+        canvas_finish_stroke(mio, gio | h, mx, my, now, cs, gfx)
 
-implement cv_on_mouse_up(gio | h, mx, my, g, now, ca, gfx) = let
+implement cv_on_mouse_up(mio, gio | h, mx, my, g, now, ca, gfx) = let
     val+ @CANVAS_BOX(cs) = ca
-    val r = mouse_up_at(gio | h, mx, my, g, now, cs, gfx)
+    val r = mouse_up_at(mio, gio | h, mx, my, g, now, cs, gfx)
     prval () = fold@(ca)
 in
     r
@@ -656,6 +703,16 @@ implement cv_take_history_overflow(ca) = let
     val+ @CANVAS_BOX(cs) = ca
     val r = cs.g_hist_overflow
     val () = cs.g_hist_overflow := false
+    prval () = fold@(ca)
+in
+    r
+end
+
+// Raporlanmamis bellek reti (canvas.sats cv_take_memory_short): okunur ve temizlenir.
+implement cv_take_memory_short(ca) = let
+    val+ @CANVAS_BOX(cs) = ca
+    val r = cs.g_mem_short
+    val () = cs.g_mem_short := false
     prval () = fold@(ca)
 in
     r

@@ -53,6 +53,42 @@ fun tile_create_plan(
     tx: TileCoord,
     ty: TileCoord
 ):<> TileCreatePlan
+// --- Yedek halka: calisilan kare ve sekiz komsusu ---
+// Odak: gorunumun ortasindaki tile (canvas/view_pure.sats view_focus). known = false: odak yok (kamera sayi degil), halka
+// bostur. DEGISMEZ (canvas/layer.dats): arka ucun elindeki bos tile sayisi >= odagin halkasinda henuz kurulmamis tile
+// sayisi. Bu yuzden halkanin icine cizmek yeni bellek istemez ve reddedilemez; bellek yalniz odak degisirken ve halkanin
+// disina cizerken istenir.
+typedef Focus = @{known = bool, l = LIx, fx = TileCoord, fy = TileCoord}
+#define RING_N 9
+#define TILE_NEED_MAX 10
+typedef RingCount = natLte(RING_N)
+// Bir tile kurulurken elde olmasi gereken bos tile sayisi: kurulacak olan dahil.
+typedef TileNeed = [n:pos | n <= TILE_NEED_MAX] int(n)
+
+fun focus_none():<> Focus
+fun focus_same(a: Focus, b: Focus):<> bool
+// Halkada henuz kurulmamis tile sayisi (koordinat araligi disi yer sayilmaz: orada tile kurulamaz).
+fun ring_missing(
+    table: !arrayptr(Entry, TABLE_ARR),
+    txs: !arrayptr(TileCoord, TILE_ARR),
+    tys: !arrayptr(TileCoord, TILE_ARR),
+    f: Focus
+):<> RingCount
+// (l, tx, ty) odagin halkasinda mi.
+fun ring_has(f: Focus, l: LIx, tx: TileCoord, ty: TileCoord):<> bool
+// Katman l'de henuz kurulmamis (tx, ty) kurulurken gereken bos tile (kurulacak olan dahil). Halkanin icindeyse o zaten
+// eksiklerden biridir: gereken ring_missing'dir (>= 1; tam sayim: tests/gfx_cpu/cam_main.c) ve degismez onu saglar.
+// Disindaysa bir fazlasi gerekir: kurulduktan sonra halkanin yedegi yine tamdir.
+fun ring_need(
+    table: !arrayptr(Entry, TABLE_ARR),
+    txs: !arrayptr(TileCoord, TILE_ARR),
+    tys: !arrayptr(TileCoord, TILE_ARR),
+    f: Focus,
+    l: LIx,
+    tx: TileCoord,
+    ty: TileCoord
+):<> TileNeed
+
 fun tile_commit_slot(table: !arrayptr(Entry, TABLE_ARR), l: LIx, s: SlotIx, e: TileIx):<!wrt> void
 
 // --- Cizim geometrisi: uc cerceve (sys/units.sats) ---

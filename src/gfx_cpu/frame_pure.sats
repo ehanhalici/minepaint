@@ -34,10 +34,34 @@ fun clip_join(a: Clip, b: Clip):<> Clip
 // a, b'nin icinde mi (bos dikdortgen her seyin icindedir).
 fun clip_within(a: Clip, b: Clip):<> bool
 
+// Dikdortgenin w x h goruntunun icinde kalan kismi: kenarlarin goruntude oldugu TIPTE ogrenilir.
+typedef ClipIn(w:int,h:int) = [x0,x1,y0,y1:nat | x0 <= x1; x1 <= w; y0 <= y1; y1 <= h] @{
+    x0 = int(x0),
+    x1 = int(x1),
+    y0 = int(y0),
+    y1 = int(y1)
+}
+fun clip_in{w,h:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE}{n:int}(c: Clip, d: ImageDim(w, h, n)):<> ClipIn(w, h)
+
 // --- Pikseller ---
+// Satir y'nin ilk pikselinin indeksi o = y w; satirin tamami dizidedir (o + w <= n), goruntunun boy kanitindan.
+fun{} row_at{w,h,n:nat | n <= IMAGE_N}{y:nat | y < h}(d: ImageDim(w, h, n), y: int(y)):<> [o:nat | o + w <= n] int(o)
 fun xpixel_of(r: float, g: float, b: float):<> XPixel
-fun rect_fill(fr: !ImagePx, c: Clip, p: XPixel):<!wrt> void
-fun rect_copy(dst: !ImagePx, src: !ImagePx, c: Clip):<!wrt> void
+fun rect_fill{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), c: Clip, p: XPixel):<!wrt> void
+// Iki goruntu ayni boyuttadir.
+fun rect_copy{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(
+    dst: !ImagePx(n),
+    src: !ImagePx(n),
+    d: ImageDim(w, h, n),
+    c: Clip
+):<!wrt> void
+
+// Boyutu degisen dock yedegi: k dikdortgeninin iki goruntude de bulunan kismi ayni yere kopyalanir.
+fun image_carry{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}{v,g,m:nat |
+    v <= IMAGE_SIDE;
+    g <= IMAGE_SIDE;
+    m <= IMAGE_N
+}(dst: !ImagePx(n), d: ImageDim(w, h, n), src: !ImagePx(m), e: ImageDim(v, g, m), k: Clip):<!wrt> void
 
 // --- Tuval birlestirme ---
 // Ekran -> tile: ekrandaki x piksel merkezinin tile sutunu (x + 1/2 - xs) inv, tile'in ust kenarindan satiri (y + 1/2 - ys) inv.
@@ -58,4 +82,11 @@ fun blocks_join(a: BlockRange, b: BlockRange):<> BlockRange
 // kalir (r, g, b <= a) ve sonuc [0, 255] icindedir.
 // line: satir tamponu (icerigi cagrilar arasinda anlamsizdir).
 vtypedef LinePx = arrayptr(TilePixel, LINE_N)
-fun tile_onto(fr: !ImagePx, line: !LinePx, px: !TilePx1024, m: TileMap, c: Clip):<!wrt> void
+fun tile_onto{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(
+    fr: !ImagePx(n),
+    d: ImageDim(w, h, n),
+    line: !LinePx,
+    px: !TilePx1024,
+    m: TileMap,
+    c: Clip
+):<!wrt> void

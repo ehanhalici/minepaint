@@ -92,6 +92,59 @@ implement tile_create_plan(table, l, n, tx, ty) =
     end else
         @{ok = false, tile = 0, slot = 0, next_count = n}
 
+// --- Yedek halka ---
+implement focus_none() = @{known = false, l = 0, fx = 0, fy = 0}
+
+implement focus_same(a, b) = (a.known = b.known) * (a.l = b.l) * (a.fx = b.fx) * (a.fy = b.fy)
+
+// Halkanin i. yeri (satir satir; komsu c + d, d = -1, 0, 1) eksik mi: koordinat aralikta ve tile kurulmamis.
+fn ring_lacks(
+    table: !arrayptr(Entry, TABLE_ARR),
+    txs: !arrayptr(TileCoord, TILE_ARR),
+    tys: !arrayptr(TileCoord, TILE_ARR),
+    f: Focus,
+    i: natLt(RING_N)
+):<> bool = let
+    val tx = f.fx + (i mod 3 - 1)
+    val ty = f.fy + (i / 3 - 1)
+in
+    if (~TILE_COORD_MAX <= tx) * (tx <= TILE_COORD_MAX) * (~TILE_COORD_MAX <= ty) * (ty <= TILE_COORD_MAX) then let
+        val @(found, _) = tile_lookup(table, txs, tys, f.l, tx, ty)
+    in
+        not(found)
+    end else
+        false
+end
+
+fun ring_count{i:nat | i <= RING_N}{n:nat | n <= i} .<RING_N-i>. (
+    table: !arrayptr(Entry, TABLE_ARR),
+    txs: !arrayptr(TileCoord, TILE_ARR),
+    tys: !arrayptr(TileCoord, TILE_ARR),
+    f: Focus,
+    i: int(i),
+    n: int(n)
+):<> RingCount =
+    if i < RING_N then
+        if ring_lacks(table, txs, tys, f, i) then
+            ring_count(table, txs, tys, f, i + 1, n + 1)
+        else
+            ring_count(table, txs, tys, f, i + 1, n)
+    else
+        n
+
+// Odak bilinmiyorsa halka bostur: sayim sondan baslar.
+implement ring_missing(table, txs, tys, f) =
+    if f.known then ring_count(table, txs, tys, f, 0, 0) else ring_count(table, txs, tys, f, RING_N, 0)
+
+implement ring_has(f, l, tx, ty) =
+    f.known * (f.l = l) * (~1 <= tx - f.fx) * (tx - f.fx <= 1) * (~1 <= ty - f.fy) * (ty - f.fy <= 1)
+
+implement ring_need(table, txs, tys, f, l, tx, ty) = let
+    val n = ring_missing(table, txs, tys, f)
+in
+    if ring_has(f, l, tx, ty) then bounded_max(n, 1) else n + 1
+end
+
 implement tile_commit_slot(table, l, s, e) = arrayptr_set_at(table, table_idx(l, s), e)
 
 // --- Cizim geometrisi: tek cerceve (tile_frame); float islem sirasi eski ifadelerle ayni, sonuclar bit bit ayni ---

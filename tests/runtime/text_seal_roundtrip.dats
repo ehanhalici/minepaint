@@ -82,7 +82,7 @@ in
 end
 
 implement main0() = let
-    val (logio, clk, fsio | ()) = env_open()
+    val (logio, clk, fsio, mio | ()) = env_open()
     val dir = getenv_or_empty(fsio | "MP_TEST_DIR")
     val path = text_new(256)
     val pr = mp_format_path(path, 256, dir, "/seal.txt")
@@ -100,7 +100,7 @@ implement main0() = let
     val ok_write = write_sample(fsio | path)
     val ok_read = read_back(fsio | path)
     val () = text_free(path)
-    val () = env_close(logio, clk, fsio |)
+    val () = env_close(logio, clk, fsio, mio |)
 in
     if ok_path && ok_trunc && ok_write && ok_read then
         prerrln!("text_seal ok")

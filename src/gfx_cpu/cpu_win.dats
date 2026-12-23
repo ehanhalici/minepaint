@@ -16,6 +16,7 @@ staload "gfx/gfx_win.sats"
 staload "gfx_cpu/frame_pure.sats"
 staload "gfx_state.sats"
 staload "gfx_cpu/scene_pure.sats"
+staload "gfx_cpu/surf_pure.sats"
 
 implement gfx_win_visual(logio | d, screen) =
     case+ truecolor_visual(d, screen) of
@@ -51,26 +52,30 @@ implement gfx_win_close(logio, xio | d, w) =
         )
 
 // Bos dikdortgen gonderilmez.
-fn send_clip(
+fn send_clip{w,h:pos | w <= IMAGE_SIDE; h <= IMAGE_SIDE}{n:nat}(
     xio: !WIN_IO(0) | d: !Display,
     win: ulint,
     gc: !GcBox,
-    px: !ImagePx,
-    k: Clip
+    px: !ImagePx(n),
+    dim: ImageDim(w, h, n),
+    c: Clip
 ):<!exn,!ref,!wrt> bool = let
+    val k = clip_in(c, dim)
     val x0 = k.x0
     val x1 = k.x1
     val y0 = k.y0
     val y1 = k.y1
 in
-    if edges_span(x0, x1, y0, y1) then image_put(xio | d, win, gc, px, x0, y0, x1, y1) else true
+    if edges_span(x0, x1, y0, y1) then image_put(xio | d, win, gc, px, dim, x0, y0, x1, y1) else true
 end
 
 implement gfx_win_present(gio, xio | d, win, w, g) = let
     val+ @GFX_BOX(r) = g
     val @(a, b) = scene_send(r.sc)
-    val ok_a = send_clip(xio | d, win, w, r.frame, a)
-    val ok_b = send_clip(xio | d, win, w, r.frame, b)
+    val+ @SURF(dim, frame, _) = r.surf
+    val ok_a = send_clip(xio | d, win, w, frame, dim, a)
+    val ok_b = send_clip(xio | d, win, w, frame, dim, b)
+    prval () = fold@(r.surf)
     val () = scene_sent(r, ret_both(ok_a, ok_b))
     prval () = fold@(g)
 in

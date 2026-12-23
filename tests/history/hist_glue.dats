@@ -36,6 +36,31 @@ extern fun histt_begin(h: !Hist): void = "ext#histt_begin"
 
 implement histt_begin(h) = hist_begin(h)
 
+// Parca istegi (hist_room): doner have, isteniyorsa have + 1000; arguman aralik disi -1. Kabugun yaptigi gibi claim'den once
+// sorulur, yanit histt_set ile verilir.
+extern fun histt_room(h: !Hist, tile: int, bx: int, by: int): int = "ext#histt_room"
+
+implement histt_room(h, tile, bx, by) = let
+    val @(ok0, t) = ix_try(tile, TILE_ARR)
+    val @(ok1, x) = ix_try(bx, BLOCKS_PER_SIDE)
+    val @(ok2, y) = ix_try(by, BLOCKS_PER_SIDE)
+in
+    if ok0 && ok1 && ok2 then let
+        val q = hist_room(h, t, x, y)
+    in
+        if q.want then q.have + 1000 else q.have
+    end else
+        ~1
+end
+
+extern fun histt_set(h: !Hist, k: int): void = "ext#histt_set"
+
+implement histt_set(h, k) = let
+    val @(ok, n) = ix_try(k, 65)
+in
+    if ok then hist_room_set(h, n) else ()
+end
+
 // Doner: 0 ClaimSkip, 1 ClaimOverflow, 2 ClaimSlot (histc_claim ile ayrintilar), -1 argumanlar aralik disi.
 extern fun histt_claim(h: !Hist, tile: int, bx: int, by: int): int = "ext#histt_claim"
 

@@ -75,7 +75,14 @@ in
     glBindTexture(gio | GL_TEXTURE_2D, 0u)
 end
 
-implement gfx_tile_create(gio | t, g) = let
+// Tile'lar GPU'dadir: yedek tutulmaz, geri al havuzu acilista kuruludur (gfx_init), goruntu boyutu GLX'indir.
+implement gfx_tile_reserve(mio, gio | n, g) = true
+
+implement gfx_undo_grow(mio, gio | k, g) = UNDO_CHUNKS
+
+implement gfx_resize(mio, gio | w, h, g) = SurfaceReady()
+
+implement gfx_tile_create(mio, gio | t, need, g) = let
     val+ @GFX_BOX(gs) = g
     val tex_id = make_texture(gio | 1024)
     val fbo_id = make_fbo(gio | tex_id)

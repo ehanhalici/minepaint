@@ -8,6 +8,7 @@
 //
 // Komutlar tek tek islenir, biriktirilmez: bir harekette 65536 dab olabilir ve bir tampon sicak yola kopya eklerdi.
 staload "sys/capability.sats"
+staload "sys/mem_io.sats"
 staload "sys/units.sats"
 staload "sys/nzfloat.sats"
 staload "sys/screen_px.sats"
@@ -25,16 +26,25 @@ stadef GFX_IO = WIN_IO(1)
 // (check_modules M005). Dunya kutusu (window/events.dats World) tutar, cizen islevler `!Gfx` odunc alir.
 vtypedef Gfx = GfxState
 
-// gfx_new BUTUN bellegi bir kez ayirir (kare adiminda tahsis yoktur: T006); gfx_init yuzey acikken bir kez calisir
-// (geri al havuzu). Kapanista gfx_free: yuzey artik yoktur, cizim cagrisi yapilmaz.
+// Bellek: gfx_new muhasebeyi bir kez ayirir. Piksel bellegi kosarken istenebilir ve isteyen her islev MEM_IO'yu odunc
+// alir (T006 tablosu); MEM_IO'suz islev (cizim, arayuz, geri al / yinele) bellek isteyemez. Istek basarisizsa sonuc
+// donus degerindedir ve arka ucun durumu degismemistir. gfx_init yuzey acikken bir kez calisir (GL: geri al havuzu). Kapanista gfx_free: yuzey artik yoktur, cizim cagrisi yapilmaz.
 fun gfx_new():<!wrt> Gfx = "ext#gfx_new"
 fun gfx_init(gio: !GFX_IO | g: !Gfx):<!exn,!ref,!wrt> void = "ext#gfx_init"
 fun gfx_free(g: Gfx):<!wrt> void = "ext#gfx_free"
 
 // --- Tile'lar (1024 x 1024 piksel, on-carpilmis: TILE_ENC) ---
-// Tile t'nin saydam pikselleri kurulur (canvas/layer.dats create_tile: tile basina bir kez, ilk cizimden once).
-// Donus false: arka ucun piksel bellegi doldu, tile kurulmadi (canvas onu "katman dolu" gibi reddeder).
-fun gfx_tile_create(gio: !GFX_IO | t: TileIx, g: !Gfx):<!exn,!ref,!wrt> bool = "ext#gfx_tile_create"
+// Elde en az n bos tile bulundurulur (canvas/layer.dats layer_focus: odagin halkasindaki eksik tile'lar). Donus false:
+// bellek yetmedi. GL arka ucunda tile'lar GPU'dadir, yedek tutulmaz: hep true.
+fun gfx_tile_reserve(mio: !MEM_IO, gio: !GFX_IO | n: RingCount, g: !Gfx):<!exn,!ref,!wrt> bool = "ext#gfx_tile_reserve"
+// Tile t'nin saydam pikselleri kurulur (canvas/layer.dats create_tile: tile basina bir kez, ilk cizimden once). need:
+// elde olmasi gereken bos tile sayisi, bu tile dahil (canvas/tile_pure.sats ring_need); eksigi istenir. Donus false:
+// bellek yetmedi, tile kurulmadi ve yedek eksilmedi (canvas onu "katman dolu" gibi reddeder).
+fun gfx_tile_create(
+    mio: !MEM_IO, gio: !GFX_IO | t: TileIx,
+    need: TileNeed,
+    g: !Gfx
+):<!exn,!ref,!wrt> bool = "ext#gfx_tile_create"
 
 // Dab komutunu tile t'ye (dunya konumu tx, ty) basar. br dab'in bu tile'da yazabilecegi bloklardir (history_pure.sats
 // dab_blocks) ve geri al gecmisine ONCEDEN kaydedilmistir: arka uc bu bloklarin disina yazamaz.
@@ -48,10 +58,24 @@ fun gfx_dab(
 ):<!exn,!ref,!wrt> void = "ext#gfx_dab"
 
 // --- Geri al gecmisi: 64x64 bloklar ---
+// Yeni piksel parcasi istenir (canvas/history_pure.sats hist_room). Donus: artik eldeki parca sayisi; k ise gelmedi.
+fun gfx_undo_grow{k:nat | k < UNDO_CHUNKS}(
+    mio: !MEM_IO, gio: !GFX_IO | k: int(k),
+    g: !Gfx
+):<!exn,!ref,!wrt> ChunkCount = "ext#gfx_undo_grow"
 // Tile blogunun once-goruntusu atlas yuvasina kopyalanir.
 fun gfx_patch_save(gio: !GFX_IO | p: PatchInfo, g: !Gfx):<!exn,!ref,!wrt> void = "ext#gfx_patch_save"
 // Tile blogu ile atlas yuvasi yer degistirir (kendi tersidir: geri al ve yinele ayni islem).
 fun gfx_patch_swap(gio: !GFX_IO | p: PatchInfo, g: !Gfx):<!exn,!ref,!wrt> void = "ext#gfx_patch_swap"
+
+// --- Pencere boyutu ---
+// Goruntu pencere boyutuna getirilir (kare basinda; boyut ayniysa is yoktur). SurfaceShort: yeni boyutun bellegi yok, eski
+// goruntu kalir ve tasan kisim cizilmez (bir kez bildirilir; SurfaceStillShort: hala oyle). GL'de hep SurfaceReady.
+datatype SurfaceFate =
+    | SurfaceReady
+    | SurfaceShort
+    | SurfaceStillShort
+fun gfx_resize(mio: !MEM_IO, gio: !GFX_IO | w: int, h: int, g: !Gfx):<!exn,!ref,!wrt> SurfaceFate = "ext#gfx_resize"
 
 // --- Tuval gecisi ---
 // Bolgeyi arkaplanla temizler ve kamerayi kurar; end kurulumu geri alir. Aradaki her sey bu gorunume cizilir.

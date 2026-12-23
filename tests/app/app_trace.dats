@@ -508,6 +508,8 @@ implement apptest_rejects(mask) = let
         canvas = @{dab_limit = bit(mask, 1)},
         canvas_input = bit(mask, 4),
         history_overflow = false,
+        canvas_memory = false,
+        surface_memory = false,
         ui = @{panel_size = bit(mask, 8), wheel_input = bit(mask, 16), text_clip = bit(mask, 32)}
     }: FrameRejects
     val () = log_if_due(r, RejectDabLimit())

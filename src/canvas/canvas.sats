@@ -5,6 +5,7 @@
 // Tuketiciler (window/events, ui/widgets, ui/sidebar_state, window/step_pure) tutamaci kabukta (World kutusu)
 // olusturuldugu andaki indeksiyle tasir (app/ui.dats ui_init -> canvas_create). Gerceklemesi canvas/canvas.dats.
 staload "gfx/gfx.sats"
+staload "sys/mem_io.sats"
 staload "brushes/brush_group.sats"
 staload "draw_engine/brush_view.sats"
 staload "draw_engine/setting_id.sats"
@@ -70,10 +71,19 @@ fun cv_on_wheel{n,nb:int}(
     dy: int,
     ca: !CanvasArena(n, nb)
 ):<!wrt> void = "ext#cv_on_wheel"
+// Kameranin kabulu: pan ve tekerlek kamerayi yalniz ONERIR; kabuk her olaydan sonra (ve kare basinda: pencere boyutu
+// degisebilir) bunu cagirir. Kamera yeni bir karenin ustune geldiyse o karenin ve sekiz komsusunun henuz kurulmamis
+// tile'lari icin bellek ayrilir. Ayrilamazsa kamera son kabul edilen yerine doner: kaydirma durur, cizim surer. Olaylar
+// arasinda kamera hep kabul edilmis bir kameradir, vurus baska bir kamerayla hesaplanmaz.
+fun cv_settle_camera{n,nb:int}(
+    mio: !MEM_IO, gio: !GFX_IO | c: CanvasIn(n),
+    ca: !CanvasArena(n, nb),
+    gfx: !Gfx
+):<!exn,!ref,!wrt> void = "ext#cv_settle_camera"
 // Isaretci olaylari: jest (CanvasGesture: pan, boya ya da silgi) pencerenin basmada sectigi ve
 // birakmaya dek tuttugu degerdir; tus numarasi ya da pan bayragi yoktur. Basinc UnitF (pencerenin girdi durumundan).
 fun cv_on_mouse_down{n,nb:int}(
-    gio: !GFX_IO | c: CanvasIn(n),
+    mio: !MEM_IO, gio: !GFX_IO | c: CanvasIn(n),
     mx: float,
     my: float,
     g: CanvasGesture,
@@ -83,7 +93,7 @@ fun cv_on_mouse_down{n,nb:int}(
     gfx: !Gfx
 ):<!exn,!ref,!wrt> void = "ext#cv_on_mouse_down"
 fun cv_on_mouse_move{n,nb:int}(
-    gio: !GFX_IO | c: CanvasIn(n),
+    mio: !MEM_IO, gio: !GFX_IO | c: CanvasIn(n),
     mx: float,
     my: float,
     g: CanvasGesture,
@@ -98,13 +108,13 @@ fun cv_on_mouse_move{n,nb:int}(
 // `now` vurus zaman tabanindadir (cv_on_mouse_down'a verilen X olay zamani ile ayni taban). Vurus yoksa (pencere bos: pan,
 // birakilmis, hic basilmamis) islemsizdir.
 fun cv_stroke_tick{n,nb:int}(
-    gio: !GFX_IO | c: CanvasIn(n),
+    mio: !MEM_IO, gio: !GFX_IO | c: CanvasIn(n),
     now: double,
     ca: !CanvasArena(n, nb),
     gfx: !Gfx
 ):<!exn,!ref,!wrt> void = "ext#cv_stroke_tick"
 fun cv_on_mouse_up{n,nb:int}(
-    gio: !GFX_IO | c: CanvasIn(n),
+    mio: !MEM_IO, gio: !GFX_IO | c: CanvasIn(n),
     mx: float,
     my: float,
     g: CanvasGesture,
@@ -183,3 +193,7 @@ fun cv_redo{n,nb:int}(
 fun cv_take_history_overflow{n,nb:int}(
     ca: !CanvasArena(n, nb)
 ):<!wrt> bool = "ext#cv_take_history_overflow"
+// Bellek reti (ayri okuyucu): son cagridan beri kamera, gittigi yere bellek ayrilamadigi icin geri alindi. Bir tikaniklik
+// (kamera yeni bir kareye gecene dek) bir kez bildirilir. Okuma bayragi temizler. Kabuk bir kez yazar:
+// {"level":"warn","event":"canvas_memory","status":"failed","reason":"tile_reserve","fallback":"hold_camera"}
+fun cv_take_memory_short{n,nb:int}(ca: !CanvasArena(n, nb)):<!wrt> bool = "ext#cv_take_memory_short"

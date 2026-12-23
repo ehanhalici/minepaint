@@ -8,5 +8,7 @@ staload "x11/display_box.sats"
 staload "x11/image_box.sats"
 staload "x11/image.sats"
 
-fn bad(xio: !WIN_IO(0) | d: !Display, win: ulint, gc: !GcBox, px: !ImagePx):<!exn,!ref,!wrt> bool =
-    image_put(xio | d, win, gc, px, 4, 0, 4, 1)
+fn bad(
+    xio: !WIN_IO(0) | d: !Display, win: ulint, gc: !GcBox, px: !ImagePx(4000), dm: ImageDim(100, 40, 4000)
+):<!exn,!ref,!wrt> bool =
+    image_put(xio | d, win, gc, px, dm, 4, 0, 4, 1)
