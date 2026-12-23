@@ -55,13 +55,14 @@ T0=$(date +%s)
 
 # Ispatlarin dayandigi ATS birimleri: C'leri uygulamanin derlemesiyle ayni patsopt bayraklariyla uretilir.
 UNITS=(src/sys/nzfloat.dats src/sys/fmath.dats src/draw_engine/color.dats src/draw_engine/mapping.dats src/draw_engine/brush.dats
-       src/canvas/dab_pure.dats src/canvas/view_pure.dats src/canvas/stroke_pure.dats src/canvas/tile_pure.dats src/x11/xi2_pure.dats
+       src/canvas/dab_pure.dats src/canvas/view_pure.dats src/canvas/stroke_pure.dats src/canvas/tile_pure.dats src/win_x11/xi2_pure.dats
        src/ui/layout.dats src/canvas/canvas.dats src/ui/session.dats src/ui/state.dats src/ui/palette.dats
        src/ui/slider_id.dats src/ui/sidebar_state.dats src/brushes/catalog.dats src/effect/need.dats
-       src/x11/xi2.dats src/x11/xi2_axis.dats src/x11/xlib_copy.dats src/sys/ret.dats src/sys/libc.dats src/sys/ascii_ci.dats
-       src/window/events.dats src/window/step_pure.dats src/window/window.dats src/ui/ui_scale.dats
+       src/win_x11/xi2.dats src/win_x11/xi2_axis.dats src/win_x11/xlib_copy.dats src/sys/ret.dats src/sys/libc.dats src/sys/ascii_ci.dats
+       src/win/win_event_pure.dats src/win_x11/x11_events.dats src/win_x11/x11_window.dats src/win_x11/xlib_ret.dats
+       src/window/input.dats src/window/step_pure.dats src/ui/ui_scale.dats
        src/draw_engine/setting_id.dats src/draw_engine/state_id.dats
-       src/x11/visual_box.dats src/gfx_gl/gl_win.dats src/canvas/history_pure.dats src/canvas/mark_pure.dats
+       src/win_x11/visual_box.dats src/surf_gl_x11/surf_gl_x11.dats src/canvas/history_pure.dats src/canvas/mark_pure.dats
        src/gfx_cpu/dab_kern_pure.dats src/gfx_cpu/patch_kern_pure.dats src/gfx_cpu/frame_pure.dats src/gfx_cpu/raster_pure.dats)
 INCLUDES=("${MP_IATS[@]}")   # scripts/cflags.sh
 gen_unit() {

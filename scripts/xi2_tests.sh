@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # XI2 kalem yolu kosum takimi (X sunucusu ve donanim GEREKMEZ; her zaman kosar).
 #
-# GERCEK src/x11/xi2.dats + src/x11/xi2_pure.dats + src/x11/xi2_axis.dats + src/x11/xlib_copy.dats + src/window/input.dats
+# GERCEK src/win_x11/xi2.dats + src/win_x11/xi2_pure.dats + src/win_x11/xi2_axis.dats + src/win_x11/xlib_copy.dats + src/window/input.dats
 # (ve sys/libc, effect_root, airlock, text_io) uygulamanin bayraklariyla derlenir; XI2 icin elle yazilmis C
 # yoktur (Xlib/XI2 ATS'ten dogrudan baglanir). libX11/libXi BAGLANMAZ: ATS'in cagirdigi X/XI2 islevleri (XIQueryDevice,
 # XGetEventData, ...) tests/x11/xi2_harness.c'de sahte tablolarla tanimlidir (baglama zamani ikamesi). Ayrinti: o
@@ -44,7 +44,7 @@ CFLAGS=(-std=gnu99 -Wall -Wextra -Wshadow -pedantic -U_FORTIFY_SOURCE -O0 -g
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/minepaint-xi2.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
-UNITS=(src/x11/xi2.dats src/x11/xi2_pure.dats src/x11/xi2_axis.dats src/x11/xlib_copy.dats src/window/input.dats
+UNITS=(src/win_x11/xi2.dats src/win_x11/xi2_pure.dats src/win_x11/xi2_axis.dats src/win_x11/xlib_copy.dats src/window/input.dats
        src/sys/ascii_ci.dats src/sys/libc.dats src/sys/ret.dats src/sys/effect_root.dats src/sys/text_io.dats src/sys/nzfloat.dats src/sys/fmath.dats)
 CS=()
 for d in "${UNITS[@]}"; do
@@ -57,15 +57,14 @@ done
 
 # Dynload adlari mutlak yoldan turetilir (patsopt); uretilen C'den okunur.
 dl_of() { grep -o '[A-Za-z0-9_]*__dynload\b' "$1" | head -n 1 | sed 's/_dynload$//'; }
-DL_XI2="$(dl_of "$WORK/xi2_dats.c")"
 DL_INPUT="$(dl_of "$WORK/input_dats.c")"
-if [ -z "$DL_XI2" ] || [ -z "$DL_INPUT" ]; then
+if [ -z "$DL_INPUT" ]; then
   echo "FAIL dynload adlari bulunamadi"; exit 1
 fi
 
 # Uretilen ATS C'si uygulamadaki gibi uyari verir; uyarilar yalniz kosum dosyasinda hatadir.
 if ! clang "${CFLAGS[@]}" -Werror -c -o "$WORK/harness.o" tests/x11/xi2_harness.c \
-     "-DXI2_DL_XI2=$DL_XI2" "-DXI2_DL_INPUT=$DL_INPUT" > "$WORK/out" 2>&1; then
+     "-DXI2_DL_INPUT=$DL_INPUT" > "$WORK/out" 2>&1; then
   echo "FAIL tests/x11/xi2_harness.c: clang"; head -n 30 "$WORK/out"; exit 1
 fi
 # xlib_copy birimi (TEK memcpy baglamasi) ayri derlenir: memcpy -> xi2_test_memcpy (kosum dosyasinda; gercek kopya,

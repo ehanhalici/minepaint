@@ -15,9 +15,9 @@ datatype HeldButton =
     | HeldMiddle
     | HeldRight
 
-// X11 buton numarası sınırında ayrıştırılan tuş. Statik indeks X numarasıdır; BtnNone (indeks 0) tuvale ve arayüze
+// Pencere arka ucunun sınırda ayrıştırdığı tuş. Statik indeks X11 düzenindeki numaradır; BtnNone (indeks 0) tuvale ve arayüze
 // gitmeyen her numaradır (0 ve 6..255: yatay tekerlek 6/7, başparmak tuşları 8/9 ...). Kurucular argümansızdır (kutusuz).
-datatype XButton(int) =
+datatype WinButton(int) =
       BtnNone(0)
     | BtnLeft(1)
     | BtnMiddle(2)
@@ -25,13 +25,13 @@ datatype XButton(int) =
     | BtnWheelUp(4)
     | BtnWheelDown(5)
 
-typedef MouseBtn = [b:int | 0 <= b; b <= 5] XButton(b)
+typedef MouseBtn = [b:int | 0 <= b; b <= 5] WinButton(b)
 // Tuvalde jest başlatabilen GERÇEK tuşlar (sol, orta, sağ). BtnNone ve tekerlek bu tipe giremez: jest seçimi
 // (window/step_pure.dats gesture_of) yalnız bunu alır (tests/negative/canvas_button_zero.dats).
-typedef CanvasButton = [b:int | 1 <= b; b <= 3] XButton(b)
+typedef CanvasButton = [b:int | 1 <= b; b <= 3] WinButton(b)
 
-// Kalem/silgi araci ve son basinc (XI2 ham olaylarindan): dogrusal sahip (G25: surec omurlu global yok). Kabuk
-// (window/events.dats run_app) input_state_new ile acar, olay dongusune ve XI2'ye `!` ile odunc verir, kapanista
+// Kalem/silgi araci ve son basinc (pencere arka ucunun kalem orneklerinden): dogrusal sahip (G25: surec omurlu global yok). Kabuk
+// (window/events.dats run_app) input_state_new ile acar, olay dongusune ve pencere arka ucuna `!` ile odunc verir, kapanista
 // input_state_free ile birakir. Saydam datavtype'tir (assume yok): icerigi duz veridir (arac, basinc, zaman), tutamac
 // ya da kaynak tasimaz; okuma/yazma bu yuzun islevleriyle yapilir (window/input.dats).
 // Basinc anlami: `tool` sensor kaynagidir. ToolMouse = basinc sensoru YOK (fare ya da basincsiz aygit): okunan basinc acik
@@ -56,11 +56,11 @@ fun input_state_new():<!wrt> InputState = "ext#input_state_new"
 fun input_state_free(is: InputState):<!wrt> void = "ext#input_state_free"
 
 fun mouse_btn_of_code(code: int):<> MouseBtn = "ext#mouse_btn_of_code"
-// X11 buton numarasi (statik indeks; 0 = tuvale gitmeyen tus).
-fun mouse_btn_code{b:int}(b: XButton(b)):<> int(b) = "ext#mouse_btn_code"
-// Basinc ekseni olmayan kalem icin XI2'nin yazdigi ham varsayilan (INPUT_MOUSE_PRESSURE ile ayni sayi).
+// X11 duzenindeki buton numarasi (statik indeks; 0 = tuvale gitmeyen tus).
+fun mouse_btn_code{b:int}(b: WinButton(b)):<> int(b) = "ext#mouse_btn_code"
+// Basinc ekseni olmayan kalem icin arka ucun yazdigi ham varsayilan (INPUT_MOUSE_PRESSURE ile ayni sayi).
 fun input_get_default_pressure():<> float = "ext#input_get_default_pressure"
-// Ham sensor ornegi (XI2 normalize degeri): [0.01, 1]'e kirpilip UnitF olarak saklanir; NaN ornek sensor degeri degildir.
+// Ham sensor ornegi (normalize deger): [0.01, 1]'e kirpilip UnitF olarak saklanir; NaN ornek sensor degeri degildir.
 fun input_set_stylus_pressure(
     p: float,
     now: ClockSec,
@@ -79,4 +79,4 @@ fun input_stylus_tip(now: ClockSec, is: !InputState):<> StylusTip = "ext#input_s
 // sonra saat geri atladiginda fare sol tusu o sure boyunca silgi oluyordu. Sonraki kalem ornegi durumu yeniler.
 // Etkin basinc: kalem son INPUT_TOOL_TIMEOUT icinde ornek verdiyse sensor degeri, degilse acik fare degeri.
 fun input_get_pressure(now: ClockSec, is: !InputState):<> UnitF = "ext#input_get_pressure"
-fun btn_is_left{b:int}(b: XButton(b)):<> bool(b == 1) = "ext#btn_is_left"
+fun btn_is_left{b:int}(b: WinButton(b)):<> bool(b == 1) = "ext#btn_is_left"

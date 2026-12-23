@@ -51,7 +51,7 @@ Bir `mac#`/`ext#` C baglamasinin annotasyonu denetlenmez; C govdesi hakkinda bir
 `:<!wrt>` (yalniz cagiranin verdigi bellege yazar ya da ayiricidan alir/birakir):
 - `sys/libc.sats` `sscanf_i`, `sscanf_f`, `sscanf_fff`, `sscanf_ifff`: `!Text(n)` okur, `&` hedeflere yazar.
 - `gfx_cpu/mem.sats` `tile_px_calloc`, `image_px_calloc`, `cells_calloc` (ATS libc ayiricisinin `calloc`'u): sifirli yeni
-  blok ya da hata satiri + `exit(1)`; yalniz baslangic kuruculari cagirir (T009). `x11/x_io.sats` `XInitImage`: istemci tarafi, yalniz
+  blok ya da hata satiri + `exit(1)`; yalniz baslangic kuruculari cagirir (T009). `win_x11/x_io.sats` `XInitImage`: istemci tarafi, yalniz
   verilen `XImage`'i yazar.
 - `sys/text_io.dats` `c_snprintf_d`, `c_snprintf_i`, `c_snprintf_ddd`, `c_snprintf_iddd`, `c_snprintf_ss`
   (`snprintf`): `!TextRawAt(l, n)` tamponuna en cok n bayt yazar.
@@ -87,11 +87,11 @@ kurulur, yani saracak yer her zaman vardir (`Hist(k)`: k >= 1 tipte); defterin p
 
 | Sinif | Dosyalar | Izinli |
 |---|---|---|
-| saf | canvas/gfx*/window/x11/app `*_pure.*` (`window/step_pure.*`, `x11/xi2_pure.*`), `window/input.{sats,dats}`, `layer_box.sats`, `surface_target.sats`, `canvas_id.sats`; ui'nin kabuk disindaki tum dosyalari (sahne `ui/scene.{sats,dats}` dahil) | `:<>`, `:<!wrt>` |
-| kabuk | window/x11/app'in kalani (`window/{events,window,effects}.dats`, `window/{app_box,effects,window}.sats`, `x11/x_io.sats`, `x11/xi2*.dats`, `app/*`), `gfx_gl/glx.sats`, `src/main.dats`, `src/sys`'in saf listesi disindakiler; canvas'in kalani (`canvas`, `layer`, `past`, `dab_surface`, `stroke_queue`, `dab_driver` ve yuzleri, `canvas_view.sats`, `layer_view.sats`), `ui/render.dats`, `ui/ui.sats`, `gfx_gl/gl_io.sats`, `gfx_gl/gl.dats`, `gfx_cpu/{cpu_store,cpu_win}.dats`, `gfx_cpu/mem.sats` | `:<>`, `:<!wrt>`, `:<!exn,!ref,!wrt>` |
+| saf | canvas/gfx*/window/x11/app `*_pure.*` (`window/step_pure.*`, `win_x11/xi2_pure.*`), `window/input.{sats,dats}`, `layer_box.sats`, `surface_target.sats`, `canvas_id.sats`; ui'nin kabuk disindaki tum dosyalari (sahne `ui/scene.{sats,dats}` dahil) | `:<>`, `:<!wrt>` |
+| kabuk | window/x11/app'in kalani (`window/{events,window,effects}.dats`, `window/{app_box,effects,window}.sats`, `win_x11/x_io.sats`, `win_x11/xi2*.dats`, `app/*`), `surf_gl_x11/glx.sats`, `src/main.dats`, `src/sys`'in saf listesi disindakiler; canvas'in kalani (`canvas`, `layer`, `past`, `dab_surface`, `stroke_queue`, `dab_driver` ve yuzleri, `canvas_view.sats`, `layer_view.sats`), `ui/render.dats`, `ui/ui.sats`, `gfx_gl/gl_io.sats`, `gfx_gl/gl.dats`, `gfx_cpu/{cpu_store,cpu_win}.dats`, `gfx_cpu/mem.sats` | `:<>`, `:<!wrt>`, `:<!exn,!ref,!wrt>` |
 
 Kabukta etki kaniti (`!GFX_IO`, `!X_IO`, `!LOG_IO`, ...) tutan fonksiyon G/C kumesini tasir; ayni kural window/x11/app icin de gecerlidir. Kabukta `!GFX_IO` tutan fonksiyon G/C kumesini, kanit tutmayan fonksiyon (`cput`, `commit_tile`, `after_motion`, ...)
-saf kumeleri tasir. `gfx_gl/glx.sats` (pencere/baglam yasam dongusu) kabuk sinifindadir: `glX*` baglamalari G/C kumesi, `glctx_isnot_null`/`glctx_drop_null` `:<>`.
+saf kumeleri tasir. `surf_gl_x11/glx.sats` (pencere/baglam yasam dongusu) kabuk sinifindadir: `glX*` baglamalari G/C kumesi, `glctx_isnot_null`/`glctx_drop_null` `:<>`.
 
 ## Kabuk yorumlayicidir (M009)
 
@@ -119,9 +119,9 @@ Karsilastirma (`= != <> < <= > >=`) ve mantik (`&& || andalso orelse`) islecleri
 
 ## window, x11, app, glx, main ve NTM_CHAIN
 
-- Saf: `window/step_pure.*` (olay dongusunun karari; yalniz `:<>`/`:<!wrt>`), `x11/xi2_pure.*`, `window/input.*` (kanitsiz girdi durumu).
+- Saf: `window/step_pure.*` (olay dongusunun karari; yalniz `:<>`/`:<!wrt>`), `win_x11/xi2_pure.*`, `window/input.*` (kanitsiz girdi durumu).
   `step_pure` saf adimi bir G/C islevi cagiramaz (`tests/negative/effect_step_pure_calls_xio.dats`: `[exn, ref, wrt]`).
-- Kabuk: kalan window/x11/app dosyalari, `gfx_gl/glx.sats`, `main.dats`. Etki kaniti (`!X_IO`, `!GFX_IO`, `!LOG_IO`, `!CLOCK_IO`, `!FS_IO`, `!WIN_IO`)
+- Kabuk: kalan window/x11/app dosyalari, `surf_gl_x11/glx.sats`, `main.dats`. Etki kaniti (`!X_IO`, `!GFX_IO`, `!LOG_IO`, `!CLOCK_IO`, `!FS_IO`, `!WIN_IO`)
   tutan ya da dis kaynaga dokunan baglamalar `:<!exn,!ref,!wrt>`; kanitsizlar `:<>`/`:<!wrt>`.
 - `NTM_CHAIN` (`check_modules.py`): ATS `ntm` etkisini her cagirana tasir (cagiranin kumesi `ntm` icermiyorsa
   `disallowed effects may be incurred: [ntm]`; `$effmask*` yasak). Uygulamanin TEK sonlanmayan fonksiyonu `app_drive`'dir

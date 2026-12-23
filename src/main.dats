@@ -4,8 +4,8 @@
 staload "app/app.sats"
 
 // Dynload runs each unit's top-level initialisers. No unit allocates at top level any more (G25): arenas,
-// tables and UI/input/XI2 state are linear values created in app/ui.dats and freed at shutdown. The paths must
-// match patsopt -d.
+// tables and UI/input state are linear values created in app/ui.dats and freed at shutdown. The paths must
+// match patsopt -d. Backend directories (gfx_*, win_*, surf_*) are never listed: their initialisers are empty.
 #dynload "src/draw_engine/setting_id.dats"
 #dynload "src/draw_engine/state_id.dats"
 #dynload "src/draw_engine/input_id.dats"
@@ -20,7 +20,6 @@ staload "app/app.sats"
 #dynload "src/canvas/canvas.dats"
 #dynload "src/ui/state.dats"
 #dynload "src/window/input.dats"
-#dynload "src/x11/xi2.dats"
 #dynload "src/brushes/catalog.dats"
 #dynload "src/brushes/classic.dats"
 #dynload "src/brushes/deevad.dats"

@@ -1,9 +1,9 @@
 // src/gfx_cpu/frame_pure.sats
 // SAF (`:<!wrt>`: yalniz odunc diziye yazar): pencere goruntusunun dikdortgenleri ve tuval birlestiricisi.
-// Goruntu x11/image_box.sats XPixel dizisidir (y asagi); tile pikseli (TilePixel) ayri tiptir: biri otekinin yerine yazilamaz
+// Goruntu win/image_box.sats WinPixel dizisidir (y asagi); tile pikseli (TilePixel) ayri tiptir: biri otekinin yerine yazilamaz
 // (tests/negative/cpu_tile_as_screen.dats).
 staload "sys/nzfloat.sats"
-staload "x11/image_box.sats"
+staload "win/image_box.sats"
 staload "canvas/tile_pure.sats"
 staload "canvas/history_pure.sats"
 staload "gfx/draw_cmd.sats"
@@ -46,8 +46,8 @@ fun clip_in{w,h:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE}{n:int}(c: Clip, d: Image
 // --- Pikseller ---
 // Satir y'nin ilk pikselinin indeksi o = y w; satirin tamami dizidedir (o + w <= n), goruntunun boy kanitindan.
 fun{} row_at{w,h,n:nat | n <= IMAGE_N}{y:nat | y < h}(d: ImageDim(w, h, n), y: int(y)):<> [o:nat | o + w <= n] int(o)
-fun xpixel_of(r: float, g: float, b: float):<> XPixel
-fun rect_fill{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), c: Clip, p: XPixel):<!wrt> void
+fun xpixel_of(r: float, g: float, b: float):<> WinPixel
+fun rect_fill{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(fr: !ImagePx(n), d: ImageDim(w, h, n), c: Clip, p: WinPixel):<!wrt> void
 // Iki goruntu ayni boyuttadir.
 fun rect_copy{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}(
     dst: !ImagePx(n),

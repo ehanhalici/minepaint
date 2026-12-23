@@ -11,7 +11,7 @@ int twin_probe_c = 1;
 extern prfun twin_prf(): void // beklenen: R3@seen
 primplement twin_prf() = ()
 
-dataprop TWIN_EFF = EFF_X of ()
+dataprop TWIN_EFF = EFF_CONN of ()
 
 datatype twin_box = TB of int // beklenen: G08@seen
 datatype twin_enum = TE1 | TE2 of ()
@@ -20,7 +20,7 @@ extern fun twin_f(x: int): int
 extern fun twin_bind(x: int): int = "mac#twin_c" // beklenen: G16@seen
 
 fn twin_forms(x: int): int = let
-    prval pf = EFF_X() // beklenen: R18@seen
+    prval pf = EFF_CONN() // beklenen: R18@seen
     val o = Some(x) // beklenen: R7@seen
     val () = $showtype(x) // beklenen: G05@seen
     val _ = twin_f(1) // beklenen: G26@seen

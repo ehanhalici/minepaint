@@ -6,7 +6,7 @@
  * sonraki kare hic satir yazmaz (bayrak okununca temizlenir) ve tavana ulasmayan normal boyama kare raporu da bostur.
  * Ayni yoldan gecmis tasmasi: tek vurus PATCH_CAP'ten fazla 64x64 blok degistirir -> history_overflow satiri TAM bir kez.
  * tests/canvas/run.sh derler: canvas + motor + sys birimlerine ek olarak ui (render haric), window/step_pure,
- * window/input, x11/xi2_pure ve effect/need baglanir; X/GL kabugu (window/events.dats, window.dats, xi2.dats) YOKTUR.
+ * window/input, win_x11/xi2_pure ve effect/need baglanir; X/GL kabugu (window/events.dats, window.dats, xi2.dats) YOKTUR.
  * Kapsam disi kalan tek katman: kabugun log_error cagrisi (stderr'e yazma) ve kare retlerinin World kutusundan okunmasi.
  * Her iddia `ok   ...` ya da `FAIL ...` satiri yazar; cikis kodu FAIL varsa 1.
  */

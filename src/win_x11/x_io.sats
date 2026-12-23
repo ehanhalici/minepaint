@@ -1,15 +1,15 @@
-// src/x11/x_io.sats
+// src/win_x11/x_io.sats
 // X11 etkisi: sunucuya dokunan tum cagrilar X_IO kanitini odunc alir (kural R11: bu bildirimler yalniz burada).
 // Kanit window.dats app_create'te (ekran acildiktan sonra) uretilir, app_destroy'da (ekran kapanmadan once) tuketilir.
-// Olay yapilari (XEvent, XSetWindowAttributes, XSizeHints) x11/event.sats'ta `$extype_struct`'tir; alanlar ATS'te okunur.
+// Olay yapilari (XEvent, XSetWindowAttributes, XSizeHints) win_x11/event.sats'ta `$extype_struct`'tir; alanlar ATS'te okunur.
 staload "sys/capability.sats"
-staload "x11/display_box.sats"
-staload "x11/visual_box.sats"
-staload "x11/image_box.sats"
+staload "win_x11/display_box.sats"
+staload "win_x11/visual_box.sats"
+staload "win_x11/gc_box.sats"
 staload "sys/buf.sats"
-staload "x11/event.sats"
-staload "x11/raw_box.sats"
-staload "x11/devlist.sats"
+staload "win_x11/event.sats"
+staload "win_x11/raw_box.sats"
+staload "win_x11/devlist.sats"
 staload "sys/log_io.sats"
 staload "sys/time_units.sats"
 staload "window/input.sats"
@@ -35,13 +35,13 @@ fun XDefaultRootWindow{ld:agz}(d: !DisplayAt(ld)):<> ulint = "mac#XDefaultRootWi
 // Kaynak veritabani dizgesi (libX11 Xrm.c: Display'in xdefaults alani): XOpenDisplay aninda okunan RESOURCE_MANAGER kok
 // ozelliginin NUL'lu kopyasi ya da NULL (ozellik yok). Bellek Display'e aittir (XCloseDisplay'e dek gecerli; cagiran
 // birakmaz). Istemci tarafi okumadir (sunucuya gitmez): kanitsiz. Donus adres indeksli: NULL olmayani yalniz prelude
-// `ptr_isnot_null` testinden sonra x11/xlib_copy.sats xcopy_cstr'e verilir.
+// `ptr_isnot_null` testinden sonra win_x11/xlib_copy.sats xcopy_cstr'e verilir.
 fun XResourceManagerString{ld:agz}(d: !DisplayAt(ld)):<> [l:agez] ptr(l) = "mac#XResourceManagerString"
 
 fun vis_isnot_null{l:addr}(v: !VisAt(l)):<> bool(l > null) = "mac#atspre_ptr_isnot_null"
 fun vis_drop_null{l:addr | l <= null}(v: VisAt(l)):<> bool(l <= null) = "mac#atspre_ptr_is_null"
 // Tutamacin adresi: prelude'un satir ici `(char *)p + ofs` islevi, ofs tipte 0: deger p'nin kendisidir (adres
-// x11/xlib_copy.sats okumalarina kaynak olarak verilir; tutamac dogrusal kalir).
+// win_x11/xlib_copy.sats okumalarina kaynak olarak verilir; tutamac dogrusal kalir).
 fun vis_addr{l:addr}(v: !VisAt(l), zero: size_t(0)):<> ptr(l) = "mac#atspre_add_ptr_bsz"
 // XFree(XVisualInfo *) 1 dondurur (libX11 XFree.c): XlibRet ile tuketilir.
 fun vis_free{l:agz}(pf: !X_IO | v: VisAt(l)):<!exn,!ref,!wrt> int = "mac#XFree"
@@ -55,7 +55,7 @@ fun XGetVisualInfo{ld:agz}(
     nitems: &int >> int
 ):<!exn,!ref,!wrt> [l:agez] VisAt(l) = "mac#XGetVisualInfo"
 
-// Grafik baglami ve goruntu gonderimi (x11/image.dats). XInitImage istemci tarafidir: yalniz yapinin kendisine yazar.
+// Grafik baglami ve goruntu gonderimi (win_x11/image.dats). XInitImage istemci tarafidir: yalniz yapinin kendisine yazar.
 fun XCreateGC{ld:agz}(
     pf: !X_IO | d: !DisplayAt(ld),
     drawable: ulint,
@@ -208,8 +208,8 @@ fun XGetAtomName{ld:agz}(
     pf: !X_IO | dpy: !DisplayAt(ld),
     atom: ulint
 ):<!exn,!ref,!wrt> Ptr0 = "mac#XGetAtomName"
-// XI2 cerez verisi: True kolunda RAW_LIVE yetkisi (x11/raw_box.sats; bellek gorunumu degil), XFreeEventData tuketir.
-// Veri `cookie.data`'dadir ve yalniz x11/xlib_copy.sats ile `!RAW_LIVE` altinda okunur.
+// XI2 cerez verisi: True kolunda RAW_LIVE yetkisi (win_x11/raw_box.sats; bellek gorunumu degil), XFreeEventData tuketir.
+// Veri `cookie.data`'dadir ve yalniz win_x11/xlib_copy.sats ile `!RAW_LIVE` altinda okunur.
 fun XGetEventData{ld:agz}(
     pf: !X_IO | dpy: !DisplayAt(ld),
     cookie: &XGenericEventCookie
@@ -231,7 +231,7 @@ datatype Xi2Init =
 // raporu bir oncekinden farkliysa yazar (degismeyen listenin yeniden taranmasi sessizdir).
 // XI2 durumu (aygit tablosu, ret raporu, uzanti kodu): dogrusal sahip (G25: surec omurlu global yok). Uygulama
 // kutusu (window/window.dats) app_create'te xi2_state_new ile acar, app_destroy'da xi2_state_free ile birakir.
-// Temsili yalniz x11/xi2.dats'ta acik.
+// Temsili yalniz win_x11/xi2.dats'ta acik.
 absvtype Xi2State = ptr
 
 fun xi2_state_new():<!wrt> Xi2State = "ext#xi2_state_new"

@@ -36,9 +36,10 @@ check_file() {
   fi
 }
 
-# Her arka uc (src/gfx_<ad>) kendi yollariyla: ortak birimler her birinin durum tipine karsi ayrica denetlenir.
-use_backend() { MINEPAINT_BACKEND="$1"; . "$ROOT/scripts/cflags.sh"; INCLUDES=("${MP_IATS[@]}"); }
-DEFAULT_BACKEND="$MP_BACKEND"
+# Her birlesim ("cizim:pencere"; src/surf_* dizinleri) kendi yollariyla: ortak birimler her birinin durum tipine karsi
+# ayrica denetlenir.
+use_combo() { MINEPAINT_BACKEND="${1%:*}"; MINEPAINT_WINDOW="${1#*:}"; . "$ROOT/scripts/cflags.sh"; INCLUDES=("${MP_IATS[@]}"); }
+DEFAULT_COMBO="$MP_BACKEND:$MP_WINDOW"
 
 
 # .hats dosyalari tek basina da tip denetiminden gecmeli (include edenlerin ortak on ekiyle).
@@ -61,13 +62,13 @@ check_hats() {
   fi
   rm -f "$wrapper"
 }
-for be in "${MP_BACKENDS[@]}"; do
-  use_backend "$be"
+for combo in "${MP_COMBOS[@]}"; do
+  use_combo "$combo"
   while IFS= read -r f; do check_file -s "$f"; done < <(mp_src_files '*.sats')
   while IFS= read -r f; do check_file -d "$f"; done < <(mp_src_files '*.dats')
   while IFS= read -r f; do check_hats "$f"; done < <(mp_src_files '*.hats')
 done
-use_backend "$DEFAULT_BACKEND"
+use_combo "$DEFAULT_COMBO"
 
 # Kural kapisi (.agents/skills/ats2-safety-guarantees/SKILL.md G01..G30 + eski R1..R19): yasakli simgeler,
 # assume sahipleri, praxi yeri, metriksiz ozyineleme, kacis yapilari, sinir listeleri. Rapor kipindeki kurallar
@@ -100,8 +101,8 @@ if command -v clang > /dev/null 2>&1; then
 fi
 # G12 (C tarafi): uretilen C'nin cagri grafiginde cevrim kalmamali (patsopt kuyruk cagrilarini goto'ya cevirmeli).
 if command -v clang > /dev/null 2>&1; then
-  for be in "${MP_BACKENDS[@]}"; do   # cagri cizgesi tum programindir: arka uc basina bir kosu
-    run_gate "kuyruk-cagri kapisi (scripts/check_tailcall.py, $be)" env MINEPAINT_BACKEND="$be" python3 scripts/check_tailcall.py
+  for combo in "${MP_COMBOS[@]}"; do   # cagri cizgesi tum programindir: birlesim basina bir kosu
+    run_gate "kuyruk-cagri kapisi (scripts/check_tailcall.py, $combo)" env MINEPAINT_BACKEND="${combo%:*}" MINEPAINT_WINDOW="${combo#*:}" python3 scripts/check_tailcall.py
   done
 fi
 

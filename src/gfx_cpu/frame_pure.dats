@@ -8,7 +8,7 @@
 #include "sys/airlock.hats"
 #include "gfx_cpu/row_pure.hats"
 staload "sys/nzfloat.sats"
-staload "x11/image_box.sats"
+staload "win/image_box.sats"
 staload "canvas/tile_pure.sats"
 staload "canvas/history_pure.sats"
 staload "gfx/draw_cmd.sats"
@@ -74,7 +74,7 @@ fun fill_row{m:nat | m <= IMAGE_N}{b,n:nat | b + n <= m}{i:nat | i <= n} .<n-i>.
     b: int(b),
     n: int(n),
     i: int(i),
-    p: XPixel
+    p: WinPixel
 ):<!wrt> void =
     if i < n then let
         val () = arrayptr_set_at(fr, b + i, p)
@@ -90,7 +90,7 @@ fun fill_rows{w,h,n:nat | w <= IMAGE_SIDE; h <= IMAGE_SIDE; n <= IMAGE_N}{x0,x1:
     x1: int(x1),
     y: int(y),
     y1: int(y1),
-    p: XPixel
+    p: WinPixel
 ):<!wrt> void =
     if y < y1 then let
         val () = fill_row(fr, row_at(d, y) + x0, x1 - x0, 0, p)
@@ -274,7 +274,7 @@ in
     c + (mul_bounded(pd | d, 255 - a) + 127) / 255
 end
 
-fn{} mid_onto{a,r,g,b:nat | a <= 16711680; r <= a; g <= a; b <= a}(m: MidI(a, r, g, b), d: XPixel):<> XPixel = let
+fn{} mid_onto{a,r,g,b:nat | a <= 16711680; r <= a; g <= a; b <= a}(m: MidI(a, r, g, b), d: WinPixel):<> WinPixel = let
     val a = (m.ma + 32768) / 65536
     val r = onto_ch(a, (m.mr + 32768) / 65536, uchar2int1(d.xr))
     val g = onto_ch(a, (m.mg + 32768) / 65536, uchar2int1(d.xg))
@@ -284,7 +284,7 @@ in
 end
 
 // Agirliksiz teksel dogrudan bindirilir.
-fn{} texel_onto(p: TilePixel, d: XPixel):<> XPixel = let
+fn{} texel_onto(p: TilePixel, d: WinPixel):<> WinPixel = let
     val a = uchar2int1(p.pa)
     val r = onto_ch(a, uchar2int1(p.pr), uchar2int1(d.xr))
     val g = onto_ch(a, uchar2int1(p.pg), uchar2int1(d.xg))

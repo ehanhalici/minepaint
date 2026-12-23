@@ -2,8 +2,8 @@
 // modul: window
 // Olay dongusunun saf adiminin basliksiz (X/GL'siz) testi: ATS tarafi (tests/app/run.sh derler; senaryo
 // tests/app/app_main.c'dedir). Gercek saf adim (src/window/step_pure.dats), girdi durumu (src/window/input.dats),
-// XI2 saf kararlari (src/x11/xi2_pure.dats) ve arayuzun saf birimleri baglanir; yorumlayici (window/events.dats),
-// pencere, XI2 kabugu, canvas ve GL BAGLANMAZ. Senaryo cozulmus olaylari (XInput) ve yanitlari tamsayi kodlariyla
+// XI2 saf kararlari (src/win_x11/xi2_pure.dats) ve arayuzun saf birimleri baglanir; yorumlayici (window/events.dats),
+// pencere, XI2 kabugu, canvas ve GL BAGLANMAZ. Senaryo cozulmus olaylari (WinInput) ve yanitlari tamsayi kodlariyla
 // verir; buradaki sarmalayicilar saf adimi cagirir ve donen plani C yazicilarina (apptrace_*) duz sayilar olarak
 // iletir. Kodlar app_main.c'deki tablolarla aynidir.
 #define ATS_DYNLOADFLAG 0
@@ -28,8 +28,9 @@ staload "sys/narrow.sats"
 #include "sys/narrow.hats"
 staload "brushes/brush_group.sats"
 staload "sys/buf.sats"
+staload "win/win_event_pure.sats"
 staload "window/step_pure.sats"
-staload "x11/xi2_pure.sats"
+staload "win_x11/xi2_pure.sats"
 
 vtypedef AppT = @{
     model = AppModel,
@@ -78,44 +79,44 @@ extern fun apptrace_quit(write: int): void = "ext#apptrace_quit"
 extern fun apptrace_log(line: string): void = "ext#apptrace_log"
 
 // --- Kodlar ---
-fn kind_of(k: int): XevKind =
+fn kind_of(k: int): WinEvKind =
     if k = 0 then
-        XevConfigure()
+        WevConfigure()
     else if k = 1 then
-        XevClient()
+        WevClient()
     else if k = 2 then
-        XevKeyPress()
+        WevKeyPress()
     else if k = 3 then
-        XevKeyRelease()
+        WevKeyRelease()
     else if k = 4 then
-        XevGeneric()
+        WevPen()
     else if k = 5 then
-        XevButtonPress()
+        WevButtonPress()
     else if k = 6 then
-        XevButtonRelease()
+        WevButtonRelease()
     else if k = 7 then
-        XevMotion()
+        WevMotion()
     else if k = 9 then
-        XevFocusOut()
+        WevFocusOut()
     else if k = 10 then
-        XevExpose()
+        WevExpose()
     else
-        XevOther()
+        WevOther()
 
-fn kind_is_configure(k: XevKind): bool =
+fn kind_is_configure(k: WinEvKind): bool =
     case+ k of
-    | XevConfigure() => true
-    | XevClient() => false
-    | XevKeyPress() => false
-    | XevKeyRelease() => false
-    | XevGeneric() => false
-    | XevButtonPress() => false
-    | XevButtonRelease() => false
-    | XevMotion() => false
-    | XevOther() => false
-    | XevOutOfRange() => false
-    | XevFocusOut() => false
-    | XevExpose() => false
+    | WevConfigure() => true
+    | WevClient() => false
+    | WevKeyPress() => false
+    | WevKeyRelease() => false
+    | WevPen() => false
+    | WevButtonPress() => false
+    | WevButtonRelease() => false
+    | WevMotion() => false
+    | WevOther() => false
+    | WevOutOfRange() => false
+    | WevFocusOut() => false
+    | WevExpose() => false
 
 fn held_of(h: int): HeldButton =
     if h = 1 then
@@ -141,7 +142,7 @@ fn key_of(k: int): KeyName =
 
 fn client_of(c: int): ClientMsg =
     if c = 0 then
-        ClientWmDelete()
+        ClientClose()
     else
         ClientOtherMsg()
 
@@ -165,7 +166,7 @@ fn gesture_code{g:int}(g: Gesture(g)): int =
 fn follow_code(f: Follow): int =
     case+ f of
     | FollowNone() => 0
-    | FollowXi2() => 1
+    | FollowPen() => 1
     | FollowPeekSpace() => 2
     | FollowRejectInput() => 3
     | FollowExpose() => 4
@@ -176,7 +177,7 @@ fn bool_code(b: bool): int = if b then 1 else 0
 fn trace_follow_log(f: Follow): void =
     case+ f of
     | FollowNone() => ()
-    | FollowXi2() => ()
+    | FollowPen() => ()
     | FollowPeekSpace() => ()
     | FollowExpose() => ()
     | FollowRejectInput() => apptrace_log(event_reject_line())
@@ -243,7 +244,7 @@ extern fun apptest_event{n,nb:int}(
 ): void = "ext#apptest_event"
 
 // Senaryonun x/y'si kabugun decode_xevent'i gibi aralik tiplerine ayristirilir: ConfigureNotify'da boyut (w/h),
-// digerlerinde konum. Aralik disi deger olayi XevOutOfRange yapar (kabuktaki ile ayni yol).
+// digerlerinde konum. Aralik disi deger olayi WevOutOfRange yapar (kabuktaki ile ayni yol).
 implement apptest_event(b, kind, x, y, button, held, key, key_time, client, now, xms, cr, ca) = let
     val+ @APPBOX(t) = b
     val k0 = kind_of(kind)
@@ -254,23 +255,23 @@ implement apptest_event(b, kind, x, y, button, held, key, key_time, client, now,
     val is_cfg = kind_is_configure(k0)
     val ok = if is_cfg then okw && okh else okx && oky
     val ev = @{
-        kind = (if ok then k0 else XevOutOfRange()): XevKind,
+        kind = (if ok then k0 else WevOutOfRange()): WinEvKind,
         x = (if is_cfg then 0 else px): ScreenPos,
         y = (if is_cfg then 0 else py): ScreenPos,
         w = (if is_cfg then sw else 0): ScreenExtent,
         h = (if is_cfg then sh else 0): ScreenExtent,
-        button = button,
+        button = mouse_btn_of_code(button),
         held = held_of(held),
         key = key_of(key),
         key_time = key_time,
         ch = 0,
         client = client_of(client),
         now = @{clk = now},
-        xtime = @{xsec = dlit_div(
+        etime = @{esec = dlit_div(
             g0int2float_lint_double(g0uint2int_uint_lint(g0uint2uint_ulint_uint(xms))),
             FL_1000()
         )}
-    }: XInput
+    }: WinInput
     val p = app_on_event(t.model, @{kind = 4, body = ev}, cr, ca, t.inp, t.ui)
     val c = p.canvas
     val () = apptrace_plan(
@@ -279,7 +280,7 @@ implement apptest_event(b, kind, x, y, button, held, key, key_time, client, now,
         c.y,
         gesture_code(c.gesture),
         nzf_val(c.pressure),
-        c.now.xsec,
+        c.now.esec,
         follow_code(p.follow)
     )
     val () = trace_follow_log(p.follow)
@@ -464,7 +465,7 @@ extern fun apptest_tick(b: !AppBox, now: double): void = "ext#apptest_tick"
 implement apptest_tick(b, now) = let
     val+ @APPBOX(t) = b
     val c = app_tick_plan(t.model, @{clk = now})
-    val () = apptrace_plan(act_code(c.act), c.x, c.y, gesture_code(c.gesture), nzf_val(c.pressure), c.now.xsec, 0)
+    val () = apptrace_plan(act_code(c.act), c.x, c.y, gesture_code(c.gesture), nzf_val(c.pressure), c.now.esec, 0)
     prval () = fold@(b)
 in
     ()

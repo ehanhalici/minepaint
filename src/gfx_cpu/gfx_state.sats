@@ -4,7 +4,7 @@
 //
 // Bellek: gfx_new yalniz muhasebe dizilerini ayirir. Piksel bellegi gerektikce, MEM_IO ile istenir (cpu_store.dats):
 // tile'lar (calisilan karenin eksik komsulari kadar yedek), geri al parcalari, pencere boyutunda goruntu.
-staload "x11/image_box.sats"
+staload "win/image_box.sats"
 staload "canvas/layer_box.sats"
 staload "canvas/tile_pure.sats"
 staload "canvas/history_pure.sats"
@@ -56,6 +56,3 @@ datavtype GfxState =
 
 // Geri al pikselleri: tam j parca; parca c, yama yuvalari [256 c, 256 c + 256).
 vtypedef UndoPx(j:int) = Tiles(UNDO_CHUNKS, j)
-
-// Pencere yarisi: X grafik baglami (sahipli C tutamaci).
-vtypedef GfxSurface = GcBox

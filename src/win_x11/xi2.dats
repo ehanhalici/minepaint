@@ -1,3 +1,4 @@
+#define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/narrow.hats"
@@ -11,22 +12,22 @@ staload "sys/log_io.sats"
 staload "sys/ret.sats"
 staload "sys/time_units.sats"
 staload "window/input.sats"
-staload "x11/xi2_pure.sats"
-staload "x11/event.sats"
-staload "x11/x_io.sats"
-staload "x11/devlist.sats"
+staload "win_x11/xi2_pure.sats"
+staload "win_x11/event.sats"
+staload "win_x11/x_io.sats"
+staload "win_x11/devlist.sats"
 
-// Cihaz listesi (x11/devlist.sats DevListAt(l)) assume'suz C tutamacidir: XIQueryDevice uretir, XIFreeDeviceInfo
-// tuketir (x11/x_io.sats); NULL liste devlist_drop_null ile tuketilir.
+// Cihaz listesi (win_x11/devlist.sats DevListAt(l)) assume'suz C tutamacidir: XIQueryDevice uretir, XIFreeDeviceInfo
+// tuketir (win_x11/x_io.sats); NULL liste devlist_drop_null ile tuketilir.
 
-staload "x11/raw_box.sats"
-staload "x11/xi2_axis.dats"
-staload "x11/display_box.sats"
+staload "win_x11/raw_box.sats"
+staload "win_x11/xi2_axis.dats"
+staload "win_x11/display_box.sats"
 
-staload "x11/xlib_copy.sats"
+staload "win_x11/xlib_copy.sats"
 
 // --- Xlib verisi ---
-// Aygit listesi, sinif kayitlari ve ham olay verisi Xlib'in bellegidir: yalniz x11/xlib_copy.sats ile bu dosyanin ve
+// Aygit listesi, sinif kayitlari ve ham olay verisi Xlib'in bellegidir: yalniz win_x11/xlib_copy.sats ile bu dosyanin ve
 // xi2_axis.dats'in ATS degiskenlerine kopyalanarak okunur (dizi indeksi tipte `i < n`, n Xlib'in sayac alani). Her deger
 // (guvenilmeyen girdi) bu dosyada BIR kez tipli degere ayristirilir.
 // strncpy(3): atom adini metin tamponuna kopyalar (en cok n bayt; muhursuz TextRaw odunc alir, muhur ATS'te).
@@ -66,7 +67,7 @@ fn xi2_is_stylus_name(name: string):<> bool =
 // Basinc ekseni: ~1 = "eksen yok" nobetcisi tipte gorunur (G15); gecerli eksen [0, XI2_CARD16_MAX] (CARD16).
 typedef AxisSlot = [a:int | a >= ~1; a <= XI2_CARD16_MAX] int(a)
 
-// Yuva durumu (DevSlot) ve gecisleri saf dosyadadir: x11/xi2_pure.sats.
+// Yuva durumu (DevSlot) ve gecisleri saf dosyadadir: win_x11/xi2_pure.sats.
 typedef XI2DevInfo = @{
     slot = DevSlot,
     pressure_axis = AxisSlot,
@@ -78,7 +79,7 @@ typedef XI2DevInfo = @{
 // Aygit tablosu: XI2_MAX_DEVICES adet duz kayit (Xi2Rec.devs); yuva sunucu aygit kimligidir, indeks DIx.
 typedef DIx = Ix(XI2_MAX_DEVICES)
 
-// Taramanin nedeni (ScanCause): x11/xi2_pure.sats.
+// Taramanin nedeni (ScanCause): win_x11/xi2_pure.sats.
 
 // --- Tarama retleri (dis veri) ---
 // Tarama retleri dogrudan loglanmaz: taramanin "ret raporu" (sirali (neden, ham kimlik) kayitlari) tutulur ve
@@ -111,7 +112,7 @@ typedef RejCount = [k:nat | k <= XI2_REJ_CAP] int(k)
 
 // rej_n/rej_over: bu (ya da son) taramanin raporu; rej_prev_*: bir onceki taramaninki; rej_same: bu taramanin
 // raporu simdiye kadar oncekiyle ayni mi.
-// XI2 durumu (G25: surec omurlu global yok): dogrusal kayit; Xi2Box, Xi2State'in (x11/x_io.sats) temsilidir ve
+// XI2 durumu (G25: surec omurlu global yok): dogrusal kayit; Xi2Box, Xi2State'in (win_x11/x_io.sats) temsilidir ve
 // yalniz bu dosyada aciktir. Sahibi uygulama kutusudur (window/window.dats: app_create acar, app_destroy birakir).
 // label: valuator etiketi okuma tamponu (XI2_LABEL_CAP bayt); durumla bir kez ayrilir, her taramada yeniden kullanilir
 // (tarama XI_HierarchyChanged / XI_DeviceChanged ile olay dongusu icinde de olur: dongude tahsis yok, G25).
@@ -596,7 +597,7 @@ end
 
 // Kok pencerede secilen XI2 olaylari (eski C xi2_select_root_events ile ayni bitler). Maske dizisinin
 // statik uzunlugu (XI2_EVMASK_LEN) ve olay numaralari C'nin XIMaskLen(XI_LASTEVENT) / XI_* degerlerine B007 ile
-// sabitlidir (x11/event.sats); mask_len alani ayni sabittir: n tipte dizinin uzunluguna esittir.
+// sabitlidir (win_x11/event.sats); mask_len alani ayni sabittir: n tipte dizinin uzunluguna esittir.
 fn xi2_select_mask{ld:agz}{n:pos | 17 < 8 * n}(
     xio: !X_IO | dpy: !DisplayAt(ld),
     m: &(@[uchar][n]),
@@ -724,7 +725,7 @@ end
 // Tanimsiz yuvadan ilk olay: aygit listesi BIR kez yeniden sorgulanir (DevIgnored isaretleri korunur). Kimlik hala
 // listede yoksa yuva DevIgnored olur ve tek satir loglanir; o kimligin sonraki olaylari tazeleme tetiklemez (isaret
 // yalniz XI_HierarchyChanged / kurulum taramasiyla silinir). Boylece bilinmeyen kimlik basina en cok bir tazeleme
-// (karar: x11/xi2_pure.sats slot_route / rescan_verdict).
+// (karar: win_x11/xi2_pure.sats slot_route / rescan_verdict).
 fn xi2_rescan_for_unknown{ld:agz}(
     xio: !X_IO, logio: !LOG_IO | dpy: !DisplayAt(ld),
     st: &Xi2Rec,
@@ -798,7 +799,7 @@ fn xi2_handle_motion_event{ld:agz}(
     end else
         CopyOk()
 
-// XI2 cerez olay turu sinirda bir kez ayristirilir (x11/xi2_pure.sats xi2_ev_kind_of); dagitim kapsamli case+ ile.
+// XI2 cerez olay turu sinirda bir kez ayristirilir (win_x11/xi2_pure.sats xi2_ev_kind_of); dagitim kapsamli case+ ile.
 // XI_HierarchyChanged ve XI_DeviceChanged xi2_select_root_events'te secilir.
 fn xi2_dispatch_event_type{ld:agz}(
     xio: !X_IO, logio: !LOG_IO, pf: !RAW_LIVE | dpy: !DisplayAt(ld),

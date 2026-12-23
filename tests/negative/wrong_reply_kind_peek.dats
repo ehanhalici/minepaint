@@ -5,6 +5,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 staload "effect/need.sats"
+staload "win/win_event_pure.sats"
 staload "window/step_pure.sats"
 
 fn bad(m: &AppModel, t: ulint, r: Reply(nk_pending, PeekInfo)): PeekOutcome = app_on_peek(m, t, r)

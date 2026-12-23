@@ -1,4 +1,4 @@
-// check_rules.py --selftest fiksturu (G31): Xlib bellegini okuyan memcpy baglamasi yalniz src/x11/xlib_copy.dats'ta;
+// check_rules.py --selftest fiksturu (G31): Xlib bellegini okuyan memcpy baglamasi yalniz src/win_x11/xlib_copy.dats'ta;
 // baska dosyada memcpy baglamak ya da c_memcpy adini kullanmak raporlanmali (`beklenen: KURAL`).
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"

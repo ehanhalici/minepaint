@@ -1,5 +1,5 @@
 // src/window/window.sats
-// window modulunun acik yuzu: X11 penceresini ve GL baglamini kurup olay dongusunu calistiran program girisi.
+// window modulunun acik yuzu: pencereyi ve cizim yuzeyini kurup olay dongusunu calistiran program girisi.
 staload "canvas/canvas_id.sats"
 staload "canvas/canvas.sats"
 staload "sys/log_io.sats"

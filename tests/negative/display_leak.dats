@@ -5,6 +5,6 @@
 #include "share/atspre_staload.hats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
-staload "x11/display_box.sats"
+staload "win_x11/display_box.sats"
 
 fn leak(d: Display): void = ()

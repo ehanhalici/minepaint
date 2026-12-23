@@ -4,7 +4,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
-staload "x11/image_box.sats"
+staload "win/image_box.sats"
 staload "gfx_cpu/edge_pure.sats"
 
 // Carpanlarin siniri 2^25'tir (256 * 8192 + 128 + Q8_MAX < 2^25), carpiminki 2^50.

@@ -1,12 +1,12 @@
-// src/gfx_gl/glx.sats
+// src/surf_gl_x11/glx.sats
 // GLX sinir yuzu: `glX*` bildirimleri ve GLX_* sabitleri YALNIZ burada (kural R9). Ekran/baglam yasam dongusu
 // cagrilari (glXCreateContext, glXDestroyContext) yalniz window.dats'tan yapilir (kural R14).
 // Kuruculari dogrudan sahipli tutamac tiplerinde baglanir (assume yok): glXChooseVisual `[l:agez] VisAt(l)`,
 // glXCreateContext `[l:agez] GlCtxAt(l)` (NULL = basarisiz; window.dats *_isnot_null ile ayirir); glXDestroyContext
 // NULL olmayan GlCtx'i tuketir, digerleri `!Display` / `!GlCtx` odunc alir.
-staload "x11/display_box.sats"
-staload "x11/visual_box.sats"
-staload "gfx_gl/glctx_box.sats"
+staload "win_x11/display_box.sats"
+staload "win_x11/visual_box.sats"
+staload "surf_gl_x11/glctx_box.sats"
 
 // GLX gorsel secim ozellikleri ve glXCreateContext'in "dogrudan baglam" bayragi (C makrolari).
 val GLX_RGBA: int = "mac#GLX_RGBA"
@@ -26,7 +26,7 @@ fun glXCreateContext{ld:agz}{lv:agz}(
     direct: int
 ):<!exn,!ref,!wrt> [l:agez] GlCtxAt(l) = "mac#glXCreateContext"
 fun glctx_isnot_null{l:addr}(c: !GlCtxAt(l)):<> bool(l > null) = "mac#atspre_ptr_isnot_null"
-// NULL baglam kaynak degildir: prelude'un yan etkisiz C testiyle tuketilir (x11/x_io.sats display_drop_null ile ayni).
+// NULL baglam kaynak degildir: prelude'un yan etkisiz C testiyle tuketilir (win_x11/x_io.sats display_drop_null ile ayni).
 fun glctx_drop_null{l:addr | l <= null}(c: GlCtxAt(l)):<> bool(l <= null) = "mac#atspre_ptr_is_null"
 // Basarida True (sifirdan farkli), basarisizlikta False; sonuc window.dats'ta denetlenir.
 fun glXMakeCurrent{ld:agz}{lc:agz}(

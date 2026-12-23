@@ -13,7 +13,7 @@
 staload "sys/units.sats"
 staload "sys/nzfloat.sats"
 staload "draw_engine/brush_view.sats"
-staload "x11/image_box.sats"
+staload "win/image_box.sats"
 staload "canvas/layer_box.sats"
 staload "canvas/surface_target.sats"
 staload "canvas/tile_pure.sats"

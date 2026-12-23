@@ -19,5 +19,9 @@ set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 set(_l "${MINEPAINT_SYSROOT}/lib")
 set(MINEPAINT_MUSL_LINK_OPTIONS -static -nostdlib -fuse-ld=lld "${_l}/crt1.o" "${_l}/crti.o")
 # Sira: kullanan once (statik arsivler); libc.a ve libgcc.a en sonda, ardindan crtn.o.
-set(MINEPAINT_X_STATIC "${_l}/libXi.a" "${_l}/libXext.a" "${_l}/libXfixes.a" "${_l}/libX11.a" "${_l}/libxcb.a" "${_l}/libXau.a"
-    "${_l}/libXdmcp.a" "${_l}/libc.a" "${MINEPAINT_LIBGCC}" "${_l}/crtn.o")
+set(MINEPAINT_STATIC_LIBS "")
+if(MINEPAINT_WIN STREQUAL "x11")
+  list(APPEND MINEPAINT_STATIC_LIBS "${_l}/libXi.a" "${_l}/libXext.a" "${_l}/libXfixes.a" "${_l}/libX11.a" "${_l}/libxcb.a" "${_l}/libXau.a"
+       "${_l}/libXdmcp.a")
+endif()
+list(APPEND MINEPAINT_STATIC_LIBS "${_l}/libc.a" "${MINEPAINT_LIBGCC}" "${_l}/crtn.o")

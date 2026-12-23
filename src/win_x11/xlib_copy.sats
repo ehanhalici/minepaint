@@ -1,15 +1,15 @@
-// src/x11/xlib_copy.sats
-// Xlib/XI2'nin dondurdugu bellegin TEK okuma yolu: her okuma, ATS'in sahip oldugu bir degiskene (x11/event.sats
-// `$extype_struct` ya da duz C tipi) TEK guvenilen baglamayla (x11/xlib_copy.dats c_memcpy, `memcpy(dst, src,
+// src/win_x11/xlib_copy.sats
+// Xlib/XI2'nin dondurdugu bellegin TEK okuma yolu: her okuma, ATS'in sahip oldugu bir degiskene (win_x11/event.sats
+// `$extype_struct` ya da duz C tipi) TEK guvenilen baglamayla (win_x11/xlib_copy.dats c_memcpy, `memcpy(dst, src,
 // sizeof(a))`) yapilan kopyadir. Uzunluk hedef tipe statik baglidir (sizeof(a)); dizi elemaninin indeksi tipte `i < n`
 // ve `n` C yapisinin KENDI sayac alanidir (XIQueryDevice'in *ndev'i, num_classes, mask_len ...). Gorunum (view)
 // donduren baglama yoktur: kaynak ham `ptr`'dir.
 // GUVENILEN (tipte degil): Xlib/XI2 diziyi kendi sayac alaninin soyledigi uzunlukta dondurur ve kaynak adresi okuma
-// aninda canlidir (XI2 ham olay verisi icin cagiran !RAW_LIVE tutar). c_memcpy yalniz x11/xlib_copy.dats'ta gecebilir
+// aninda canlidir (XI2 ham olay verisi icin cagiran !RAW_LIVE tutar). c_memcpy yalniz win_x11/xlib_copy.dats'ta gecebilir
 // (scripts/check_rules.py G31).
 // memcpy hedefi dondurur (ISO C 7.24.2.1): donus hedefin adresiyle karsilastirilir; baska deger CopyOdd'dur (tipli
 // sonuc, cagiran tek satir loglar ya da ret raporuna yazar). Normal kosuda hic olusmaz.
-staload "x11/event.sats"
+staload "win_x11/event.sats"
 staload "sys/buf.sats"
 
 datatype CopyRet =

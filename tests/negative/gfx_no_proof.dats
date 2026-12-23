@@ -6,6 +6,6 @@
 #include "share/atspre_staload.hats"
 staload "sys/capability.sats"
 staload "gfx/gfx.sats"
-staload "x11/x_io.sats"
+staload "win_x11/x_io.sats"
 
 fn bad(xio: !X_IO | g: !Gfx):<!exn,!ref,!wrt> void = gfx_canvas_end(xio | g)

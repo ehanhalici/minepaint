@@ -375,7 +375,7 @@ Status XISelectEvents(Display *d, Window w, XIEventMask *masks, int n) {
   return real_XISelectEvents(d, w, masks, n);
 }
 
-/* ------------------------------------------------------------------ CPU arka ucu (x11/image.dats) */
+/* ------------------------------------------------------------------ CPU arka ucu (win_x11/image.dats) */
 XVisualInfo *XGetVisualInfo(Display *d, long mask, XVisualInfo *want, int *n) {
   REAL(XVisualInfo *, XGetVisualInfo, (Display *, long, XVisualInfo *, int *));
   if (hit(OP_XGETVISUALINFO, RA)) { *n = 0; return NULL; }

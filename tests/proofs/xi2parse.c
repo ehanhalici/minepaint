@@ -1,8 +1,8 @@
-/* tests/proofs/xi2parse.c: x11/xi2_pure.dats sinir ayristiricilari (uretilen C; ext#xi2_card16_try / xi2_mask_len_try).
+/* tests/proofs/xi2parse.c: win_x11/xi2_pure.dats sinir ayristiricilari (uretilen C; ext#xi2_card16_try / xi2_mask_len_try).
    Her int girdide UB yok; Card16Verdict kurucu etiketleri bildirim sirasindadir (Ok=0, Negative=1, TooLarge=2;
    pats_ccomp_instrset.h ATSCKpat_con0). */
 #include "proof.h"
-#include "x11_xi2_pure_dats.c"
+#include "win_x11_xi2_pure_dats.c"
 
 void p_xi2_card16_try(void) {
   int i = nondet_int();

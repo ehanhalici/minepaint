@@ -1,10 +1,11 @@
-// G03/G27: uygulama kutusu (MpApp) saydam datavtype'tir ama uydurulamaz: alanlari sahipli C tutamaclaridir (Display,
-// GfxWin) ve onlari yalniz window/window.dats edinir (display_open / gfx_start); ham ptr Display yerine gecmez.
+// G03/G27: uygulama kutusu (MpApp) saydam datavtype'tir ama uydurulamaz: alanlari sahipli kaynaklardir (WinConn, GfxWin)
+// ve onlari yalniz window/window.dats edinir (win_link_open / gfx_win_open); ham isaretci baglantinin yerine gecmez.
 // modul: window
-// beklenen: The needed term is: S2Eapp\(S2Ecst\(DisplayAt\)
+// beklenen: The needed term is: S2Ecst\(WinConnState\)
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
-staload "x11/x_io.sats"
+staload "gfx/gfx_win.sats"
 staload "window/app_box.sats"
+staload "ui/ui.sats"
 
-fn bad(gl: ptr, xs: Xi2State): MpApp = APP_BOX(the_null_ptr, 0UL, gl, 0UL, 0UL, xs)
+fn bad(w: GfxWin, s: ScaleRead): MpApp = APP_BOX(the_null_ptr, w, s)

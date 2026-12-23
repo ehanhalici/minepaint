@@ -1,5 +1,5 @@
-// src/x11/xi2_pure.dats
-// XInput2 kalem yolunun saf kararlari (yuz: x11/xi2_pure.sats). Etki kaniti yoktur; davranis eski x11/xi2.dats
+// src/win_x11/xi2_pure.dats
+// XInput2 kalem yolunun saf kararlari (yuz: win_x11/xi2_pure.sats). Etki kaniti yoktur; davranis eski win_x11/xi2.dats
 // gerceklemesiyle birebir aynidir.
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
@@ -7,7 +7,7 @@
 #include "sys/narrow.hats"
 #include "sys/airlock.hats"
 staload "sys/nzfloat.sats"
-staload "x11/xi2_pure.sats"
+staload "win_x11/xi2_pure.sats"
 
 #define XI2_HIERARCHY_CHANGED 11
 #define XI2_DEVICE_CHANGED 1

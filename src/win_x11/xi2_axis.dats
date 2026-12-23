@@ -1,16 +1,16 @@
-// src/x11/xi2_axis.dats
+// src/win_x11/xi2_axis.dats
 // XI2 ham olayinda valuator ekseni okuma: algoritma saf ATS (maske sayimi, eksen indeksi, secim). Xlib bellegi
-// (maske baytlari, deger dizileri) yalniz x11/xlib_copy.sats ile kopyalanarak, `!RAW_LIVE` altinda okunur; dizi
+// (maske baytlari, deger dizileri) yalniz win_x11/xlib_copy.sats ile kopyalanarak, `!RAW_LIVE` altinda okunur; dizi
 // indeksi tipte `i < n` ve n XIRawEvent'in kendi sayacidir (maske: mask_len bayt; degerler: maskede kurulu bit sayisi).
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/airlock.hats"
 #include "sys/bounded_int.hats"
-staload "x11/event.sats"
-staload "x11/raw_box.sats"
-staload "x11/xi2_pure.sats"
-staload "x11/xlib_copy.sats"
+staload "win_x11/event.sats"
+staload "win_x11/raw_box.sats"
+staload "win_x11/xi2_pure.sats"
+staload "win_x11/xlib_copy.sats"
 
 // 2^r (r <= 8; r < 8 bayt ici bit konumu), sonuc pozitiftir (bolen olarak guvenli). Tablo: aritmetik yok.
 fn pow2{r:nat | r <= 8}(r: int(r)):<> [p:pos | p <= 256] int(p) =

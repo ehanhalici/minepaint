@@ -1,22 +1,25 @@
-// src/gfx_gl/gl_win.dats
-// OpenGL arka ucunun pencere yarisi (yuz: gfx/gfx_win.sats): GLX gorseli, baglam yasam dongusu, tampon takasi.
+// src/surf_gl_x11/surf_gl_x11.dats
+// OpenGL ciziminin X11 pencere yarisi (yuz: gfx/gfx_win.sats): GLX gorseli, baglam yasam dongusu, tampon takasi.
 // Baglam sahipli C tutamacidir (GlCtx); hata yolunda birakmamak derleme hatasidir.
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 staload "sys/ret.sats"
 staload "sys/log_io.sats"
-staload "x11/display_box.sats"
-staload "x11/visual_box.sats"
+staload "win_x11/display_box.sats"
+staload "win_x11/visual_box.sats"
 staload "gfx/gfx.sats"
 staload "gfx/gfx_win.sats"
-staload "gfx_gl/glctx_box.sats"
-staload "gfx_gl/glx.sats"
+staload "win/win.sats"
+staload "win_state.sats"
+staload "surf_state.sats"
+staload "surf_gl_x11/glctx_box.sats"
+staload "surf_gl_x11/glx.sats"
 
-implement gfx_win_visual(logio | d, screen) = let
+implement gfx_win_config(logio | d) = let
     var att = @[int][5] (GLX_RGBA, GLX_DEPTH_SIZE, 16, GLX_DOUBLEBUFFER, 0)
 in
-    case+ vis_opt(glXChooseVisual(d, screen, addr@ att)) of
+    case+ vis_opt(glXChooseVisual(d, default_screen(d), addr@ att)) of
     | ~Some_vt(v) => Some_vt(v)
     | ~None_vt() => let
             val () = log_error(
@@ -51,11 +54,11 @@ fn context_activate(logio: !LOG_IO | d: !Display, win: ulint, c: GlCtx):<!exn,!r
         None_vt()
     end
 
-implement gfx_win_open(logio, xio | d, v, win) = let
+implement gfx_win_open(logio, xio | d, v, id) = let
     val c = glXCreateContext(d, v, the_null_ptr, GL_TRUE)
 in
     if glctx_isnot_null(c) then
-        context_activate(logio | d, win, c)
+        context_activate(logio | d, id.win, c)
     else if glctx_drop_null(c) then
         context_missing(logio | )
     else
@@ -78,4 +81,10 @@ in
     glXDestroyContext(d, w)
 end
 
-implement gfx_win_present(gio, xio | d, win, w, g) = glXSwapBuffers(d, win)
+implement gfx_win_present(gio, xio | c, w, g) = let
+    val+ @WIN_X11(d, id, _, _) = c
+    val () = glXSwapBuffers(d, id.win)
+    prval () = fold@(c)
+in
+    ()
+end

@@ -75,7 +75,7 @@ in
     glBindTexture(gio | GL_TEXTURE_2D, 0u)
 end
 
-// Tile'lar GPU'dadir: yedek tutulmaz, geri al havuzu acilista kuruludur (gfx_init), goruntu boyutu GLX'indir.
+// Tile'lar GPU'dadir: yedek tutulmaz, geri al havuzu acilista kuruludur (gfx_init), goruntu boyutu pencere yuzeyinindir.
 implement gfx_tile_reserve(mio, gio | n, g) = true
 
 implement gfx_undo_new() = UNDO_GL()

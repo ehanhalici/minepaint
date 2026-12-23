@@ -9,4 +9,4 @@ staload "ui/ui.sats"
 staload "sys/time_units.sats"
 staload "window/step_pure.sats"
 
-fn bad(m: &AppModel, r: Reply(nk_xevent, ClockSec), u: &UiState): FramePlan = app_frame_plan(m, r, u)
+fn bad(m: &AppModel, r: Reply(nk_event, ClockSec), u: &UiState): FramePlan = app_frame_plan(m, r, u)

@@ -1,5 +1,5 @@
-/* tests/proofs/gfx_gl_win.c: OpenGL arka ucunun pencere yarisi (src/gfx_gl/gl_win.dats gfx_win_visual), patsopt'un URETTIGI
-   C uzerinde (x11/visual_box.dats ayri birim). GUVENILEN TABAN: glXChooseVisual, C sembol duzeyinde BELGELENMIS
+/* tests/proofs/gfx_gl_win.c: OpenGL arka ucunun pencere yarisi (src/surf_gl_x11/surf_gl_x11.dats gfx_win_config), patsopt'un URETTIGI
+   C uzerinde (win_x11/visual_box.dats ayri birim). GUVENILEN TABAN: glXChooseVisual, C sembol duzeyinde BELGELENMIS
    sozlesmesiyle modellenir: attrib listesi 0 ile biter ve her anahtar belgelenmis bir GLX anahtaridir; model on kosulu
    IDDIA eder, sonucu belirlenimsiz birakir. */
 #include "proof.h"
@@ -41,15 +41,17 @@ XVisualInfo *glXChooseVisual(Display *d, int screen, int *attrib) {
   return v;
 }
 
-#include "gfx_gl_gl_win_dats.c"
+/* Varsayilan ekran bir kez sorulur ve gorsel secimine aynen gecer. */
+int XDefaultScreen(Display *d) { MP_CHECK(d != NULL, "XDefaultScreen: Display NULL degil"); g_choose_screen = nondet_int(); return g_choose_screen; }
+
+#include "surf_gl_x11_surf_gl_x11_dats.c"
 
 void p_gfx_gl_visual(void) {
   void *d = malloc(1);
   __CPROVER_assume(d != NULL);
-  g_choose_screen = nondet_int();
-  void *r = gfx_win_visual(d, g_choose_screen);
-  MP_CHECK(g_calls == 1, "gfx_win_visual: glXChooseVisual tam bir kez");
-  MP_CHECK((r == NULL) == (g_null != 0), "gfx_win_visual: None_vt yalniz ve ancak gorsel NULL ise");
-  MP_CHECK(g_logs == (g_null ? 1 : 0), "gfx_win_visual: tek log satiri yalniz gorsel yokken");
+  void *r = gfx_win_config(d);
+  MP_CHECK(g_calls == 1, "gfx_win_config: glXChooseVisual tam bir kez");
+  MP_CHECK((r == NULL) == (g_null != 0), "gfx_win_config: None_vt yalniz ve ancak gorsel NULL ise");
+  MP_CHECK(g_logs == (g_null ? 1 : 0), "gfx_win_config: tek log satiri yalniz gorsel yokken");
   MP_END();
 }

@@ -1,5 +1,5 @@
 // src/sys/screen_px.sats
-// Ekran tamsayilarinin aralik tipleri (yalniz tip; gerceklemesi yok). X olayindan gelen pencere boyutu, imlec konumu,
+// Ekran tamsayilarinin aralik tipleri (yalniz tip; gerceklemesi yok). Pencere olayindan gelen pencere boyutu, imlec konumu,
 // kaydirma konumu ve tekerlek adimi canvas/ui girisinde (cv_*, widgets_*) BIR kez bu tiplere ayristirilir (G14:
 // aralik disi deger tipli ve gorunur ret, sessiz kirpma yok); ic katmanin tamsayi aritmetigi bu araliklardan tasmasiz
 // kanitlanir (sys/bounded_int.hats, T003). Ayristiricilar: sys/bounded_int.hats screen_extent_try / screen_pos_try.

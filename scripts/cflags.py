@@ -1,11 +1,17 @@
 """scripts/cflags.py: derleme listelerinin okuyucusu (TEK kaynak; scripts/cflags.sh ve CMakeLists.txt ayni dosyalari okur).
 
-Cizim arka ucu derleme zamaninda secilir (MINEPAINT_BACKEND=gl|cpu, varsayilan gl): src/gfx_<arka uc> disindaki arka uc
-dizini derlenmez; ortak birimler arka ucun durum tipini `-IATS src/gfx_<arka uc>` ile bulur."""
+Iki arka uc ekseni derleme zamaninda secilir ve birbirinden bagimsizdir:
+  cizim    MINEPAINT_BACKEND=gl|cpu     (varsayilan gl)   src/gfx_<cizim>
+  pencere  MINEPAINT_WINDOW=x11|wl      (varsayilan x11)  src/win_<pencere>; "wayland" adi da kabul edilir
+  yuzey    ikisinin birlesimi                             src/surf_<cizim>_<pencere>
+Secilmeyen dizinler derlenmez; ortak birimler arka ucun durum tiplerini -IATS ile bulur (gfx_state.sats, win_state.sats,
+surf_state.sats). Agacta yuzey dizini olmayan birlesim desteklenmez (combos)."""
 import os
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 BACKENDS = ("gl", "cpu")
+WINDOWS = ("x11", "wl")
+WINDOW_ALIAS = {"wayland": "wl"}
 
 
 def backend():
@@ -15,17 +21,38 @@ def backend():
     return b
 
 
-def unit_backend(rel):
-    """src/gfx_<b>/... ve tests/gfx_<b>/... -> b; ortak dosya -> None."""
+def window():
+    w = os.environ.get("MINEPAINT_WINDOW", "x11")
+    w = WINDOW_ALIAS.get(w, w)
+    if w not in WINDOWS:
+        raise SystemExit("HATA: MINEPAINT_WINDOW=%s (x11 ya da wayland olmali)" % w)
+    return w
+
+
+def combos():
+    """Agactaki (cizim, pencere) birlesimleri: yuzey dizini olanlar."""
+    return [(b, w) for w in WINDOWS for b in BACKENDS if os.path.isdir(os.path.join(ROOT, "src", "surf_%s_%s" % (b, w)))]
+
+
+def unit_axes(rel):
+    """Dosyanin bagli oldugu (cizim, pencere); bagimsiz eksen None."""
+    top = rel.split("/")[1] if rel.startswith(("src/", "tests/")) and rel.count("/") >= 2 else ""
     for b in BACKENDS:
-        if rel.startswith(("src/gfx_%s/" % b, "tests/gfx_%s/" % b)):
-            return b
-    return None
+        if top == "gfx_" + b:
+            return b, None
+        for w in WINDOWS:
+            if top == "surf_%s_%s" % (b, w):
+                return b, w
+    for w in WINDOWS:
+        if top == "win_" + w:
+            return None, w
+    return None, None
 
 
-def in_backend(rel, b):
-    """rel, b arka ucuyla derlenen uygulamanin parcasi mi?"""
-    return unit_backend(rel) in (None, b)
+def in_build(rel, b, w):
+    """rel, (b, w) birlesimiyle derlenen uygulamanin parcasi mi?"""
+    ub, uw = unit_axes(rel)
+    return ub in (None, b) and uw in (None, w)
 
 
 def _flags(name):
@@ -33,26 +60,30 @@ def _flags(name):
         return [l.strip() for l in fh if l.strip() and not l.lstrip().startswith("#")]
 
 
-def sysflags(*backends):
+def sysflags(*pairs):
     """Sistem basligi/ozellik makrosu bayraklari: ['-D_XOPEN_SOURCE=700', ..., '-include', 'math.h', ...]. Arguman yoksa
-    secili arka uc; birden cok arka uc verilirse birlesim (butun baglamalari tek birimde sinayan kapi icin)."""
+    secili birlesim; birden cok (cizim, pencere) verilirse birlesim kumesi (butun baglamalari tek birimde sinayan kapi)."""
+    names = []
+    for b, w in pairs or ((backend(), window()),):
+        names += [n for n in ("c_sysflags_%s.txt" % b, "c_sysflags_%s.txt" % w, "c_sysflags_%s_%s.txt" % (b, w)) if n not in names]
     out = _flags("c_sysflags.txt")
-    for b in backends or (backend(),):
-        out += _flags("c_sysflags_%s.txt" % b)
+    for n in names:
+        out += _flags(n)
     return out
 
 
-def ats_include_dirs(b=None):
+def ats_include_dirs(b=None, w=None):
     """Depo ici patsopt ice alma dizinleri (cmake/ATSCompile.cmake ile ayni sira)."""
-    return ("src", "src/draw_engine", "src/gfx_" + (b or backend()))
+    b, w = b or backend(), w or window()
+    return ("src", "src/draw_engine", "src/gfx_" + b, "src/win_" + w, "src/surf_%s_%s" % (b, w))
 
 
-def ats_flags(b=None, root=None):
+def ats_flags(b=None, root=None, w=None):
     """patsopt -IATS bayraklari; root verilirse depo ici dizinler mutlak yazilir."""
     home = os.environ.get("PATSHOME")
     if not home:
         raise SystemExit("HATA: PATSHOME tanimli degil (nix-shell icinde calistirin)")
     out = []
-    for d in ats_include_dirs(b):
+    for d in ats_include_dirs(b, w):
         out += ["-IATS", os.path.join(root, d) if root else d]
     return out + ["-IATS", home, "-IATS", os.path.join(home, "share")]

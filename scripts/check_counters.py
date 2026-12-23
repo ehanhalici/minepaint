@@ -55,7 +55,7 @@ ROOT = os.path.abspath(os.path.join(HERE, ".."))
 sys.path.insert(0, HERE)
 from check_rules import mask_source  # noqa: E402
 import check_paranoid  # noqa: E402
-from cflags import ats_flags, unit_backend  # noqa: E402
+from cflags import ats_flags, unit_axes  # noqa: E402
 
 BASE = os.path.join(HERE, "counters.toml")
 KEYS = ("etki_cagrisi", "kanitsiz_aritmetik", "cast_airlock", "olamaz_dali", "bool_bayrak", "yakit", "if_derinligi",
@@ -209,7 +209,8 @@ def c_sites(ctext, root):
 
 
 def patsopt_flags(rel):
-    return ats_flags(unit_backend(rel) or "gl", ROOT)
+    b, w = unit_axes(rel)
+    return ats_flags(b or "gl", ROOT, w or "x11")
 
 
 def c_unit(job):

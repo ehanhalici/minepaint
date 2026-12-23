@@ -1,22 +1,23 @@
-// src/x11/image.dats
-// Bellekteki goruntunun gonderimi (yuz: x11/image.sats): gorsel, grafik baglami, XPutImage.
+// src/win_x11/image.dats
+// Bellekteki goruntunun gonderimi (yuz: win_x11/image.sats): gorsel, grafik baglami, XPutImage.
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
 staload "sys/ret.sats"
-staload "x11/display_box.sats"
-staload "x11/visual_box.sats"
-staload "x11/event.sats"
-staload "x11/x_io.sats"
-staload "x11/image_box.sats"
-staload "x11/image.sats"
+staload "win_x11/display_box.sats"
+staload "win_x11/visual_box.sats"
+staload "win_x11/event.sats"
+staload "win_x11/x_io.sats"
+staload "win/image_box.sats"
+staload "win_x11/gc_box.sats"
+staload "win_x11/image.sats"
 
 // Sablonun yalniz maskede secilen alanlari okunur (libX11 VisUtil.c): kalanlari ATS bilmez ve okumaz.
-implement truecolor_visual(d, screen) = let
+implement truecolor_visual(d) = let
     var want: XVisualInfo
     var n: int = 0
-    val () = want.screen := screen
+    val () = want.screen := XDefaultScreen(d)
     val () = want.depth := 24
     val () = want.class := TRUE_COLOR
     val () = want.red_mask := 16711680UL

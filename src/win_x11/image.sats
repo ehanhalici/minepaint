@@ -1,13 +1,14 @@
-// src/x11/image.sats
-// Bellekteki goruntunun (x11/image_box.sats) pencereye gonderimi: libGL'siz cizim arka ucunun X yarisi; ham X yuzunu ice
+// src/win_x11/image.sats
+// Bellekteki goruntunun (win/image_box.sats) pencereye gonderimi: libGL'siz cizim arka ucunun X yarisi; ham X yuzunu ice
 // alamayan arka uc bunu kullanir (check_modules M005).
 staload "sys/capability.sats"
-staload "x11/display_box.sats"
-staload "x11/visual_box.sats"
-staload "x11/image_box.sats"
+staload "win_x11/display_box.sats"
+staload "win_x11/visual_box.sats"
+staload "win/image_box.sats"
+staload "win_x11/gc_box.sats"
 
 // 24 bit, 0xff0000/0xff00/0xff maskeli TrueColor gorsel; yoksa None_vt. Istemci tarafi okumadir (kanitsiz).
-fun truecolor_visual(d: !Display, screen: int):<!exn,!ref,!wrt> Option_vt(Vis) = "ext#truecolor_visual"
+fun truecolor_visual(d: !Display):<!exn,!ref,!wrt> Option_vt(Vis) = "ext#truecolor_visual"
 fun gc_open(xio: !WIN_IO(0) | d: !Display, win: ulint):<!exn,!ref,!wrt> Option_vt(GcBox) = "ext#gc_open"
 fun gc_close(xio: !WIN_IO(0) | d: !Display, gc: GcBox):<!exn,!ref,!wrt> bool = "ext#gc_close"
 

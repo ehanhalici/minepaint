@@ -117,7 +117,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cflags import ats_flags, backend, in_backend, sysflags  # noqa: E402  (cmake/c_sysflags.txt: tek bayrak listesi)
+from cflags import ats_flags, backend, in_build, sysflags, window  # noqa: E402  (cmake/c_sysflags.txt: tek bayrak listesi)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SRC = os.path.join(ROOT, "src")
@@ -265,7 +265,7 @@ RED_ZONE = 128      # en icteki (yaprak) islevin rsp altinda kullanabildigi alan
 # (bayat) satir ihlaldir.
 ALLOC_SITES = {
     # Cagri zinciri (--yigin-ozet "cagiranlar"): main -> ui_init -> {brush_arena_new, canvas_arena_new} ->
-    # run_window -> {ui_state_new (pal_new), window_create_and_run -> app_create ... app_assemble, run_app}. Hepsi olay dongusu
+    # run_window -> {ui_state_new (pal_new), window_create_and_run -> app_create ... app_with_cfg, run_app}. Hepsi olay dongusu
     # (app_drive -> app_step, T006) baslamadan once BIR kez; serbest birakma kapanista (*_free / ~ / app_destroy).
     "src/draw_engine/brush.dats:brush_arena_new": "firca arenasi kutusu ve dizileri; ui_init, bir kez",
     "src/draw_engine/mapping.dats:mapping_arena_new": "egri (mapping) arenasi dizisi; yalniz brush_arena_new",
@@ -280,13 +280,15 @@ ALLOC_SITES = {
                                  "(run_window, bir kez)",
     "src/sys/libc.dats:text_new": "Text(n) tamponu (array_ptr_alloc); cagiranlar yalniz ui_state_new, xi2_state_new, "
                                   "session_bufs_new (bu tablodaki kuruculardan ya da run_app'ten bir kez) ve "
-                                  "read_ui_scale (app_create'te pencereden once bir kez; gecici, hemen birakilir)",
+                                  "read_ui_scale (win_window_open'da pencereden once bir kez; gecici, hemen birakilir)",
     "src/effect/need.dats:reject_buf_new": "oturum ret tamponu; yalniz session_bufs_new (run_app basinda bir kez)",
-    "src/window/window.dats:display_open": "Some_vt(Display) kutusu; app_create, bir kez",
+    "src/win_x11/x11_window.dats:win_link_open": "Some_vt(Display) kutusu; conn_open, bir kez",
+    "src/window/window.dats:conn_open": "Some_vt(WinLink) kutusu (kanitla birlikte); app_create, bir kez",
+    "src/win_x11/x11_window.dats:win_start": "WIN_X11 (WinConn) kutusu; app_with_cfg, bir kez",
     "src/gfx_gl/gl_store.dats:gfx_new": "Gfx kutusu ve tile basina GL adi dizileri; run_app, dongu oncesi bir kez",
-    "src/x11/visual_box.dats:vis_opt": "Some_vt(Vis) kutusu; gfx_win_visual (app_with_display), bir kez",
-    "src/gfx_gl/gl_win.dats:gfx_win_visual": "Some_vt(Vis) kutusu; app_with_display, bir kez",
-    "src/gfx_gl/gl_win.dats:context_activate": "Some_vt(GfxWin) kutusu; yalniz gfx_win_open",
+    "src/win_x11/visual_box.dats:vis_opt": "Some_vt(Vis) kutusu; gfx_win_config (app_create), bir kez",
+    "src/surf_gl_x11/surf_gl_x11.dats:gfx_win_config": "Some_vt(Vis) kutusu; app_create, bir kez",
+    "src/surf_gl_x11/surf_gl_x11.dats:context_activate": "Some_vt(GfxWin) kutusu; yalniz gfx_win_open",
     "src/gfx_cpu/cpu_store.dats:gfx_new": "Gfx kutusu ve muhasebe dizileri; run_app, dongu oncesi bir kez",
     "src/gfx_cpu/cpu_store.dats:gfx_undo_new": "geri al havuzunun ilk parcasi (4 MB); yalniz past_new",
     "src/gfx_cpu/cpu_store.dats:surf_new": "ilk goruntu (1 x 1); yalniz gfx_new",
@@ -295,12 +297,12 @@ ALLOC_SITES = {
     "src/gfx_cpu/cpu_store.dats:tiles_fill": "4 MB'lik bos tile'lar (layer_focus, create_tile) ve geri al parcasi (claim_block)",
     "src/sys/libc.dats:uint_try": "16 KB'lik isaret sayfasi; yalniz dab_surface undo_page",
     "src/gfx_cpu/cpu_store.dats:surf_fit": "pencere boyutunda goruntu ve dock yedegi; kare basinda, boyut degisince",
-    "src/gfx_cpu/cpu_win.dats:gfx_win_visual": "Some_vt(Vis) kutusu; app_with_display, bir kez",
-    "src/gfx_cpu/cpu_win.dats:gfx_win_open": "Some_vt(GfxWin) kutusu; gfx_start, bir kez",
-    "src/x11/image.dats:gc_open": "Some_vt(GcBox) kutusu; yalniz gfx_win_open (gfx_cpu)",
-    "src/window/window.dats:gfx_start": "Some_vt(GfxWin) kutusu (kanitla birlikte); app_with_visual, bir kez",
-    "src/window/window.dats:app_assemble": "APP_BOX (MpApp) kutusu; app_with_visual, bir kez",
-    "src/x11/xi2.dats:xi2_state_new": "Xi2State kutusu ve dizileri; yalniz app_assemble",
+    "src/surf_cpu_x11/surf_cpu_x11.dats:gfx_win_config": "Some_vt(Vis) kutusu; app_create, bir kez",
+    "src/surf_cpu_x11/surf_cpu_x11.dats:gfx_win_open": "Some_vt(GfxWin) kutusu; gfx_start, bir kez",
+    "src/win_x11/image.dats:gc_open": "Some_vt(GcBox) kutusu; yalniz gfx_win_open (gfx_cpu)",
+    "src/window/window.dats:gfx_start": "Some_vt(GfxWin) kutusu (kanitla birlikte); app_with_cfg, bir kez",
+    "src/window/window.dats:app_with_cfg": "APP_BOX (MpApp) kutusu; app_create, bir kez",
+    "src/win_x11/xi2.dats:xi2_state_new": "Xi2State kutusu ve dizileri; yalniz win_start",
     "src/window/input.dats:input_state_new": "InputState kutusu; run_app, dongu oncesi bir kez",
     "src/window/events.dats:run_app": "WORLD kutusu (datavtype kurucusu); window_create_and_run, dongu oncesi bir kez",
 }
@@ -505,7 +507,7 @@ def stack_usage(cfile, tmp, base):
         if p.returncode != 0:
             sys.stderr.write(p.stderr.decode(errors="replace")[-3000:])
             raise RuntimeError("clang -fstack-usage (%s) %s basarisiz" % (name, cfile))
-        # govdeli islevi olmayan birimde (yalniz bildirim, ornegin src/gfx_gl/glx.dats) clang .su yazmaz
+        # govdeli islevi olmayan birimde (yalniz bildirim, ornegin src/surf_gl_x11/glx.dats) clang .su yazmaz
         res[name] = parse_su(su, cfile) if os.path.exists(su) else []
         for f in (obj, su):
             try:
@@ -730,7 +732,7 @@ def collect_units():
     for d, _, fs in os.walk(SRC):
         for f in sorted(fs):
             p = os.path.relpath(os.path.join(d, f), ROOT)
-            if f.endswith(".dats") and in_backend(p, backend()):
+            if f.endswith(".dats") and in_build(p, backend(), window()):
                 units.append(("ats", p))
     units.sort(key=lambda u: u[1])
     return units
@@ -1048,8 +1050,8 @@ def check_alloc_sites(sites, table):
 
 def backend_sites(table):
     """ALLOC_SITES'in bu kosunun arka ucunda (MINEPAINT_BACKEND) derlenen birimlerine ait satirlari."""
-    b = backend()
-    return {s: why for s, why in table.items() if in_backend(s.split(":")[0], b)}
+    b, w = backend(), window()
+    return {s: why for s, why in table.items() if in_build(s.split(":")[0], b, w)}
 
 
 # ---------------------------------------------------------------- T010/T011: is parcacigi ve sinyal yok

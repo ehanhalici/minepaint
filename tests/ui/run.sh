@@ -89,7 +89,7 @@ dl_header() {   # $1 = cikti, kalan = birimler
 }
 
 # --- 1. GL izi ---
-# Cizim ara katmaninin OpenGL arka ucu (gl_win.dats haric: GLX) ve onun okudugu saf canvas geometrisi.
+# Cizim ara katmaninin OpenGL arka ucu (pencere yarisi surf_gl_* haric) ve onun okudugu saf canvas geometrisi.
 TRACE_UNITS=("${BASE_UNITS[@]}" "${UI_UNITS[@]}" "${GFX_UNITS[@]}" tests/ui/ui_trace.dats)
 mkdir -p "$WORK/trace"
 dl_header "$WORK/trace/ui_dl.h" "${TRACE_UNITS[@]}"

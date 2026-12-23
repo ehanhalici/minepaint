@@ -1,5 +1,5 @@
-// src/x11/xi2_pure.sats
-// XInput2 kalem yolunun SAF kararlari (M008: etki kaniti ve ham X yuzu yok). Kabuk (x11/xi2.dats) aygit listesini
+// src/win_x11/xi2_pure.sats
+// XInput2 kalem yolunun SAF kararlari (M008: etki kaniti ve ham X yuzu yok). Kabuk (win_x11/xi2.dats) aygit listesini
 // ve ham olay verisini X_IO ile okur; yuva durum makinesi, yeniden tarama sinirlamasi, basinc normalizasyonu ve olay
 // turu siniflamasi buradadir.
 
@@ -81,7 +81,7 @@ fun axis_max_of(min_v: double, max_v: double):<> double = "ext#xi2_axis_max_of"
 
 // --- Sinir aralik tipleri (dis veri, kabukta BIR kez ayristirilir) ---
 // XI2 protokolunde aygit sayisi, aygitin sinif sayisi ve valuator (eksen) numarasi CARD16'dir: her gercek deger
-// [0, XI2_CARD16_MAX] icindedir. Xlib bunlari C int olarak verir; kabuk (x11/xi2.dats) xi2_card16_try ile ayristirir.
+// [0, XI2_CARD16_MAX] icindedir. Xlib bunlari C int olarak verir; kabuk (win_x11/xi2.dats) xi2_card16_try ile ayristirir.
 // Negatif deger (Card16Negative) ve ust sinir asimi (Card16TooLarge) ayri retlerdir (gorunur log satiri; sessiz kirpma
 // yok). Aralik tipi tarama dongulerinin ve maske aritmetiginin tasmasiz kanitini verir (sys/bounded_int.hats).
 #define XI2_CARD16_MAX 65535
@@ -97,7 +97,7 @@ fun xi2_card16_try(i: int):<> @(Card16Verdict, Xi2Card16) = "ext#xi2_card16_try"
 
 // Ham olay valuator maskesinin BAYT uzunlugu: protokolde CARD16 adet 4 baytlik kelime, yani [0, XI2_MASK_LEN_MAX].
 // Maskedeki bit sayisi (8 * uzunluk) en cok XI2_MASK_BITS_MAX'tir. Aralik disi uzunluk @(false, 0): olay ornegi
-// reddedilir (x11/xi2_axis.dats AxisMaskRejected).
+// reddedilir (win_x11/xi2_axis.dats AxisMaskRejected).
 #define XI2_MASK_LEN_MAX 262140
 #define XI2_MASK_BITS_MAX 2097120
 typedef Xi2MaskLen = [n:nat | n <= XI2_MASK_LEN_MAX] int(n)

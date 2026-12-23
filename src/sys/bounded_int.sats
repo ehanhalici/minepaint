@@ -49,7 +49,7 @@ fun{} wide_mul{i,j,p:int | ~WIDE_MAX <= p; p <= WIDE_MAX}(pf: MUL(i, j, p) | x: 
 fun{} wide_sub{p,q:int | ~WIDE_MAX <= p - q; p - q <= WIDE_MAX}(x: lint(p), y: lint(q)):<> lint(p - q)
 
 // --- Ekran araligi ayristiricilari (sys/screen_px.sats) ---
-// X olayindan gelen tamsayi canvas/ui girisinde BIR kez aralik tipine cevrilir; aralik disi deger @(false, 0)'dir
+// Pencere olayindan gelen tamsayi canvas/ui girisinde BIR kez aralik tipine cevrilir; aralik disi deger @(false, 0)'dir
 // (gorunur ret: cagiran bool'u denetler ve reti veri olarak kabuga dondurur; sessiz kirpma yok).
 staload "sys/screen_px.sats"
 

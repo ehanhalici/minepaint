@@ -179,14 +179,14 @@ static xpx any_xpx(void) {
   return p;
 }
 
-/* Bellek duzeni (little-endian): XPixel = 0x00RRGGBB (TrueColor maskeleri), TilePixel = 0xAARRGGBB. Butun degerler. */
+/* Bellek duzeni (little-endian): WinPixel = 0x00RRGGBB (TrueColor maskeleri), TilePixel = 0xAARRGGBB. Butun degerler. */
 void p_layout(void) {
   xpx x = any_xpx();
   tpx t = any_tpx();
   uint32_t ux, ut;
   _Static_assert(sizeof x == 4 && sizeof t == 4, "dort bayt");
   memcpy(&ux, &x, 4), memcpy(&ut, &t, 4);
-  MP_CHECK(ux == ((uint32_t)x.atslab__xr << 16 | (uint32_t)x.atslab__xg << 8 | x.atslab__xb), "XPixel");
+  MP_CHECK(ux == ((uint32_t)x.atslab__xr << 16 | (uint32_t)x.atslab__xg << 8 | x.atslab__xb), "WinPixel");
   MP_CHECK(ut == ((uint32_t)t.atslab__pa << 24 | (uint32_t)t.atslab__pr << 16 | (uint32_t)t.atslab__pg << 8 | t.atslab__pb),
            "TilePixel");
   MP_END();

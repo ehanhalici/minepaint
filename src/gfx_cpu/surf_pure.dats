@@ -5,7 +5,7 @@
 #include "share/atspre_staload.hats"
 #include "gfx_cpu/blend_pure.hats"
 #include "sys/airlock.hats"
-staload "x11/image_box.sats"
+staload "win/image_box.sats"
 staload "gfx_cpu/surf_pure.sats"
 
 // h w <= 8192 8192: iki tekduze adim (h w <= 8192 w, 8192 w dogrusal).

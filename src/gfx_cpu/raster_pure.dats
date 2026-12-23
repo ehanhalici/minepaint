@@ -7,7 +7,7 @@
 #include "sys/narrow.hats"
 #include "gfx_cpu/row_pure.hats"
 staload "sys/nzfloat.sats"
-staload "x11/image_box.sats"
+staload "win/image_box.sats"
 staload "gfx/draw_cmd.sats"
 staload "gfx_cpu/frame_pure.sats"
 staload "gfx_cpu/edge_pure.sats"
@@ -41,7 +41,7 @@ in
     (mul_bounded(ps | q, s) + mul_bounded(pk | d, COVER_MAX - s) * 128 + 4194304) / 8388608
 end
 
-fn{} over_px(d: XPixel, c: ScreenSrc):<> XPixel = let
+fn{} over_px(d: WinPixel, c: ScreenSrc):<> WinPixel = let
     val r = over_ch(c.sr, c.s, uchar2int1(d.xr))
     val g = over_ch(c.sg, c.s, uchar2int1(d.xg))
     val b = over_ch(c.sb, c.s, uchar2int1(d.xb))

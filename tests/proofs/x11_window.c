@@ -1,6 +1,6 @@
-/* tests/proofs/x11_window.c: window/window.dats pencere kurulumunun Xlib'e gecirdigi ISARETCILI argumanlar (eski event.cats
+/* tests/proofs/x11_window.c: win_x11/x11_window.dats pencere kurulumunun Xlib'e gecirdigi ISARETCILI argumanlar (eski event.cats
    adaptorlerinin mp_x_create_window / mp_x_create_colormap / mp_swa_set / mp_hints_set_min karsiliklari), patsopt'un
-   URETTIGI C uzerinde (window_window_dats.c; x11/xlib_copy.dats, sys/ret.dats ayri birimler). Hedefler window.dats'in yerel
+   URETTIGI C uzerinde (win_x11_x11_window_dats.c; win_x11/xlib_copy.dats, sys/ret.dats ayri birimler). Hedefler x11_window.dats'in yerel
    islevleridir: create_window_with_hints (XCreateColormap, XCreateWindow, set_min_size
    XSetWMNormalHints (olcekli genislik, XMapWindow'dan once, S9), XMapWindow, XStoreName), setup_wm_protocols (XInternAtom, XSetWMProtocols),
    init_cursor. GLX gorsel listesi: gfx_gl_win.c.
@@ -106,7 +106,7 @@ int XDefineCursor(Display *d, Window w, Cursor c) {
   return 1;
 }
 
-#include "window_window_dats.c"
+#include "win_x11_x11_window_dats.c"
 
 void p_window_adapters(void) {
   void *d = malloc(1);
@@ -119,12 +119,12 @@ void p_window_adapters(void) {
   int w = nondet_int(), h = nondet_int();
   MP_ASSUME_TYPE(w > 0 && h > 0); /* create_window_with_hints{w,h:pos} */
   g_minw = nondet_int();
-  g_win = L_window_window__create_window_with_hints(d, g_root, vi, w, h, g_minw, "MinePaint");
+  g_win = L_win_x11_x11_window__create_window_with_hints(d, g_root, vi, w, h, g_minw, "MinePaint");
   MP_CHECK(g_win == g_created, "pencere = XCreateWindow sonucu");
   MP_CHECK(g_hints == 1 && g_map == 1 && g_store == 1, "kurulum: boyut ipucu, esleme ve ad birer kez");
-  unsigned long wm = L_window_window__setup_wm_protocols(d, g_win);
+  unsigned long wm = L_win_x11_x11_window__setup_wm_protocols(d, g_win);
   MP_CHECK(wm == g_atom && g_protocols == 1, "setup_wm_protocols: atom doner, XSetWMProtocols bir kez");
-  unsigned long cur = L_window_window__init_cursor(d, g_win);
+  unsigned long cur = L_win_x11_x11_window__init_cursor(d, g_win);
   MP_CHECK(cur == g_cursor && g_cursor_made == 1, "init_cursor: imleci doner");
   MP_CHECK(g_logs == (g_proto_ret == 0 ? 1 : 0), "log: yalniz XSetWMProtocols 0 dondururse tek satir (baska ret yok)");
   MP_END();

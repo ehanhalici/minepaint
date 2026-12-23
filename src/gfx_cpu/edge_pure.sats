@@ -7,7 +7,7 @@
 // Carpimlar 64 bit tamsayidir: yuvarlama yoktur, tasmazlik tiptedir. edge_col'un donusu TIPTE sinirdir: aralikta p'den
 // onceki her piksel sagda degil, p ve sonrakilerin hepsi sagdadir (col_before, col_after). Ortak kenarli iki ucgen ayni
 // kenari sorar, yani her pikseli tam bir kez boyar.
-staload "x11/image_box.sats"
+staload "win/image_box.sats"
 
 // Fiziksel piksel konumu x 256; pencere disi koseler de tutulur (|konum| <= 65536 piksel).
 #define Q8_MAX 16777216

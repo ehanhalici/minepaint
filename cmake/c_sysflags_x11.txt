@@ -1,0 +1,12 @@
+# cmake/c_sysflags_x11.txt: X11 pencere arka ucunun (src/win_x11, MINEPAINT_WINDOW=x11) ek bayraklari; bicim c_sysflags.txt
+# ile ayni. Baska bir pencere arka ucuyla derlenen birim X adi kullanirsa derleme hatasidir.
+-include
+X11/Xlib.h
+-include
+X11/Xutil.h
+-include
+X11/keysym.h
+-include
+X11/cursorfont.h
+-include
+X11/extensions/XInput2.h

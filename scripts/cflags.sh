@@ -1,25 +1,34 @@
 #!/usr/bin/env bash
 # scripts/cflags.sh: `source scripts/cflags.sh` doldurur
 #   MP_BACKEND    cizim arka ucu: MINEPAINT_BACKEND ortam degiskeni (gl | cpu; varsayilan gl, CMake ile ayni ad)
-#   MP_BACKENDS   agacta bulunan arka uclar (src/gfx_<ad> dizini olanlar; hicbiri yoksa gl)
-#   MP_SYSFLAGS   cmake/c_sysflags.txt + cmake/c_sysflags_<arka uc>.txt (-D... ve `-include X` ciftleri; TEK liste)
-#   MP_IATS       patsopt ice alma yollari (TEK liste): src, src/draw_engine, src/gfx_<arka uc>, PATSHOME
-#   mp_src_files  `mp_src_files '*.dats'`: src/ altinda bu arka uca ait dosyalar (oteki arka ucun dizini haric), sirali
+#   MP_WINDOW     pencere arka ucu: MINEPAINT_WINDOW (x11 | wayland; varsayilan x11); degeri dizin adidir: x11 | wl
+#   MP_COMBOS     agacta bulunan birlesimler, "cizim:pencere" (src/surf_<cizim>_<pencere> dizini olanlar)
+#   MP_SYSFLAGS   cmake/c_sysflags.txt + _<cizim>.txt + _<pencere>.txt + _<cizim>_<pencere>.txt (-D... ve `-include X`; TEK liste)
+#   MP_IATS       patsopt ice alma yollari (TEK liste): src, src/draw_engine, secili gfx_/win_/surf_ dizinleri, PATSHOME
+#   mp_src_files  `mp_src_files '*.dats'`: src/ altinda bu birlesime ait dosyalar (oteki arka uclarin dizinleri haric), sirali
 # Bu dosya yalniz okur; bayraklar cmake/ altindadir (CMakeLists.txt ve scripts/cflags.py de onlari okur).
 _mp_cf_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MP_BACKEND="${MINEPAINT_BACKEND:-gl}"
 case "$MP_BACKEND" in gl|cpu) ;; *) echo "HATA: MINEPAINT_BACKEND=$MP_BACKEND (gl ya da cpu olmali)" >&2; exit 1 ;; esac
-MP_BACKENDS=()
-for _mp_b in gl cpu; do [ -d "$_mp_cf_root/src/gfx_$_mp_b" ] && MP_BACKENDS+=("$_mp_b"); done
-[ "${#MP_BACKENDS[@]}" -gt 0 ] || MP_BACKENDS=(gl)
+case "${MINEPAINT_WINDOW:-x11}" in
+  x11) MP_WINDOW=x11 ;;
+  wayland|wl) MP_WINDOW=wl ;;
+  *) echo "HATA: MINEPAINT_WINDOW=$MINEPAINT_WINDOW (x11 ya da wayland olmali)" >&2; exit 1 ;;
+esac
+MP_COMBOS=()
+for _mp_w in x11 wl; do for _mp_b in gl cpu; do
+  [ -d "$_mp_cf_root/src/surf_${_mp_b}_$_mp_w" ] && MP_COMBOS+=("$_mp_b:$_mp_w")
+done; done
 mapfile -t MP_SYSFLAGS < <(grep -h -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$_mp_cf_root/cmake/c_sysflags.txt" \
-                                "$_mp_cf_root/cmake/c_sysflags_$MP_BACKEND.txt")
-MP_IATS=(-IATS src -IATS src/draw_engine -IATS "src/gfx_$MP_BACKEND" -IATS "${PATSHOME:-}" -IATS "${PATSHOME:-}/share")
+                                "$_mp_cf_root/cmake/c_sysflags_$MP_BACKEND.txt" "$_mp_cf_root/cmake/c_sysflags_$MP_WINDOW.txt" \
+                                "$_mp_cf_root/cmake/c_sysflags_${MP_BACKEND}_$MP_WINDOW.txt")
+MP_IATS=(-IATS src -IATS src/draw_engine -IATS "src/gfx_$MP_BACKEND" -IATS "src/win_$MP_WINDOW"
+         -IATS "src/surf_${MP_BACKEND}_$MP_WINDOW" -IATS "${PATSHOME:-}" -IATS "${PATSHOME:-}/share")
 mp_src_files() {
-  local other=cpu; [ "$MP_BACKEND" = cpu ] && other=gl
-  find src -path "src/gfx_$other" -prune -o -name "$1" -print | sort
+  find src \( \( -path 'src/gfx_*' ! -path "src/gfx_$MP_BACKEND" \) -o \( -path 'src/win_*' ! -path "src/win_$MP_WINDOW" \) \
+    -o \( -path 'src/surf_*' ! -path "src/surf_${MP_BACKEND}_$MP_WINDOW" \) \) -type d -prune -o -name "$1" -print | sort
 }
-unset _mp_cf_root _mp_b
+unset _mp_cf_root _mp_b _mp_w
 
 # Sizinti/bellek denetimi (ASan + LeakSanitizer): src/ altinda elle yazilmis ayirici YOKTUR; ATS tahsisleri arac
 # zincirinin libc ayiricisindan (cmake/c_sysflags.txt -DATS_MEMALLOC_LIBC) gecer ve sizinti denetimi LeakSanitizer'dir.

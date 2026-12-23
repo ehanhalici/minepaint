@@ -9,7 +9,7 @@
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
-staload "x11/image_box.sats"
+staload "win/image_box.sats"
 staload "canvas/layer_box.sats"
 staload "canvas/tile_pure.sats"
 staload "canvas/history_pure.sats"
@@ -30,7 +30,7 @@ staload "sys/mem_io.sats"
 fn surf_new():<!wrt> Surf = let
     val @(d, n) = dim_of(1, 1)
 in
-    SURF(d, image_px_calloc(n, sizeof<XPixel>), image_px_calloc(n, sizeof<XPixel>))
+    SURF(d, image_px_calloc(n, sizeof<WinPixel>), image_px_calloc(n, sizeof<WinPixel>))
 end
 
 // Ilk parca bastan vardir: bellek sonra yetmezse geri al halkasi en az bu yuvalarda sarar.
@@ -136,8 +136,8 @@ fn surf_fit{w,h:pos | w <= IMAGE_SIDE; h <= IMAGE_SIDE}{n:pos | n <= IMAGE_N}(
     d: ImageDim(w, h, n),
     n: size_t(n)
 ):<!exn,!ref,!wrt> bool = let
-    val frame = image_px_try(mio | n, sizeof<XPixel>)
-    val dock = image_px_try(mio | n, sizeof<XPixel>)
+    val frame = image_px_try(mio | n, sizeof<WinPixel>)
+    val dock = image_px_try(mio | n, sizeof<WinPixel>)
 in
     if px_here(frame) then
         if px_here(dock) then let

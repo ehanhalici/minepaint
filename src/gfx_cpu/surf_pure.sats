@@ -2,7 +2,7 @@
 // SAF (`:<!wrt>`): pencere goruntusu ve dock yedegi. Ikisi ayni w x h boyutundadir ve pencereyle birlikte degisir; boy
 // (n = h w) kurucuda kanitlidir, satir erisimleri o kanittan turer (row_at). Yeni boyutun bellegini kabuk ister
 // (cpu_store.dats surf_fit); burada tahsis yoktur.
-staload "x11/image_box.sats"
+staload "win/image_box.sats"
 staload "gfx_cpu/px.sats"
 staload "gfx_cpu/frame_pure.sats"
 

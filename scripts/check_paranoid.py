@@ -61,7 +61,7 @@ SRC_SYS = "src/sys/"
 ACCEPTED_AXIOMS = {}
 CAP_SITES = ("src/window/window.dats", "src/sys/effect_root.dats")
 # G03 sahip dosyalari (check_rules.ASSUME_OWNERS ile ayni kume): temsil assume'lari + etki kaniti view'lari.
-ASSUME_OWNER_FILES = ("src/window/window.dats", "src/x11/xi2.dats",
+ASSUME_OWNER_FILES = ("src/window/window.dats", "src/win_x11/xi2.dats",
                       "src/sys/effect_root.dats", "src/canvas/layer.dats", "src/canvas/canvas.dats",
                       "src/draw_engine/brush.dats", "src/sys/nzfloat.dats")
 
@@ -587,7 +587,7 @@ def rule_lines(s):
         if re.search(r"\bpraxi\b", b):
             ok = r in ACCEPTED_AXIOMS and any(a in b for a in ACCEPTED_AXIOMS[r])
             add("PX02", "YUKSEK", "{izinli}" if ok else "{acik}", idx, "aksiyom: " + snippet(s, idx))
-        for m in re.finditer(r"\bEFF_(X|GFX|LOG|CLOCK|FS)\b", b):
+        for m in re.finditer(r"\bEFF_(CONN|GFX|LOG|CLOCK|FS)\b", b):
             if re.match(r"^\s*\|\s*EFF_", b):
                 continue   # yerel dataview bildirimi (kurucu tanimi, uretim degil)
             ok = r in CAP_SITES

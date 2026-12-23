@@ -129,11 +129,11 @@ fun reject_buf_get{k:nat | k < session_read_max}(
 // --- Duz yanitlar (tahsissiz): oturum (nk_session_*, yukarida) ve olay dongusu ---
 // Olay dongusunun saf adimi (window/step_pure.sats) disaridan yalniz bu yanitlari alir; her yanit isteginin
 // turunu statik indeks olarak tasir. Yanit DUZ bir kayittir (olay basina yigin tahsisi yok): `kind` alani tur
-// indeksinin tekil tamsayisidir, `body` yukudur. Saati bekleyen devam fonksiyonuna X olayi yaniti (ya da tersi)
+// indeksinin tekil tamsayisidir, `body` yukudur. Saati bekleyen devam fonksiyonuna olay yaniti (ya da tersi)
 // vermek tip hatasidir: tur indeksi (ve yuk tipi) eslesmelidir (tests/negative/wrong_reply_kind_*.dats).
 // Yorumlayici (kabuk) her yaniti kendi etki kanitiyla uretir: window/events.dats perform_*.
-stadef nk_pending = 3 // bekleyen X olay sayisi (XPending; X_IO)
-stadef nk_xevent = 4 // siradaki X olayi, kabukta bir kez cozulmus (XNextEvent + saat; X_IO, CLOCK_IO)
+stadef nk_pending = 3 // bekleyen olay sayisi (win_pending; CONN_IO)
+stadef nk_event = 4 // siradaki olay, sinirda bir kez cozulmus (win_next + saat; CONN_IO, CLOCK_IO)
 stadef nk_peek = 5 // kuyrukta siradaki olaya tuketmeden bakis (XEventsQueued + XPeekEvent; X_IO)
 stadef nk_clock = 6 // saat ornegi (CLOCK_IO)
 

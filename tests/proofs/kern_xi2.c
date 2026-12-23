@@ -1,6 +1,6 @@
-/* tests/proofs/kern_xi2.c: src/x11/xi2_pure.dats pressure_normalize (uretilen C; sys/nzfloat ayri birim). */
+/* tests/proofs/kern_xi2.c: src/win_x11/xi2_pure.dats pressure_normalize (uretilen C; sys/nzfloat ayri birim). */
 #include "proof.h"
-#include "x11_xi2_pure_dats.c"
+#include "win_x11_xi2_pure_dats.c"
 
 /* Her (raw, min, max) double icin: bolen hic +-0 degil (dbl_range_div), double->float donusumu tanimli, sonuc [0, 1]
    ya da NaN; NaN yalniz bir girdi NaN ya da sonsuz farki (inf - inf) iken. */

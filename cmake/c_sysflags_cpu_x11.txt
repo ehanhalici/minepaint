@@ -1,0 +1,2 @@
+# cmake/c_sysflags_cpu_x11.txt: CPU + X11 yuzeyinin (src/surf_cpu_x11) ek bayraklari; bicim c_sysflags.txt ile ayni.
+# Ek baslik gerekmez: XImage/XPutImage c_sysflags_x11.txt'teki X11/Xlib.h ve X11/Xutil.h'tedir.

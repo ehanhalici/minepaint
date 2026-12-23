@@ -33,7 +33,7 @@ typedef Rgb = @{r = float, g = float, b = float}
 typedef Hsv = @{h = float, s = float, v = float}
 
 // --- Arayuz piksel cerceveleri (T6, F6/S8/S9) ---
-// X olaylarinin konumlari FIZIKSEL pikseldir; arayuz (bu modul) yalniz MANTIKSAL piksel (fiziksel * 4 / q, ScaleQ q)
+// Pencere olaylarinin konumlari FIZIKSEL pikseldir; arayuz (bu modul) yalniz MANTIKSAL piksel (fiziksel * 4 / q, ScaleQ q)
 // alir. Mantiksal degerler etiketli tek alanli kayittir: fiziksel bir tamsayi (ScreenPos/LocalPx/ScreenExtent) arayuz
 // girisine verilemez (etiket/tip uyusmazligi; tests/negative/ui_phys_pos_to_hit.dats). Ureticileri yalniz kabugun
 // olcek donusturuculeridir (window/step_pure.dats ui_pos, ui_extent, sidebar_local_x, gear_local_x; scale_log_* ve
@@ -102,7 +102,7 @@ datatype DockSide =
 #define DOCK_W 250
 
 // --- HiDPI olcegi (ScaleQ: ceyrek birim, sys/screen_px.sats) ---
-// Acilista bir kez, pencereden once (S9): kabuk (window/window.dats read_ui_scale, app_create icinde) Xlib'in kaynak
+// Acilista bir kez, pencereden once (S9): kabuk (win_x11/x11_window.dats read_ui_scale) Xlib'in kaynak
 // dizgesini (XResourceManagerString) en cok XRM_CAP bayt bir Text(XRM_CAP) tamponuna kopyalar ve ui_scale_parse'a verir;
 // en kucuk pencere boyutu ipucu bu olcekle eslemeden once yazilir. Sonuc (window/events.dats load_ui_scale) UiState.scale'e
 // yazilir; ret (ScaleMissing / ScaleOutOfRange) q = 4 ile doner ve kabuk tek satir loglar

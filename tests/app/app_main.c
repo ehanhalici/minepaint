@@ -8,7 +8,7 @@
  * WM_DELETE_WINDOW), kayit politikasi (SavePolicy), pencere boyutu, kenar cubugu yonlendirmesi ve yuzen dugme,
  * fare/tekerlek/orta tus pan, bosluk tusu ve otomatik tekrar cifti, tablet basinci (kalem/silgi ucu, zaman asimi),
  * bekleyen olay sayisi (tavan ve negatif sayi), canvas retlerinin log satirlari, XI2 yuva durum makinesi (yeniden tarama
- * sinirlamasi), basinc normalizasyonu ve aralik disi X olayi (XevOutOfRange -> FollowRejectInput + ret satiri).
+ * sinirlamasi), basinc normalizasyonu ve aralik disi X olayi (WevOutOfRange -> FollowRejectInput + ret satiri).
  * HiDPI olcegi (scale_checks): fiziksel -> mantiksal donusumler (app_scale_log_*) her q = 4..12 icin bagimsiz C
  * formuluyle tum aralikta ve q iken kare plani (dock fiziksel genisligi, mantiksal kenar/pencere) denetlenir; iz
  * ciktisina yazilmaz (q = 4 altin izi degismez), uyusmazlik stderr'e `FAIL` satiri yazar (run.sh tek satir bekler).
@@ -554,7 +554,7 @@ int main(void) {
       (double)apptest_pressure(17, 5.5, 5.0, 5.0));
 
   /* Aralik disi X olayi: kabugun decode_xevent'i gibi ayristirilir (konum |x| > 65535, boyut > 65535 ya da < 0):
-     olay XevOutOfRange olur, saf adim onu uygulamaz (canvas=idle, model degismez) ve takip FollowRejectInput'tur;
+     olay WevOutOfRange olur, saf adim onu uygulamaz (canvas=idle, model degismez) ve takip FollowRejectInput'tur;
      kabuk tek satir loglar (window/events.dats perform_follow). */
   section("aralik disi X olayi (XevOutOfRange)");
   g_b = apptest_new();

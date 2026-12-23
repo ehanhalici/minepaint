@@ -1,16 +1,16 @@
 // G23/G27: RAW_LIVE (XGetEventData'nin True kolundaki yetki) XFreeEventData ile tuketildikten sonra XI2 ham verisi
 // okunamaz (xi2_axis.dats okuyuculari `!RAW_LIVE` ister).
-// modul: x11
+// modul: win
 // beklenen: \[raw\$[0-9]+\(-1\)\] is no longer available
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
-staload "x11/display_box.sats"
-staload "x11/event.sats"
-staload "x11/raw_box.sats"
-staload "x11/x_io.sats"
-staload "x11/xlib_copy.sats"
+staload "win_x11/display_box.sats"
+staload "win_x11/event.sats"
+staload "win_x11/raw_box.sats"
+staload "win_x11/x_io.sats"
+staload "win_x11/xlib_copy.sats"
 
 // xi2 okuyucularinin imzasi: ham veri yalniz !RAW_LIVE altinda kopyalanir.
 fn read_raw{l:agz}(pf: !RAW_LIVE | data: ptr(l)): int = let

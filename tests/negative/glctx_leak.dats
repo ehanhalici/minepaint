@@ -5,6 +5,6 @@
 #include "share/atspre_staload.hats"
 #include "sys/airlock.hats"
 #include "sys/arena.hats"
-staload "gfx_gl/glctx_box.sats"
+staload "surf_gl_x11/glctx_box.sats"
 
 fn leak(c: GlCtx): void = ()

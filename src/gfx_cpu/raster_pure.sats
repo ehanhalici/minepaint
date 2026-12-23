@@ -3,7 +3,7 @@
 // bolunur. Koseler 1/256 piksele oturtulmus TAMSAYIDIR ve bir piksel merkezinin kenarin hangi yaninda oldugu 64 bit
 // tamsayi carpimiyla sinanir (edge_pure.sats; dogrulugu tiptedir): ortak kenarli ucgenler, koseler piksel merkezine
 // dusse bile, her pikseli tam bir kez boyar.
-staload "x11/image_box.sats"
+staload "win/image_box.sats"
 staload "gfx/draw_cmd.sats"
 staload "gfx_cpu/frame_pure.sats"
 staload "gfx_cpu/edge_pure.sats"

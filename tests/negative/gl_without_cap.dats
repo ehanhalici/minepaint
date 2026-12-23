@@ -7,6 +7,6 @@
 #include "sys/arena.hats"
 staload "sys/capability.sats"
 staload "gfx_gl/gl_io.sats"
-staload "x11/x_io.sats"
+staload "win_x11/x_io.sats"
 
 fn bad(xio: !X_IO | ): void = glClear(xio | 0)

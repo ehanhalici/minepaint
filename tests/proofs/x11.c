@@ -1,8 +1,8 @@
-/* tests/proofs/x11.c: x11/xi2.dats, patsopt'un URETTIGI C uzerinde (x11_xi2_dats.c; sys/ret.dats, sys/libc.dats,
-   x11/xi2_pure.dats ayri birimler). Eski xi2_raw.cats'in kurulum isi artik ATS (mask_set, xi2_select_root_events).
+/* tests/proofs/x11.c: win_x11/xi2.dats, patsopt'un URETTIGI C uzerinde (win_x11_xi2_dats.c; sys/ret.dats, sys/libc.dats,
+   win_x11/xi2_pure.dats ayri birimler). Eski xi2_raw.cats'in kurulum isi artik ATS (mask_set, xi2_select_root_events).
    p_xi2_setup (x11.xi2_setup): xi2_init, XIQueryDevice NULL doner. KOSULUR VE GECER.
    p_xi2_devices (x11.xi2_devices / x11.xi2_label): xi2_inspect_device_list; BEKLIYOR (proofs.list): CBMC bellek asar (OOM),
-   bu dosyadaki model yalniz kesif durumudur. xcopy_* burada x11/xlib_copy.sats arayuzunun TIPLI MODELIDIR (gercek
+   bu dosyadaki model yalniz kesif durumudur. xcopy_* burada win_x11/xlib_copy.sats arayuzunun TIPLI MODELIDIR (gercek
    xlib_copy.dats/memcpy BAGLI DEGIL); gercek xlib_copy.dats yalniz x11.xi2_raw'da baglidir.
    GUVENILEN TABAN: Xlib/XI2/libc islevleri, C SEMBOL duzeyinde belgelenmis sozlesmeleriyle modellenir (on kosul iddia,
    sonuc belirlenimsiz). Her X sunucusu/libc sozlesmesi tek bir MP_ASSUME_EXTERNAL / MP_CHECK satiridir. */
@@ -166,12 +166,12 @@ void XIFreeDeviceInfo(XIDeviceInfo *info) {
   free(info);
 }
 
-/* x11/xlib_copy.sats: TEK guvenilen okuma baglamasinin (memcpy(dst, src, sizeof(a))) ARAYUZ duzeyinde tipli modeli. Gerekce:
+/* win_x11/xlib_copy.sats: TEK guvenilen okuma baglamasinin (memcpy(dst, src, sizeof(a))) ARAYUZ duzeyinde tipli modeli. Gerekce:
    CBMC'nin memcpy modeli isaretci tasiyan yapilari bayt dizisi olarak kopyalar ve isaretci alanlarinin hedef bilgisini
    kaybeder (okunan name/classes isaretcisi PROGRAMDAKI HER NESNEYI gosterebilir): tarama 16 sn'de bellek asar (bisect:
    XIQueryDevice+kopya GECER, inspect_device_list ASAR). Sozlesme (xlib_copy.sats): indeks i tipte i < n; kaynak adresi
    base + i * sizeof(a) bu nesnede sizeof(a) bayt okunabilir. Model ikisini de IDDIA eder (okunabilirlik gercek bellege karsi)
-   ve tipli atama yapar; donus hedefin adresi (CopyOk = etiket 0). x11/xlib_copy.dats'in kendisi (ptr_add + memcpy)
+   ve tipli atama yapar; donus hedefin adresi (CopyOk = etiket 0). win_x11/xlib_copy.dats'in kendisi (ptr_add + memcpy)
    x11.xi2_raw ispatinda gercek C olarak baglidir (uchar/double kopyalari). */
 #define XCOPY_AT(NAME, T)                                                                              \
   void *NAME(T *dst, void *base, int i, int n) {                                                      \
@@ -194,7 +194,7 @@ XCOPY_ONE(mp_xcopy_valuator_class, XIValuatorClassInfo)
 /* sys/log_io.sats log_error: yalniz mesaj gecerli olmali. */
 void log_error(void *msg) { MP_CHECK(msg != NULL, "log_error: mesaj NULL degil"); }
 
-#include "x11_xi2_dats.c"
+#include "win_x11_xi2_dats.c"
 
 static void *new_display(void) {
   void *d = malloc(1);
@@ -202,7 +202,7 @@ static void *new_display(void) {
   return d;
 }
 
-/* Aygit taramasi (xi2_inspect_device_list; xi2_refresh_devices'in XIQueryDevice sonrasi kismi): durum kaydi x11/xi2.dats
+/* Aygit taramasi (xi2_inspect_device_list; xi2_refresh_devices'in XIQueryDevice sonrasi kismi): durum kaydi win_x11/xi2.dats
    Xi2Rec'in elle kurulmus hali (xi2_state_new'un ilk degerleri: etiket tamponu 128 bayt, son bayt NUL; 128 yuvali aygit
    tablosu; 32 kayitli ret raporu; rej_n = rej_prev_n = 0). Tablo ve rapor icerigi belirlenimsizdir (yalniz tarama
    kimligi 127'nin yuvasi okunmadan once yazilir). 128 yinelemeli temizleme dongusu burada
@@ -234,7 +234,7 @@ void p_xi2_devices(void) {
   init_state(&st);
   int n = 0;
   XIDeviceInfo *raw = XIQueryDevice(d, XIAllDevices, &n);
-  if (raw != NULL) L_x11_xi2__xi2_inspect_device_list(d, &st, raw, n);
+  if (raw != NULL) L_win_x11_xi2__xi2_inspect_device_list(d, &st, raw, n);
   MP_CHECK(g_live == NULL && g_frees == (raw != NULL), "XIQueryDevice listesi tam bir kez birakildi (sizinti ve cift birakma yok)");
   MP_END();
 }
@@ -250,7 +250,7 @@ void p_xi2_label(void) {
   init_state(&st);
   unsigned long atom = nondet_ulong();
   int did = nondet_int();
-  (void)L_x11_xi2__xi2_label_is_pressure(d, &st, atom, did);
+  (void)L_win_x11_xi2__xi2_label_is_pressure(d, &st, atom, did);
   MP_CHECK(((char *)st.atslab__label)[127] == 0, "etiket tamponu muhurlu: son bayt NUL");
   free(st.atslab__label); free(st.atslab__devs); free(st.atslab__rejs); free(d);
   MP_END();

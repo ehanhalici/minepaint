@@ -21,10 +21,10 @@ Kurallar (eski, hepsi engelleyici):
      Listede olmayan ikinci bir metriksiz ozyineleme R5'tir; listede olup artik metriksiz/ozyinelemeli olmayan satir G28s
   R6 fonksiyon govdesi icinde `case-` yok (duz `case` icin G05)
   R8 ptr tabanli sinir hava kilidi ailesi (airlock_*_n, airlock_alloc) yok: tamponlar tipli arrayref + Ix(n)
-  R9 `gl*` (GL) bildirimleri yalniz src/gfx_gl/gl_io.sats icinde (GL_IO efekt kaniti); glX* yalniz src/gfx_gl/glx.sats
+  R9 `gl*` (GL) bildirimleri yalniz src/gfx_gl/gl_io.sats icinde (GL_IO efekt kaniti); glX* yalniz src/surf_gl_x11/glx.sats
   R10 malloc/free/memset/realloc cagrilari yalniz src/sys/libc.dats (bugun hic yok: tek tahsis prelude array_ptr_alloc; ayirici arac zincirinin
       ATS libc ayiricisidir, src/ altinda elle yazilmis ayirici yoktur: G17)
-  R11 etki bildirimleri tek yerde: X11 sunucu cagrilari (X*, mp_x_*, c_xi2_query_*/cookie_get|free_data...; salt veri okuyucular serbest) x11/x_io.sats; dosya/ortam (fopen..getenv) sys/fs_io.sats; zaman (gettimeofday, usleep) sys/libc.dats + clock_io.sats
+  R11 etki bildirimleri tek yerde: X11 sunucu cagrilari (X*, mp_x_*, c_xi2_query_*/cookie_get|free_data...; salt veri okuyucular serbest) win_x11/x_io.sats; dosya/ortam (fopen..getenv) sys/fs_io.sats; zaman (gettimeofday, usleep) sys/libc.dats + clock_io.sats
   R13 odunc "gorunum" tipi yok: MpText/MpXEvent/MpSwa/MpHints/MpDisplay/MpVisual/MpXVisual/MpGlCtx yasak (sahipli Text/XEvent degeri/Display + `!`)
   R15 joker kolu yok: `| _ =>` yasak (kapsamli case+; dis dunya tamsayilari tipli tablolarla ayristirilir)
   R16 .cats/.h/.c icinde algoritma yok: for/while yalniz R16_LOOP_ALLOWED'deki sinir korumalarinda (bugun liste bos:
@@ -32,12 +32,12 @@ Kurallar (eski, hepsi engelleyici):
   R19 Text(n) NUL kaniti (tip durumu; bildirim duzeyinde): `Text`/`TextAt`/`text_v` alan C baglamalari yalniz
       TEXT_C_ALLOWED salt okurlaridir; hicbir C baglamasi Text uretemez (`>> Text`, donus Text); yazicilar muhursuz
       `!TextRaw(n)`/`!TextRawAt(l, n)` odunc alir ve Text'e donus yalniz ATS text_seal iledir
-  R18 etki kaniti kuruculari (EFF_X/EFF_GFX/EFF_LOG/EFF_CLOCK/EFF_FS) yalniz kanit ureten kaynak modullerde
+  R18 etki kaniti kuruculari (EFF_CONN/EFF_GFX/EFF_LOG/EFF_CLOCK/EFF_FS) yalniz kanit ureten kaynak modullerde
       (CAP_SITES: window, effect_root). Ikinci savunma hattidir: asil sinir tiptedir (WIN_IO/ENV_IO yalniz sahip
       dosyada yerel dataview'a assume edilir, G03; baska dosyada kurucu gorunmez). Eski genel uretim adlari
       (cap_mint, cap_burn, CAP_AUTH_*) hicbir yerde gecemez.
   R14 ekran/baglam yasam dongusu cagrilari (XOpenDisplay, XCloseDisplay, glXCreateContext, glXDestroyContext) yalniz window/window.dats ve
-     OpenGL arka ucunun pencere yarisi gfx_gl/gl_win.dats (LIFECYCLE_OWNERS)
+     OpenGL arka ucunun pencere yarisi surf_gl_x11/surf_gl_x11.dats (LIFECYCLE_OWNERS)
   R7 duz `Option(`/`Some(`/`None()` yok: kutulu kurucu her cagrida bellek ayirir ve GC yoktur
      (Option_vt / option_v / duz demet @(bool, x) kullanin)
 
@@ -92,7 +92,7 @@ Kurallar (garanti adli; .agents/skills/ats2-safety-guarantees/SKILL.md G01..G30)
   G14c `status=rejected` (ya da JSON `"status":"rejected"`) iceren her dize ayni dizede `reason=` ve
        `fallback=` alanlarini adlandirir
   G31  Xlib/XI2 belleginin TEK okuma baglamasi: `c_memcpy` adi ve `"mac#memcpy"` dizesi yalniz MEMCPY_OWNER
-       (src/x11/xlib_copy.dats) icinde gecebilir; orada da baglama tam olarak sahibin imzasidir
+       (src/win_x11/xlib_copy.dats) icinde gecebilir; orada da baglama tam olarak sahibin imzasidir
        (`{a:t0p}(dst: &a? >> a, src: ptr, n: size_t(sizeof(a)))`, uzunluk hedef tipe statik bagli) ve tek
        bildirimdir. Baska dosyadan memcpy baglamak / c_memcpy cagirmak ihlaldir (sarmalayicilar: xlib_copy.sats).
   G32  ATS'te `implement` edilen her C adinin TEK baglama bildirimi vardir (kendi bildirimi, normalde .sats'ta). Ayni C adini
@@ -375,11 +375,11 @@ def check_tokens(s):
             report("R7", path, n, "kutulu Option/Some/None yasak (bellek sizintisi)", raw)
         if re.search(r"\bfun\s+gl(?!X)[A-Z]\w*\s*[({]", b) and not path.endswith("gfx_gl/gl_io.sats"):
             report("R9", path, n, "GL bildirimi yalniz gl_io.sats", raw)
-        if re.search(r"\bfun\s+glX\w*\s*[({]", b) and not path.endswith("gfx_gl/glx.sats"):
+        if re.search(r"\bfun\s+glX\w*\s*[({]", b) and not path.endswith("surf_gl_x11/glx.sats"):
             report("R9", path, n, "glX bildirimi yalniz glx.sats", raw)
         if re.search(r"\b(malloc|free|memset|realloc)\(", b) and not path.endswith("sys/libc.dats"):
             report("R10", path, n, "ham bellek cagrisi yalniz libc.dats", raw)
-        if re.search(r"\bfun\s+(X[A-Z]\w*|mp_x_\w+|mp_XCreateWindow|c_xi2_\w+)\s*[({]", b) and not path.endswith("x11/x_io.sats"):
+        if re.search(r"\bfun\s+(X[A-Z]\w*|mp_x_\w+|mp_XCreateWindow|c_xi2_\w+)\s*[({]", b) and not path.endswith("win_x11/x_io.sats"):
             report("R11", path, n, "X11 bildirimi yalniz x_io.sats", raw)
         if re.search(r"\bfun\s+(fopen|fclose|fgets|fputs|fflush|fileno|fsync|rename|perror|fseek|ftell|rewind|getenv|mkdir)\s*[({]", b) and not path.endswith("sys/fs_io.sats"):
             report("R11", path, n, "dosya/ortam bildirimi yalniz fs_io.sats", raw)
@@ -390,9 +390,9 @@ def check_tokens(s):
         if re.search(r"\b(MpText|MpXEvent|MpSwa|MpHints|MpDisplay|MpVisual|MpXVisual|MpGlCtx)\b|\b(text_of|xev_of|swa_of|hints_of|buf_ptr|dpy_of|text_str)\(", b):
             report("R13", path, n, "odunc gorunum tipi yasak (sahipli Text/XEvent degeri/Display kullanin)", raw)
         if re.search(r"\b(XOpenDisplay|XCloseDisplay|glXCreateContext|glXDestroyContext)\(", b) and path.endswith((".dats", ".hats")) and not path.endswith(LIFECYCLE_OWNERS):
-            report("R14", path, n, "yasam dongusu cagrisi yalniz window.dats (GLX baglami: gfx_gl/gl_win.dats)", raw)
+            report("R14", path, n, "yasam dongusu cagrisi yalniz x11_window.dats (GLX baglami: surf_gl_x11/surf_gl_x11.dats)", raw)
         # Etki kaniti kuruculari yalniz kaynagi acan sahip dosyada (yerel dataview; disarida zaten gorunmez).
-        if path.endswith((".dats", ".hats")) and re.search(r"\bEFF_(X|GFX|LOG|CLOCK|FS)\b", b):
+        if path.endswith((".dats", ".hats")) and re.search(r"\bEFF_(CONN|GFX|LOG|CLOCK|FS)\b", b):
             if not path.endswith(CAP_SITES):
                 report("R18", path, n, "etki kaniti kurucusu (EFF_*) yalniz kaynagi acan sahip modulde (CAP_SITES)", raw)
             else:
@@ -415,8 +415,8 @@ R19_TEXT_RE = re.compile(r"\b(?:Text|TextAt)\(|\btext_v\(")
 R19_MAKE_RE = re.compile(r">>\s*(?:Text|TextAt)\(|\)\s*:\s*(?:<[^>]*>\s*)?(?:\[[^\]]*\]\s*)?(?:Text|TextAt)\(")
 
 
-# G31: tek memcpy okuma baglamasi (x11/xlib_copy.sats sozlesmesi).
-MEMCPY_OWNER = "src/x11/xlib_copy.dats"
+# G31: tek memcpy okuma baglamasi (win_x11/xlib_copy.sats sozlesmesi).
+MEMCPY_OWNER = "src/win_x11/xlib_copy.dats"
 MEMCPY_SIG_RE = re.compile(r"extern\s+fun\s+c_memcpy\s*\{a:t0p\}\s*\(\s*dst:\s*&a\?\s*>>\s*a\s*,\s*src:\s*ptr\s*,"
                            r"\s*n:\s*size_t\(sizeof\(a\)\)\s*\)\s*:<!wrt>\s*ptr\s*=\s*\"mac#memcpy\"")
 
@@ -431,7 +431,7 @@ def check_memcpy_binding(srcs):
             code = s.code_text.split("\n")[n - 1] if n - 1 < len(s.code_text.split("\n")) else raw
             if re.search(r"\bc_memcpy\b", b) or '"mac#memcpy"' in code:
                 if r != MEMCPY_OWNER and not r.startswith("tests/rule_fixtures/g31_owner"):
-                    report("G31", path, n, "memcpy okuma baglamasi yalniz %s (x11/xlib_copy.sats sarmalayicilari)" % MEMCPY_OWNER, raw)
+                    report("G31", path, n, "memcpy okuma baglamasi yalniz %s (win_x11/xlib_copy.sats sarmalayicilari)" % MEMCPY_OWNER, raw)
         if r == MEMCPY_OWNER or r.startswith("tests/rule_fixtures/g31_owner"):
             decls = len(re.findall(r"\bextern\s+fun\s+c_memcpy\b", s.bare_text))
             good = len(MEMCPY_SIG_RE.findall(re.sub(r"\s+", " ", s.code_text)))
@@ -440,7 +440,7 @@ def check_memcpy_binding(srcs):
 
 
 # R14: ekran ve cizim baglami yasam dongusunun sahipleri.
-LIFECYCLE_OWNERS = ("window/window.dats", "gfx_gl/gl_win.dats")
+LIFECYCLE_OWNERS = ("win_x11/x11_window.dats", "surf_gl_x11/surf_gl_x11.dats")
 
 def check_text_bindings(srcs):
     impl = ats_implemented(srcs)
@@ -509,7 +509,7 @@ ASSUME_RE = re.compile(r"^\s*assume\s+(\w+)")
 # Sahipli (dogrusal) tip basina tek `assume`, sahip modulde. dosya -> beklenen sayi.
 ASSUME_ALLOWED = {
     "window/window.dats": 1,   # WIN_IO (Display/GlCtx/Vis assume'suz C tutamaclari; MpApp saydam datavtype)
-    "x11/xi2.dats": 1,         # Xi2State (DevList assume'suz C tutamaci)
+    "win_x11/xi2.dats": 1,         # Xi2State (DevList assume'suz C tutamaci)
     "sys/effect_root.dats": 1, # ENV_IO
     "canvas/layer.dats": 1,    # LayerArena (katman yuvasi = canvas tutamaci; ayri katman tutamaci yok)
     "canvas/canvas.dats": 2,   # CanvasId + CanvasArena(n, nb) (yasiyor <=> c < n statik)
@@ -535,7 +535,7 @@ ASSUME_OWNERS = {
     "BrushArena": "src/draw_engine/brush.dats",
     "LayerArena": "src/canvas/layer.dats",
     "CanvasArena": "src/canvas/canvas.dats",
-    "Xi2State": "src/x11/xi2.dats",
+    "Xi2State": "src/win_x11/xi2.dats",
     # Kayan on kosul assume'u (1): NzF(s) = float; degismez (s>=0: != +-0, s>=1: > 0, s>=2: >= 1; her sinifta NaN
     # olabilir) assume satirinda yazili. Kurucular cagri yerlerindeki mevcut karsilastirmanin aynisidir; literal
     # tablosunun metin <-> statik deger baglantisi G03f'tedir.
@@ -1106,9 +1106,9 @@ G06B_RE = re.compile(r"\$extval\b|\$extype_struct\b|\$extype\b|\$extkind\b|\bext
 # G06b: $extval/$extype/extern val yalniz bu sinir dosyalarinda (bugunku yerler; liste yalniz kuculur).
 EXT_BOUNDARY = (
     "src/sys/libc.dats",          # $extype_struct mp_timespec (clock_gettime, nanosleep), $extval CLOCK_MONOTONIC
-    "src/window/window.dats",     # XC_crosshair, CW* maske sabitleri
-    "src/window/events.dats",     # X11 olay turu / tus sabitleri
-    "src/x11/event.sats",         # $extype_struct XEvent, XSetWindowAttributes, XSizeHints (alanlar B008 ile denetlenir)
+    "src/win_x11/x11_window.dats",     # XC_crosshair, CW* maske sabitleri
+    "src/win_x11/x11_events.dats",     # X11 olay turu / tus sabitleri
+    "src/win_x11/event.sats",         # $extype_struct XEvent, XSetWindowAttributes, XSizeHints (alanlar B008 ile denetlenir)
 )
 
 AIRLOCK_CALL_RE = re.compile(r"\b(airlock_below|airlock_span|airlock_word|airlock_cstr_at)\s*\(")
@@ -1316,11 +1316,11 @@ BIND_BOUNDARY = (
     "src/sys/text_io.dats",     # snprintf (arguman turu basina bir baglama)
     "src/sys/fs_io.sats",       # dosya/ortam (FS_IO)
     "src/gfx_gl/gl_io.sats",    # GL cagrilari ve sabitleri (GL_IO)
-    "src/gfx_gl/glx.sats",      # glX*
+    "src/surf_gl_x11/glx.sats",      # glX*
     "src/gfx_cpu/mem.sats",     # calloc (tile / goruntu / geri al dizileri; sifir bayt = saydam / siyah piksel)
-    "src/x11/x_io.sats",        # X11 sunucu cagrilari (X_IO)
-    "src/x11/xi2.dats",         # strncpy (atom adi -> muhursuz Text)
-    "src/x11/xlib_copy.dats",   # TEK memcpy okuma baglamasi (G31); strncpy (Xlib'in NUL'lu dizgesi -> muhursuz Text)
+    "src/win_x11/x_io.sats",        # X11 sunucu cagrilari (X_IO)
+    "src/win_x11/xi2.dats",         # strncpy (atom adi -> muhursuz Text)
+    "src/win_x11/xlib_copy.dats",   # TEK memcpy okuma baglamasi (G31); strncpy (Xlib'in NUL'lu dizgesi -> muhursuz Text)
 )
 
 BIND_RE = re.compile(r'"(mac|ext|sta)#(\w*)"')

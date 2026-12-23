@@ -1,5 +1,5 @@
-/* tests/proofs/x11_axis.c: x11/xi2_axis.dats xi2_axis_sample (ham XI2 olayinda valuator ekseni okuma), patsopt'un URETTIGI C
-   uzerinde (x11_xi2_axis_dats.c; x11/xlib_copy.dats ve x11/xi2_pure.dats ayri birimler). Eski xi2_raw.cats okuyuculari
+/* tests/proofs/x11_axis.c: win_x11/xi2_axis.dats xi2_axis_sample (ham XI2 olayinda valuator ekseni okuma), patsopt'un URETTIGI C
+   uzerinde (win_x11_xi2_axis_dats.c; win_x11/xlib_copy.dats ve win_x11/xi2_pure.dats ayri birimler). Eski xi2_raw.cats okuyuculari
    (xi2_raw_mask_byte / xi2_raw_value_at ...) artik ATS: maske baytlari ve deger dizisi yalniz xcopy_uchar_at /
    xcopy_double_at ile (memcpy; CBMC'nin sinir denetimli modeli) kopyalanir, indeks tipte i < n'dir.
    GUVENILEN TABAN (tek X sunucusu sozlesmesi satiri): XIRawEvent.valuators.mask `mask_len` bayt tasir ve `values` /
@@ -9,7 +9,7 @@
 #include "proof.h"
 #include <X11/extensions/XInput2.h>
 
-#include "x11_xi2_axis_dats.c"
+#include "win_x11_xi2_axis_dats.c"
 
 #ifndef MASK_LEN
 #define MASK_LEN (-1) /* -1: aralik disi uzunluk kolu (maske tek bayt, hicbir bayt okunmamali); >= 0: tam bu uzunluk */

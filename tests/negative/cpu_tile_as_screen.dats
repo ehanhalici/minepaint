@@ -5,6 +5,6 @@
 #include "share/atspre_staload.hats"
 staload "gfx_cpu/px.sats"
 staload "gfx_cpu/frame_pure.sats"
-staload "x11/image_box.sats"
+staload "win/image_box.sats"
 
-fn bad(px: !TilePx1024, c: Clip, p: XPixel):<!wrt> void = rect_fill(px, c, p)
+fn bad(px: !TilePx1024, c: Clip, p: WinPixel):<!wrt> void = rect_fill(px, c, p)

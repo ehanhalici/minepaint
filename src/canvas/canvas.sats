@@ -39,7 +39,7 @@ absvtype CanvasArena(n:int,nb:int) = ptr
 fun canvas_arena_new{nb:pos}(ba: BrushArena(nb)):<!wrt> CanvasArena(0, nb) = "ext#canvas_arena_new"
 fun canvas_arena_free{n,nb:int}(ca: CanvasArena(n, nb)):<!wrt> void = "ext#canvas_arena_free"
 
-// Girdi tamsayilari (pencere boyutu, imlec konumu) burada X olayindaki haliyle alinir ve canvas'ta BIR
+// Girdi tamsayilari (pencere boyutu, imlec konumu) burada olaydaki haliyle alinir ve canvas'ta BIR
 // kez aralik tipine ayristirilir (sys/screen_px.sats ScreenExtent / ScreenPos);
 // tekerlek adimi [-1, 1] (sys/screen_px.sats WheelStep). Aralik disi deger olayi islemez ve cv_take_input_reject ile
 // raporlanir.
@@ -105,7 +105,7 @@ fun cv_on_mouse_move{n,nb:int}(
 // Bekleme tiki (zaman surucusu): vurus tutulurken (boya ya da silgi; pan degil) ve bu karede hareket yokken kabuk karede bir
 // kez cagirir. Penceredeki son girdi noktasi (ayni dunya konumu, son basinc) `now` zamaniyla yeniden normal vurus yoluna
 // itilir; yumusatilmis firca (SMOOTH) gercek zamanda imlece yaklasir ve spline penceresindeki tutulu noktalar bosalir.
-// `now` vurus zaman tabanindadir (cv_on_mouse_down'a verilen X olay zamani ile ayni taban). Vurus yoksa (pencere bos: pan,
+// `now` vurus zaman tabanindadir (cv_on_mouse_down'a verilen olay zamani ile ayni taban). Vurus yoksa (pencere bos: pan,
 // birakilmis, hic basilmamis) islemsizdir.
 fun cv_stroke_tick{n,nb:int}(
     mio: !MEM_IO, gio: !GFX_IO | c: CanvasIn(n),

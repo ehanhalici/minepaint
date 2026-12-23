@@ -3,8 +3,8 @@
 # Her satir BIR komut satiri parcasidir (bos satirlar ve `#` ile baslayanlar atlanir). `-include X` iki satirdir.
 # Okuyanlar: CMakeLists.txt, scripts/verify.sh, scripts/negative_tests.sh, scripts/xi2_tests.sh,
 # scripts/check_c_bindings.py, scripts/check_tailcall.py, tests/{alloc,app,canvas,engine,ui}/run.sh
-# (scripts/cflags.sh ve scripts/cflags.py bu dosyayi okur). Burasi her arka ucun ortak listesidir; arka uca ozgu satirlar
-# cmake/c_sysflags_<gl|cpu>.txt'tedir (MINEPAINT_BACKEND) ve bunun ardina eklenir. src/ altinda elle yazilmis C yoktur: `-include` yalniz sistem basliklaridir.
+# (scripts/cflags.sh ve scripts/cflags.py bu dosyayi okur). Burasi her arka ucun ortak listesidir; ardina
+# cmake/c_sysflags_<gl|cpu>.txt (MINEPAINT_BACKEND), _<x11|wl>.txt (MINEPAINT_WINDOW) ve _<cizim>_<pencere>.txt eklenir. src/ altinda elle yazilmis C yoktur: `-include` yalniz sistem basliklaridir.
 # -DATS_MEMALLOC_LIBC: ATS_MALLOC/ATS_CALLOC/ATS_REALLOC/ATS_MFREE arac zincirinin libc ayiricisidir
 # ($PATSHOME/ccomp/runtime/pats_ccomp_memalloc_libc.h; hata: stderr'e mesaj + exit(1)). Sizinti denetimi LeakSanitizer'dir.
 # -mfma ZORUNLU (hedef islemci tabani x86-64-v3; kullanici karari). Bugun acik fma cagrisi yok (tek kullanicisi CORE-MATH
@@ -40,13 +40,3 @@ sys/time.h
 time.h
 -include
 sys/stat.h
--include
-X11/Xlib.h
--include
-X11/Xutil.h
--include
-X11/keysym.h
--include
-X11/cursorfont.h
--include
-X11/extensions/XInput2.h

@@ -78,8 +78,8 @@ for d in "${UNITS[@]}"; do
 done
 
 # dab_limit_report surucusunun ek birimleri (kabugun kare raporunun saf yolu). Kabuk birimi (window/events.dats,
-# window/window.dats, x11/xi2.dats, ui/render_gl.dats) bu listeye giremez.
-EXTRA=(src/effect/need.dats src/window/step_pure.dats src/window/input.dats src/x11/xi2_pure.dats)
+# window/window.dats, win_x11/xi2.dats, ui/render_gl.dats) bu listeye giremez.
+EXTRA=(src/effect/need.dats src/window/step_pure.dats src/window/input.dats src/win/win_event_pure.dats src/win_x11/xi2_pure.dats)
 while IFS= read -r f; do
   [ "$f" = src/ui/render.dats ] || EXTRA+=("$f")
 done < <(find src/ui -name '*.dats' | sort)
@@ -88,7 +88,7 @@ CS_EXTRA=()
 cp "$WORK/canvas_dl.h" "$WORK/limit_dl.h"
 if [ "${CANVAS_TEST_ONLY_TRACE:-0}" != "1" ]; then
   for d in "${EXTRA[@]}"; do
-    case "$d" in src/window/events.dats|src/window/window.dats|src/x11/xi2.dats|src/ui/render.dats)
+    case "$d" in src/window/events.dats|src/window/window.dats|src/win_x11/xi2.dats|src/ui/render.dats)
       echo "FAIL ek birim listesinde kabuk birimi: $d"; exit 1 ;; esac
     b="x_$(echo "$d" | sed 's|^src/||; s|^tests/|t_|; s|/|_|g; s|\.dats$||')"
     if ! patsopt "${INCLUDES[@]}" -o "$WORK/${b}_dats.c" -d "$d" > "$WORK/out" 2>&1; then

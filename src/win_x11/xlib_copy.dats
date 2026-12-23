@@ -1,12 +1,12 @@
-// src/x11/xlib_copy.dats
-// TEK guvenilen okuma baglamasi (sozlesme: x11/xlib_copy.sats). Bu dosya disinda c_memcpy / "mac#memcpy" gecemez
+// src/win_x11/xlib_copy.dats
+// TEK guvenilen okuma baglamasi (sozlesme: win_x11/xlib_copy.sats). Bu dosya disinda c_memcpy / "mac#memcpy" gecemez
 // (scripts/check_rules.py G31); asagidaki sarmalayicilar tek kullanicisidir.
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
-staload "x11/event.sats"
+staload "win_x11/event.sats"
 staload "sys/buf.sats"
-staload "x11/xlib_copy.sats"
+staload "win_x11/xlib_copy.sats"
 
 // GUVENILEN BAGLAMA: memcpy(dst, src, sizeof(a)). dst ATS'in sahip oldugu degiskendir (&a? >> a), uzunluk tipte
 // sizeof(a)'ya esittir; src ham C isaretcisidir. Guven: src en az sizeof(a) okunabilir bayt ve bir `a` tasir (Xlib/XI2

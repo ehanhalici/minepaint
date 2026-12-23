@@ -1,25 +1,29 @@
-// src/gfx_cpu/cpu_win.dats
-// CPU arka ucunun pencere yarisi (yuz: gfx/gfx_win.sats): 24 bit TrueColor gorsel, X grafik baglami, goruntunun degisen
-// dikdortgenlerinin gonderimi (x11/image.sats).
+// src/surf_cpu_x11/surf_cpu_x11.dats
+// CPU ciziminin X11 pencere yarisi (yuz: gfx/gfx_win.sats): 24 bit TrueColor gorsel, X grafik baglami, goruntunun degisen
+// dikdortgenlerinin gonderimi (win_x11/image.sats).
 #define ATS_DYNLOADFLAG 0
 #include "share/atspre_define.hats"
 #include "share/atspre_staload.hats"
 staload "sys/capability.sats"
 staload "sys/ret.sats"
 staload "sys/log_io.sats"
-staload "x11/display_box.sats"
-staload "x11/visual_box.sats"
-staload "x11/image_box.sats"
-staload "x11/image.sats"
+staload "win_x11/display_box.sats"
+staload "win_x11/visual_box.sats"
+staload "win/image_box.sats"
+staload "win_x11/gc_box.sats"
+staload "win_x11/image.sats"
 staload "gfx/gfx.sats"
 staload "gfx/gfx_win.sats"
+staload "win/win.sats"
+staload "win_state.sats"
+staload "surf_state.sats"
 staload "gfx_cpu/frame_pure.sats"
 staload "gfx_state.sats"
 staload "gfx_cpu/scene_pure.sats"
 staload "gfx_cpu/surf_pure.sats"
 
-implement gfx_win_visual(logio | d, screen) =
-    case+ truecolor_visual(d, screen) of
+implement gfx_win_config(logio | d) =
+    case+ truecolor_visual(d) of
     | ~Some_vt(v) => Some_vt(v)
     | ~None_vt() => let
             val () = log_error(
@@ -30,8 +34,8 @@ implement gfx_win_visual(logio | d, screen) =
             None_vt()
         end
 
-implement gfx_win_open(logio, xio | d, v, win) =
-    case+ gc_open(xio | d, win) of
+implement gfx_win_open(logio, xio | d, v, id) =
+    case+ gc_open(xio | d, id.win) of
     | ~Some_vt(gc) => Some_vt(gc)
     | ~None_vt() => let
             val () = log_error(
@@ -69,15 +73,17 @@ in
     if edges_span(x0, x1, y0, y1) then image_put(xio | d, win, gc, px, dim, x0, y0, x1, y1) else true
 end
 
-implement gfx_win_present(gio, xio | d, win, w, g) = let
+implement gfx_win_present(gio, xio | c, w, g) = let
+    val+ @WIN_X11(d, id, _, _) = c
     val+ @GFX_BOX(r) = g
     val @(a, b) = scene_send(r.sc)
     val+ @SURF(dim, frame, _) = r.surf
-    val ok_a = send_clip(xio | d, win, w, frame, dim, a)
-    val ok_b = send_clip(xio | d, win, w, frame, dim, b)
+    val ok_a = send_clip(xio | d, id.win, w, frame, dim, a)
+    val ok_b = send_clip(xio | d, id.win, w, frame, dim, b)
     prval () = fold@(r.surf)
     val () = scene_sent(r, ret_both(ok_a, ok_b))
     prval () = fold@(g)
+    prval () = fold@(c)
 in
     ()
 end

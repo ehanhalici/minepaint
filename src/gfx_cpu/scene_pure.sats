@@ -1,11 +1,11 @@
 // src/gfx_cpu/scene_pure.sats
 // SAF (`:<!wrt>`): CPU arka ucunun kare muhasebesi: tile'lar, cizim listesi, neyin yeniden birlestirilecegi ve neyin
-// pencereye gonderilecegi. Kabuk (cpu_store.dats, cpu_ui.dats, cpu_win.dats) yalniz cagirir.
+// pencereye gonderilecegi. Kabuk (cpu_store.dats, cpu_ui.dats, surf_cpu_*/*.dats) yalniz cagirir.
 staload "canvas/layer_box.sats"
 staload "canvas/tile_pure.sats"
 staload "canvas/dab_pure.sats"
 staload "canvas/history_pure.sats"
-staload "x11/image_box.sats"
+staload "win/image_box.sats"
 staload "gfx/draw_cmd.sats"
 staload "gfx_cpu/px.sats"
 staload "gfx_cpu/frame_pure.sats"
@@ -47,5 +47,5 @@ fun scene_surf_short(r: &GfxRec):<!wrt> bool
 // Gonderilecek iki dikdortgen: yeniden birlestirilen alan ve (onun icinde degilse) arayuzun bu ya da onceki karede
 // boyadigi alan. Pencerede degisen her piksel ikisinden birindedir.
 fun scene_send(sc: Scene):<> @(Clip, Clip)
-// Kare gonderildi (sent = false: Xlib beklenmeyen deger verdi; sonraki kare butun pencereyi yeniden gonderir).
+// Kare gonderildi (sent = false: pencere sistemi kareyi almadi; sonraki kare butun pencereyi yeniden gonderir).
 fun scene_sent(r: &GfxRec, sent: bool):<!wrt> void

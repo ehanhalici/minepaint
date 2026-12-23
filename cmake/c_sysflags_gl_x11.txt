@@ -1,0 +1,3 @@
+# cmake/c_sysflags_gl_x11.txt: OpenGL + X11 yuzeyinin (src/surf_gl_x11) ek bayraklari; bicim c_sysflags.txt ile ayni.
+-include
+GL/glx.h

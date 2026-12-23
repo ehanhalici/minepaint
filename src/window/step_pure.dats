@@ -1,5 +1,5 @@
 // src/window/step_pure.dats
-// Olay dongusunun saf adimi (yuz: window/step_pure.sats). Etki kaniti yoktur (M008): X olayi, saat ve bekleyen olay
+// Olay dongusunun saf adimi (yuz: window/step_pure.sats). Etki kaniti yoktur (M008): pencere olayi, saat ve bekleyen olay
 // sayisi tipli yanit olarak gelir; GL eylemi, cizim duzeni, uyku, log satiri ve kayit karari plan olarak doner.
 // Yonlendirme ve kip kararlari eski window/events.dats ile birebir aynidir (davranis korunur).
 #define ATS_DYNLOADFLAG 0
@@ -14,37 +14,21 @@ staload "ui/ui.sats"
 staload "sys/screen_px.sats"
 staload "sys/nzfloat.sats"
 staload "sys/time_units.sats"
+staload "win/win_event_pure.sats"
 staload "window/step_pure.sats"
 
 fn i2f{i:int | ~F32_EXACT_INT <= i; i <= F32_EXACT_INT}(i: int(i)):<> float = int2float_exact(i)
 
 fn i2d(i: int):<> double = g0int2float_int_double(i)
 
-// X zaman tabaninda sifir: zamani okunmayan komut ve olay alanlari (CanvasIdle/Undo/Redo, X zamani olmayan olay).
-fn xsec_zero():<> XSec = @{xsec = 0.0}
+// Olay zamani tabaninda sifir: zamani okunmayan komut ve olay alanlari (CanvasIdle/Undo/Redo, zamani olmayan olay).
+fn esec_zero():<> EventSec = @{esec = 0.0}
 
 // Vurus ici zaman azalmaz (S7): a ile b'nin buyugu.
-fn xsec_max(a: XSec, b: XSec):<> XSec = if a.xsec < b.xsec then b else a
+fn esec_max(a: EventSec, b: EventSec):<> EventSec = if a.esec < b.esec then b else a
 
 // Ayni tabanda iki saat orneginin farki.
 fn clock_since(now: ClockSec, t0: ClockSec):<> Dur = @{dur = now.clk - t0.clk}
-
-implement xinput_blank(k, now) =
-    @{
-        kind = k,
-        x = 0,
-        y = 0,
-        w = 0,
-        h = 0,
-        button = 0,
-        held = HeldNone(),
-        key = KeyOtherName(),
-        key_time = 0UL,
-        ch = 0,
-        client = ClientOtherMsg(),
-        now = now,
-        xtime = xsec_zero()
-    }
 
 // Pencere durumunun baslangic degeri (pencere app_create ile 1000x600 acilir; kenar cubugu 250 piksel).
 implement app_model_init() =
@@ -57,10 +41,10 @@ implement app_model_init() =
         held = @{gesture = GestureNone(), btn = BtnNone()},
         held_x = 0.0f,
         held_y = 0.0f,
-        hold_xtime = xsec_zero(),
+        hold_etime = esec_zero(),
         hold_clock = @{clk = 0.0},
         hold_moved = false,
-        stroke_last = xsec_zero()
+        stroke_last = esec_zero()
     }
 
 // --- Kare basi ---
@@ -247,12 +231,12 @@ end
 fn no_pressure():<> UnitF = unitf_clamp(0.0f)
 
 fn canvas_idle():<> CanvasCmd =
-    @{act = CanvasIdle(), x = 0.0f, y = 0.0f, gesture = GestureNone(), pressure = no_pressure(), now = xsec_zero()}
+    @{act = CanvasIdle(), x = 0.0f, y = 0.0f, gesture = GestureNone(), pressure = no_pressure(), now = esec_zero()}
 
-fn plan_of(c: CanvasCmd, f: Follow, ev: XInput):<> EventPlan =
+fn plan_of(c: CanvasCmd, f: Follow, ev: WinInput):<> EventPlan =
     @{canvas = c, follow = f, key_time = ev.key_time, now = ev.now}
 
-fn plan_idle(ev: XInput):<> EventPlan = plan_of(canvas_idle(), FollowNone(), ev)
+fn plan_idle(ev: WinInput):<> EventPlan = plan_of(canvas_idle(), FollowNone(), ev)
 
 // --- Durum gecisleri ---
 fn on_configure(m: &AppModel, w: ScreenExtent, h: ScreenExtent):<!wrt> void =
@@ -260,7 +244,7 @@ fn on_configure(m: &AppModel, w: ScreenExtent, h: ScreenExtent):<!wrt> void =
 
 fn on_client_message(m: &AppModel, c: ClientMsg):<!wrt> void =
     case+ c of
-    | ClientWmDelete() => m.phase := PhaseQuit()
+    | ClientClose() => m.phase := PhaseQuit()
     | ClientOtherMsg() => ()
 
 // Geri al / ileri al: tuvalde jest surerken (fare ya da kalem tusu basili) yok sayilir.
@@ -268,7 +252,7 @@ fn undo_cmd(m: &AppModel, act: CanvasAct(false)):<> CanvasCmd =
     if gesture_live(m.held.gesture) then
         canvas_idle()
     else
-        @{act = act, x = 0.0f, y = 0.0f, gesture = GestureNone(), pressure = no_pressure(), now = xsec_zero()}
+        @{act = act, x = 0.0f, y = 0.0f, gesture = GestureNone(), pressure = no_pressure(), now = esec_zero()}
 
 fn on_key_press(m: &AppModel, key: KeyName, u: &UiState):<!wrt> CanvasCmd =
     case+ key of
@@ -294,12 +278,12 @@ fn key_is_escape(k: KeyName):<> bool =
     | KeyOtherName() => false
 
 // Hex alanina giden kod: Esc 27, diger tuslar yazilan karakter.
-fn hex_key_code(ev: XInput):<> int = if key_is_escape(ev.key) then 27 else ev.ch
+fn hex_key_code(ev: WinInput):<> int = if key_is_escape(ev.key) then 27 else ev.ch
 
 // Ayarlar penceresi aciksa yazilan karakter hex alanina gider (Esc once duzenlemeyi, sonra pencereyi kapatir).
 fn key_press{n,nb:int}(
     m: &AppModel,
-    ev: XInput,
+    ev: WinInput,
     canvas: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     u: &UiState
@@ -374,7 +358,7 @@ fn press_on_canvas(
     bx: ScreenPos,
     by: ScreenPos,
     now: ClockSec,
-    xtime: XSec,
+    etime: EventSec,
     inp: !InputState,
     u: &UiState
 ):<!wrt> CanvasCmd =
@@ -390,7 +374,7 @@ fn press_on_canvas(
             y = i2f(by),
             gesture = g,
             pressure = input_get_pressure(now, inp),
-            now = xtime
+            now = etime
         }
     end
 
@@ -403,7 +387,7 @@ fn press_routed{n,nb:int}(
     bx: ScreenPos,
     by: ScreenPos,
     now: ClockSec,
-    xtime: XSec,
+    etime: EventSec,
     ca: !CanvasArena(n, nb),
     inp: !InputState,
     u: &UiState
@@ -417,29 +401,29 @@ fn press_routed{n,nb:int}(
         canvas_idle()
     ) else (
         widgets_hex_cancel(u);
-        press_on_canvas(m, btn, bx, by, now, xtime, inp, u)
+        press_on_canvas(m, btn, bx, by, now, etime, inp, u)
     )
 
 // Ayarlar penceresi aciksa pencere modaldir: sol tus pencereye gider, tekerlek ve diger tuslar yok sayilir
 // (kanvas ve dock bu kare olay almaz).
-fn settings_modal_press(m: &AppModel, btn: MouseBtn, ev: XInput, u: &UiState):<!wrt> void =
+fn settings_modal_press(m: &AppModel, btn: MouseBtn, ev: WinInput, u: &UiState):<!wrt> void =
     if btn_is_left(btn) then
         widgets_settings_press(ui_pos(u, ev.x), ui_pos(u, ev.y), ui_extent(u, m.win_w), ui_extent(u, m.win_h), u)
     else
         ()
 
-// Ham X tusu: tekerlek adimi (4 yukari, 5 asagi), gercek tus (1, 2, 3) ya da yok sayilan numara (BtnNone: 0, 6..255;
+// Basilan tus: tekerlek adimi (yukari, asagi), gercek tus (sol, orta, sag) ya da yok sayilan tus (BtnNone;
 // S2: yatay tekerlek ve basparmak tuslari tuvale gitmez). Kalemin silgi ucu jest seciminde (gesture_of) okunur.
 fn on_button_press{n,nb:int}(
     m: &AppModel,
-    ev: XInput,
+    ev: WinInput,
     canvas: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     inp: !InputState,
     u: &UiState
 ):<!wrt> CanvasCmd = let
     val now = ev.now
-    val btn = mouse_btn_of_code(ev.button)
+    val btn = ev.button
 in
     if widgets_settings_open(u) then (
         settings_modal_press(m, btn, ev, u);
@@ -449,21 +433,21 @@ in
         | BtnWheelUp() => (on_wheel(m, canvas, ev.x, ev.y, ~1, ca, u); canvas_idle())
         | BtnWheelDown() => (on_wheel(m, canvas, ev.x, ev.y, 1, ca, u); canvas_idle())
         | BtnNone() => canvas_idle()
-        | BtnLeft() => press_routed(m, canvas, btn, ev.x, ev.y, now, ev.xtime, ca, inp, u)
-        | BtnMiddle() => press_routed(m, canvas, btn, ev.x, ev.y, now, ev.xtime, ca, inp, u)
-        | BtnRight() => press_routed(m, canvas, btn, ev.x, ev.y, now, ev.xtime, ca, inp, u)
+        | BtnLeft() => press_routed(m, canvas, btn, ev.x, ev.y, now, ev.etime, ca, inp, u)
+        | BtnMiddle() => press_routed(m, canvas, btn, ev.x, ev.y, now, ev.etime, ca, inp, u)
+        | BtnRight() => press_routed(m, canvas, btn, ev.x, ev.y, now, ev.etime, ca, inp, u)
 end
 
 // --- Tus birakma ---
 // Tutulan jest onu baslatan tus birakilinca biter (pan ya da vurus sonu; S1: bosluk durumu okunmaz, vurus her zaman
 // canvas_finish_stroke'a ulasir). Baska tusun birakilmasi yok sayilir.
-fn release_gesture(m: &AppModel, raw: MouseBtn, x: float, y: float, xtime: XSec):<!wrt> CanvasCmd = let
+fn release_gesture(m: &AppModel, raw: MouseBtn, x: float, y: float, etime: EventSec):<!wrt> CanvasCmd = let
     val h = m.held
 in
     if gesture_live(h.gesture) then
         if mouse_btn_code(raw) = mouse_btn_code(h.btn) then (
             m.held := held_none();
-            @{act = CanvasUp(), x = x, y = y, gesture = h.gesture, pressure = no_pressure(), now = xtime}
+            @{act = CanvasUp(), x = x, y = y, gesture = h.gesture, pressure = no_pressure(), now = etime}
         ) else
             canvas_idle()
     else
@@ -471,15 +455,15 @@ in
 end
 
 // Arayuz suruklemesi (kaydirici) her gercek tus birakmasiyla biter; degilse tutulan jest.
-fn release_plain(m: &AppModel, ev: XInput, raw: MouseBtn, u: &UiState):<!wrt> CanvasCmd =
+fn release_plain(m: &AppModel, ev: WinInput, raw: MouseBtn, u: &UiState):<!wrt> CanvasCmd =
     if widgets_is_dragging(u) > 0 then (
         widgets_on_mouse_up(u);
         canvas_idle()
     ) else
-        release_gesture(m, raw, i2f(canvas_local(u, ev.x)), i2f(ev.y), ev.xtime)
+        release_gesture(m, raw, i2f(canvas_local(u, ev.x)), i2f(ev.y), ev.etime)
 
-fn on_button_release(m: &AppModel, ev: XInput, u: &UiState):<!wrt> CanvasCmd = let
-    val raw = mouse_btn_of_code(ev.button)
+fn on_button_release(m: &AppModel, ev: WinInput, u: &UiState):<!wrt> CanvasCmd = let
+    val raw = ev.button
 in
     case+ raw of
     | BtnWheelUp() => canvas_idle()
@@ -505,7 +489,7 @@ fn motion_drag_widget{n,nb:int}(
         widgets_on_mouse_move(sidebar_local_x(m, u, mx), ui_pos(u, my), canvas, ca, u)
 
 // Hareket yalniz tutulan jestle canvas'a gider (jest basmada sabit; bosluk ve basili tus maskesi okunmaz).
-fn motion_on_canvas(m: &AppModel, u: &UiState, ev: XInput, inp: !InputState):<> CanvasCmd = let
+fn motion_on_canvas(m: &AppModel, u: &UiState, ev: WinInput, inp: !InputState):<> CanvasCmd = let
     val h = m.held
 in
     if gesture_live(h.gesture) then
@@ -515,7 +499,7 @@ in
             y = i2f(ev.y),
             gesture = h.gesture,
             pressure = input_get_pressure(ev.now, inp),
-            now = ev.xtime
+            now = ev.etime
         }
     else
         canvas_idle()
@@ -523,7 +507,7 @@ end
 
 fn on_motion{n,nb:int}(
     m: &AppModel,
-    ev: XInput,
+    ev: WinInput,
     canvas: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     inp: !InputState,
@@ -543,9 +527,9 @@ end
 
 // --- Bekleme tiki durumu ---
 // Vurus ici zaman azalmaz (S7): vurus jestinin Move/Up komutu son vurus zamanindan (stroke_last) kucukse ona yukseltilir
-// (kuyrukta gec okunan hareketin X zamani onceki tikten once olabilir). Down yeni vurusu baslatir; pan zamani okumaz.
+// (kuyrukta gec okunan hareketin olay zamani onceki tikten once olabilir). Down yeni vurusu baslatir; pan zamani okumaz.
 fn monotone_cmd(m: &AppModel, c: CanvasCmd):<> CanvasCmd =
-    if gesture_stroke(c.gesture) && (c.now.xsec < m.stroke_last.xsec) then
+    if gesture_stroke(c.gesture) && (c.now.esec < m.stroke_last.esec) then
         case+ c.act of
         | CanvasMove() => @{act = c.act, x = c.x, y = c.y, gesture = c.gesture, pressure = c.pressure, now = m.stroke_last}
         | CanvasUp() => @{act = c.act, x = c.x, y = c.y, gesture = c.gesture, pressure = c.pressure, now = m.stroke_last}
@@ -565,7 +549,7 @@ fn track_hold(m: &AppModel, c: CanvasCmd, now: ClockSec):<!wrt> void =
         (
             m.held_x := c.x;
             m.held_y := c.y;
-            m.hold_xtime := c.now;
+            m.hold_etime := c.now;
             m.hold_clock := now;
             m.hold_moved := true;
             m.stroke_last := c.now
@@ -575,7 +559,7 @@ fn track_hold(m: &AppModel, c: CanvasCmd, now: ClockSec):<!wrt> void =
             m.held_x := c.x;
             m.held_y := c.y;
             if gesture_stroke(c.gesture) then
-                (m.hold_xtime := c.now; m.hold_clock := now; m.stroke_last := c.now)
+                (m.hold_etime := c.now; m.hold_clock := now; m.stroke_last := c.now)
             else
                 ()
         )
@@ -603,7 +587,7 @@ fn on_focus_out(m: &AppModel, u: &UiState):<!wrt> CanvasCmd = let
 in
     if gesture_live(h.gesture) then (
         m.held := held_none();
-        @{act = CanvasUp(), x = m.held_x, y = m.held_y, gesture = h.gesture, pressure = no_pressure(), now = xsec_max(m.hold_xtime, m.stroke_last)}
+        @{act = CanvasUp(), x = m.held_x, y = m.held_y, gesture = h.gesture, pressure = no_pressure(), now = esec_max(m.hold_etime, m.stroke_last)}
     ) else
         canvas_idle()
 end
@@ -611,37 +595,37 @@ end
 // --- Olay dagitimi ---
 fn dispatch_event{n,nb:int}(
     m: &AppModel,
-    ev: XInput,
+    ev: WinInput,
     canvas: CanvasIn(n),
     ca: !CanvasArena(n, nb),
     inp: !InputState,
     u: &UiState
 ):<!wrt> EventPlan =
     case+ ev.kind of
-    | XevConfigure() => (on_configure(m, ev.w, ev.h); plan_idle(ev))
-    | XevClient() => (on_client_message(m, ev.client); plan_idle(ev))
-    | XevKeyPress() => plan_of(key_press(m, ev, canvas, ca, u), FollowNone(), ev)
-    | XevKeyRelease() => plan_of(canvas_idle(), on_key_release(ev.key), ev)
-    | XevGeneric() => plan_of(canvas_idle(), FollowXi2(), ev)
-    | XevButtonPress() => plan_of(on_button_press(m, ev, canvas, ca, inp, u), FollowNone(), ev)
-    | XevButtonRelease() => plan_of(on_button_release(m, ev, u), FollowNone(), ev)
-    | XevMotion() => plan_of(on_motion(m, ev, canvas, ca, inp, u), FollowNone(), ev)
-    | XevOther() => plan_idle(ev)
+    | WevConfigure() => (on_configure(m, ev.w, ev.h); plan_idle(ev))
+    | WevClient() => (on_client_message(m, ev.client); plan_idle(ev))
+    | WevKeyPress() => plan_of(key_press(m, ev, canvas, ca, u), FollowNone(), ev)
+    | WevKeyRelease() => plan_of(canvas_idle(), on_key_release(ev.key), ev)
+    | WevPen() => plan_of(canvas_idle(), FollowPen(), ev)
+    | WevButtonPress() => plan_of(on_button_press(m, ev, canvas, ca, inp, u), FollowNone(), ev)
+    | WevButtonRelease() => plan_of(on_button_release(m, ev, u), FollowNone(), ev)
+    | WevMotion() => plan_of(on_motion(m, ev, canvas, ca, inp, u), FollowNone(), ev)
+    | WevOther() => plan_idle(ev)
     // Pencere icerigi kayboldu: model degismez; kabuk cizim katmanina bildirir (gfx/gfx.sats gfx_expose).
-    | XevExpose() => plan_of(canvas_idle(), FollowExpose(), ev)
-    | XevOutOfRange() => plan_of(canvas_idle(), FollowRejectInput(), ev)
-    | XevFocusOut() => plan_of(on_focus_out(m, u), FollowNone(), ev)
+    | WevExpose() => plan_of(canvas_idle(), FollowExpose(), ev)
+    | WevOutOfRange() => plan_of(canvas_idle(), FollowRejectInput(), ev)
+    | WevFocusOut() => plan_of(on_focus_out(m, u), FollowNone(), ev)
 
 implement app_on_event(m, r, canvas, ca, inp, u) =
     tracked(m, dispatch_event(m, r.body, canvas, ca, inp, u))
 
-// Tik zamani: son hareketin X zamani + o andan beri gecen saat suresi (saat geri giderse son hareketin zamani); en az son
+// Tik zamani: son hareketin olay zamani + o andan beri gecen saat suresi (saat geri giderse son hareketin zamani); en az son
 // vurus zamani (S7).
-fn tick_time(m: &AppModel, now: ClockSec):<> XSec = let
+fn tick_time(m: &AppModel, now: ClockSec):<> EventSec = let
     val d = clock_since(now, m.hold_clock)
-    val t = (if d.dur > 0.0 then @{xsec = m.hold_xtime.xsec + d.dur} else m.hold_xtime): XSec
+    val t = (if d.dur > 0.0 then @{esec = m.hold_etime.esec + d.dur} else m.hold_etime): EventSec
 in
-    xsec_max(t, m.stroke_last)
+    esec_max(t, m.stroke_last)
 end
 
 // Bekleme esigi (SPESIFIKASYON): son vurus olayindan (Down/Move) beri en az bu kadar saat suresi (saniye) gectiyse tik

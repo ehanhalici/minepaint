@@ -1,4 +1,4 @@
-// src/x11/event.sats
+// src/win_x11/event.sats
 // Xlib olay ve pencere yapilari: C yapilari ATS'te `$extype_struct` olarak bildirilir (C okuyucusu yoktur). Alan
 // okumalari ATS alan erisimidir (uretilen C `ev.xbutton.x`); her alanin adi, tamsayi sinifi, genisligi ve isareti
 // scripts/check_c_bindings.py B008 ile clang'in gordugu C yapisina karsi denetlenir. Yalniz kullanilan alanlar
@@ -45,7 +45,7 @@ typedef XClientMessageEvent = $extype_struct "XClientMessageEvent" of {
     data = XClientMessageData
 }
 
-// GenericEvent cerezi (XI2): `data` XGetEventData'dan XFreeEventData'ya kadar Xlib'in bellegidir (x11/x_io.sats).
+// GenericEvent cerezi (XI2): `data` XGetEventData'dan XFreeEventData'ya kadar Xlib'in bellegidir (win_x11/x_io.sats).
 typedef XGenericEventCookie = $extype_struct "XGenericEventCookie" of {
     type = int,
     extension = int,
@@ -95,7 +95,7 @@ typedef XSizeHints = $extype_struct "XSizeHints" of {
 }
 
 // Gorsel bilgisi: XCreateColormap/XCreateWindow'un istedigi iki alan (Visual * ve derinlik) ve TrueColor gorselin
-// arandigi sablon alanlari (x11/image.dats truecolor_visual).
+// arandigi sablon alanlari (win_x11/image.dats truecolor_visual).
 typedef XVisualInfo = $extype_struct "XVisualInfo" of {
     visual = ptr,
     screen = int,
@@ -132,7 +132,7 @@ typedef XImage = $extype_struct "XImage" of {
     obdata = ptr
 }
 
-// --- XInput2 yapilari (X11/extensions/XInput2.h). Xlib/XI2'nin dondurdugu bellek yalniz x11/xlib_copy.sats ile bu
+// --- XInput2 yapilari (X11/extensions/XInput2.h). Xlib/XI2'nin dondurdugu bellek yalniz win_x11/xlib_copy.sats ile bu
 // degerlere kopyalanarak okunur; isaretci alanlari (mask, values, classes ...) ham `Ptr0` ([l:agez] ptr(l)) kalir:
 // gorunum iddia edilmez, NULL testi (ptr_isnot_null) l > null'u tipte verir.
 typedef XIValuatorState = $extype_struct "XIValuatorState" of {

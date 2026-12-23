@@ -119,7 +119,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_rules as cr  # noqa: E402
 from check_tailcall import tarjan  # noqa: E402  (ayni SCC; tek gerceklesme)
 import check_modules as cm  # noqa: E402
-from cflags import ats_flags, unit_backend  # noqa: E402
+from cflags import ats_flags, unit_axes  # noqa: E402
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 FIXTURES = os.path.join(ROOT, "tests", "ast_fixtures")
@@ -244,7 +244,8 @@ def units(roots):
 
 def includes(rel):
     """Birim kendi arka ucunun yollariyla cozulur (src/gfx_<b>); ortak birimler gl ile."""
-    return ats_flags(unit_backend(rel) or "gl")
+    b, w = unit_axes(rel)
+    return ats_flags(b or "gl", None, w or "x11")
 
 
 def jsonize(unit, work):
@@ -409,7 +410,7 @@ TWIN_NAME_RULES = (
     ("R13", re.compile(r"text_of|xev_of|swa_of|hints_of|buf_ptr|dpy_of|text_str"), lambda r: True,
      "odunc gorunum erisicisi yasak"),
     ("R14", re.compile(r"XOpenDisplay|XCloseDisplay|glXCreateContext|glXDestroyContext"),
-     lambda r: _ats_impl(r) and not r.endswith(cr.LIFECYCLE_OWNERS), "yasam dongusu cagrisi yalniz window.dats / gfx_gl/gl_win.dats"),
+     lambda r: _ats_impl(r) and not r.endswith(cr.LIFECYCLE_OWNERS), "yasam dongusu cagrisi yalniz x11_window.dats / surf_gl_x11/surf_gl_x11.dats"),
     ("R18", re.compile(r"cap_mint|cap_burn|CAP_AUTH_\w+|CAP_OWNER"), lambda r: True, "kaldirilan etki kaniti adi"),
     ("G13", re.compile(r"airlock_(?:below|span|word|cstr_at)"), lambda r: not r.startswith("src/sys/"),
      "calisma zamani airlock cagrisi src/sys disinda"),
@@ -419,8 +420,8 @@ TWIN_NAME_RULES = (
 # Yalniz bildirim/tanim adi (fun/fn/fnx/extern fun; regex `\bfun\s+AD\s*[({]`): etki yuzlerinin tek yeri.
 TWIN_DECL_RULES = (
     ("R9", re.compile(r"gl(?!X)[A-Z]\w*"), lambda r: not r.endswith("gfx_gl/gl_io.sats"), "GL bildirimi yalniz gl_io.sats"),
-    ("R9", re.compile(r"glX\w*"), lambda r: not r.endswith("gfx_gl/glx.sats"), "glX bildirimi yalniz glx.sats"),
-    ("R11", re.compile(r"X[A-Z]\w*|mp_x_\w+|mp_XCreateWindow|c_xi2_\w+"), lambda r: not r.endswith("x11/x_io.sats"),
+    ("R9", re.compile(r"glX\w*"), lambda r: not r.endswith("surf_gl_x11/glx.sats"), "glX bildirimi yalniz glx.sats"),
+    ("R11", re.compile(r"X[A-Z]\w*|mp_x_\w+|mp_XCreateWindow|c_xi2_\w+"), lambda r: not r.endswith("win_x11/x_io.sats"),
      "X11 bildirimi yalniz x_io.sats"),
     ("R11", re.compile(r"fopen|fclose|fgets|fputs|fflush|fileno|fsync|rename|perror|fseek|ftell|rewind|getenv|mkdir"),
      lambda r: not r.endswith("sys/fs_io.sats"), "dosya/ortam bildirimi yalniz fs_io.sats"),
@@ -429,7 +430,7 @@ TWIN_DECL_RULES = (
 TWIN_FUN_DCK = ("DCKfun", "DCKfn", "DCKfnx")
 CON_RULES = (   # D2Econ (jsonize: ignored; ad uyari satirindan): kurucu kurallari
     ("R7", re.compile(r"Some|None"), lambda r: True, "kutulu Option/Some/None yasak (bellek sizintisi)"),
-    ("R18", re.compile(r"EFF_(?:X|GFX|LOG|CLOCK|FS)"), lambda r: _ats_impl(r) and not r.endswith(cr.CAP_SITES),
+    ("R18", re.compile(r"EFF_(?:CONN|GFX|LOG|CLOCK|FS)"), lambda r: _ats_impl(r) and not r.endswith(cr.CAP_SITES),
      "etki kaniti kurucusu (EFF_*) yalniz kaynagi acan sahip modulde (CAP_SITES)"),
 )
 

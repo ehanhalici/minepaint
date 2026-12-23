@@ -1,7 +1,7 @@
 /* tests/x11/xi2_harness.c
  * XI2 kalem yolu deterministik kosum takimi (scripts/xi2_tests.sh derler ve kosar).
  *
- * GERCEK birimler baglanir: src/x11/xi2.dats, src/x11/xi2_axis.dats, src/x11/xlib_copy.dats (tek memcpy okuma
+ * GERCEK birimler baglanir: src/win_x11/xi2.dats, src/win_x11/xi2_axis.dats, src/win_x11/xlib_copy.dats (tek memcpy okuma
  * baglamasi), src/window/input.dats (+ sys/libc, effect_root, airlock, text_io). src/ altinda XI2 icin elle
  * yazilmis C yoktur: Xlib/XI2 islevleri ATS'ten dogrudan baglanir. Sahte olan YALNIZ X kutuphanesidir: libX11/libXi
  * BAGLANMAZ; ATS'in cagirdigi XQueryExtension, XIQueryVersion, XISelectEvents, XDefaultRootWindow, XIQueryDevice,
@@ -11,7 +11,7 @@
  *
  * Her iddia `ok   ...` ya da `FAIL ...` satiri yazar; stderr (log_error) her senaryo icin gecici dosyaya
  * yakalanir ve `reason`/`fallback` simgeleri sayilarak denetlenir. Cikis kodu: FAIL sayisi > 0 ise 1.
- * XI2_DL_XI2 / XI2_DL_INPUT: patsopt'un urettigi dynload onekleri (betik uretilen C'den okur, -D ile verir).
+ * XI2_DL_INPUT: input.dats icin patsopt'un urettigi dynload oneki (betik uretilen C'den okur, -D ile verir).
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -25,9 +25,6 @@
 #include <X11/Xlib.h>
 #include <X11/extensions/XInput2.h>
 
-#ifndef XI2_DL_XI2
-#error "XI2_DL_XI2 tanimli degil (scripts/xi2_tests.sh verir)"
-#endif
 #ifndef XI2_DL_INPUT
 #error "XI2_DL_INPUT tanimli degil (scripts/xi2_tests.sh verir)"
 #endif
@@ -36,9 +33,7 @@
 #define MP_CAT(a, b) MP_CAT2(a, b)
 
 /* ATS dynload (ATSdynloadflag_init karsiligi: bayrak tanimi ana birimdedir). */
-int MP_CAT(XI2_DL_XI2, _dynloadflag) = 0;
 int MP_CAT(XI2_DL_INPUT, _dynloadflag) = 0;
-void MP_CAT(XI2_DL_XI2, _dynload)(void);
 void MP_CAT(XI2_DL_INPUT, _dynload)(void);
 
 /* GERCEK ATS girisleri (ext#). Kanitlar silinir: C imzasi yalniz degerlerdir. Xi2Init tamamen bos kuruculu
@@ -274,7 +269,7 @@ int XFree(void *p) {
   return fx.xfree_ret0 ? 0 : 1;
 }
 
-/* src/x11/xlib_copy.dats'in TEK memcpy baglamasi: xi2_tests.sh o birimi -Dmemcpy=xi2_test_memcpy ile derler (yalniz o
+/* src/win_x11/xlib_copy.dats'in TEK memcpy baglamasi: xi2_tests.sh o birimi -Dmemcpy=xi2_test_memcpy ile derler (yalniz o
    birimde; derleyicinin yerlesik memcpy'si donusu hedef sayar, yani CopyOdd yolu yalniz bu adla sinanabilir). Kopya her
    zaman yapilir; fx.memcpy_odd_size boyutundaki kopya ISO C disi bir donus (NULL) verir. */
 void *xi2_test_memcpy(void *restrict dst, const void *restrict src, size_t n);
@@ -451,7 +446,7 @@ static const DevSpec EDGE_DEVS[] = {
   { -4, XISlavePointer, "Negative Pen", 1, 1, { VAL(2, A_PRESSURE, 0, 100) } },
 };
 
-/* CARD16 ust siniri (65535) asan sayilar: gercek X sunucusu uretemez; kabuk tipli retle reddeder (x11/xi2_pure.sats
+/* CARD16 ust siniri (65535) asan sayilar: gercek X sunucusu uretemez; kabuk tipli retle reddeder (win_x11/xi2_pure.sats
    xi2_card16_try). Bildirilen sinif sayisi 70000 ama dizide 1 sinif var: kabul edilseydi okuyucu dizi disina okurdu. */
 static const DevSpec RANGE_DEVS[] = {
   { 8, XISlavePointer, "Wacom Intuos Pro M Pen stylus", 4, 4,
@@ -482,7 +477,6 @@ int main(void) {
   int q0, i, ok;
 
   MP_CAT(XI2_DL_INPUT, _dynload)();
-  MP_CAT(XI2_DL_XI2, _dynload)();
   g_xs = xi2_state_new();
   g_inp = input_state_new();
   fake_display_init();

@@ -9,4 +9,4 @@ staload "sys/time_units.sats"
 staload "canvas/canvas.sats"
 staload "window/step_pure.sats"
 
-fn bad(p: UnitF): CanvasCmd = @{act = CanvasMove(), x = 0.0f, y = 0.0f, btn = 1, pan = 1, pressure = p, now = @{xsec = 0.0}}
+fn bad(p: UnitF): CanvasCmd = @{act = CanvasMove(), x = 0.0f, y = 0.0f, btn = 1, pan = 1, pressure = p, now = @{esec = 0.0}}

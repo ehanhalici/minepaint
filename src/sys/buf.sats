@@ -2,7 +2,7 @@
 // Sahipli metin tamponlari (dogrusal), KAPASITE ile indekslenir: Text(n) / TextRaw(n). Kapasite tipte oldugu icin
 // kapasite alan her islem (fgets, snprintf, text_at) n'i tampondan alir: tampon boyutundan buyuk kapasite vermek derleme
 // hatasidir. Odunc "gorunum" tipi yoktur (yikimdan sonra kullanim derleme hatasi). X olay ve pencere yapilari tampon
-// degil, x11/event.sats'taki `$extype_struct` degerleridir. Bu dosyada `assume` yoktur: tipler gercek gorunumlerdir.
+// degil, win_x11/event.sats'taki `$extype_struct` degerleridir. Bu dosyada `assume` yoktur: tipler gercek gorunumlerdir.
 
 // --- Metin: tip durumu (typestate) ile NUL sonluluk KANITI (gercek gorunumler; assume YOK) ---
 // Text(n)    : n karakterlik dizinin ilk n-1 bayti `array_v(char, l, n-1)`, son bayti (indeks n-1) `char(0) @ ...`

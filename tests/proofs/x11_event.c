@@ -1,6 +1,6 @@
-/* tests/proofs/x11_event.c: window/events.dats olay cozucusu (decode_xevent, decode_peek, client_atom, button_number),
-   patsopt'un URETTIGI C uzerinde (window_events_dats.c; window/step_pure.dats xinput_blank icin ayri birim). Eski
-   event.cats okuyuculari (mp_xevent_*) artik ATS alan erisimidir (`ev.xbutton.x`, x11/event.sats $extype_struct).
+/* tests/proofs/x11_event.c: win_x11/x11_events.dats olay cozucusu (decode_xevent, decode_peek, client_atom, button_number),
+   patsopt'un URETTIGI C uzerinde (win_x11_x11_events_dats.c; win/win_event_pure.dats win_input_blank icin ayri birim). Eski
+   event.cats okuyuculari (mp_xevent_*) artik ATS alan erisimidir (`ev.xbutton.x`, win_x11/event.sats $extype_struct).
    GUVENILEN TABAN: Xlib. XLookupKeysym C sembol duzeyinde belgelenmis sozlesmesiyle modellenir (olay okunabilir, index 0;
    sonuc belirlenimsiz ama ayni olay + index icin AYNI: keysym olayin keycode'u ve sabit eslem tablosunun islevidir; kosum
    g_ks'yi her cozumden once bir kez secer). XEvent'in icerigi KEYFI bayt desenidir (CBMC belirlenimsiz yerel birlik); yalniz X protokolunun
@@ -19,15 +19,15 @@ KeySym XLookupKeysym(XKeyEvent *ev, int idx) {
   return g_ks;
 }
 
-#include "window_events_dats.c"
+#include "win_x11_x11_events_dats.c"
 
-/* step_pure.sats / input.sats kurucu sirasi */
+/* win_event_pure.sats / input.sats kurucu sirasi */
 enum { XK_CONF, XK_CLIENT, XK_KPRESS, XK_KREL, XK_GEN, XK_BPRESS, XK_BREL, XK_MOTION, XK_OTHER, XK_OOR, XK_FOCUSOUT, XK_EXPOSE };
-enum { KN_ESC, KN_SPACE, KN_UNDO, KN_REDO, KN_OTHER }; /* step_pure.sats KeyName kurucu sirasi */
+enum { KN_ESC, KN_SPACE, KN_UNDO, KN_REDO, KN_OTHER }; /* win_event_pure.sats KeyName kurucu sirasi */
 enum { CM_DELETE, CM_OTHER };
 enum { HB_NONE, HB_LEFT, HB_MIDDLE, HB_RIGHT };
 
-/* Yazilan karakter (events.dats char_of_keysym): '0'-'9', 'a'-'f' ASCII; BackSpace 8; Return/KP_Enter 13; baska 0. */
+/* Yazilan karakter (x11_events.dats char_of_keysym): '0'-'9', 'a'-'f' ASCII; BackSpace 8; Return/KP_Enter 13; baska 0. */
 static int kchar(unsigned long ks) {
   if ((ks >= XK_0 && ks <= XK_9) || (ks >= XK_a && ks <= XK_f)) return (int)ks;
   if (ks == XK_BackSpace) return 8;
@@ -53,7 +53,7 @@ void p_event_readers(void) {
   int t = ev.type;
   g_ks_calls = 0;
   g_ks = nondet_ulong();
-  __typeof__(L_window_events__decode_xevent(&ev, wm, now)) r = L_window_events__decode_xevent(&ev, wm, now);
+  __typeof__(L_win_x11_x11_events__decode_xevent(&ev, wm, now)) r = L_win_x11_x11_events__decode_xevent(&ev, wm, now);
 
   int kind, w = 0, h = 0, x = 0, y = 0, button = 0, held = HB_NONE, key = KN_OTHER, client = CM_OTHER, ch = 0;
   unsigned long ktime = 0;
@@ -78,13 +78,13 @@ void p_event_readers(void) {
     kind = t == ButtonPress ? XK_BPRESS : XK_BREL;
     button = (int)ev.xbutton.button;
     if (ev.xbutton.time <= 0xffffffffUL) xt = (double)ev.xbutton.time / 1000.0;
-    else kind = XK_OOR; /* CARD32 disi zaman (dis veri): olay reddi, xtime 0 */
+    else kind = XK_OOR; /* CARD32 disi zaman (dis veri): olay reddi, etime 0 */
     if (in_pos(ev.xbutton.x) && in_pos(ev.xbutton.y)) x = ev.xbutton.x, y = ev.xbutton.y;
     else kind = XK_OOR;
   } else if (t == MotionNotify) {
     kind = XK_MOTION;
     if (ev.xmotion.time <= 0xffffffffUL) xt = (double)ev.xmotion.time / 1000.0;
-    else kind = XK_OOR; /* CARD32 disi zaman (dis veri): olay reddi, xtime 0 */
+    else kind = XK_OOR; /* CARD32 disi zaman (dis veri): olay reddi, etime 0 */
     unsigned st = ev.xmotion.state;
     held = (st & Button2Mask) ? HB_MIDDLE : (st & Button3Mask) ? HB_RIGHT : (st & Button1Mask) ? HB_LEFT : HB_NONE;
     if (in_pos(ev.xmotion.x) && in_pos(ev.xmotion.y)) x = ev.xmotion.x, y = ev.xmotion.y;
@@ -96,22 +96,23 @@ void p_event_readers(void) {
   } else {
     kind = XK_OTHER;
   }
-  MP_CHECK(r.atslab__kind == TAG(kind), "cozulen tur = olay turu (aralik disi boyut/konum/CARD32 zaman XevOutOfRange)");
+  MP_CHECK(r.atslab__kind == TAG(kind), "cozulen tur = olay turu (aralik disi boyut/konum/CARD32 zaman WevOutOfRange)");
   MP_CHECK(r.atslab__w == w && r.atslab__h == h && r.atslab__x == x && r.atslab__y == y,
            "w/h/x/y: yalniz ilgili alan ve aralikta ise, yoksa 0");
-  MP_CHECK(r.atslab__button == button && r.atslab__button >= 0 && r.atslab__button <= 255, "buton: deger koruyan [0, 255]");
+  /* 1..5 kendi tusu (input.sats WinButton kurucu sirasi = X numarasi), 0 ve 6..255 BtnNone */
+  MP_CHECK(r.atslab__button == TAG(button >= 1 && button <= 5 ? button : 0), "buton: 1..5 kendi tusu, digerleri BtnNone");
   MP_CHECK(r.atslab__held == TAG(held) && r.atslab__key == TAG(key) && r.atslab__client == TAG(client),
            "held/key/client kehanetle ayni");
   MP_CHECK(r.atslab__ch == ch, "ch: yalniz KeyPress'te yazilan karakter (rakam, a-f, 8, 13), yoksa 0");
   MP_CHECK(r.atslab__key_time == ktime, "key_time = xkey.time (yalniz tus olayi)");
   MP_CHECK(g_ks_calls == keyed, "XLookupKeysym yalniz tus olayinda (KeyPress 2, KeyRelease 1 kez)");
   MP_CHECK(d_bits(r.atslab__now) == d_bits(now), "now degismeden tasinir");
-  MP_CHECK(d_bits(r.atslab__xtime) == d_bits(xt), "xtime = (CARD32 ms) / 1000 saniye (yalniz buton/hareket olayi ve zaman CARD32 icinde; digerleri 0.0)");
+  MP_CHECK(d_bits(r.atslab__etime) == d_bits(xt), "etime = (CARD32 ms) / 1000 saniye (yalniz buton/hareket olayi ve zaman CARD32 icinde; digerleri 0.0)");
 
   /* decode_peek: yalniz KeyPress tus alanlarini okur; digerleri present=true, is_press=false */
   g_ks_calls = 0;
   g_ks = nondet_ulong();
-  __typeof__(L_window_events__decode_peek(&ev)) p = L_window_events__decode_peek(&ev);
+  __typeof__(L_win_x11_x11_events__decode_peek(&ev)) p = L_win_x11_x11_events__decode_peek(&ev);
   int press = (t == KeyPress);
   MP_CHECK(p.atslab__present, "peek: olay var");
   MP_CHECK((p.atslab__is_press ? 1 : 0) == press, "peek: is_press <-> KeyPress");

@@ -59,7 +59,7 @@ from collections import Counter
 sys.dont_write_bytecode = True   # scripts/__pycache__ birakma
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from check_rules import mask_source  # noqa: E402
-from cflags import BACKENDS, sysflags  # noqa: E402  (cmake/c_sysflags.txt: tek bayrak listesi)
+from cflags import combos, sysflags  # noqa: E402  (cmake/c_sysflags.txt: tek bayrak listesi)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SRC = os.path.join(ROOT, "src")
@@ -135,41 +135,41 @@ EFFECT_CLAIMS = {
 # B010: C hedefi -> (izinli dosyalar, sozlesme). Tip sisteminin gormedigi, C tarafinin anlamina dayanan tekil guvenler.
 _XRET = "sabit donus (libX11 kaynagi): beklenen deger -> devam, baska deger XlibRet ile tipli sonuc ve tek satir log"
 KNOWN_TRUST = {
-    "memcpy": (("src/x11/xlib_copy.dats",),
+    "memcpy": (("src/win_x11/xlib_copy.dats",),
                "Xlib'in dondurdugu dizi kendi sayim alani kadar ogeyi gecerli bellekte tutar; xcopy_* yalniz o siniri okur"),
-    "XGetEventData": (("src/x11/x_io.sats",),
+    "XGetEventData": (("src/win_x11/x_io.sats",),
                       "True donusunde cookie.data XFreeEventData'ya kadar canli ve gecerlidir (RAW_LIVE yetkisi)"),
-    "atspre_add_ptr_bsz": (("src/x11/x_io.sats",),
+    "atspre_add_ptr_bsz": (("src/win_x11/x_io.sats",),
                            "vis_addr/devlist_addr: dogrusal tutamacin adresi + 0 = Xlib'in verdigi dizinin basi"),
-    "atspre_ptr_is_null": (("src/x11/x_io.sats", "src/gfx_gl/glx.sats", "src/sys/libc.dats"),
+    "atspre_ptr_is_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/sys/libc.dats"),
                            "*_drop_null: NULL tutamac kaynak tasimaz; testin dogru donusu tutamaci guvenle dusurur"),
-    "atspre_ptr_isnot_null": (("src/x11/x_io.sats", "src/gfx_gl/glx.sats", "src/sys/fs_io.sats"),
+    "atspre_ptr_isnot_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/sys/fs_io.sats"),
                               "*_isnot_null: p != 0 testi; tipte l > null verir"),
     "atsruntime_calloc_libc_exn": (("src/gfx_cpu/mem.sats",),
                                    "sifir baytlar dort indeksli baytli pikselin (dolgusuz) gecerli degeridir: TilePixelI(0, 0, 0, 0), "
-                                   "XPixelI(0, 0, 0); sifir baytli isaretci NULL'dur (POSIX): bos tile yeri; tahsis basarisizsa donmez"),
-    "XGetVisualInfo": (("src/x11/x_io.sats",),
+                                   "WinPixelI(0, 0, 0); sifir baytli isaretci NULL'dur (POSIX): bos tile yeri; tahsis basarisizsa donmez"),
+    "XGetVisualInfo": (("src/win_x11/x_io.sats",),
                        "libX11 VisUtil.c: sablonun yalniz maskede secilen alanlarini okur; donen dizi XFree ile birakilir"),
-    "XCreateGC": (("src/x11/x_io.sats",), "valuemask 0 iken values okunmaz (NULL gecerli); NULL donus = tahsis hatasi"),
-    "XFreeGC": (("src/x11/x_io.sats",), "1 " + _XRET),
-    "XInitImage": (("src/x11/x_io.sats",), "yapinin alanlari sabit ve tutarliysa 1 dondurur (libX11 ImUtil.c)"),
-    "XPutImage": (("src/x11/x_io.sats",),
-                  "yalniz [src, src + boyut) piksellerini okur; aralik goruntu icinde tiptedir (x11/image.sats image_put); "
+    "XCreateGC": (("src/win_x11/x_io.sats",), "valuemask 0 iken values okunmaz (NULL gecerli); NULL donus = tahsis hatasi"),
+    "XFreeGC": (("src/win_x11/x_io.sats",), "1 " + _XRET),
+    "XInitImage": (("src/win_x11/x_io.sats",), "yapinin alanlari sabit ve tutarliysa 1 dondurur (libX11 ImUtil.c)"),
+    "XPutImage": (("src/win_x11/x_io.sats",),
+                  "yalniz [src, src + boyut) piksellerini okur; aralik goruntu icinde tiptedir (win_x11/image.sats image_put); "
                   "donus 0, baska deger sonraki karede tam gonderim"),
-    "XCloseDisplay": (("src/x11/x_io.sats",), "0 " + _XRET),
-    "XFree": (("src/x11/x_io.sats",), "1 " + _XRET),
-    "XStoreName": (("src/x11/x_io.sats",), "1 " + _XRET),
-    "XFreeCursor": (("src/x11/x_io.sats",), "1 " + _XRET),
-    "XNextEvent": (("src/x11/x_io.sats",), "0 " + _XRET),
-    "XPeekEvent": (("src/x11/x_io.sats",), "1 " + _XRET),
-    "XMapWindow": (("src/x11/x_io.sats",), "1 " + _XRET),
-    "XDefineCursor": (("src/x11/x_io.sats",), "1 " + _XRET),
-    "XDestroyWindow": (("src/x11/x_io.sats",), "1 " + _XRET),
-    "XDefaultScreen": (("src/x11/x_io.sats",),
+    "XCloseDisplay": (("src/win_x11/x_io.sats",), "0 " + _XRET),
+    "XFree": (("src/win_x11/x_io.sats",), "1 " + _XRET),
+    "XStoreName": (("src/win_x11/x_io.sats",), "1 " + _XRET),
+    "XFreeCursor": (("src/win_x11/x_io.sats",), "1 " + _XRET),
+    "XNextEvent": (("src/win_x11/x_io.sats",), "0 " + _XRET),
+    "XPeekEvent": (("src/win_x11/x_io.sats",), "1 " + _XRET),
+    "XMapWindow": (("src/win_x11/x_io.sats",), "1 " + _XRET),
+    "XDefineCursor": (("src/win_x11/x_io.sats",), "1 " + _XRET),
+    "XDestroyWindow": (("src/win_x11/x_io.sats",), "1 " + _XRET),
+    "XDefaultScreen": (("src/win_x11/x_io.sats",),
                        "libX11 Macros.c: Display'in default_screen alanini dondurur, 0 <= s < ScreenCount (sunucuya gitmez)"),
-    "XRootWindow": (("src/x11/x_io.sats",),
+    "XRootWindow": (("src/win_x11/x_io.sats",),
                     "libX11 Macros.c: gecerli s icin o ekranin kok penceresi; tek cagiran s'yi XDefaultScreen'den alir"),
-    "XResourceManagerString": (("src/x11/x_io.sats",),
+    "XResourceManagerString": (("src/win_x11/x_io.sats",),
                                "libX11 Xrm.c: Display'in xdefaults alanini dondurur (XOpenDisplay aninda okunan "
                                "RESOURCE_MANAGER kok ozelliginin NUL'lu kopyasi ya da NULL; sunucuya gitmez); bellek "
                                "Display'e aittir, XCloseDisplay'e dek gecerli, cagiran birakmaz; yalniz resource_copy "
@@ -472,7 +472,7 @@ def collect_bindings(srcs):
 
 EXTVAL_RE = re.compile(r'\$extval\s*\(\s*(\w+(?:\(\s*~?\d+\s*\))?)\s*,\s*"([^"]*)"\s*\)', re.S)
 # `$extval(int(N), "E")`: ATS tipi tekil tamsayidir; C ifadesinin degeri tam N olmali (statik dizi uzunlugu / bit konumu
-# sabitlemesi, x11/event.sats XI2 maske sabitleri).
+# sabitlemesi, win_x11/event.sats XI2 maske sabitleri).
 EXTVAL_EXACT_RE = re.compile(r"^int\(\s*(~?\d+)\s*\)$")
 # ATS tamsayi tipi -> (alt, ust) C sinir ifadeleri (B007)
 EXTVAL_RANGE = {
@@ -628,7 +628,7 @@ def check_extype_structs(decls, tmpdir, extra=()):
 def clang_flags():
     ph = os.environ.get("PATSHOME", "")
     f = ["-std=gnu99", "-Wno-unused-command-line-argument", "-I", os.path.join(ROOT, "src"),
-         "-I", os.path.join(ROOT, "src/draw_engine")] + sysflags(*BACKENDS)   # iki arka ucun baglamalari tek sondada
+         "-I", os.path.join(ROOT, "src/draw_engine")] + sysflags(*combos())   # butun arka uclarin baglamalari tek sondada
     if ph:
         f += ["-I", ph, "-I", os.path.join(ph, "ccomp/runtime")]
     return f
@@ -829,8 +829,8 @@ def selftest():
         len(b9_real), len(b9), "ok" if ok_9 else "HATA"))
     ok = ok and ok_9
     fx = [("src/x.dats", 1, "mac", "cp", "memcpy", [], "ptr", {}, None),
-          ("src/x11/xlib_copy.dats", 2, "mac", "cp", "memcpy", [], "ptr", {}, None)]
-    b10 = check_known_trust(fx, {"memcpy": (("src/x11/xlib_copy.dats",), "n"), "XFoo": (("a",), "n")})
+          ("src/win_x11/xlib_copy.dats", 2, "mac", "cp", "memcpy", [], "ptr", {}, None)]
+    b10 = check_known_trust(fx, {"memcpy": (("src/win_x11/xlib_copy.dats",), "n"), "XFoo": (("a",), "n")})
     b10_real = check_known_trust(collect_bindings(load_ats()), KNOWN_TRUST)
     ok_10 = not b10_real and len(b10) == 2 and "src/x.dats" in b10[0][2] and "bayat" in b10[1][2]
     print("selftest B010 bilinen_guven: gercek_agac=%d (beklenen 0), fikstur=%d (beklenen 2: izinsiz dosya 1, bayat 1) %s" % (
