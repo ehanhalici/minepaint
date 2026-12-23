@@ -136,7 +136,7 @@ kopya_pencere = 0
 [sayac.sys]
 etki_cagrisi = 1
 kanitsiz_aritmetik = 0
-cast_airlock = 62
+cast_airlock = 61
 olamaz_dali = 2
 bool_bayrak = 4
 yakit = 0

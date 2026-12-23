@@ -18,6 +18,12 @@ fun{} double2float_round(x: double):<> float
 // lint -> double, YUVARLAR: |x| > 2^53 iken en yakin binary64'e (esitlikte cift); aralik tipte bilinmeyen yer icin
 // (timespec saniye/nanosaniye: libc'den gelen long).
 fun{} lint2double_round(x: lint):<> double
+// int -> double, KESIN (her int 53 bite sigar).
+fun{} int2double_exact(i: int):<> double
+// Iki int'in carpimi, KESIN: |i j| <= 2^53 tiptedir (MUL), yani carpim binary64'te temsil edilir ve IEEE 754 carpimi onu
+// aynen verir (sifir carpimin isareti olabilir). 64 bitlik tamsayidan gecmez: `long`un boyuna bagli degildir.
+stadef F64_EXACT_INT = 9007199254740992
+fun{} mul2double_exact{i,j,p:int | ~F64_EXACT_INT <= p; p <= F64_EXACT_INT}(pf: MUL(i, j, p) | x: int(i), y: int(j)):<> double
 
 // --- Tamsayi daraltma (S5) ---
 stadef NARROW_INT_MAX = 2147483647
@@ -32,7 +38,7 @@ fun{} ulint2int_exact{k:nat | k <= NARROW_INT_MAX}(u: ulint(k)):<> [n:int] int(n
 fun{} uint2int_exact{k:nat | k <= NARROW_INT_MAX}(u: uint(k)):<> int(k)
 fun{} ssize2int_exact{k:int | ~1 <= k; k <= NARROW_INT_MAX}(z: ssize_t(k)):<> int(k)
 fun{} size2int_exact{k:nat | k <= NARROW_INT_MAX}(z: size_t(k)):<> int(k)
-// CARD32 -> double (k <= 2^32 - 1 < 2^53: kesin); C zinciri (unsigned) -> (long) -> double.
+// CARD32 -> double (k <= 2^32 - 1 < 2^53: kesin): iki 16 bitlik yarisi int'ten gecer; `long`un boyuna bagli degildir.
 fun{} card32_to_double{k:nat | k <= CARD32_MAX}(u: ulint(k)):<> double
 fun{} uchar_of_byte{b:nat | b <= 255}(b: int(b)):<> uchar(b)
 // Bayta tek bit OR'u: old (0..255) | (1 << s), s < 8; sonuc [0, 255] (uchar <-> uint <-> int deger korur).

@@ -32,7 +32,7 @@ Kural:
        prelude'un int32 C islevlerine DOGRUDAN baglanir (`mac#atspre_g0int_{add,sub,mul,neg,div,nmod}_int32`; int32_t
        LP64'te `int`'tir: scripts/check_c_bindings.py sizeof(int) == 4'u derleme zamaninda denetler). Baglama kapisi
        (eski checked_int.cats'in tanimsiz simgeleri) YOKTUR: bu tarama tek kapidir. Muafiyet YALNIZ bu alti `_int32`
-       adin ve iki 64 bit adin (`atspre_g0int_{mul,sub}_lint`: wide_mul, wide_sub; sonuc tipte [-2^53, 2^53]), uretilen C'de KAYNAGI (patsopt'un `emit_instr: loc0 = <dosya>` yorumu, `--debug`) BOUNDED_INT_HATS olan
+       adin ve bir 64 bit adin (`atspre_g0int_mul_llint`: wide_mul; sonuc tipte [-2^53, 2^53]), uretilen C'de KAYNAGI (patsopt'un `emit_instr: loc0 = <dosya>` yorumu, `--debug`) BOUNDED_INT_HATS olan
        cagrilaridir; baska yerde (ornegin elle yazilmis bir `mac#atspre_g0int_add_int32` baglamasi ya da
        indekssiz g0 aritmetigi) ayni ad da bayraklanir. Yer yoksa ("?") muaf sayilmaz.
   T004 kayan bolme (float/double/ldouble `/`, `g0float_div`) yalniz FLOAT_DIV_OWNER biriminin (src/sys/nzfloat.dats)
@@ -135,10 +135,10 @@ INT_PREFIXES = ("src/",)
 BOUNDED_INT_HATS = "src/sys/bounded_int.hats"
 INT_OP = re.compile(r"atspre_g[01]int_(?:add|sub|mul|div|mod|nmod|neg|abs|succ|pred)_"
                     r"(?:int|sint|lint|llint|int8|int16|int32|int64|ssize|intptr)\(")
-# T003 muafiyeti: yalniz kaynagi BOUNDED_INT_HATS olan bu alti kanitli int32 ilkeli ve iki kanitli 64 bit ilkeli (wide_mul,
-# wide_sub: sonuc tipte [-2^53, 2^53]).
+# T003 muafiyeti: yalniz kaynagi BOUNDED_INT_HATS olan bu alti kanitli int32 ilkeli ve kanitli 64 bit carpim (wide_mul:
+# sonuc tipte [-2^53, 2^53]).
 PROVED_INT32 = frozenset(["atspre_g0int_%s_int32" % o for o in ("add", "sub", "mul", "neg", "div", "nmod")]
-                         + ["atspre_g0int_mul_lint", "atspre_g0int_sub_lint"])
+                         + ["atspre_g0int_mul_llint"])
 # Eski baglama-reddi testlerinin (tests/runtime/int_*_unproved, float_div_unproved) T003/T004 fiksturleri:
 # fikstur -> bayraklanmasi gereken tam kume. "unproved bir islem reddedilir" ozelligi artik tarama ile sinanir.
 UNPROVED_FIXTURES = {

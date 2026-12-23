@@ -46,7 +46,7 @@ fun edge_col{ax,ay,dx,dy:int | edge_in(ax, ay, dx, dy)}{y:nat | y < IMAGE_SIDE}{
 ):<> [n,p:int | x0 <= p; p <= x1] (MUL(256 * y + 128 - ay, dx, n), COL(ax, dy, n, x0, x1, p) | int(p))
 
 // Iki kat isaretli alan (1/65536 piksel^2): (bx - ax) (cy - ay) - (cx - ax) (by - ay), KESIN. b ve c a'dan yukarida degildir.
-// |alan| <= 2^51: binary64'e donusumu de kesindir.
+// Iki carpim ve |alan| <= 2^51 tiptedir: binary64'te her adim kesindir (mul2double_exact), sonuc p - q'nun kendisidir.
 #define AREA_MAX 2251799813685248
 fun area2{ax,ay,bx,by,cx,cy:int | edge_in(ax, ay, bx - ax, by - ay); edge_in(ax, ay, cx - ax, cy - ay)}(
     ax: int(ax),
@@ -56,4 +56,4 @@ fun area2{ax,ay,bx,by,cx,cy:int | edge_in(ax, ay, bx - ax, by - ay); edge_in(ax,
     cx: int(cx),
     cy: int(cy)
 ):<>
-    [p,q:int | ~AREA_MAX <= p - q; p - q <= AREA_MAX] (MUL(bx - ax, cy - ay, p), MUL(cx - ax, by - ay, q) | lint(p - q))
+    [p,q:int | ~AREA_MAX <= p - q; p - q <= AREA_MAX] (MUL(bx - ax, cy - ay, p), MUL(cx - ax, by - ay, q) | double)

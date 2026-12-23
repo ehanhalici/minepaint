@@ -19,6 +19,10 @@ implement{} double2float_round(x) = g0float2float_double_float(x)
 
 implement{} lint2double_round(x) = g0int2float_lint_double(x)
 
+implement{} int2double_exact(i) = g0int2float_int_double(i)
+
+implement{} mul2double_exact(pf | x, y) = g0float_mul_double(int2double_exact(x), int2double_exact(y))
+
 implement{} ulint2int_exact(u) = airlock_int(g0uint2int_uint_int(g0uint2uint_ulint_uint(u)))
 
 implement{} uint2int_exact(u) = g1uint2int_uint_int(u)
@@ -27,7 +31,12 @@ implement{} ssize2int_exact(z) = g1int2int_ssize_int(z)
 
 implement{} size2int_exact(z) = g1uint2int_size_int(z)
 
-implement{} card32_to_double(u) = lint2double_round(g0uint2int_uint_lint(g0uint2uint_ulint_uint(u)))
+implement{} card32_to_double(u) = let
+    val hi = ulint2int_exact(g1uint_div_ulint(u, 65536UL))
+    val lo = ulint2int_exact(g1uint_mod_ulint(u, 65536UL))
+in
+    g0float_add_double(g0float_mul_double(int2double_exact(hi), 65536.0), int2double_exact(lo))
+end
 
 implement{} uchar_of_byte(b) = mp_proved_byte(b)
 

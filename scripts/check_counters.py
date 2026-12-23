@@ -63,7 +63,7 @@ KEYS = ("etki_cagrisi", "kanitsiz_aritmetik", "cast_airlock", "olamaz_dali", "bo
 C_KEYS = ("kanitsiz_aritmetik", "cast_airlock")
 BOUNDED_INT_HATS = "src/sys/bounded_int.hats"
 PROVED_INT32 = frozenset(["atspre_g0int_%s_int32" % o for o in ("add", "sub", "mul", "neg", "div", "nmod")]
-                         + ["atspre_g0int_mul_lint", "atspre_g0int_sub_lint"])
+                         + ["atspre_g0int_mul_llint"])
 # prelude g1uint_{sub,pred,div,mod}: on kosul imzada (i >= j, i > 0, j > 0), sonuc kanitli (check_tailcall T003u ile ayni)
 PRELUDE_PROVED_UINT = re.compile(r"atspre_g1uint_(?:sub|pred|div|mod)_\w+$")
 # sys/bounded_uint.hats'in kanitli isaretsiz ilkelleri (check_tailcall PROVED_UINT)

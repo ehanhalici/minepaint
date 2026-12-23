@@ -40,15 +40,11 @@ extern fun mp_proved_nmod_int{i:nat}{j:pos}(
     y: int(j)
 ):<> [r:nat | r < j] int(r) = "mac#atspre_g0int_nmod_int32"
 
-// 64 bit: long LP64'te 64 bittir (sizeof scripts/check_c_bindings.py'de derleme zamaninda denetlenir).
-extern fun mp_proved_mul_lint{i,j,p:int | ~WIDE_MAX <= p; p <= WIDE_MAX}(
-    pf: MUL(i, j, p) | x: lint(i),
-    y: lint(j)
-):<> lint(p) = "mac#atspre_g0int_mul_lint"
-extern fun mp_proved_sub_lint{p,q:int | ~WIDE_MAX <= p - q; p - q <= WIDE_MAX}(
-    x: lint(p),
-    y: lint(q)
-):<> lint(p - q) = "mac#atspre_g0int_sub_lint"
+// 64 bit: long long (sizeof scripts/check_c_bindings.py'de derleme zamaninda denetlenir).
+extern fun mp_proved_mul_llint{i,j,p:int | ~WIDE_MAX <= p; p <= WIDE_MAX}(
+    pf: MUL(i, j, p) | x: llint(i),
+    y: llint(j)
+):<> llint(p) = "mac#atspre_g0int_mul_llint"
 
 implement{} bounded_add(x, y) = mp_proved_add_int(x, y)
 
@@ -62,9 +58,7 @@ implement{} bounded_div(x, y) = mp_proved_div_int(x, y)
 
 implement{} bounded_nmod(x, y) = mp_proved_nmod_int(x, y)
 
-implement{} wide_mul(pf | x, y) = mp_proved_mul_lint(pf | g1int2int_int_lint(x), g1int2int_int_lint(y))
-
-implement{} wide_sub(x, y) = mp_proved_sub_lint(x, y)
+implement{} wide_mul(pf | x, y) = mp_proved_mul_llint(pf | g1int2int_int_llint(x), g1int2int_int_llint(y))
 
 // Taban bolmesi: x >= 0 -> x / d; x < 0 -> -((-x - 1) / d) - 1 (-x - 1 = ~(x + 1) <= INT_MAX: INT_MIN dahil tasmaz).
 implement{} bounded_fdiv64(x) =

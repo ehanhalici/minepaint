@@ -263,7 +263,7 @@ fn tri_sorted
 ):<!wrt> void = let
     val e = span_of(a, b, c)
     val (_, _ | area) = area2(a.vx, a.vy, b.vx, b.vy, c.vx, c.vy)
-    val @(flat, det) = nzf_eq0_test(double2float_round(lint2double_round(area)))
+    val @(flat, det) = nzf_eq0_test(double2float_round(area))
 in
     if flat then
         ()

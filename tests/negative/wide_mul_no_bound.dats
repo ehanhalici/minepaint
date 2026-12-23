@@ -5,4 +5,4 @@
 #include "share/atspre_staload.hats"
 #include "sys/bounded_int.hats"
 
-fn bad{i,j,p:int}(pf: MUL(i, j, p) | x: int(i), y: int(j)):<> lint(p) = wide_mul(pf | x, y)
+fn bad{i,j,p:int}(pf: MUL(i, j, p) | x: int(i), y: int(j)):<> llint(p) = wide_mul(pf | x, y)

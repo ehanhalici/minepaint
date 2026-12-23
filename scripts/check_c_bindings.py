@@ -91,7 +91,7 @@ _NULLCMP = (":<>", "prelude atspre_ptr_is_null/isnot_null: yalniz isaretci deger
 _PTRADD = (":<>", "prelude atspre_add_ptr_bsz: yalniz adres aritmetigi (ofs tipte 0); bellege dokunmaz")
 _CALLOC = (":<!wrt>", "calloc (ATS libc ayiricisi): sifirli yeni blok ya da hata satiri + exit(1); baska bellege dokunmaz")
 _PROVED = (":<>", "prelude atspre_g0int_*_int32: saf int32 aritmetigi; tasma/sifira bolme ATS tipinde onlenmis (sys/bounded_int.hats)")
-_PROVED_W = (":<>", "prelude atspre_g0int_{mul,sub}_lint: saf 64 bit (long, LP64) aritmetik; sonuc ATS tipinde [-2^53, 2^53], tasma yok (sys/bounded_int.hats)")
+_PROVED_W = (":<>", "prelude atspre_g0int_mul_llint: saf 64 bit (long long) carpim; sonuc ATS tipinde [-2^53, 2^53], tasma yok (sys/bounded_int.hats)")
 _PROVED_U = (":<>", "prelude atspre_g0uint_*_uint32 / _uintptr: saf isaretsiz aritmetik; tasma (sarma) ve kaydirma genisligi ATS tipinde onlenmis (sys/bounded_uint.hats)")
 _FDCMP = (":<>", "prelude atspre_g1int_isgtez/isltz_int: yalniz dosya tanitici sayisinin isaretini sinar; dosyaya dokunmaz")
 _FDNUM = (":<>", "prelude atspre_g1int2int_int_int: int -> int kimlik donusumu; deger tipte ayni indekstedir, dosyaya dokunmaz")
@@ -130,7 +130,7 @@ EFFECT_CLAIMS = {
     "vis_addr": _PTRADD, "devlist_addr": _PTRADD,
     "mp_proved_add_int": _PROVED, "mp_proved_sub_int": _PROVED, "mp_proved_mul_int": _PROVED, "mp_proved_neg_int": _PROVED,
     "mp_proved_div_int": _PROVED, "mp_proved_nmod_int": _PROVED,
-    "mp_proved_mul_lint": _PROVED_W, "mp_proved_sub_lint": _PROVED_W,
+    "mp_proved_mul_llint": _PROVED_W,
     "mp_proved_uadd_uint": _PROVED_U, "mp_proved_umul_uint": _PROVED_U, "mp_proved_ulsl_uint": _PROVED_U,
     "mp_proved_zsucc_size": _PROVED_U,
     "mp_nzf_div_float": _NZF, "mp_nzf_div_double": _NZF,
@@ -675,8 +675,8 @@ def check_int_width(tmpdir, extra=()):
                  '_Static_assert(sizeof(int) == MP_B007_INT_BYTES, "mp_b007_sizeof_int");\n'
                  '_Static_assert(__builtin_types_compatible_p(atstype_int32, int), "mp_b007_int32_is_int");\n'
                  '_Static_assert(__builtin_types_compatible_p(atstype_int, int), "mp_b007_atstype_int_is_int");\n'
-                 '_Static_assert(sizeof(long) == 8, "mp_b007_sizeof_long");\n'
-                 '_Static_assert(__builtin_types_compatible_p(atstype_lint, long), "mp_b007_lint_is_long");\n'
+                 '_Static_assert(sizeof(long long) == 8, "mp_b007_sizeof_llong");\n'
+                 '_Static_assert(__builtin_types_compatible_p(atstype_llint, long long), "mp_b007_llint_is_llong");\n'
                  '_Static_assert(sizeof(unsigned int) == 4, "mp_b007_sizeof_uint");\n'
                  '_Static_assert(__builtin_types_compatible_p(atstype_uint32, unsigned int), "mp_b007_uint32_is_uint");\n'
                  '_Static_assert(__builtin_types_compatible_p(atstype_uint, unsigned int), "mp_b007_atstype_uint_is_uint");\n'
@@ -688,11 +688,11 @@ def check_int_width(tmpdir, extra=()):
     err = p.stderr.decode(errors="replace")
     res = []
     for tag, what in (("mp_b007_sizeof_int", "sizeof(int) != 4"), ("mp_b007_int32_is_int", "atstype_int32 `int` degil"),
-                      ("mp_b007_atstype_int_is_int", "atstype_int `int` degil"), ("mp_b007_sizeof_long", "sizeof(long) != 8"),
-                      ("mp_b007_lint_is_long", "atstype_lint `long` degil")):
+                      ("mp_b007_atstype_int_is_int", "atstype_int `int` degil"), ("mp_b007_sizeof_llong", "sizeof(long long) != 8"),
+                      ("mp_b007_llint_is_llong", "atstype_llint `long long` degil")):
         if tag in err:
             res.append(("B007", "src/sys/bounded_int.hats", "B007 src/sys/bounded_int.hats: int_genislik: %s "
-                        "(atspre_g0int_*_int32 / _lint baglamalari ATS `int` / `lint` ile uyumsuz)" % what))
+                        "(atspre_g0int_*_int32 / _llint baglamalari ATS `int` / `llint` ile uyumsuz)" % what))
     for tag, what in (("mp_b007_sizeof_uint", "sizeof(unsigned int) != 4"),
                       ("mp_b007_uint32_is_uint", "atstype_uint32 `unsigned int` degil"),
                       ("mp_b007_atstype_uint_is_uint", "atstype_uint `unsigned int` degil"),

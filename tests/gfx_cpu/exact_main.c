@@ -7,7 +7,8 @@
      cikti, yuvarlanmis kanalin kendisidir ve c olmalidir.
    edge: dogrulugu TIPTEDIR (src/gfx_cpu/edge_pure.sats); buradaki sinama uretilen C'nin de onu verdigini gosterir.
      col_search: her esik 0 <= t <= hi <= IMAGE_SIDE. edge_col: 32 milyon rastgele kenar, satir ve aralik (yarisi merkezden
-     gecen kose, sinir degerleri dahil), sinirin iki yani 128 bit carpimla yeniden hesaplanir.
+     gecen kose, sinir degerleri dahil), sinirin iki yani 128 bit carpimla yeniden hesaplanir;
+     area2 ayni koselerde 128 bit tamsayi sonuca esittir.
    dirty (dirty_clip kapsamasinin 2. adimi; 1. adim tests/proofs/kern_gfx_cpu.c p_dirty_*): her zoom ([0.02, 50]
      icindeki BUTUN float'lar) ve her blok kenari icin, kenardan (w = zoom * u) 1 piksel oteki ornek kirli blogun hicbir
      tekselini okumaz. Ornek konumu p'de tekduzedir (sabit inv >= 0 ile carpim, sabit ekleme, 2'nin kuvvetiyle carpim ve
@@ -116,6 +117,10 @@ static void *run(void *a) {
 #define RIGHT(q) ((__int128)(256 * (q) + 128 - ax) * (by - ay) > n)
     j->n++;
     j->bad += p < x0 || p > x1 || (p > x0 && RIGHT(p - 1)) || (p < x1 && !RIGHT(p));
+    /* area2: iki carpim ve fark double'da KESIN; ayni kenar, ucuncu kose (cx, cy) a'dan yukarida degil */
+    int cx = coord(&r), cy = coord(&r);
+    if (cy < ay) cy = ay;
+    j->bad += S_area2(ax, ay, bx, by, cx, cy) != (double)((__int128)(bx - ax) * (cy - ay) - (__int128)(cx - ax) * (by - ay));
   }
   return NULL;
 }

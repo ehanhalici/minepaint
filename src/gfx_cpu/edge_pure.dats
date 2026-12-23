@@ -70,7 +70,7 @@ end
 fn right_of{ax,dy,n:int | ~Q8_MAX <= ax; ax <= Q8_MAX; 0 <= dy; dy <= 2 * Q8_MAX}{p:nat | p < IMAGE_SIDE}(
     ax: int(ax),
     dy: int(dy),
-    n: lint(n),
+    n: llint(n),
     p: int(p)
 ):<> [r:int] (MUL(256 * p + 128 - ax, dy, r) | bool(r > n)) = let
     prval m = mul_istot{256 * p + 128 - ax,dy}()
@@ -88,7 +88,7 @@ fun col_search
 (
     l: BEFORE(ax, dy, n, x0, lo), r: AFTER(ax, dy, n, x1, hi) | ax: int(ax),
     dy: int(dy),
-    n: lint(n),
+    n: llint(n),
     lo: int(lo),
     hi: int(hi)
 ):<> [p:int | lo <= p; p <= hi] (COL(ax, dy, n, x0, x1, p) | int(p)) =
@@ -117,8 +117,8 @@ implement area2{ax,ay,bx,by,cx,cy}(ax, ay, bx, by, cx, cy) = let
     prval qf = mul_istot{cx - ax,by - ay}()
     prval () = mul_box(pf)
     prval () = mul_box(qf)
-    val p = wide_mul(pf | bx - ax, cy - ay)
-    val q = wide_mul(qf | cx - ax, by - ay)
+    val p = mul2double_exact(pf | bx - ax, cy - ay)
+    val q = mul2double_exact(qf | cx - ax, by - ay)
 in
-    (pf, qf | wide_sub(p, q))
+    (pf, qf | g0float_sub_double(p, q))
 end
