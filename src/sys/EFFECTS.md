@@ -74,9 +74,10 @@ sonucu TIPTE iki halli dondurur (`MemGot`: NULL ise dizi sifir ogelidir): denetl
 | `libc.dats` `uint_try` (tek cagiran `dab_surface.dats` `undo_page`) | geri al parcasinin isaret sayfasi (16 KB; iki arka uc) | halka o anda basa sarar: yeni degisiklik en eskinin yerine yazilir |
 | `cpu_store.dats` `tiles_fill` (`gfx_undo_fit`) | ayni parcanin pikselleri (256 yama, 4 MB; en cok `UNDO_LIMIT` = 64) | sayfa birakilir, ayni sonuc |
 | `cpu_store.dats` `surf_fit` | pencere boyutunda goruntu ve dock yedegi | eski boyutla cizilir, her kare yeniden denenir, `surface_memory/image_alloc` |
+| `win_wl/shm.dats` `sized` (yalniz Wayland + CPU) | ekran tamponu: `posix_fallocate` + `mmap` (yer yoksa yazarken cokme yerine tipli ret) | eski goruntu kalir, `wl_buffer/shared_memory` |
 
-Cizim ve arayuz yolu (`cv_render_at`, `ui_render`, `gfx_present`, geri al / yinele) MEM_IO ALMAZ: bellek isteyemez. T006 uc
-islevin yalniz `calloc`'a dogrudan kenarina izin verir; `*_exn` ayiricilar (basarisizlikta sureci durdurur) kare adiminda yine
+Cizim ve arayuz yolu (`cv_render_at`, `ui_render`, `gfx_present`, geri al / yinele) MEM_IO ALMAZ: bellek isteyemez. T006 bu
+islevlerin yalniz tahsise dogrudan kenarina izin verir; `*_exn` ayiricilar (basarisizlikta sureci durdurur) kare adiminda yine
 yasaktir. GL arka ucunda pikseller surucudedir: yalniz isaret sayfasi istenir. Geri al halkasinin ilk parcasi iki arka ucta da acilista
 kurulur, yani saracak yer her zaman vardir (`Hist(k)`: k >= 1 tipte); defterin parca sayisi piksellerinkini tipte asamaz (`canvas/past.sats` `Past`: k <= j).
 
@@ -87,10 +88,10 @@ kurulur, yani saracak yer her zaman vardir (`Hist(k)`: k >= 1 tipte); defterin p
 
 | Sinif | Dosyalar | Izinli |
 |---|---|---|
-| saf | canvas/gfx*/window/x11/app `*_pure.*` (`window/step_pure.*`, `win_x11/xi2_pure.*`), `window/input.{sats,dats}`, `layer_box.sats`, `surface_target.sats`, `canvas_id.sats`; ui'nin kabuk disindaki tum dosyalari (sahne `ui/scene.{sats,dats}` dahil) | `:<>`, `:<!wrt>` |
-| kabuk | window/x11/app'in kalani (`window/{events,window,effects}.dats`, `window/{app_box,effects,window}.sats`, `win_x11/x_io.sats`, `win_x11/xi2*.dats`, `app/*`), `surf_gl_x11/glx.sats`, `src/main.dats`, `src/sys`'in saf listesi disindakiler; canvas'in kalani (`canvas`, `layer`, `past`, `dab_surface`, `stroke_queue`, `dab_driver` ve yuzleri, `canvas_view.sats`, `layer_view.sats`), `ui/render.dats`, `ui/ui.sats`, `gfx_gl/gl_io.sats`, `gfx_gl/gl.dats`, `gfx_cpu/{cpu_store,cpu_win}.dats`, `gfx_cpu/mem.sats` | `:<>`, `:<!wrt>`, `:<!exn,!ref,!wrt>` |
+| saf | canvas/gfx*/surf_*/window/win*/app `*_pure.*` (`window/step_pure.*`, `win_x11/xi2_pure.*`), `window/input.{sats,dats}`, `layer_box.sats`, `surface_target.sats`, `canvas_id.sats`; ui'nin kabuk disindaki tum dosyalari (sahne `ui/scene.{sats,dats}` dahil) | `:<>`, `:<!wrt>` |
+| kabuk | window/win*/app'in kalani (`window/{events,window,effects}.dats`, `window/{app_box,effects,window}.sats`, `win_x11/x_io.sats`, `win_x11/xi2*.dats`, `app/*`), `surf_*`'in kalani (`surf_gl_x11/glx.sats`, `surf_gl_wl/{egl,gbm}.sats` ...), `src/main.dats`, `src/sys`'in saf listesi disindakiler; canvas'in kalani (`canvas`, `layer`, `past`, `dab_surface`, `stroke_queue`, `dab_driver` ve yuzleri, `canvas_view.sats`, `layer_view.sats`), `ui/render.dats`, `ui/ui.sats`, `gfx_gl/gl_io.sats`, `gfx_gl/gl.dats`, `gfx_cpu/cpu_store.dats`, `gfx_cpu/mem.sats` | `:<>`, `:<!wrt>`, `:<!exn,!ref,!wrt>` |
 
-Kabukta etki kaniti (`!GFX_IO`, `!X_IO`, `!LOG_IO`, ...) tutan fonksiyon G/C kumesini tasir; ayni kural window/x11/app icin de gecerlidir. Kabukta `!GFX_IO` tutan fonksiyon G/C kumesini, kanit tutmayan fonksiyon (`cput`, `commit_tile`, `after_motion`, ...)
+Kabukta etki kaniti (`!GFX_IO`, `!X_IO`, `!LOG_IO`, ...) tutan fonksiyon G/C kumesini tasir; ayni kural window/win*/app icin de gecerlidir. Kabukta `!GFX_IO` tutan fonksiyon G/C kumesini, kanit tutmayan fonksiyon (`cput`, `commit_tile`, `after_motion`, ...)
 saf kumeleri tasir. `surf_gl_x11/glx.sats` (pencere/baglam yasam dongusu) kabuk sinifindadir: `glX*` baglamalari G/C kumesi, `glctx_isnot_null`/`glctx_drop_null` `:<>`.
 
 ## Kabuk yorumlayicidir (M009)
@@ -117,11 +118,11 @@ Karsilastirma (`= != <> < <= > >=`) ve mantik (`&& || andalso orelse`) islecleri
   taranmaz. Bir `bool` degiskeni ya da baglama sonucu uzerinde cipla `if` (`if ok then`, `if file_is_open(f) then`)
   tasarim geregi serbesttir: karar baglamanin dondurdugu tipli degerdedir, kabuk onu yeniden hesaplamaz.
 
-## window, x11, app, glx, main ve NTM_CHAIN
+## window, win_x11, win_wl, app, main ve NTM_CHAIN
 
 - Saf: `window/step_pure.*` (olay dongusunun karari; yalniz `:<>`/`:<!wrt>`), `win_x11/xi2_pure.*`, `window/input.*` (kanitsiz girdi durumu).
   `step_pure` saf adimi bir G/C islevi cagiramaz (`tests/negative/effect_step_pure_calls_xio.dats`: `[exn, ref, wrt]`).
-- Kabuk: kalan window/x11/app dosyalari, `surf_gl_x11/glx.sats`, `main.dats`. Etki kaniti (`!X_IO`, `!GFX_IO`, `!LOG_IO`, `!CLOCK_IO`, `!FS_IO`, `!WIN_IO`)
+- Kabuk: kalan window/win*/surf_*/app dosyalari, `main.dats`. Etki kaniti (`!X_IO`, `!GFX_IO`, `!LOG_IO`, `!CLOCK_IO`, `!FS_IO`, `!WIN_IO`)
   tutan ya da dis kaynaga dokunan baglamalar `:<!exn,!ref,!wrt>`; kanitsizlar `:<>`/`:<!wrt>`.
 - `NTM_CHAIN` (`check_modules.py`): ATS `ntm` etkisini her cagirana tasir (cagiranin kumesi `ntm` icermiyorsa
   `disallowed effects may be incurred: [ntm]`; `$effmask*` yasak). Uygulamanin TEK sonlanmayan fonksiyonu `app_drive`'dir

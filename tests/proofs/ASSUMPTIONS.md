@@ -17,6 +17,10 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
 | X-SCREEN | `XDefaultScreen` gecerli ekran no, `XRootWindow` onun kok penceresi (libX11 Macros.c; B010 `KNOWN_TRUST`) | `win_x11/x11_window.dats` (CBMC kapsami yok) |
 | X-XRM | `XResourceManagerString` Display'e ait NUL'lu dizge ya da NULL dondurur (XCloseDisplay'e dek gecerli, cagiran birakmaz); `xcopy_cstr` en cok n bayt kopyalar (libX11 Xrm.c; B010 `KNOWN_TRUST`) | `win_x11/x11_window.dats` `resource_copy` (`read_ui_scale`); ayristirici `p3.ui_scale_*` Text(n) tamponu uzerinde (CBMC dizgeyi kendisi uretir) |
 | XI2-SETUP | Uzanti ve surum sorgusu basarili, `XIQueryDevice` NULL (`x11.c` modelleri) | `x11.xi2_setup` |
+| WL-WIRE | Wayland bilesimcisi protokole uyar; uymayan mesaj (boy, dizge, dizi, bilinmeyen nesne) sinirda tipli hatayla baglantiyi bitirir, uyan her mesaj ispatta keyfidir | `wl.on_*`, `wl.step` (varsayim gerekmez: baytlar keyfi) |
+| WL-FILE | `wl_keyboard.keymap` ve `zwp_linux_dmabuf_feedback_v1.format_table` ile gelen dosya bildirilen boydan kisa degildir (kisaysa okuma SIGBUS verir) | `src/win_wl/pump.dats` `keymap_load`, `table_load` (CBMC kapsami yok) |
+| WL-POSIX | `socket`, `sendmsg`, `recvmsg`, `mmap`, `posix_fallocate`, `open` POSIX sozlesmesiyle davranir; donus degerleri tipli siniflanir | `src/win_wl/{sock,shm}.dats`, `src/surf_gl_wl/surf_gl_wl.dats` |
+| EGL-GBM | EGL 1.5 ve GBM islevleri belgelenmis sozlesmeleriyle: kurucu NULL ya da gecerli tutamac dondurur, `eglMakeCurrent` basarisizsa onceki yuzey yururlukte kalir, kilitli kare birakilana dek yeniden yazilmaz | `src/surf_gl_wl/{egl,gbm}.sats` gorunumleri |
 
 `session.c`'deki `n < k` / `n == k` varsayimlari dis sozlesme degil alan bolmesidir (bes parca birlikte butun alani orter).
 `x11.event_readers` `--conversion-check` olmadan kosar.
@@ -29,7 +33,7 @@ Tek liste. Bir kanit asagidakiler dogruysa gecerlidir; hicbiri burada kanitlanma
   |x0|,|x1|,|y| <= 2^126) tek kosuda 41 s'de gecti; `k.eval_segment_ends` (uclar tam) da gecti. Davranis farki: egri uclarinin disinda dogrusal uzatma yerine uc deger. refdiff libmypaint'e esit deger
   414314 -> 359846, ncr exact bolum 134 -> 89 (bilgi; sebep kodu C, tests/refdiff/expected.txt).
 - `x11.xi2_devices`: XI2 aygit taramasi ve listenin tek kez birakilmasi (CBMC bellek asimi; adim lemmalari da bitmedi); testle
-  sinanan (scripts/xi2_tests.sh, 70 iddia). Etiket tamponu (strncpy + NUL) kanitli: `x11.xi2_label`, `x11.xi2_label_long`.
+  sinanan (scripts/xi2_tests.sh, 72 iddia). Etiket tamponu (strncpy + NUL) kanitli: `x11.xi2_label`, `x11.xi2_label_long`.
 - `x11.xi2_raw` uctan uca yalniz `mask_len` 0 ve 1 (maske NULL dahil); genel `mask_len` (2 .. 262140) adim lemmalariyla
   (`x11.xi2_mask_*`), lemmalari zincirleyen tumevarim el argumanidir (tests/proofs/x11_axis_step.c).
 - `app_drive`'in canliligi ve kullanici cikinca durmasi: ilkesel olarak tipte ifade edilemez (SKILL.md "Hala guvenilen",
