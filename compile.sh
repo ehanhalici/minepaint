@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
-# Kullanim: compile.sh -r|-d [gl|cpu|musl|dx] [x11|wayland|win] [-march=<islemci>]   (-r: Release, -d: Debug)
-#   gl    OpenGL arka ucu (varsayilan)          -> build/
-#   cpu   libGL'siz, cizim CPU'da               -> build-cpu/
-#   musl  cpu arka ucu, musl'e statik tek ikili -> build-musl/ (ortami musl.nix; nix-shell'i betik acar)
+# Kullanim: compile.sh -r|-d [linux|windows] [gl|cpu|musl|dx] [x11|wayland] [-march=<islemci>]   (-r: Release, -d: Debug)
+# Sozcuklerin sirasi onemsizdir; her eksenden en cok bir tane yazilir.
+# Hedef:
+#   linux    varsayilan
+#   windows  Windows 10+ icin minepaint.exe (kisa adi: win); ortami windows.nix (kabugu betik acar), derlenen program
+#            wine64 ile calistirilir. Dizin adina -win eklenir.
+# Cizim:
+#   gl    OpenGL (linux'ta varsayilan)          -> build/
+#   cpu   libGL'siz, cizim CPU'da; iki hedefte de -> build-cpu/, build-cpu-win/
+#   musl  cpu arka ucu, musl'e statik tek ikili (yalniz linux) -> build-musl/ (ortami musl.nix; nix-shell'i betik acar)
+#   dx    Direct3D 11 (yalniz windows, orada varsayilan) -> build-win/
+# Pencere (yalniz linux):
 #   x11      pencere ve girdi Xlib + XInput2 ile (varsayilan)
 #   wayland  pencere ve girdi dogrudan Wayland protokoluyle (kutuphanesiz) -> dizin adina -wayland eklenir
-#   win      Windows 10+ icin minepaint.exe: dx (Direct3D 11, varsayilan) ya da cpu -> build-win/, build-cpu-win/; ortami
-#            windows.nix (kabugu betik acar). Varsayilan islemci x86-64-v3; derlenen program wine64 ile calistirilir.
-#   -march=<islemci>  clang islemci adi (varsayilan native: derleyen makine); baska makineye verilecek ikili icin or.
-#                     -march=x86-64-v3 (taban). Her arka uc ve her derleme turu icin gecerlidir.
+# -march=<islemci>  clang islemci adi (varsayilan linux'ta native: derleyen makine, windows'ta x86-64-v3); baska makineye
+#                   verilecek ikili icin or. -march=x86-64-v3 (taban). Her arka uc ve her derleme turu icin gecerlidir.
 # Once statik tip denetimi (verify.sh --no-build), sonra build, sonra calistirma.
 
 set -euo pipefail
@@ -16,12 +22,14 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 
 usage() {
-  echo "Usage: compile.sh -r|-d [gl|cpu|musl|dx] [x11|wayland|win] [-march=<islemci>]" >&2
+  [ -z "${1:-}" ] || echo "HATA: $1" >&2
+  echo "Usage: compile.sh -r|-d [linux|windows] [gl|cpu|musl|dx] [x11|wayland] [-march=<islemci>]" >&2
   echo "  -r: Release build" >&2
   echo "  -d: Debug build" >&2
-  echo "  gl (varsayilan): OpenGL; cpu: libGL'siz; musl: cpu + statik tek ikili; dx: Direct3D 11 (win'de varsayilan)" >&2
-  echo "  x11 (varsayilan) ya da wayland: pencere sistemi; win: Windows icin .exe (dx ya da cpu)" >&2
-  echo "  -march=<islemci>: clang islemci adi (varsayilan native; or. x86-64-v3, znver4)" >&2
+  echo "  hedef:   linux (varsayilan); windows: minepaint.exe" >&2
+  echo "  cizim:   linux: gl (varsayilan), cpu (libGL'siz), musl (cpu + statik tek ikili); windows: dx (varsayilan), cpu" >&2
+  echo "  pencere: yalniz linux: x11 (varsayilan), wayland" >&2
+  echo "  -march=<islemci>: clang islemci adi (varsayilan linux: native, windows: x86-64-v3; or. znver4)" >&2
   exit 1
 }
 
@@ -31,32 +39,35 @@ case "${1:-}" in
   *) usage ;;
 esac
 shift
-TARGET="" WINDOW="" MARCH=""
+TARGET="" BACKEND="" WINDOW="" MARCH=""
 for arg in "$@"; do
   case "$arg" in
     -march=?*) MARCH="${arg#-march=}" ;;
-    gl|cpu|musl|dx) [ -z "$TARGET" ] || usage; TARGET="$arg" ;;
-    x11|wayland|win) [ -z "$WINDOW" ] || usage; WINDOW="$arg" ;;
-    *) usage ;;
+    linux|windows|win) [ -z "$TARGET" ] || usage "iki hedef yazildi"; TARGET="$arg" ;;
+    gl|cpu|musl|dx) [ -z "$BACKEND" ] || usage "iki cizim arka ucu yazildi"; BACKEND="$arg" ;;
+    x11|wayland) [ -z "$WINDOW" ] || usage "iki pencere sistemi yazildi"; WINDOW="$arg" ;;
+    *) usage "bilinmeyen secenek: $arg" ;;
   esac
 done
-WINDOW="${WINDOW:-x11}"
-# Windows: baska makineye verilecek ikili (taban islemci); pencere ve cizim eksenleri birbirine baglidir.
-if [ "$WINDOW" = win ]; then
-  TARGET="${TARGET:-dx}" MARCH="${MARCH:-x86-64-v3}"
-  case "$TARGET" in dx|cpu) ;; *) usage ;; esac
-elif [ "$TARGET" = dx ]; then
-  usage
+[ "$TARGET" != win ] || TARGET=windows
+TARGET="${TARGET:-linux}"
+if [ "$TARGET" = windows ]; then
+  # Baska makineye verilecek ikili: varsayilan taban islemcidir.
+  BACKEND="${BACKEND:-dx}" MARCH="${MARCH:-x86-64-v3}"
+  case "$BACKEND" in dx|cpu) ;; *) usage "$BACKEND windows'ta yok (dx ya da cpu)" ;; esac
+  [ -z "$WINDOW" ] || usage "$WINDOW windows'ta yok"
+  WINDOW=win32 SUFFIX=-win
+else
+  BACKEND="${BACKEND:-gl}" MARCH="${MARCH:-native}" WINDOW="${WINDOW:-x11}"
+  [ "$BACKEND" != dx ] || usage "dx yalniz windows'ta var"
+  case "$WINDOW" in x11) SUFFIX="" ;; *) SUFFIX="-$WINDOW" ;; esac
 fi
-TARGET="${TARGET:-gl}" MARCH="${MARCH:-native}"
-case "$TARGET" in
-  dx) DIR=build; OPTS=(-DMINEPAINT_BACKEND=dx) ;;
-  gl) DIR=build; OPTS=(-DMINEPAINT_BACKEND=gl) ;;
-  cpu) DIR=build-cpu; OPTS=(-DMINEPAINT_BACKEND=cpu) ;;
-  musl) DIR=build-musl; OPTS=(-DMINEPAINT_BACKEND=cpu -DMINEPAINT_MUSL=ON) ;;
+case "$BACKEND" in
+  gl|dx) DIR="build$SUFFIX"; OPTS=("-DMINEPAINT_BACKEND=$BACKEND") ;;
+  cpu) DIR="build-cpu$SUFFIX"; OPTS=(-DMINEPAINT_BACKEND=cpu) ;;
+  musl) DIR="build-musl$SUFFIX"; OPTS=(-DMINEPAINT_BACKEND=cpu -DMINEPAINT_MUSL=ON) ;;
 esac
-case "$WINDOW" in win) OPTS+=(-DMINEPAINT_WINDOW=win32) ;; *) OPTS+=("-DMINEPAINT_WINDOW=$WINDOW") ;; esac
-[ "$WINDOW" = x11 ] || DIR="$DIR-$WINDOW"
+OPTS+=("-DMINEPAINT_WINDOW=$WINDOW")
 # Yanlis ad uzun denetimden once durur; T008 (yigin siniri) derlenen islemciyle olculur.
 clang "-march=$MARCH" -dM -E -x c /dev/null > /dev/null || { echo "HATA: -march=$MARCH clang'da yok" >&2; exit 1; }
 export MINEPAINT_MARCH="$MARCH"
@@ -64,10 +75,10 @@ OPTS+=("-DMINEPAINT_MARCH=$MARCH")
 
 bash "$ROOT/scripts/verify.sh" --no-build
 BUILD=(cmake -S "$ROOT" -B "$ROOT/$DIR" -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${OPTS[@]}")
-if [ "$WINDOW" = win ]; then
+if [ "$TARGET" = windows ]; then
   nix-shell "$ROOT/windows.nix" --run "$(printf '%q ' "${BUILD[@]}") && cmake --build $(printf '%q' "$ROOT/$DIR") && cd $(printf '%q' "$ROOT/$DIR") && \"\$MINEPAINT_WINE\" ./minepaint.exe"
   exit 0
-elif [ "$TARGET" = musl ]; then
+elif [ "$BACKEND" = musl ]; then
   nix-shell --pure "$ROOT/musl.nix" --argstr window "$WINDOW" --run "$(printf '%q ' "${BUILD[@]}") && cmake --build $(printf '%q' "$ROOT/$DIR")"
 else
   "${BUILD[@]}"

@@ -62,7 +62,13 @@ bash compile.sh -r
 ```
 
 Use `-r` for a Release build and `-d` for a Debug build. The script type-checks the sources, builds and launches the
-program. An optional second argument picks the drawing back end:
+program. The target is Linux unless you add `windows` (see [Windows](#windows)):
+
+```bash
+bash compile.sh -r windows
+```
+
+Another optional word picks the drawing back end. On Linux:
 
 | Command | Back end | Output |
 |---|---|---|
@@ -104,13 +110,13 @@ The Windows program is built on Linux; the script opens its own Nix shell (`wind
 libraries, and Wine for running it):
 
 ```bash
-bash compile.sh -r win
+bash compile.sh -r windows
 ```
 
 | Command | Back end | Output |
 |---|---|---|
-| `bash compile.sh -r win` | Direct3D 11 (default on Windows) | `build-win/minepaint.exe` |
-| `bash compile.sh -r cpu win` | CPU, drawn with GDI | `build-cpu-win/minepaint.exe` |
+| `bash compile.sh -r windows` | Direct3D 11 (default on Windows) | `build-win/minepaint.exe` |
+| `bash compile.sh -r windows cpu` | CPU, drawn with GDI | `build-cpu-win/minepaint.exe` |
 
 - Windows 10 or later, x86-64-v3 CPU. The Direct3D build needs a graphics card with feature level 10.0 or later, and about
   256 MB of video memory for the undo history.

@@ -1,4 +1,4 @@
-# Windows (x86-64) derleme ve sinama ortami: nix-shell windows.nix  (compile.sh -r [dx|cpu] win bu kabugu kendisi acar).
+# Windows (x86-64) derleme ve sinama ortami: nix-shell windows.nix  (compile.sh -r windows [dx|cpu] bu kabugu kendisi acar).
 # shell.nix'in ustune MinGW-w64 baslik ve kitapliklari (nix onbelleginden, ~15 MB) ve sinama icin wine64 + dxvk eklenir.
 # gcc YOKTUR: derleyici sarmalanmamis clang, baglayici lld'dir (nixpkgs sarmalayicisi glibc basliklarini ekler). Yigin
 # denetimi yardimcisi (libgcc'nin ___chkstk_ms'i) ntdll.dll'den gelir: cmake/windows_chkstk.def.

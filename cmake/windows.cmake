@@ -2,7 +2,7 @@
 # Cikti: Windows 10+ x86-64 tek .exe (UCRT; yalniz sistem DLL'leri). Ortam windows.nix kabugundan gelir.
 foreach(_v MINEPAINT_WINCC MINEPAINT_WIN_RESOURCE_DIR MINEPAINT_MINGW_INCLUDE MINEPAINT_MINGW_LIB MINEPAINT_DLLTOOL MINEPAINT_ATS_LLP64)
   if("$ENV{${_v}}" STREQUAL "")
-    message(FATAL_ERROR "${_v} tanımlı değil: nix-shell windows.nix içinde derleyin (bash compile.sh -r dx win)")
+    message(FATAL_ERROR "${_v} tanımlı değil: nix-shell windows.nix içinde derleyin (bash compile.sh -r windows)")
   endif()
   set(${_v} "$ENV{${_v}}")
 endforeach()

@@ -60,6 +60,7 @@ pkgs.mkShell {
     clang --version | head -n 1
     echo "Debug:   bash compile.sh -d"
     echo "Release: bash compile.sh -r"
+    echo "Windows: bash compile.sh -r windows"
     echo "========================================="
 
  '';
