@@ -22,7 +22,7 @@ typedef Vert = @{x = float, y = float, u = float, v = float, r = float, g = floa
 #define DAB_VERTS 96
 #define BATCH_N 3072
 vtypedef Verts = arrayptr(Vert, BATCH_N)
-fun verts_new():<!wrt> Verts
+fun verts_new():<!wrt> Verts = "ext#dx_verts_new"
 
 // Hedef pikseli (x saga, y satir sirasinda: 0. satirin ust kenari 0) -> kirpma uzayi: X = ax x - 1, Y = 1 - ay y. Satir 0 her
 // hedefte dokunun ilk satiridir: tile'da ALT kenar (canvas/tile_pure.sats FboPt), pencerede ust kenar.

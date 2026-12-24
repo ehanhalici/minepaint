@@ -14,7 +14,7 @@ datavtype TileSet(addr, int) =
         ptr(l), int(k)
     )
 
-fun tileset_new{d:addr}():<!wrt> TileSet(d, 0)
+fun tileset_new{d:addr}():<!wrt> TileSet(d, 0) = "ext#dx_tileset_new"
 fun tileset_free{d:addr}(s: TileSet(d, 0)):<!wrt> void
 fun tileset_count{d:addr}{k:int}(s: !TileSet(d, k)):<> [0 <= k; k <= TILE_ARR] int(k)
 fun tileset_push{d:addr}{k:int | k < TILE_ARR}(s: !TileSet(d, k) >> TileSet(d, k + 1), t: TileGpu(d)):<!wrt> void

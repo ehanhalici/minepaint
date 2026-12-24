@@ -51,5 +51,5 @@ datavtype Built =
     | BuiltNot of (DxFault)
 fun gpu_build{d,c,s:agz}(
     cio: !WIN_IO(0), pd: dev_v(d, 2), pc: ctx_v(c, d, 0, 0), ps: chain_v(s, d, 0, 1, 1) | d: ptr(d), c: ptr(c), s: ptr(s)
-):<!exn,!ref,!wrt> Built
+):<!exn,!ref,!wrt> Built = "ext#dx_gpu_build"
 fun gpu_free(g: GpuSlot):<!wrt> void
