@@ -42,19 +42,19 @@ def main(exe):
                 time.sleep(0.05)
                 err.seek(0)
                 out = err.read()
-                m = re.search(r"kopya=(\d+) bozuk=(\d+)", out)
+                m = re.search(r"kopya=(\d+) bozuk=(\d+) kalici=(\d+)", out)
         if m is None:
             print("FAIL gl_resize: ozet satiri gelmedi (rc=%s)\n%s" % (app.poll(), out[-800:]))
             return 1
-        copies, bad = map(int, m.groups())
+        copies, bad, kept = map(int, m.groups())
         x, y, w, h = screen.x.attr(screen.x.find("MinePaint"))[:4]
         top = screen.crop(x + w - 200, y + 40, 180, 200)
         black = sum(top[i:i + 3] == b"\0\0\0" for i in range(0, len(top), 4))
-        ok = bad == 0 and copies >= MIN_COPIES and black * 4 < len(top) // 4
+        ok = bad == 0 and kept == 0 and copies >= MIN_COPIES and black * 4 < len(top) // 4
         if not ok:
             print("\n".join(out.splitlines()[:5]))
-        print("%s gl_resize: dock kopyasi=%d, tamponun disina tasan=%d, sonda siyah piksel=%d/%d" % (
-            "ok  " if ok else "FAIL", copies, bad, black, len(top) // 4))
+        print("%s gl_resize: dock kopyasi=%d, tamponun disina tasan=%d (kalici %d), sonda siyah piksel=%d/%d" % (
+            "ok  " if ok else "FAIL", copies, bad, kept, black, len(top) // 4))
         return 0 if ok else 1
     finally:
         if app is not None:

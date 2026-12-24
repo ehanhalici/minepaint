@@ -2,7 +2,9 @@
  * baglantisindan degistirir. Hatanin yeri ilk karedir: baglam etkinlesince tampon acilis boyunda ayrilir (burada bir piksel okunarak
  * zorlanir) ve surucu onu ilk sunmaya dek yenilemez; o arada buyuyen pencerenin yeni boyunu program ilk karede ogrenir. Sonra boyut
  * yuzlerce kare boyunca, sunmalarin arasinda da degisir. Her dock kopyasinda tamponun gercek boyu gorunum boyuyla karsilastirilir (glReadPixels tamponun disina yazmaz: bekci
- * degeri kalir). Bitince iki satir yazar: kopya sayisi ve bozuk kopya sayisi. */
+ * degeri kalir). Bitince tek satir yazar: kopya sayisi, bozuk kopya sayisi ve kalici bozuk kopya sayisi. Pencere yoneticisi boyutu
+ * kare ortasinda degistirirse kopya bir kareligine bozuk olabilir (program degisikligi henuz bilemez); kalici olan, pencerenin boyu
+ * SETTLE kare boyunca ayni kaldigi halde yenilenmeyen bozuk kopyadir. */
 #define _GNU_SOURCE
 #include <GL/gl.h>
 #include <GL/glx.h>
@@ -11,8 +13,9 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { FBO_BINDING = 0x8CA6, FIRST = 6, LAST = 400 };
-static int copies, bad, swaps;
+enum { FBO_BINDING = 0x8CA6, FIRST = 6, LAST = 400, SETTLE = 4 };
+static int copies, bad, kept, swaps, dirty, still;
+static unsigned last_w, last_h;
 
 static void *next(const char *name) { return dlsym(RTLD_NEXT, name); }
 
@@ -28,8 +31,10 @@ static void watch(int x, int y, int w, int h) {
   glGetIntegerv(FBO_BINDING, &fbo);
   if (fbo != 0) return; /* tile cizimi: pencere tamponu degil */
   copies++;
+  dirty = 0;
   if (!inside(x, y) || !inside(x + w - 1, y + h - 1)) {
     bad++;
+    dirty = 1;
     fprintf(stderr, "gl_resize: kare %d: kopya (%d, %d) %dx%d tamponun disina tasiyor\n", swaps, x, y, w, h);
   }
 }
@@ -65,9 +70,16 @@ void glXSwapBuffers(Display *d, GLXDrawable w) {
   void (*real)(Display *, GLXDrawable);
   *(void **)&real = next("glXSwapBuffers");
   real(d, w);
+  Window root;
+  int gx, gy;
+  unsigned gw = 0, gh = 0, border, depth;
+  XGetGeometry(d, w, &root, &gx, &gy, &gw, &gh, &border, &depth);
+  still = gw == last_w && gh == last_h ? still + 1 : 0;
+  last_w = gw, last_h = gh;
+  if (dirty && still == SETTLE) kept++;
   int k = swaps++ - FIRST;
   if (k < 0 || k >= LAST) {
-    if (k == LAST + 4) fprintf(stderr, "gl_resize: kopya=%d bozuk=%d\n", copies, bad);
+    if (k == LAST + 2 * SETTLE) fprintf(stderr, "gl_resize: kopya=%d bozuk=%d kalici=%d\n", copies, bad, kept);
     return;
   }
   static const int gap[4] = {1, 2, 3, 5};
