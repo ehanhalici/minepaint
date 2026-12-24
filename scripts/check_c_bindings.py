@@ -96,6 +96,9 @@ _PROVED_U = (":<>", "prelude atspre_g0uint_*_uint32 / _uintptr: saf isaretsiz ar
 _FDCMP = (":<>", "prelude atspre_g1int_isgtez/isltz_int: yalniz dosya tanitici sayisinin isaretini sinar; dosyaya dokunmaz")
 _FDNUM = (":<>", "prelude atspre_g1int2int_int_int: int -> int kimlik donusumu; deger tipte ayni indekstedir, dosyaya dokunmaz")
 _BOGET = (":<>", "gbm_bo_v ile kilitli tamponun olusturulurken belirlenen ozelligini okur; durum degistirmez")
+_COMREL = (":<!wrt>", "IUnknown::Release: dogrusal tutamac tuketilir (bagli nesne sayisi tipte); basvuru sayisini dusurur, baska ATS bellegine dokunmaz")
+_NULLVAL = (":<>", "prelude atspre_ptr_null: NULL sabiti; nesnesiz tutamac (b = 0)")
+_BLOBGET = (":<>", "ID3DBlob'un kurulusta belirlenen adresini / boyunu okur; durum degistirmez; tutamac odunc")
 _NZF = (":<>", "prelude atspre_g0float_div_*: saf IEEE bolme; sifira bolmeyi NzF tipi onler, yazma yok")
 _SSCANF = (":<!wrt>", "yalniz &-argumanlara ve errno'ya yazar; bicim <-> arguman uyumu guvenilir (B003-B005 yalniz sayi/genislik denetler)")
 _SNPRINTF = (":<!wrt>", "yalniz verilen tampona (en cok n bayt) yazar; bicim <-> arguman uyumunu G18f denetler")
@@ -120,6 +123,12 @@ EFFECT_CLAIMS = {
     # Wayland soketi (win_wl/posix.sats): tanitici sayisi
     "fd_ok": _FDCMP, "fd_none": _FDCMP, "fd_absent": _FDNUM, "fd_num": _FDNUM,
     "hwnd_is_open": _NULLCMP,
+    # Direct3D 11 (gfx_dx/d3d.sats): COM basvurusu, NULL sinamalari, derlenmis golgelendiricinin salt okunur alanlari
+    "dev_release": _COMREL, "ctx_release": _COMREL, "chain_release": _COMREL, "com_release": _COMREL, "back_release": _COMREL,
+    "view_release": _COMREL, "blob_release": _COMREL,
+    "com_none": _NULLVAL, "view_none": _NULLVAL,
+    "com_absent": _NULLCMP, "back_absent": _NULLCMP, "view_absent": _NULLCMP, "blob_absent": _NULLCMP,
+    "blob_code": _BLOBGET, "blob_size": _BLOBGET,
     # EGL/GBM (surf_gl_wl): NULL sinamalari, acik birakilan tanitici, kilitli karenin degismeyen ozellikleri
     "gpu_abandon": _NULLCMP, "dev_drop_null": _NULLCMP, "fd_keep": _FDNUM,
     "gbm_bo_get_plane_count": _BOGET, "gbm_bo_get_stride": _BOGET, "gbm_bo_get_offset": _BOGET, "gbm_bo_get_modifier": _BOGET,
@@ -151,8 +160,9 @@ KNOWN_TRUST = {
                       "True donusunde cookie.data XFreeEventData'ya kadar canli ve gecerlidir (RAW_LIVE yetkisi)"),
     "atspre_add_ptr_bsz": (("src/win_x11/x_io.sats",),
                            "vis_addr/devlist_addr: dogrusal tutamacin adresi + 0 = Xlib'in verdigi dizinin basi"),
-    "atspre_ptr_is_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/surf_gl_wl/gbm.sats", "src/os_posix/posix.sats"),
-                           "*_drop_null: NULL tutamac kaynak tasimaz; testin dogru donusu tutamaci guvenle dusurur"),
+    "atspre_ptr_is_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/surf_gl_wl/gbm.sats", "src/os_posix/posix.sats",
+                            "src/gfx_dx/d3d.sats"),
+                           "*_drop_null, *_absent: NULL tutamac kaynak tasimaz; testin dogru donusu tutamaci guvenle dusurur"),
     "atspre_ptr_isnot_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/surf_gl_wl/egl.sats", "src/os_posix/posix.sats", "src/win_win32/hwnd.sats"),
                               "*_isnot_null: p != 0 testi; tipte l > null verir"),
     "atsruntime_calloc_libc_exn": (("src/gfx_cpu/mem.sats",),
@@ -234,9 +244,11 @@ def check_effect_claims(binds, table):
     return res
 
 
+# C'nin `long`u: LP64'te 64, Windows'ta (LLP64: HRESULT, ULONG) 32 bit. ATS'in lint/ulint'i ayni C turudur.
+LONG_W = 32 if os_name() == "win" else 64
 INT_W = {
     "int": 32, "uint": 32, "bool": 32, "sint": 16, "usint": 16, "char": 8, "uchar": 8, "schar": 8, "byte": 8,
-    "lint": 64, "ulint": 64, "llint": 64, "ullint": 64, "size_t": 64, "ssize_t": 64, "intptr": 64, "uintptr": 64,
+    "lint": LONG_W, "ulint": LONG_W, "llint": 64, "ullint": 64, "size_t": 64, "ssize_t": 64, "intptr": 64, "uintptr": 64,
     "int8": 8, "uint8": 8, "int16": 16, "uint16": 16, "int32": 32, "uint32": 32, "int64": 64, "uint64": 64,
     "nat": 32, "pos": 32, "Nat": 32, "Int": 32, "natLt": 32, "natLte": 32, "Size_t": 64, "sizeLt": 64,
 }
@@ -439,7 +451,7 @@ def c_classify(t):
     if "short" in toks:
         return ("int", 16, uns)
     if toks.count("long") >= 1:
-        return ("int", 64, uns)
+        return ("int", 64 if toks.count("long") > 1 else LONG_W, uns)
     if "int" in toks or "unsigned" in toks or "signed" in toks:
         return ("int", 32, uns)
     return ("unknown", 0, False)
@@ -817,7 +829,7 @@ def selftest():
         bad_run = check_int_width(td, extra=["-DMP_B007_INT_BYTES=8"])
         good_s = check_extype_structs(collect_extype_structs(B008_FIXTURE_GOOD), td)
         bad_s = check_extype_structs(collect_extype_structs(B008_FIXTURE_BAD), td)
-        real_s = check_extype_structs(collect_extype_structs(load_ats()), td)
+        real_s = check_extype_structs([x for x in collect_extype_structs(load_ats()) if os_of(x[0]) in (None, os_name())], td)
         ev_good = check_extvals([("fixture/ev.sats", 1, "int(5)", "XIMaskLen(XI_LASTEVENT)"),
                                  ("fixture/ev.sats", 2, "int(17)", "XI_RawMotion")], td)
         ev_bad = check_extvals([("fixture/ev.sats", 1, "int(4)", "XIMaskLen(XI_LASTEVENT)"),

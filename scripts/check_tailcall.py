@@ -307,6 +307,12 @@ ALLOC_SITES = {
     "src/gfx_cpu/cpu_store.dats:gfx_undo_new": "geri al havuzunun ilk parcasi (4 MB); yalniz past_new",
     "src/gfx_cpu/cpu_store.dats:surf_new": "ilk goruntu (1 x 1); yalniz gfx_new",
     "src/gfx_cpu/spare_pure.dats:tiles_new": "tile yigininin kutusu ve isaretci dizisi; yalniz gfx_new ve gfx_undo_new",
+    "src/surf_dx_win32/surf_dx_win32.dats:gfx_win_config": "Some_vt(WinCfg) kutusu; app_create, bir kez",
+    "src/surf_dx_win32/surf_dx_win32.dats:open_kit": "Some_vt(DX_SURF) kutusu; yalniz gfx_win_open, bir kez",
+    "src/gfx_dx/gpu.dats:dx_gpu_build": "GPU_ON kutusu (aygit, sabit nesneler, geri al atlaslari); yalniz gfx_win_open, bir kez",
+    "src/gfx_dx/tiles.dats:dx_tileset_new": "tile yigininin kutusu ve dizisi (TILE_ARR yer); yalniz gpu_build",
+    "src/gfx_dx/dx_store.dats:gfx_new": "Gfx kutusu ve tile basina yigin yeri dizisi; run_app, dongu oncesi bir kez",
+    "src/gfx_dx/vert_pure.dats:dx_verts_new": "kose dizisi (96 KB); yalniz gfx_new",
     # Kosarken (T006 NOALLOC_ALLOWED: MEM_IO ile, NULL sonucu tipte).
     "src/gfx_cpu/cpu_store.dats:tiles_fill": "4 MB'lik bos tile'lar (layer_focus, create_tile) ve geri al parcasi (claim_block)",
     "src/sys/libc.dats:uint_try": "16 KB'lik isaret sayfasi; yalniz dab_surface undo_page",

@@ -377,6 +377,8 @@ def check_tokens(s):
             report("R9", path, n, "GL bildirimi yalniz gl_io.sats", raw)
         if re.search(r"\bfun\s+glX\w*\s*[({]", b) and not path.endswith("surf_gl_x11/glx.sats"):
             report("R9", path, n, "glX bildirimi yalniz glx.sats", raw)
+        if re.search(r'"mac#(?:ID3D1|IDXGI|D3D)', l) and not path.endswith(DX_FACES):
+            report("R9", path, n, "Direct3D/DXGI bildirimi yalniz gfx_dx/d3d.sats ve surf_dx_win32/dxgi.sats", raw)
         if re.search(r"\b(malloc|free|memset|realloc)\(", b) and not path.endswith("sys/libc.dats"):
             report("R10", path, n, "ham bellek cagrisi yalniz libc.dats", raw)
         if re.search(r"\bfun\s+(X[A-Z]\w*|mp_x_\w+|mp_XCreateWindow|c_xi2_\w+)\s*[({]", b) and not path.endswith("win_x11/x_io.sats"):
@@ -390,7 +392,7 @@ def check_tokens(s):
         if re.search(r"\b(MpText|MpXEvent|MpSwa|MpHints|MpDisplay|MpVisual|MpXVisual|MpGlCtx)\b|\b(text_of|xev_of|swa_of|hints_of|buf_ptr|dpy_of|text_str)\(", b):
             report("R13", path, n, "odunc gorunum tipi yasak (sahipli Text/XEvent degeri/Display kullanin)", raw)
         if re.search(r"\b(%s)\(" % LIFECYCLE, b) and path.endswith((".dats", ".hats")) and not path.endswith(LIFECYCLE_OWNERS):
-            report("R14", path, n, "yasam dongusu cagrisi yalniz x11_window.dats (GLX baglami: surf_gl_x11/surf_gl_x11.dats; EGL/GBM: surf_gl_wl/surf_gl_wl.dats)", raw)
+            report("R14", path, n, "yasam dongusu cagrisi yalniz x11_window.dats (GLX baglami: surf_gl_x11/surf_gl_x11.dats; EGL/GBM: surf_gl_wl/surf_gl_wl.dats; D3D11 aygiti: surf_dx_win32/surf_dx_win32.dats)", raw)
         # Etki kaniti kuruculari yalniz kaynagi acan sahip dosyada (yerel dataview; disarida zaten gorunmez).
         if path.endswith((".dats", ".hats")) and re.search(r"\bEFF_(CONN|GFX|LOG|CLOCK|FS)\b", b):
             if not path.endswith(CAP_SITES):
@@ -439,10 +441,12 @@ def check_memcpy_binding(srcs):
                 report("G31", path, 1, "c_memcpy tek bildirim ve tam imza olmali (bildirim=%d, imza uyan=%d)" % (decls, good))
 
 
+# R9: Direct3D 11 / DXGI baglamalarinin iki C yuzu.
+DX_FACES = ("gfx_dx/d3d.sats", "surf_dx_win32/dxgi.sats")
 # R14: ekran ve cizim baglami yasam dongusunun sahipleri.
-LIFECYCLE_OWNERS = ("win_x11/x11_window.dats", "surf_gl_x11/surf_gl_x11.dats", "surf_gl_wl/surf_gl_wl.dats")
+LIFECYCLE_OWNERS = ("win_x11/x11_window.dats", "surf_gl_x11/surf_gl_x11.dats", "surf_gl_wl/surf_gl_wl.dats", "surf_dx_win32/surf_dx_win32.dats")
 LIFECYCLE = (r"XOpenDisplay|XCloseDisplay|glXCreateContext|glXDestroyContext|eglCreateContext|eglDestroyContext|eglTerminate|"
-             r"gbm_create_device|gbm_device_destroy")
+             r"gbm_create_device|gbm_device_destroy|D3D11CreateDevice|CreateSwapChainForHwnd")
 
 def check_text_bindings(srcs):
     impl = ats_implemented(srcs)
@@ -1118,6 +1122,8 @@ EXT_BOUNDARY = (
     "src/surf_gl_wl/gbm.sats",        # GBM bicim ve kullanim, open(2) bayrak sabitleri
     "src/surf_gl_wl/egl.sats",        # EGL sabitleri
     "src/win_x11/event.sats",         # $extype_struct XEvent, XSetWindowAttributes, XSizeHints (alanlar B008 ile denetlenir)
+    "src/gfx_dx/d3d.sats",            # Direct3D 11 sabitleri ve tanim yapilari (alanlar B008 ile denetlenir)
+    "src/surf_dx_win32/dxgi.sats",    # DXGI takas zinciri sabitleri ve DXGI_SWAP_CHAIN_DESC1
 )
 
 AIRLOCK_CALL_RE = re.compile(r"\b(airlock_below|airlock_span|airlock_word|airlock_cstr_at)\s*\(")
@@ -1332,6 +1338,8 @@ BIND_BOUNDARY = (
     "src/win_x11/x_io.sats",        # X11 sunucu cagrilari (X_IO)
     "src/win_wl/posix.sats",        # POSIX soket, poll, paylasilan bellek (CONN_IO); Wayland arka ucunun tek C yuzu
     "src/win_win32/hwnd.sats",      # pencere tutamacinin NULL sinamasi (prelude)
+    "src/gfx_dx/d3d.sats",          # ID3D11*, D3DCompile, IDXGISwapChain1_* (COM nesneleri dogrusal); arka ucun tek C yuzu
+    "src/surf_dx_win32/dxgi.sats",  # DXGI uretec zinciri: IDXGIDevice/Adapter/Factory2
     "src/win_x11/xi2.dats",         # strncpy (atom adi -> muhursuz Text)
     "src/win_x11/xlib_copy.dats",   # TEK memcpy okuma baglamasi (G31); strncpy (Xlib'in NUL'lu dizgesi -> muhursuz Text)
 )
@@ -1434,11 +1442,23 @@ def check_draw_strings(s):
 # G35: GL karisim denklemi tek yoldan (gfx_gl/gl_store.dats gl_blend, BlendEq(s, d)); ham glBlendFunc yalniz burada.
 BLEND_RAW_FILES = ("src/gfx_gl/gl_io.sats", "src/gfx_gl/gl_store.dats", "src/gfx_gl/gl_ui.dats")
 BLEND_RAW_RE = re.compile(r"\bglBlendFunc\b")
+# Direct3D karsiligi: karisim nesnesi yalniz gpu.dats'ta Mix(i, s, d) satirindan kurulur, yalniz dx_store.dats'ta baglanir.
+BLEND_DX = {
+    "CreateBlendState": ("src/gfx_dx/d3d.sats", "src/gfx_dx/gpu.dats"),
+    "ctx_blend": ("src/gfx_dx/d3d.sats", "src/gfx_dx/dx_store.dats"),
+}
+BLEND_DX_RE = re.compile(r"\b(%s)\b" % "|".join(BLEND_DX))
 
 
 def check_blend_raw(s):
     r = rel(s.path)
-    if r in BLEND_RAW_FILES or not r.endswith(ATS_EXT):
+    if not r.endswith(ATS_EXT):
+        return
+    for n, raw in enumerate(s.raw, 1):
+        for m in BLEND_DX_RE.finditer(s.bare[n - 1]):
+            if r not in BLEND_DX[m.group(1)]:
+                report("G35", s.path, n, "ham %s: karisim gfx_dx/mix_pure.sats Mix(i, s, d) ile kurulur (kodlama tipte)" % m.group(1), raw)
+    if r in BLEND_RAW_FILES:
         return
     for n, raw in enumerate(s.raw, 1):
         if BLEND_RAW_RE.search(s.bare[n - 1]):
