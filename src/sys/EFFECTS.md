@@ -11,7 +11,7 @@ maskelenemez.
 |---|---|---|
 | `:<>` | saf deger fonksiyonu: yalniz okur ve hesaplar (yigin dizisi kurup okumak, `&`/`!` uzerinden okumak dahil) | `nzf_div`, `hsv_to_rgb`, `minepaint_mapping_calculate`, `text_at` |
 | `:<!wrt>` | yalniz cagiranin verdigi durumu gunceller: dogrusal arena (`!BrushArena`, `&MapArena`, `&RngArena`), `&` kayit, yerel `var`/dizi yazimi, `fold@`, tahsis/serbest birakma (`arrayptr_make_elt`/`arrayptr_free`) | `minepaint_brush_motion_step`, `rng_double_next`, `text_seal` |
-| `:<!exn,!ref,!wrt>` | G/C: etki kaniti (`!ENV_IO(k)`, ileride `!WIN_IO(k)`) tutan dis dunya islemleri ve kokleri | `log_error`, `fputs`, `get_time_seconds`, `env_open` |
+| `:<!exn,!ref,!wrt>` | G/C: etki kaniti (`!ENV_IO(k)`, `!WIN_IO(k)`) tutan dis dunya islemleri ve kokleri | `log_error`, `fputs`, `get_time_seconds`, `env_open` |
 
 - Saf dosyalarda (asagida) yalniz `:<>` ve `:<!wrt>` vardir; `ntm`, `exn`, `ref` ve annotasyonsuz fonksiyon yoktur.
   G/C kumesi `wrt` disinda `exn` ve `ref` tasir: saf cekirdek kaniti elinde tutsa bile G/C islevini cagiramaz.
@@ -59,7 +59,8 @@ Bir `mac#`/`ext#` C baglamasinin annotasyonu denetlenmez; C govdesi hakkinda bir
 `:<!exn,!ref,!wrt>` (G/C; kanit tutar ya da kanitli bir G/C govdesinin icindedir): `os_posix/posix.sats`: `c_clock_gettime`,
 `c_nanosleep` (CLOCK_IO); `c_fopen`, `c_fileno`, `c_fsync`, `c_rename`, `c_unlink`, `c_mkdir` (FS_IO); `c_fprint_string`, `c_fprint_newline` (LOG_IO; `atspre_fprint_*`, eski
 `fprintln!(stderr_ref, ..)`'in actigi C). `sys/stdio.sats` (iki isletim sisteminin ortak yarisi): `c_fgets_raw`, `c_fputs`, `c_ferror`,
-`c_fflush`, `c_fclose` (FS_IO). Windows'un karsiliklari `os_win/win.sats` ve `win_win32/win32.sats`'tadir. `sys/libc.dats` `c_getenv`. `sys/{clock_io,fs_io,log_io}.sats` yuzleri C'ye baglanmaz:
+`c_fflush`, `c_fclose` (FS_IO). Windows'un karsiliklari `os_win/win.sats`,
+`win_win32/win32.sats`, `surf_cpu_win32/gdi.sats`, `gfx_dx/d3d.sats` ve `surf_dx_win32/dxgi.sats`'tadir (COM yontemleri: gfx_dx GFX_IO, acilista CONN_IO). `sys/libc.dats` `c_getenv`. `sys/{clock_io,fs_io,log_io}.sats` yuzleri C'ye baglanmaz:
 gerceklemeleri secili isletim sistemi arka ucundadir (`src/os_<ad>`).
 
 ## Kosarken bellek: MEM_IO
@@ -76,6 +77,7 @@ sonucu TIPTE iki halli dondurur (`MemGot`: NULL ise dizi sifir ogelidir): denetl
 | `cpu_store.dats` `tiles_fill` (`gfx_undo_fit`) | ayni parcanin pikselleri (256 yama, 4 MB; en cok `UNDO_LIMIT` = 64) | sayfa birakilir, ayni sonuc |
 | `cpu_store.dats` `surf_fit` | pencere boyutunda goruntu ve dock yedegi | eski boyutla cizilir, her kare yeniden denenir, `surface_memory/image_alloc` |
 | `win_wl/shm.dats` `sized` (yalniz Wayland + CPU) | ekran tamponu: `posix_fallocate` + `mmap` (yer yoksa yazarken cokme yerine tipli ret) | eski goruntu kalir, `wl_buffer/shared_memory` |
+| `gfx_dx/gpu.dats` `tex_make`, `dock_make`, `back_make` (yalniz Direct3D) | tile dokusu, pencere boyunda dock yedegi ve arka tampon: ekran karti bellegi, C yigininda tahsis yoktur. Geri al havuzu (256 MB) acilista | tile kurulmaz (`canvas_memory`), ya da eski boyutla cizilir (`surface_memory`); aygit gittiyse `dx_device/device_lost` ve duzenli kapanis |
 
 Cizim ve arayuz yolu (`cv_render_at`, `ui_render`, `gfx_present`, geri al / yinele) MEM_IO ALMAZ: bellek isteyemez. T006 bu
 islevlerin yalniz tahsise dogrudan kenarina izin verir; `*_exn` ayiricilar (basarisizlikta sureci durdurur) kare adiminda yine

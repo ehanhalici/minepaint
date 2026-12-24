@@ -253,7 +253,7 @@ typedef R_gfx_dx_fate_pure__lost__short health_t;
 void p_dx_hr(void) {
   int r = nondet_int();
   uint32_t u = (uint32_t)nondet_uint();
-  __CPROVER_assume((int64_t)r == ((int64_t)u ^ 0x80000000LL) - 0x80000000LL);
+  __CPROVER_assume((long long)r == ((long long)u ^ 0x80000000LL) - 0x80000000LL);
   _Bool lost = u == 0x887A0005u || u == 0x887A0006u || u == 0x887A0007u || u == 0x887A0020u;
   void *k = S_hr_kind(r);
   MP_CHECK((k == TAG(1)) == (u == 0x087A0001u), "DXGI_STATUS_OCCLUDED");

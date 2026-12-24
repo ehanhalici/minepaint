@@ -1,6 +1,6 @@
 # MinePaint
 
-A lightweight painting application for Linux (X11 or Wayland), written in **ATS2 (Postiats)**, with its own implementation of the
+A lightweight painting application for Linux (X11 or Wayland) and Windows 10+, written in **ATS2 (Postiats)**, with its own implementation of the
 MyPaint brush engine.
 
 ![MinePaint](minePaint.png)
@@ -11,27 +11,29 @@ MyPaint brush engine.
   jitter and the brush catalog are reimplemented in ATS2. No libmypaint at runtime.
 - **8 brush collections**: Classic, Favorites, Experimental, Deevad, Dieterle, Ramon, Tanda and Kaerhon, shown as a
   4-column grid of brush icons in the dock.
-- **Tablet support** (XInput2 on X11, `tablet-v2` on Wayland): pen pressure, and the eraser tip erases.
+- **Tablet support** (XInput2 on X11, `tablet-v2` on Wayland, Windows Ink on Windows): pen pressure, and the eraser tip erases.
 - **Tile-based canvas**: an unbounded canvas made of 1024x1024 tiles, with panning and zooming.
-- **OpenGL or CPU rendering, chosen at build time**: the engine, the interface and the window talk to one drawing layer
-  (`src/gfx`); behind it sits either OpenGL or a CPU renderer written entirely in ATS2. The CPU build does not link
+- **OpenGL, Direct3D 11 or CPU rendering, chosen at build time**: the engine, the interface and the window talk to one drawing
+  layer (`src/gfx`); behind it sits OpenGL (Linux), Direct3D 11 (Windows) or a CPU renderer written entirely in ATS2. The CPU build does not link
   `libGL` and can be linked with musl into a single static binary.
 - **X11 or Wayland, chosen at build time**: the Wayland build speaks the protocol itself, in ATS2, without `libwayland` or any
   X library.
+- **Windows**: one `minepaint.exe` (under 1 MB) that needs only DLLs shipped with Windows 10, cross-compiled from Linux.
 - **Undo / redo**: `Ctrl+Z` / `Ctrl+Shift+Z`, up to 1000 strokes.
 - **Dock**: colour picker (hue bar, saturation/value box, editable hex field), palette swatches, brush grid and
   sliders for size, opacity, hardness, scatter, smoothing, pressure and ellipse. The dock can be collapsed, and it can
   sit on the left or the right.
 - **Settings window**: dock side and canvas background colour.
 - **Session file**: settings and the selected brush are restored on the next start
-  (`~/.config/minepaint/session.conf`, written atomically).
-- **HiDPI**: the interface scale is read from the `Xft.dpi` X resource, or from the Wayland compositor (100 % to 300 %).
+  (`~/.config/minepaint/session.conf`, on Windows `%APPDATA%\MinePaint\session.conf`; written atomically).
+- **HiDPI**: the interface scale is read from the `Xft.dpi` X resource, from the Wayland compositor, or from the
+  Windows display settings (100 % to 300 %).
 - **Crisp vector text**: every label is a vector image generated from Noto Sans at build time. No font files or text
   rendering at runtime.
 - **Turkish interface**.
 - **Small dependency set**: only `libX11`, `libXi` and, for the OpenGL build, `libGL`. The Wayland CPU build needs
   only the C library; Wayland with OpenGL adds `libOpenGL`, `libEGL` and `libgbm`. No GTK/Qt and no `libm`: the math
-  functions used are ported to ATS2 and correctly rounded. Only POSIX functions are used, nothing specific to glibc.
+  functions used are ported to ATS2 and correctly rounded. On Linux only POSIX functions are used, nothing specific to glibc.
 
 ### Controls
 
@@ -74,7 +76,7 @@ Add `wayland` for a Wayland window instead of X11 (`x11` is the default). The ou
 bash compile.sh -r cpu wayland
 ```
 
-All of them build for the machine that compiles (`-march=native`). Pass `-march=<cpu>` to choose another target, with any
+The Linux builds are made for the machine that compiles (`-march=native`). Pass `-march=<cpu>` to choose another target, with any
 back end and with `-r` or `-d`. Use `-march=x86-64-v3` for a binary that has to run on other machines:
 
 ```bash
@@ -96,6 +98,28 @@ run compiles them from source. The static binary needs nothing but a running X s
 - The window asks the compositor for a title bar. GNOME does not draw one, so the window has no title bar there.
 - The interface scale is read once, at startup.
 
+### Windows
+
+The Windows program is built on Linux; the script opens its own Nix shell (`windows.nix`: Clang, the MinGW-w64 headers and
+libraries, and Wine for running it):
+
+```bash
+bash compile.sh -r win
+```
+
+| Command | Back end | Output |
+|---|---|---|
+| `bash compile.sh -r win` | Direct3D 11 (default on Windows) | `build-win/minepaint.exe` |
+| `bash compile.sh -r cpu win` | CPU, drawn with GDI | `build-cpu-win/minepaint.exe` |
+
+- Windows 10 or later, x86-64-v3 CPU. The Direct3D build needs a graphics card with feature level 10.0 or later, and about
+  256 MB of video memory for the undo history.
+- Error messages go to `stderr` (`minepaint.exe 2> errors.txt`), or to the debugger when there is none.
+- If the graphics driver resets, the Direct3D build saves the settings and closes; the picture is lost. The CPU build is not affected.
+- Drawing pauses while the window edge is being dragged.
+- The Windows builds are tested under Wine, which cannot simulate a pen. `tests/windows/ELLE.md` (in Turkish) lists what has to be
+  tried by hand on a real Windows machine.
+
 ### Without Nix
 
 Requirements:
@@ -115,8 +139,7 @@ make
 
 Add `-DMINEPAINT_BACKEND=cpu` for the CPU build and `-DMINEPAINT_WINDOW=wayland` for Wayland.
 
-MinePaint runs on POSIX systems. The code that depends on the operating system is in `src/os_posix`, `src/win_*` and `src/surf_*`;
-there is no Windows or macOS back end yet.
+The code that depends on the operating system is in `src/os_*`, `src/win_*` and `src/surf_*`; there is no macOS back end yet.
 
 ### Tests
 
@@ -132,6 +155,9 @@ bash scripts/verify.sh
 ```bash
 VERIFY_PROOFS=1 bash scripts/verify.sh
 ```
+
+Inside `nix-shell windows.nix`, `verify.sh` also builds both Windows programs and runs them under Wine, comparing the screen,
+the session file and the log with the Linux builds.
 
 ## License
 

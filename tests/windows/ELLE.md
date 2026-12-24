@@ -27,6 +27,6 @@ kalmalı.
 | 17 | Uzak masaüstüyle bağlan, çiz, bağlantıyı kes, yerelde devam et. | 16 ile aynı. |
 | 18 | Adında Türkçe harf olan bir kullanıcıyla (ör. `Çağrı Işık`) aç, ayar değiştir, kapat, aç. | `%APPDATA%\MinePaint\session.conf` oluşur, ayarlar geri gelir. |
 | 19 | Türkçe Q klavyeyle Ctrl+Z, Ctrl+Shift+Z ve hex alanına `1a2b3c`. | Geri alır, yineler, alan yazılanı gösterir. |
-| 20 | Program açıkken Windows oturumunu kapat. | "Bu uygulama engelliyor" uyarısı çıkmaz; ayarlar kaydedilmiş olur. |
+| 20 | Program açıkken Windows oturumunu kapat. | "Bu uygulama engelliyor" uyarısı çıkmaz. Son ayar değişikliği kaydedilmemiş olabilir (bilinen eksik); dosya bozulmamalıdır. |
 
 Hata bulursan adım numarası, Windows sürümü (`winver`), ekran kartı ve `hata.txt` yeterli.

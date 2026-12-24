@@ -106,7 +106,8 @@ if command -v clang > /dev/null 2>&1; then
   run_gate "C baglama kapisi (scripts/check_c_bindings.py)" python3 scripts/check_c_bindings.py "${STRICT_FLAG[@]}"
   # Windows baglamalari MinGW basliklarina karsi: nix-shell windows.nix.
   if [ -n "${MINEPAINT_WINCC:-}" ]; then
-    run_gate "C baglama kapisi (Windows)" env MINEPAINT_BACKEND=cpu MINEPAINT_WINDOW=win32 python3 scripts/check_c_bindings.py "${STRICT_FLAG[@]}"
+    run_gate "C baglama kapisi (Windows, cpu)" env MINEPAINT_BACKEND=cpu MINEPAINT_WINDOW=win32 python3 scripts/check_c_bindings.py "${STRICT_FLAG[@]}"
+    run_gate "C baglama kapisi (Windows, dx)" env MINEPAINT_BACKEND=dx MINEPAINT_WINDOW=win32 python3 scripts/check_c_bindings.py "${STRICT_FLAG[@]}"
   else
     echo "ATLANDI C baglama kapisi (Windows): nix-shell windows.nix degil"
   fi
@@ -176,6 +177,9 @@ run_gate "XI2 kosum takimi (scripts/xi2_tests.sh)" bash scripts/xi2_tests.sh
 # Isletim sistemi katmani: yuzlerin sozlesmesi gercek ve sahte arka ucta, oturum kaydi butun hata ikilileriyle.
 run_gate "isletim sistemi katmani testleri (tests/os/run.sh)" bash tests/os/run.sh
 run_gate "Wayland saf cekirdek testleri (tests/wayland/run.sh)" bash tests/wayland/run.sh
+# Windows arka uclarinin Linux'ta (ASan + UBSan) kosan yarisi; gerisi verify_windows'ta, wine ile.
+run_gate "Win32 penceresi, sahte Win32 ile (tests/windows/run.sh)" bash tests/windows/run.sh
+run_gate "Direct3D saf cekirdekleri (tests/windows/gfx_run.sh pure)" bash tests/windows/gfx_run.sh pure
 # Makinece ispatlar (CBMC, bit-kesin IEEE-754 + C anlami): NzF kurucularinin son kosullari ve FLit tablosu, kanitli int
 # ilkelleri, elle yazilmis C'nin bellek guvenligi/UB yoklugu, saf cekirdegin float cekirdekleri; once oz-sinama (yanlis
 # ozellik BASARISIZ raporlanmali). cbmc shell.nix'tedir; yoksa gorunur ATLANDI satiri, VERIFY_STRICT=1 iken hata.
@@ -281,6 +285,28 @@ verify_wayland_gl() {
   python3 tests/wayland/weston_gpu.py "$bin/minepaint" || return 1
 }
 verify_wayland_gl "$BUILD_DIR-gl-wl" "$ASAN_DIR-gl-wl" || exit 1
+# Windows: iki .exe, ice aktarma denetimi ve wine'da sinamalar (isletim sistemi, pencere, CPU yuzeyi, Direct3D sahneleri ve hata
+# enjeksiyonu, butun program). nix-shell windows.nix gerekir. Ekran karti gerekmez: Direct3D wine'in kendi surucusuyle ve dxvk +
+# lavapipe ile kosar. VERIFY_WIN_ICD="nvidia radeon": butun program o kartlarda da kosar.
+verify_windows() {
+  local dir="$1" x11="$2" gl="$3" be icd args=(--dxvk lvp)
+  if [ -z "${MINEPAINT_WINCC:-}" ] || [ -z "${MINEPAINT_WINE:-}" ]; then
+    echo "ATLANDI Windows ikilileri ve wine sinamalari: nix-shell windows.nix degil"; return 0
+  fi
+  for be in cpu dx; do
+    cmake -S . -B "$dir-$be" -DCMAKE_BUILD_TYPE=Release -DMINEPAINT_BACKEND="$be" -DMINEPAINT_WINDOW=win32 -DMINEPAINT_MARCH=x86-64-v3 > /dev/null || return 1
+    cmake --build "$dir-$be" -j"${MP_BUILD_JOBS:-8}" || return 1
+    python3 scripts/check_win32.py --binary "$dir-$be/minepaint.exe" || return 1
+  done
+  bash tests/os/run_win.sh || return 1
+  bash tests/windows/run_window.sh || return 1
+  python3 tests/surf_cpu_win32/surf_test.py || return 1
+  bash tests/windows/gfx_run.sh scene || return 1
+  bash tests/windows/gfx_run.sh faults || return 1
+  for icd in ${VERIFY_WIN_ICD:-}; do args+=(--dxvk "$icd"); done
+  python3 tests/windows/e2e.py "$dir-cpu/minepaint.exe" "$dir-dx/minepaint.exe" --linux "$x11/minepaint" --linux-gl "$gl/minepaint" "${args[@]}" || return 1
+}
+verify_windows "$BUILD_DIR-win" "$BUILD_DIR-cpu" "$BUILD_DIR" || exit 1
 # Yeniden uretilebilir derleme (iki temiz Release dizini, strip edilmis ikililer ayni; ardisik derleme).
 bash scripts/repro_check.sh || exit 1
 # musl'e statik tek ikili (CPU arka ucu). Statik X kutuphaneleri ilk seferde kaynaktan derlendigi icin istege bagli.

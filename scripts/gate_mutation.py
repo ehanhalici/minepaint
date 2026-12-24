@@ -40,7 +40,7 @@ from collections import Counter
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 COPY_ITEMS = ("src", "scripts", "tests", "cmake", "CMakeLists.txt")
-ID_RE = re.compile(r"^(?:PX\d+|[RGMBTECKSPW]\d+[a-z]?)$")
+ID_RE = re.compile(r"^(?:PX\d+|[RGMBTECKSPWN]\d+[a-z]?)$")
 
 # kapi -> (komut, PATSHOME/clang gerekir mi, engelleyici mi)
 GATES = {
@@ -53,6 +53,7 @@ GATES = {
     "check_counters": (["python3", "scripts/check_counters.py", "--strict"], True, True),
     "check_proof_coverage": (["python3", "scripts/check_proof_coverage.py"], False, True),
     "check_posix": (["python3", "scripts/check_posix.py"], False, True),
+    "check_win32": (["python3", "scripts/check_win32.py"], False, True),
     "check_settings": (["python3", "scripts/check_settings.py"], False, True),
     "check_wayland": (["python3", "scripts/check_wayland.py"], True, True),
 }
@@ -124,6 +125,9 @@ CASES = [
      "zz_p002"),
     ("check_posix", "P005", [("a", "src/sys/libc.dats", 'extern fun zz_p005(x: int): int = "mac#fsync"')], None),
     ("check_posix", "P003", [("a", "cmake/c_sysflags.txt", "-D_GNU_SOURCE")], None),
+    # ---------------------------------------------------------------- check_win32
+    ("check_win32", "N001", [("a", "src/win_win32/win32.sats", 'fun zz_n001(x: int): int = "mac#NtDelayExecution"')], None),
+    ("check_win32", "N002", [("r", "scripts/check_win32.py", '\nWIN32_API = {\n', '\nWIN32_API = {\n    "ZzN002": "x",\n')], "ZzN002"),
     # ---------------------------------------------------------------- check_modules
     ("check_modules", "M001", [("a", U + "palette.dats", 'staload "canvas/tile_pure.dats"')], None),
     ("check_modules", "M002", [("a", C + "view_pure.dats", "implement pal_get(i, c, u) = 0.0f")], None),
@@ -326,7 +330,8 @@ def gate_ids(path):
 
 # Kaynak agacinda mutasyonla sinanamayan kurallar (derlenmis ikili ister): kapinin kendi --selftest'i GERCEK bir ihlalli
 # ikiliyle sinar (verify.sh her kosuda calistirir). Bayat satir KAPSAM hatasidir.
-SELFTEST_RULES = {("check_posix", "P004"): "ikili sembol denetimi (--binary); check_posix.py --selftest clang ile derler"}
+SELFTEST_RULES = {("check_posix", "P004"): "ikili sembol denetimi (--binary); check_posix.py --selftest clang ile derler",
+                  ("check_win32", "N003"): ".exe'nin ice aktarmalari (--binary); check_win32.py --selftest iki yonu de sinar"}
 
 
 def coverage(gates):

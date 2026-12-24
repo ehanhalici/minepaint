@@ -18,6 +18,7 @@
 # raporlanmali; raporlanmazsa kapi kirmizidir.
 #
 # Kullanim (nix-shell icinde; PATSHOME ve cbmc gerekir): bash tests/proofs/run.sh [--selftest] [--only AD-ONEKI] [--keep]
+# PROOF_MODEL=LLP64 (nix-shell windows.nix): ayni ispatlar Windows'un veri modeliyle (long 32 bit); POSIX, X11 ve Wayland haric.
 # Cikti: ispat basina `PASS|FAIL <ad> (<sn>): <ozellik>`, sonunda `proofs: total=N fail=K`.
 set -u
 
@@ -111,7 +112,50 @@ done
 for d in $(printf '%s\n' ${NIX_CFLAGS_COMPILE:-} | sed -n '/^\/nix\/store/p' | sort -u); do
   if [ -d "$d/X11" ] || [ -d "$d/GL" ]; then MP_SYSFLAGS_CBMC+=(-I "$d"); fi
 done
-CPP=(-I "$WORK" -I "$PD" -I src -I src/draw_engine -I "$PATSHOME" -I "$PATSHOME/ccomp/runtime"
+# PROOF_MODEL=LLP64: Windows veri modeli (long 32 bit, size_t ve isaretci 64 bit). ATS calisma zamani, uygulamanin Windows
+# derlemesindeki duzeltilmis kopyadandir (windows.nix MINEPAINT_ATS_LLP64); on islemcinin size_t'si de o modele cevrilir.
+RUNTIME="$PATSHOME/ccomp/runtime" MODEL=()
+case "${PROOF_MODEL:-LP64}" in
+  LP64) ;;
+  LLP64)
+    [ -d "${MINEPAINT_ATS_LLP64:-}" ] || { echo "HATA: PROOF_MODEL=LLP64 icin MINEPAINT_ATS_LLP64 gerekir (nix-shell windows.nix)" >&2; exit 1; }
+    RUNTIME="$MINEPAINT_ATS_LLP64"
+    MODEL=(--LLP64)
+    # CBMC her dosyayi, kendi memcpy / memset / strlen govdelerini de, `gcc -E` ile on isler. Linux basliklari 64 bitlik turleri
+    # `long` yazar; bu modelde 32 bit olurlar. Turlerin kaynagi (bits/types.h, stdint.h) gecici kopyada `long long`a cevrilir ve
+    # size_t ile ptrdiff_t on islemciye verilir; model.c genislikleri ve memcpy'nin govdesini her kosuda sinar.
+    mkdir -p "$WORK/llp/bin" "$WORK/llp/inc/bits"
+    for h in bits/types.h stdint.h; do
+      src="$(printf '#include <%s>\n' "$h" | gcc -E -ffreestanding -x c - 2> /dev/null | sed -n "s|^# 1 \"\(/[^\"]*/include/$h\)\".*|\1|p" | grep -v '/lib/gcc/' | head -1)"
+      [ -n "$src" ] || src="$(printf '#include <stdlib.h>\n#include <inttypes.h>\n' | gcc -E -x c - | sed -n "s|^# 1 \"\(/[^\"]*/include/$h\)\".*|\1|p" | grep -v '/lib/gcc/' | head -1)"
+      [ -n "$src" ] || { echo "HATA: LLP64: $h bulunamadi" >&2; exit 1; }
+      sed -E 's/(long )?long int/long long int/g; s/## (U?)L$/## \1LL/' "$src" > "$WORK/llp/inc/$h"
+    done
+    printf '#!%s\nexec "%s" -U__SIZE_TYPE__ "-D__SIZE_TYPE__=unsigned long long" -U__PTRDIFF_TYPE__ "-D__PTRDIFF_TYPE__=long long" -isystem "%s" "$@"\n' \
+      "$(command -v bash)" "$(command -v gcc)" "$WORK/llp/inc" > "$WORK/llp/bin/gcc"
+    chmod +x "$WORK/llp/bin/gcc"
+    export PATH="$WORK/llp/bin:$PATH"
+    cat > "$WORK/llp/model.c" <<'MODEL'
+#include <stdint.h>
+#include <stddef.h>
+#include <stdlib.h>
+#include <string.h>
+#include <inttypes.h>
+#include <unistd.h>
+int nondet_int(void);
+int main(void) {
+  int a = nondet_int(), b = 0;
+  memcpy(&b, &a, sizeof b);
+  __CPROVER_assert(a == b, "memcpy govdeli");
+  __CPROVER_assert(sizeof(long) == 4 && sizeof(size_t) == 8 && sizeof(ptrdiff_t) == 8 && sizeof(void *) == 8, "LLP64");
+  __CPROVER_assert(sizeof(int64_t) == 8 && sizeof(uint64_t) == 8 && sizeof(intptr_t) == 8 && sizeof(uintptr_t) == 8, "stdint");
+  return 0;
+}
+MODEL
+    cbmc --LLP64 "$WORK/llp/model.c" > "$WORK/llp/model.log" 2>&1 || { echo "HATA: LLP64 veri modeli kurulamadi" >&2; tail -20 "$WORK/llp/model.log" >&2; exit 1; } ;;
+  *) echo "HATA: PROOF_MODEL LP64 ya da LLP64" >&2; exit 2 ;;
+esac
+CPP=(-I "$WORK" -I "$PD" -I src -I src/draw_engine -I "$PATSHOME" -I "$RUNTIME" "${MODEL[@]+"${MODEL[@]}"}"
      "${MP_SYSFLAGS_CBMC[@]}")
 # Varsayilan denetimler (her ispatta; manifestte `-no:<bayrak>` ile gerekceli kaldirilabilir, --unwinding-assertions
 # kaldirilamaz). --float-overflow-check / --nan-check varsayilan degildir: IEEE +-inf/NaN tanimli davranistir ve
@@ -236,6 +280,8 @@ if [ "$SELFTEST_ONLY" -eq 0 ]; then
   while IFS= read -r line; do
     case "$line" in ''|'#'*) continue ;; esac
     nm="$(echo "$line" | cut -d'|' -f1 | xargs)"
+    # LLP64 kosusunda POSIX ve X11/Wayland arka uclari yoktur: onlar Windows'ta derlenmez.
+    if [ "${PROOF_MODEL:-LP64}" = LLP64 ]; then case "$nm" in wl.*|x11.*|os.*|gfx_gl.*) continue ;; esac; fi
     if [ -n "$ONLY" ]; then case "$nm" in "$ONLY"*) ;; *) continue ;; esac; fi
     launch "$line" proof "p$n"
     launch "$line" vacuity "v$n"
