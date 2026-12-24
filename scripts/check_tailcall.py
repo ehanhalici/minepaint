@@ -117,7 +117,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cflags import ats_flags, backend, cc as target_cc, in_build, sysflags, window  # noqa: E402  (cmake/c_sysflags.txt: tek bayrak listesi)
+from cflags import ats_flags, backend, cc as target_cc, in_build, os_name, sysflags, window  # noqa: E402  (cmake/c_sysflags.txt: tek bayrak listesi)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SRC = os.path.join(ROOT, "src")
@@ -260,7 +260,12 @@ EMIT_LOC = re.compile(r"emit_instr: loc0 = (\S+?): \d+\(line=(\d+), offs=(\d+)\)
 # bu degisiklik; Ryzen 9 7900X3D, -march=native = znver4, clang 21.1.8).
 STACK_ROOT = "src/main.dats:main"
 STACK_INFO_ROOTS = ("src/window/events.dats:app_step",)     # yalniz --ozet (main'in alt agaci)
-STACK_BOUND = {"debug": 78592, "release": 49920}      # olculen 76160 / 48264
+# Windows ayri olculur: x64 cagri kurali her cagrida 32 bayt golge alan ayirir (.exe'nin yigini 1 MB: PE SizeOfStackReserve).
+STACK_BOUNDS = {
+    "posix": {"debug": 78592, "release": 49920},      # olculen 76160 / 48264
+    "win": {"debug": 82432, "release": 51712},        # olculen 79944 / 49992 (cpu, x86-64-v3)
+}
+STACK_BOUND = STACK_BOUNDS[os_name()]
 STACK_STALE = 0.90
 RET_ADDR = 8        # cagri basina donus adresi (clang -fstack-usage saymaz: yalniz push + sub rsp)
 RED_ZONE = 128      # en icteki (yaprak) islevin rsp altinda kullanabildigi alan (LLVM bunu cerceveden dusurur)
@@ -317,6 +322,8 @@ ALLOC_SITES = {
     "src/gfx_cpu/cpu_store.dats:surf_fit": "pencere boyutunda goruntu ve dock yedegi; kare basinda, boyut degisince",
     "src/surf_cpu_x11/surf_cpu_x11.dats:gfx_win_config": "Some_vt(Vis) kutusu; app_create, bir kez",
     "src/surf_cpu_x11/surf_cpu_x11.dats:gfx_win_open": "Some_vt(GfxWin) kutusu; gfx_start, bir kez",
+    "src/surf_cpu_win32/surf_cpu_win32.dats:gfx_win_config": "Some_vt(W32_CFG) kutusu; app_create, bir kez",
+    "src/surf_cpu_win32/surf_cpu_win32.dats:gfx_win_open": "Some_vt(GfxWin) ve GDI_SURF kutulari; gfx_start, bir kez",
     "src/win_x11/image.dats:gc_open": "Some_vt(GcBox) kutusu; yalniz gfx_win_open (gfx_cpu)",
     "src/window/window.dats:gfx_start": "Some_vt(GfxWin) kutusu (kanitla birlikte); app_with_cfg, bir kez",
     "src/window/window.dats:app_with_cfg": "APP_BOX (MpApp) kutusu; app_create, bir kez",
@@ -482,7 +489,8 @@ def stack_cfgs():
         return []
     base = re.search(r'set\(CMAKE_C_FLAGS "([^"]*)"', txt)
     extra = [t for t in (base.group(1).split() if base else []) if t.startswith(("-U", "-D")) and "${" not in t]
-    march = os.environ.get("MINEPAINT_MARCH") or "native"
+    # Windows ikilisi baska makineye verilir: compile.sh ile ayni taban islemci.
+    march = os.environ.get("MINEPAINT_MARCH") or ("x86-64-v3" if os_name() == "win" else "native")
     out = []
     for name in ("debug", "release"):
         m = re.search(r'set\(CMAKE_C_FLAGS_%s "([^"]*)"' % name.upper(), txt)

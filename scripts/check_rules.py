@@ -1119,6 +1119,7 @@ EXT_BOUNDARY = (
     "src/win_win32/win32.sats",       # $extype_struct MSG, WNDCLASSEXW, POINTER_PEN_INFO ... (B008); pencere, tus ve DPI sabitleri
     "src/surf_gl_wl/gbm.sats",        # GBM bicim ve kullanim, open(2) bayrak sabitleri
     "src/surf_gl_wl/egl.sats",        # EGL sabitleri
+    "src/surf_cpu_win32/gdi.sats",    # $extype_struct BITMAPINFOHEADER, BITMAPINFO (alanlar B008 ile denetlenir); BI_RGB, DIB_RGB_COLORS
     "src/win_x11/event.sats",         # $extype_struct XEvent, XSetWindowAttributes, XSizeHints (alanlar B008 ile denetlenir)
 )
 
@@ -1337,6 +1338,7 @@ BIND_BOUNDARY = (
     "src/win_wl/posix.sats",        # POSIX soket, poll, paylasilan bellek (CONN_IO); Wayland arka ucunun tek C yuzu
     "src/win_win32/hwnd.sats",      # pencere tutamacinin NULL sinamasi (prelude)
     "src/win_win32/win32.sats",     # user32, kernel32 (CONN_IO); Win32 pencere arka ucunun tek C yuzu
+    "src/surf_cpu_win32/gdi.sats",  # GetDC, ReleaseDC, SetDIBitsToDevice (WIN_IO); yuzeyin tek C yuzu
     "src/win_x11/xi2.dats",         # strncpy (atom adi -> muhursuz Text)
     "src/win_x11/xlib_copy.dats",   # TEK memcpy okuma baglamasi (G31); strncpy (Xlib'in NUL'lu dizgesi -> muhursuz Text)
 )

@@ -123,6 +123,16 @@ yakit = 0
 if_derinligi = 1
 kopya_pencere = 0
 
+[sayac.surf_cpu_win32]
+etki_cagrisi = 14
+kanitsiz_aritmetik = 0
+cast_airlock = 5
+olamaz_dali = 0
+bool_bayrak = 2
+yakit = 0
+if_derinligi = 0
+kopya_pencere = 0
+
 [sayac.surf_cpu_x11]
 etki_cagrisi = 10
 kanitsiz_aritmetik = 0

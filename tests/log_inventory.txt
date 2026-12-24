@@ -124,3 +124,9 @@ win32_destroy/destroy_window                 tests/windows/win32_harness.c#(g4) 
 win32_class/unregister_class                 tests/windows/win32_harness.c#(g5) UnregisterClassW basarisiz
 win32_window/create_window                   tests/windows/win32_harness.c#(g6) CreateWindowExW basarisiz
 win32_window/register_class                  tests/windows/win32_harness.c#(g7) RegisterClassExW basarisiz
+#
+# --- Win32 + CPU yuzeyi (tests/surf_cpu_win32/surf_test.py: gercek yuzey wine'da, GDI donusleri taklit edilir) ---
+cpu_surface/no_window                        tests/surf_cpu_win32/surf_test.py#5. GDI'nin hata donusleri
+gdi_present/no_device_context                tests/surf_cpu_win32/surf_test.py#5. GDI'nin hata donusleri
+gdi_present/rows_not_sent                    tests/surf_cpu_win32/surf_test.py#5. GDI'nin hata donusleri
+gdi_present/device_context_not_released      tests/surf_cpu_win32/surf_test.py#5. GDI'nin hata donusleri
