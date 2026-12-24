@@ -57,7 +57,7 @@ static struct {
   int destroyed_by_close;  /* DefWindowProcW WM_CLOSE aldi: pencere yok olurdu */
   int def_calls, dispatched_touch;
   LRESULT gesture;
-  int post_fails, posts_refused;
+  int post_fails, posts_refused, peeks;
   void (*modal)(void);     /* WM_NCLBUTTONDOWN: kipli dongunun icinde olanlar */
   void (*in_peek)(void);   /* siradaki PeekMessageW'nin icinde olanlar */
   /* kalem */
@@ -159,6 +159,7 @@ static int next_message(MSG *m) {
 }
 BOOL PeekMessageW(MSG *m, HWND h, UINT lo, UINT hi, UINT how) {
   if (h || lo || hi || how != PM_REMOVE) abort();
+  W.peeks++;
   if (W.in_peek) { void (*f)(void) = W.in_peek; W.in_peek = NULL; f(); }
   return next_message(m);
 }
@@ -180,6 +181,7 @@ LRESULT DefWindowProcW(HWND h, UINT m, WPARAM w, LPARAM l) {
   W.def_calls++;
   switch (m) {
     case WM_CLOSE: W.destroyed_by_close = 1; break;
+    case WM_QUERYENDSESSION: return 1;
     case WM_SYSKEYDOWN: if ((w & 0xffff) == VK_F4) send(WM_SYSCOMMAND, SC_CLOSE, 0); break;
     case WM_SYSKEYUP: if ((w & 0xffff) == 0x12) send(WM_SYSCOMMAND, SC_KEYMENU, 0); break;
     case WM_SYSCOMMAND:
@@ -452,6 +454,15 @@ static void t_window(void) {
   send(WM_CLOSE, 0, 0); expect("WM_CLOSE", "close;");
   check(!W.destroyed_by_close && W.alive, "WM_CLOSE pencereyi yok etmez");
   W.quit = 1; expect("WM_QUIT", "close;");
+  check(send(WM_QUERYENDSESSION, 0, 0) == 1, "oturumun kapanmasina izin verilir");
+  expect("oturum kapanabilir: ayarlar yazilir, program surer", "save;");
+  send(WM_QUERYENDSESSION, 0, 0); W.peeks = 0;
+  expect("kayit istegi", "save;");
+  check(W.peeks == 1, "kayit isteginden sonra ayarlar yazilmadan kuyruga bakilmaz: %d bakis", W.peeks);
+  send(WM_QUERYENDSESSION, 0, 0); send(WM_ENDSESSION, 1, 0);
+  expect("hemen gelen oturum kapanisi: once kayit", "save;");
+  expect("sonra kapatma", "close;");
+  W.post_fails = 1; send(WM_QUERYENDSESSION, 0, 0); expect("dolu ileti kuyrugu: kayit istegi zamanlayiciyla gelir", "save;");
   send(WM_ENDSESSION, 0, 0); expect("oturum kapanisi vazgecildi", "");
   send(WM_ENDSESSION, 1, 0); expect("oturum kapaniyor", "close;");
   queue((HWND)&g_total, WM_LBUTTONDOWN, 1, 0); expect("baska pencerenin iletisi yazilmaz", "");
@@ -464,7 +475,7 @@ static void t_window(void) {
   expect("kipli dongude kapatma kaybolmaz ve yinelenmez", "close;");
   W.modal = modal_blur; post(WM_LBUTTONDOWN, MK_LBUTTON, xy(8, 8)); post(WM_NCLBUTTONDOWN, 2, 0);
   expect("kipli dongude odak ve yakalama kaybi", "pen nib 0.800;press L 8 8 1000;release L 8 8 1000;focus_out;");
-  W.post_fails = 1; send(WM_CLOSE, 0, 0);
+  W.posts_refused = 0; W.post_fails = 1; send(WM_CLOSE, 0, 0);
   check(W.posts_refused == 1, "PostMessageW reddetti");
   expect("dolu ileti kuyrugu: haber zamanlayiciyla gelir", "close;");
   post(WM_TIMER, 77, 0); expect("yabanci zamanlayici", "");

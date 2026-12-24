@@ -123,8 +123,9 @@ implement w32_note(r, k, w, timer) = let
 in
     case+ k of
     | NoteNone() => ()
-    | NoteClose() => r.qs := @(a, w32_ev_push(r.q, n, w32_close_ev()))
+    | NoteClose() => r.qs := @(a, w32_ev_push(r.q, n, w32_client_ev(ClientClose())))
     | NoteBlur() => if r.focus then r.qs := @(a, w32_ev_push(r.q, n, w32_plain_ev(WevFocusOut()))) else ()
     | NoteExpose() => r.qs := @(a, w32_ev_push(r.q, n, w32_plain_ev(WevExpose())))
+    | NoteSave() => r.qs := @(a, w32_ev_push(r.q, n, w32_client_ev(ClientSave())))
     | NotePenLost() => if timer || (w.wl = r.pen.id) then pen_lift(r) else ()
 end

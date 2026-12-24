@@ -12,6 +12,7 @@ staload "win/win_event_pure.sats"
 #define WM_KILLFOCUS 8
 #define WM_PAINT 15
 #define WM_CLOSE 16
+#define WM_QUERYENDSESSION 17
 #define WM_QUIT 18
 #define WM_ERASEBKGND 20
 #define WM_ENDSESSION 22
@@ -47,6 +48,8 @@ staload "win/win_event_pure.sats"
 #define NOTE_BLUR 32770
 #define NOTE_EXPOSE 32771
 #define NOTE_PEN_LOST 32772
+#define NOTE_SAVE 32773
+#define NOTE_LAST 32773          // haber numaralari [NOTE_CLOSE, NOTE_LAST]
 
 #define SC_KEYMENU 61696
 #define KF_REPEAT 16384         // LPARAM'in yuksek sozcugu: tus zaten basiliydi (otomatik tekrar)
@@ -104,11 +107,19 @@ datatype Note =
     | NoteBlur
     | NoteExpose
     | NotePenLost       // WPARAM'in dusuk sozcugu isaretci numarasidir
+    | NoteSave          // oturum kapanabilir: ayarlar yazilir (WM_QUERYENDSESSION)
 // Haberin turu: kendi iletimiz ya da kendi zamanlayicimiz (WM_TIMER; WPARAM = haber numarasi).
 fun note_of(m: uint, w: Words):<> Note = "ext#w32_note_of"
 // Zamanlayicidan gelen haber isaretci numarasi tasimaz; zamanlayici bir kez okununca durdurulur.
 fun note_is_timer(m: uint):<> bool = "ext#w32_note_is_timer"
-fun note_code(n: Note):<> [c:nat | c == 0 || (NOTE_CLOSE <= c && c <= NOTE_PEN_LOST)] uint(c) = "ext#w32_note_code"
+fun note_code(n: Note):<> [c:nat | c == 0 || (NOTE_CLOSE <= c && c <= NOTE_LAST)] uint(c) = "ext#w32_note_code"
+
+// Kuyruga konacak bir haber var mi (NoteNone disindakiler).
+fun note_given(n: Note):<> bool = "ext#w32_note_given"
+
+// Kalan bakis sayisi. NoteSave'den sonra kuyruga BAKILMAZ: siradaki PeekMessageW WM_ENDSESSION'i dagitabilir ve o donunce Windows sureci
+// sonlandirabilir; ayarlar ondan once, ayni karede yazilir. Kuyrukta kalanlar sonraki karede okunur.
+fun pump_left{k:pos | k <= 65535}(k: int(k), m: uint, w: Words):<> [j:nat | j < k] int(j) = "ext#w32_pump_left"
 
 // Ileti bizim penceremizin mi: tutamaci bizimki ya da is parcacigina gelen WM_QUIT.
 fun msg_is_ours(m: uint, own: bool):<> bool = "ext#w32_msg_is_ours"

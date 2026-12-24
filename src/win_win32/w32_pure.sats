@@ -68,7 +68,7 @@ fun w32_move_ev(x: ScreenPos, y: ScreenPos, held: HeldButton, ms: Word32):<> W32
 typedef KeyHit = @{name = KeyName, ch = natLte(127)}
 fun w32_key_ev(press: bool, h: KeyHit, ms: Word32):<> W32Ev = "ext#w32_key_ev"
 fun w32_size_ev(s: Size):<> W32Ev = "ext#w32_size_ev"
-fun w32_close_ev():<> W32Ev = "ext#w32_close_ev"
+fun w32_client_ev(c: ClientMsg):<> W32Ev = "ext#w32_client_ev"
 // Uygulamaya verilen kayit: karenin zamani okunurken yazilir.
 fun w32_ev_input(e: W32Ev, now: ClockSec):<!wrt> WinInput = "ext#w32_ev_input"
 fun w32_pen_ev(tip: StylusTip, p: PenRaw, touch: bool):<> W32Ev = "ext#w32_pen_ev"

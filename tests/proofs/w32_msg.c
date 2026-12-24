@@ -4,7 +4,7 @@
 #if defined(MSG)
 #include "win_win32_msg_pure_dats.c"
 #define UNIT_REC(a) R_win_win32_msg_pure__##a
-enum { NoteNone, NoteClose, NoteBlur, NoteExpose, NotePenLost };
+enum { NoteNone, NoteClose, NoteBlur, NoteExpose, NotePenLost, NoteSave };
 enum { MkMove, MkPress, MkRelease, MkWheel, MkKeyDown, MkKeyUp, MkSysKeyDown, MkSysKeyUp, MkPointer, MkPaint, MkNote, MkQuit, MkOther };
 enum { ThenMinMax, ThenDpi, ThenDefault, ThenZero, ThenOne, ThenPaint, ThenGesture, ThenDefer };
 #define TAG_OF(p) ((int)(size_t)(p))
@@ -22,17 +22,19 @@ void p_w32_proc(void) {
   Words w = any_words();
   __typeof__(w32_proc_plan(m, w)) p = w32_proc_plan(m, w);
   int act = TAG_OF(p.atslab__act), note = TAG_OF(p.atslab__note);
-  MP_CHECK(act >= 0 && act <= ThenDefer && note >= 0 && note <= NotePenLost, "karar tipte");
+  MP_CHECK(act >= 0 && act <= ThenDefer && note >= 0 && note <= NoteSave, "karar tipte");
   MP_CHECK((act == ThenMinMax) == (m == 0x24) && (act == ThenDpi) == (m == 0x2E0), "LPARAM isaretcisi yalniz kendi iletisinde acilir");
   if (m == 0x10) MP_CHECK(act == ThenZero && note == NoteClose, "WM_CLOSE pencereyi yok etmez, haber olur");
   if (m == 0x08) MP_CHECK(act == ThenDefault && note == NoteBlur, "WM_KILLFOCUS");
   if (m == 0x16) MP_CHECK(act == ThenDefault && note == (w.atslab__wl ? NoteClose : NoteNone), "WM_ENDSESSION");
+  if (m == 0x11) MP_CHECK(act == ThenDefault && note == NoteSave, "WM_QUERYENDSESSION: izin DefWindowProcW'nin, ayarlar icin haber");
+  MP_CHECK((note == NoteSave) == (m == 0x11), "kayit istegi yalniz oturum sorusundan");
   if (m == 0x112) MP_CHECK(note == NoteNone && act == ((w.atslab__wl & 0xfff0) == 0xf100 ? ThenZero : ThenDefault), "yalniz SC_KEYMENU yutulur");
   if (m == 0x24A || m == 0x24C) MP_CHECK(act == ThenDefault && note == NotePenLost, "kalemin ayrilisi");
   if (m == 0x0F) MP_CHECK(act == ThenPaint && note == NoteExpose, "WM_PAINT");
-  if (m >= 0x8001 && m <= 0x8004) MP_CHECK(act == ThenDefer && note == NoteNone, "haberimiz yeniden kuyruga konmaz (sonsuz dongu yok)");
+  if (m >= 0x8001 && m <= 0x8005) MP_CHECK(act == ThenDefer && note == NoteNone, "haberimiz yeniden kuyruga konmaz (sonsuz dongu yok)");
   if (act == ThenZero) MP_CHECK(m == 0x10 || m == 0x112, "Windows'tan saklanan ileti yalniz ikisidir");
-  if (m == 0x10 || (m >= 0x8001 && m <= 0x8004)) MP_CHECK(act != ThenDefault, "kapatma ve haber DefWindowProcW'ye gitmez");
+  if (m == 0x10 || (m >= 0x8001 && m <= 0x8005)) MP_CHECK(act != ThenDefault, "kapatma ve haber DefWindowProcW'ye gitmez");
   if (note != NoteNone && act != ThenDefer) MP_CHECK(m != 0x113, "zamanlayici haber uretmez");
   MP_END();
 }
@@ -44,16 +46,20 @@ void p_w32_msg_kind(void) {
   int want = m == 0x200 ? MkMove : (m == 0x201 || m == 0x204 || m == 0x207 || m == 0x20B) ? MkPress
            : (m == 0x202 || m == 0x205 || m == 0x208 || m == 0x20C) ? MkRelease : m == 0x20A ? MkWheel : m == 0x100 ? MkKeyDown
            : m == 0x101 ? MkKeyUp : m == 0x104 ? MkSysKeyDown : m == 0x105 ? MkSysKeyUp : (m >= 0x245 && m <= 0x247) ? MkPointer
-           : m == 0x0F ? MkPaint : m == 0x12 ? MkQuit : (m == 0x113 || (m >= 0x8001 && m <= 0x8004)) ? MkNote : MkOther;
+           : m == 0x0F ? MkPaint : m == 0x12 ? MkQuit : (m == 0x113 || (m >= 0x8001 && m <= 0x8005)) ? MkNote : MkOther;
   MP_CHECK(k == want, "ileti sinifi");
   MP_CHECK(b == ((m == 0x201 || m == 0x202) ? 1 : (m == 0x207 || m == 0x208) ? 2 : (m == 0x204 || m == 0x205) ? 3 : 0), "tus");
   if (n != NoteNone) MP_CHECK(k == MkNote, "haber yalniz haber iletisinden");
-  void *any = TAG(1 + nondet_uint() % 4);
+  void *any = TAG(1 + nondet_uint() % 5);
   unsigned code = w32_note_code(any);
   MP_CHECK(code == 0x8000u + (unsigned)TAG_OF(any) && w32_note_of(code, w) == any, "haber -> ileti -> haber");
+  MP_CHECK(w32_note_given(any) && !w32_note_given(TAG(NoteNone)) && w32_note_code(TAG(NoteNone)) == 0, "yalniz NoteNone kuyruga konmaz");
   w.atslab__wl = (int)code, w.atslab__wh = 0;
   MP_CHECK(w32_note_of(0x113, w) == any && w32_note_is_timer(0x113), "haber -> zamanlayici -> haber");
   MP_CHECK(w32_note_is_timer(m) == (m == 0x113), "zamanlayici");
+  int left = nondet_int();
+  MP_ASSUME_TYPE(left > 0 && left <= 65535);
+  MP_CHECK(w32_pump_left(left, m, w) == ((m == 0x8005 || (m == 0x113 && w.atslab__wh == 0 && w.atslab__wl == 0x8005)) ? 0 : left - 1), "kayit isteginden sonra kuyruga bakilmaz");
   _Bool own = nondet_bool();
   MP_CHECK((w32_msg_is_ours(m, own) != 0) == (own || m == 0x12), "WM_QUIT pencereye bagli degildir");
   MP_END();

@@ -24,7 +24,7 @@ void drv_emit(int kind, int x, int y, int w, int h, int btn, int held, int key, 
   long long ms = (long long)(etime * 1000.0 + 0.5);
   switch (kind) {
     case 0: snprintf(s, sizeof s, "configure %d %d", w, h); break;
-    case 1: snprintf(s, sizeof s, close ? "close" : "client"); break;
+    case 1: snprintf(s, sizeof s, close == 1 ? "close" : close == 2 ? "save" : "client"); break;
     case 2: snprintf(s, sizeof s, "key+ %s %d %lu", K[key], ch, key_time); break;
     case 3: snprintf(s, sizeof s, "key- %s %d %lu%s", K[key], ch, key_time, paired ? " =" : ""); break;
     case 4: snprintf(s, sizeof s, "pen %s %.3f", eraser ? "eraser" : "nib", (double)pressure); break;

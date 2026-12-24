@@ -9,7 +9,8 @@ import sys
 import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-OWN = {"NOTE_CLOSE": "WM_APP + 1", "NOTE_BLUR": "WM_APP + 2", "NOTE_EXPOSE": "WM_APP + 3", "NOTE_PEN_LOST": "WM_APP + 4"}
+OWN = {"NOTE_CLOSE": "WM_APP + 1", "NOTE_BLUR": "WM_APP + 2", "NOTE_EXPOSE": "WM_APP + 3", "NOTE_PEN_LOST": "WM_APP + 4", "NOTE_SAVE": "WM_APP + 5",
+       "NOTE_LAST": "WM_APP + 5"}
 
 with open(os.path.join(ROOT, "src/win_win32/msg_pure.sats"), encoding="utf-8") as fh:
     consts = re.findall(r"^#define (\w+) (\d+)\b", fh.read(), re.M)

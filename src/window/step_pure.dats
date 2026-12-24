@@ -38,6 +38,7 @@ implement app_model_init() =
         sidebar_w = 250,
         phase = PhaseRunning(),
         surface = SurfaceSettled(),
+        save = SaveIdle(),
         space_key = KeyUp(),
         held = @{gesture = GestureNone(), btn = BtnNone()},
         held_x = 0.0f,
@@ -252,6 +253,7 @@ fn on_client_message(m: &AppModel, c: ClientMsg):<!wrt> void =
     case+ c of
     | ClientClose() => m.phase := PhaseQuit()
     | ClientOtherMsg() => ()
+    | ClientSave() => m.save := SaveNow()
 
 // Geri al / ileri al: tuvalde jest surerken (fare ya da kalem tusu basili) yok sayilir.
 fn undo_cmd(m: &AppModel, act: CanvasAct(false)):<> CanvasCmd =
@@ -756,6 +758,13 @@ implement app_continues(m) =
     case+ m.phase of
     | PhaseRunning() => true
     | PhaseQuit() => false
+
+implement app_take_save(m) = let
+    val s = m.save
+    val () = m.save := SaveIdle()
+in
+    s
+end
 
 implement app_presented(m, u) =
     case+ m.surface of

@@ -54,7 +54,7 @@ fn held_no(b: HeldButton): int =
 fn key_no(k: KeyName): int =
     case+ k of KeyOtherName() => 0 | KeyEscape() => 1 | KeySpace() => 2 | KeyUndo() => 3 | KeyRedo() => 4
 
-fn close_no(k: ClientMsg): int = case+ k of ClientClose() => 1 | ClientOtherMsg() => 0
+fn close_no(k: ClientMsg): int = case+ k of ClientClose() => 1 | ClientOtherMsg() => 0 | ClientSave() => 2
 fn is_eraser(t: StylusTip): bool = case+ t of TipEraser() => true | TipNib() => false
 fn verdict_no(v: [k:int] ScaleVerdict(k)): int = case+ v of ScaleAccepted() => 0 | ScaleMissing() => 1 | ScaleOutOfRange() => 2
 

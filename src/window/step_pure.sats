@@ -33,6 +33,11 @@ typedef HeldGesture = [g,b:int | (g == 0 && b == 0) || (g >= 1 && 1 <= b && b <=
     btn = WinButton(b)
 }
 
+// Ayarlarin program surerken yazilmasi istendi mi (ClientSave).
+datatype SaveAsk =
+    | SaveIdle
+    | SaveNow
+
 typedef AppModel = @{
     win_w = ScreenExtent,
     win_h = ScreenExtent,
@@ -40,6 +45,7 @@ typedef AppModel = @{
     phase = AppPhase,
     // Pencere boyutu bu karede degistiyse SurfaceResized; kare sunulunca SurfaceSettled (app_presented).
     surface = SurfaceAge,
+    save = SaveAsk,
     space_key = KeyState,
     held = HeldGesture,
     // Jestin canvas'a giden son konumu (tuval yerel; Down/Move): odak kaybinda jest bu noktada bitirilir.
@@ -198,6 +204,9 @@ fun app_tick_plan(m: &AppModel, now: ClockSec):<!wrt> CanvasCmd = "ext#app_tick_
 fun gesture_of(btn: CanvasButton, tip: StylusTip, space: KeyState):<> CanvasGesture = "ext#app_gesture_of"
 
 fun app_continues(m: &AppModel):<> bool = "ext#app_continues"
+
+// Bekleyen kayit istegi; okununca duser (istek basina bir kayit).
+fun app_take_save(m: &AppModel >> _):<!wrt> SaveAsk = "ext#app_take_save"
 
 // Kare sunuldu: boyutu yeni degismis yuzey artik o boydadir (tests/proofs/ASSUMPTIONS.md GLX-SIZE); eski boyda alinmis dock kopyasi
 // atilir. Boyut degismediyse is yoktur.

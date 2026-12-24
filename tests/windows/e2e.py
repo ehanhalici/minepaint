@@ -769,6 +769,36 @@ def yogun_girdi(s):
 
 
 @scene()
+def oturum_sorusu(s):
+    """Windows oturumu kapanabilir diye sorar (WM_QUERYENDSESSION, oturum_sor.c) ve vazgecer: ayarlar program surerken yazilir, icerik ayni
+    adimlardan sonra kapanan Linux surumununkiyle aynidir; program cizmeye devam eder. Linux'ta boyle bir soru yoktur."""
+    s.open(1000, 900)
+    s.click(943, 65)
+    s.click(850, 200)
+    s.line(150, 150, 600, 400)
+    s.same("sorudan once")
+    early = None
+    if s.v.wine:
+        check(not os.path.exists(s.conf), "oturum dosyasi sorudan once var")
+        wine.build_dll("oturum_sor.c", s.work + "/oturum_sor.exe", exe=True)
+        r = subprocess.run([os.environ["MINEPAINT_WINE"], s.work + "/oturum_sor.exe"], env=wine.wine_env(s.prefix, s.screen.name),
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+        check(r.returncode == 0, "oturum sorusunun cevabi: %d" % r.returncode)
+        end = time.monotonic() + 10
+        while not os.path.exists(s.conf):
+            check(time.monotonic() < end, "ayarlar sorudan sonra yazilmadi")
+            time.sleep(0.02)
+        check(s.app.poll() is None, "program soruyla kapandi")
+        early = s.session()
+    s.line(150, 500, 600, 700)
+    s.same("sorudan sonra cizim surer")
+    s.quit()
+    last = s.session()
+    check(early is None or early == last, "sorudaki kayit ile kapanistaki ayni degil")
+    s.text("oturum dosyasi", last)
+
+
+@scene()
 def aygit_kaybi(s):
     """Direct3D: ekran karti aygiti kosarken gider (lost_d3d11.c). Program tek satir loglar, ayarlari kaydeder ve kendisi duzgun
     kapanir; oturum dosyasi, ayni adimlardan sonra Escape ile kapanan Linux surumununkiyle aynidir. Oteki ikililerde aygit yoktur."""

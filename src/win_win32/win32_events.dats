@@ -209,7 +209,7 @@ fun msg_pump{h:nat}{n:qix | h <= n}{k:nat | k <= PUMP_MAX} .<k>. (cio: !CONN_IO 
             if ret_nonzero(got) then let
                 val () = msg_route(cio | win, r, m)
             in
-                msg_pump(cio | win, r, m, k - 1)
+                msg_pump(cio | win, r, m, pump_left(k, m.message, words_of(m)))
             end else
                 ()
         end else

@@ -24,12 +24,7 @@ fn note_send(cio: !CONN_IO | h: HwndTry, code: uint, w: ullint):<!exn,!ref,!wrt>
     if ret_zero(PostMessageW(cio | h, code, w, 0LL)) then note_defer(cio | h, code) else ()
 
 fn note_post(cio: !CONN_IO | h: HwndTry, n: Note, w: ullint):<!exn,!ref,!wrt> void =
-    case+ n of
-    | NoteNone() => ()
-    | NoteClose() => note_send(cio | h, note_code(n), w)
-    | NoteBlur() => note_send(cio | h, note_code(n), w)
-    | NoteExpose() => note_send(cio | h, note_code(n), w)
-    | NotePenLost() => note_send(cio | h, note_code(n), w)
+    if note_given(n) then note_send(cio | h, note_code(n), w) else ()
 
 implement outer_size(cio | s, dpi) = let
     var r: Rect

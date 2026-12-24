@@ -143,6 +143,8 @@ fn key_of(k: int): KeyName =
 fn client_of(c: int): ClientMsg =
     if c = 0 then
         ClientClose()
+    else if c = 2 then
+        ClientSave()
     else
         ClientOtherMsg()
 
@@ -468,6 +470,17 @@ implement apptest_surface(b, gone) = let
     val s = (if gone > 0 then SurfaceGone() else SurfaceLives()): SurfaceLife
     val () = app_surface(t.model, s)
     val k = bool_code(app_continues(t.model))
+    prval () = fold@(b)
+in
+    k
+end
+
+// Bekleyen kayit istegi okunur ve duser: 1 yaz, 0 yok.
+extern fun apptest_save(b: !AppBox): int = "ext#apptest_save"
+
+implement apptest_save(b) = let
+    val+ @APPBOX(t) = b
+    val k = (case+ app_take_save(t.model) of SaveNow() => 1 | SaveIdle() => 0): int
     prval () = fold@(b)
 in
     k

@@ -157,13 +157,13 @@ class Turns:
             return 1 << 60
 
 
-def build_dll(src, out):
-    """tests/windows altindaki tek C dosyasindan sinama DLL'i (cflags.sh'nin Windows bayraklariyla)."""
+def build_dll(src, out, exe=False):
+    """tests/windows altindaki tek C dosyasindan sinama DLL'i ya da (exe) konsol programi (cflags.sh'nin Windows bayraklariyla)."""
     r = subprocess.run(["bash", "-c", """set -eu; . scripts/cflags.sh
         "$MP_CC" "${MP_SYSFLAGS[@]}" -Wall -Wextra -Wshadow -Werror -O2 -c -o "$2.o" "tests/windows/$1"
         "$MINEPAINT_DLLTOOL" -m i386:x86-64 -d cmake/windows_chkstk.def -l "$2.chkstk.a"
-        "$MP_CC" --target=x86_64-w64-mingw32 -nostdlib -fuse-ld=lld -shared "$MINEPAINT_MINGW_LIB/dllcrt2.o" -o "$2" "$2.o" \\
-          -L"$MINEPAINT_MINGW_LIB" -lmingw32 -lmingwex -lucrt "$2.chkstk.a" -lkernel32 -ldxguid""", "build_dll", src, out],
+        "$MP_CC" --target=x86_64-w64-mingw32 -nostdlib -fuse-ld=lld $3 "$MINEPAINT_MINGW_LIB/$4" -o "$2" "$2.o" \\
+          -L"$MINEPAINT_MINGW_LIB" -lmingw32 -lmingwex -lucrt "$2.chkstk.a" -lkernel32 -luser32 -ldxguid""", "build_dll", src, out] + (["", "crt2.o"] if exe else ["-shared", "dllcrt2.o"]),
                        cwd=ROOT, env=dict(os.environ, MINEPAINT_OS="win", MINEPAINT_WINDOW="win32", MINEPAINT_BACKEND="dx"),
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     check(r.returncode == 0, "%s derlenmedi: %s" % (src, r.stdout.decode(errors="replace")[-600:]))

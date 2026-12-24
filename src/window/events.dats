@@ -65,12 +65,6 @@ in
     @{kind = 4, body = win_decode(c, ev, now)}
 end
 
-fn perform_peek(
-    cio: !CONN_IO, logio: !LOG_IO | c: !WinConn,
-    nev: &WinRaw? >> WinRaw?
-):<!exn,!ref,!wrt> Reply(nk_peek, PeekInfo) =
-    @{kind = 5, body = win_peek(cio, logio | c, nev)}
-
 // --- Dunya kutusu: dongu boyunca yasayan her sey (tek tahsis; olay basina tahsis yok) ---
 // ev: olay degeri (WinRaw, kutunun icinde); peek: bakis/tuketme degeri (bosluk otomatik tekrari); ikisi de dongu
 // basinda tanimsizdir (WinRaw?) ve yalniz win_next/win_peek'in yazdigi karede okunur; model: saf adimin durumu; policy: oturum
@@ -118,7 +112,7 @@ fn perform_peek_space(
     peek: &WinRaw? >> WinRaw?,
     release_time: ulint
 ):<!exn,!ref,!wrt> PeekOutcome = let
-    val o = app_on_peek(model, release_time, perform_peek(cio, logio | c, peek))
+    val o = app_on_peek(model, release_time, @{kind = 5, body = win_peek(cio, logio | c, peek)})
     val () =
         case+ o of
         | PeekConsume() => win_next(cio, logio | c, peek)
@@ -264,13 +258,29 @@ fn take_frame_rejects{n,nb:int}(r: &WorldRec(n, nb), f: SurfaceFate):<!wrt> Fram
         ui = widgets_take_rejects(r.ui)
     }
 
+// Cikista kaydetme karari saf adimdadir (app_quit_save); bastirilan kayit oturumu bicimlemez ve dosyaya dokunmaz,
+// neden tek satir olarak kaydedilir (effects.dats report_save_suppressed).
+fn save_session(
+    fsio: !FS_IO, logio: !LOG_IO | policy: SavePolicy,
+    sb: &SessionBufs,
+    u: &UiState
+):<!exn,!ref,!wrt> void =
+    case+ app_quit_save(policy) of
+    | QuitWriteSession() => session_save(fsio, logio | sb, u)
+    | QuitReportSuppressed() => report_save_suppressed(logio | policy)
+
 // Tek kare: olaylari bosalt, ciz, retleri raporla, kare hizini sabitle. Toplam adim; donus devam/cik.
 fn step_frame{n,nb:int}(
-    mio: !MEM_IO, gio: !GFX_IO, clk: !CLOCK_IO, cio: !CONN_IO, logio: !LOG_IO | r: &WorldRec(n, nb)
+    mio: !MEM_IO, gio: !GFX_IO, clk: !CLOCK_IO, cio: !CONN_IO, logio: !LOG_IO, fsio: !FS_IO | r: &WorldRec(n, nb), sb: &SessionBufs
 ):<!exn,!ref,!wrt> bool = let
     val d = app_drain_plan(perform_pending(cio, logio | r.conn))
     val () = report_drain(logio | d.verdict)
     val () = drain(mio, gio, clk, cio, logio | 0, d.count, r)
+    // Oturum kapanabilir (ClientSave): ayarlar cizimden ve kuyruga yeniden bakmadan once yazilir.
+    val () =
+        case+ app_take_save(r.model) of
+        | SaveIdle() => ()
+        | SaveNow() => save_session(fsio, logio | r.policy, sb, r.ui)
     val fp = app_frame_plan(r.model, perform_clock(logio, clk |), r.ui)
     // Zaman surucusu: tutulan vurus hareketsiz karede bir tik alir (yumusatilmis firca imlece gercek zamanda yaklasir).
     val () = perform_canvas(mio, gio | r.canvas, r.ca, app_tick_plan(r.model, fp.now), r.gfx)
@@ -288,11 +298,11 @@ in
 end
 
 // Tek kare adimi (toplam): kutuyu odunc alir, bir kare isler, kutuyu geri verir; devam (true) ya da cik (false).
-extern fun app_step{n,nb:int}(w: !World(n, nb)):<!exn,!ref,!wrt> bool
+extern fun app_step{n,nb:int}(w: !World(n, nb), sb: &SessionBufs):<!exn,!ref,!wrt> bool
 
-implement app_step(w) = let
+implement app_step(w, sb) = let
     val+ @WORLD(gio, cio, logio, clk, fsio, mio | r) = w
-    val more = step_frame(mio, gio, clk, cio, logio | r)
+    val more = step_frame(mio, gio, clk, cio, logio, fsio | r, sb)
     prval () = fold@(w)
 in
     more
@@ -302,8 +312,8 @@ end
 // kare adimini kullanici cikis isteyene kadar tekrarlar. Etkisi `!ntm` icerir ve metrigi yoktur; ozyineleme kuyruk
 // konumundadir, uretilen C bir `goto` dongusudur (scripts/check_tailcall.py T001 cagri cizgesinde cevrim gormez).
 // Kutuyu okumaz, kopyalamaz, serbest birakmaz: `!World` odunc alir. Canlilik tiple degil duman testleriyle sinanir.
-fun app_drive{n,nb:int}(w: !World(n, nb)):<!ntm,!exn,!ref,!wrt> void =
-    if app_step(w) then app_drive(w) else ()
+fun app_drive{n,nb:int}(w: !World(n, nb), sb: &SessionBufs):<!ntm,!exn,!ref,!wrt> void =
+    if app_step(w, sb) then app_drive(w, sb) else ()
 
 // HiDPI olcegi (acilista bir kez, oturumdan once): app_create'in pencereden once okudugu olcek (MpApp; en kucuk
 // boyut ipucu onunla zaten yazildi) arayuz durumuna yazilir. Ret (q = 4) tek satir loglanir (metin: window/step_pure.dats
@@ -327,17 +337,6 @@ fn load_session{n,nb:int}(w: !World(n, nb), sb: &SessionBufs):<!exn,!ref,!wrt> v
 in
     ()
 end
-
-// Cikista kaydetme karari saf adimdadir (app_quit_save); bastirilan kayit oturumu bicimlemez ve dosyaya dokunmaz,
-// neden tek satir olarak kaydedilir (effects.dats report_save_suppressed).
-fn save_session(
-    fsio: !FS_IO, logio: !LOG_IO | policy: SavePolicy,
-    sb: &SessionBufs,
-    u: &UiState
-):<!exn,!ref,!wrt> void =
-    case+ app_quit_save(policy) of
-    | QuitWriteSession() => session_save(fsio, logio | sb, u)
-    | QuitReportSuppressed() => report_save_suppressed(logio | policy)
 
 // Baslangic tahsisleri -> oturum yukle -> surucu -> oturum kaydet -> birak. Cekirdek (ui) yalniz tipli duz yanitlar
 // alir, kabuk effects.dats ile yerine getirir (G22). Yukleme sonucunun kaydetmeye etkisi tipli bir degerdir
@@ -373,7 +372,7 @@ fn run_app{c,n,nb:nat | c < n}(
     )
     val () = load_ui_scale(w)
     val () = load_session(w, sb)
-    val () = app_drive(w)
+    val () = app_drive(w, sb)
     val+ ~WORLD(gio1, cio1, logio1, clk1, fsio1, mio1 | r) = w
     var ui1: UiState = r.ui
     val () = save_session(fsio1, logio1 | r.policy, sb, ui1)

@@ -30,6 +30,7 @@ void apptest_pending(int raw);
 void apptest_frame(void *b, double now);
 void apptest_tick(void *b, double now);
 int apptest_surface(void *b, int gone);
+int apptest_save(void *b);
 int apptest_drain_next(int i, int k, int consume);
 void apptest_quit_save(int policy);
 void apptest_rejects(int mask);
@@ -60,7 +61,7 @@ static int g_mute; /* dock_checks: iz ciktisina yazilmaz */
 enum { K_CONFIGURE, K_CLIENT, K_KEYPRESS, K_KEYRELEASE, K_GENERIC, K_BPRESS, K_BRELEASE, K_MOTION, K_OTHER, K_FOCUSOUT };
 enum { H_NONE, H_LEFT, H_MIDDLE, H_RIGHT };
 enum { KEY_ESCAPE, KEY_SPACE, KEY_OTHER, KEY_UNDO, KEY_REDO };
-enum { C_WMDELETE, C_OTHER };
+enum { C_WMDELETE, C_OTHER, C_SAVE };
 static const char *ACT[] = {"idle", "down", "move", "up", "undo", "redo", "tick"};
 static const char *FOLLOW[] = {"none", "xi2", "peek_space", "reject_input"};
 static const char *GESTURE[] = {"none", "pan", "paint", "erase"};
@@ -309,6 +310,8 @@ static void dchange(const char *what) {
 /* Cizim yuzeyi gittiyse uygulama ayni karede durur ve bir daha surmez; yasiyorsa suren uygulama surer. */
 static void surface_checks(void) {
   void *b = apptest_new();
+  /* Oturum sorusu (ClientSave): istek bir kez okunur, program surer. */
+  if (apptest_save(b) != 0) fprintf(stderr, "FAIL istenmeden kayit\n");
   if (apptest_surface(b, 0) != 1 || apptest_surface(b, 1) != 0 || apptest_surface(b, 0) != 0) fprintf(stderr, "FAIL yuzeyin omru\n");
   apptest_free(b);
 }

@@ -63,13 +63,14 @@ void p_w32_note(void) {
   TRACK(o.atslab__pen.atslab__down);
   Words w = any_words();
   int k = nondet_int(), t = nondet_bool();
-  MP_ASSUME_TYPE(k >= 0 && k <= NotePenLost);
+  MP_ASSUME_TYPE(k >= 0 && k <= NoteSave);
   w32_note(&r, TAG(k), w, t);
   QUEUE(3);
   LEDGER(r.atslab__pen.atslab__down);
   SHAPE();
   int mine = t || w.atslab__wl == o.atslab__pen.atslab__id;
   if (k == NoteClose) MP_CHECK(log_c == 1 && LOG[0].kind == XK_CLIENT && LOG[0].client == 0, "kapatma istegi");
+  if (k == NoteSave) MP_CHECK(log_c == 1 && LOG[0].kind == XK_CLIENT && LOG[0].client == 2, "ayarlari yaz");
   if (k == NoteBlur) MP_CHECK(log_c == (o.atslab__focus != 0) && (!log_c || LOG[0].kind == XK_FOCUSOUT), "odak kaybi bir kez");
   if (k == NoteExpose) MP_CHECK(log_c == 1 && LOG[0].kind == XK_EXPOSE, "cizim");
   if (k == NoteNone) MP_CHECK(log_c == 0, "haber yok");

@@ -44,7 +44,7 @@ in
     else if m = WM_PAINT then MkPaint()
     else if m = WM_QUIT then MkQuit()
     else if m = WM_TIMER then MkNote()
-    else if (m >= NOTE_CLOSE) * (m <= NOTE_PEN_LOST) then MkNote()
+    else if (m >= NOTE_CLOSE) * (m <= NOTE_LAST) then MkNote()
     else MkOther()
 end
 
@@ -53,6 +53,7 @@ fn note_named(k: int):<> Note =
     else if k = NOTE_BLUR then NoteBlur()
     else if k = NOTE_EXPOSE then NoteExpose()
     else if k = NOTE_PEN_LOST then NotePenLost()
+    else if k = NOTE_SAVE then NoteSave()
     else NoteNone()
 
 implement note_is_timer(m) = msg_no(m) = WM_TIMER
@@ -60,13 +61,29 @@ implement note_is_timer(m) = msg_no(m) = WM_TIMER
 implement note_of(m, w) =
     if note_is_timer(m) then (if w.wh = 0 then note_named(w.wl) else NoteNone()) else note_named(msg_no(m))
 
-implement note_code(n) =
+fn note_no(n: Note):<> [c:nat | c == 0 || (NOTE_CLOSE <= c && c <= NOTE_LAST)] int(c) =
     case+ n of
-    | NoteNone() => 0u
-    | NoteClose() => g1int2uint_int_uint(NOTE_CLOSE)
-    | NoteBlur() => g1int2uint_int_uint(NOTE_BLUR)
-    | NoteExpose() => g1int2uint_int_uint(NOTE_EXPOSE)
-    | NotePenLost() => g1int2uint_int_uint(NOTE_PEN_LOST)
+    | NoteNone() => 0
+    | NoteClose() => NOTE_CLOSE
+    | NoteBlur() => NOTE_BLUR
+    | NoteExpose() => NOTE_EXPOSE
+    | NotePenLost() => NOTE_PEN_LOST
+    | NoteSave() => NOTE_SAVE
+
+implement note_code(n) = g1int2uint_int_uint(note_no(n))
+
+implement note_given(n) = note_no(n) > 0
+
+fn note_is_save(n: Note):<> bool =
+    case+ n of
+    | NoteSave() => true
+    | NoteNone() => false
+    | NoteClose() => false
+    | NoteBlur() => false
+    | NoteExpose() => false
+    | NotePenLost() => false
+
+implement pump_left(k, m, w) = if note_is_save(note_of(m, w)) then 0 else k - 1
 
 implement msg_button(m0) = let
     val m = msg_no(m0)
@@ -83,6 +100,8 @@ fn is_key_menu(w: Words):<> bool = (w.wl / 16) * 16 = SC_KEYMENU
 fn plan_default(m: int, w: Words):<> @(Note, bool) =
     if m = WM_KILLFOCUS then @(NoteBlur(), true)
     else if m = WM_CLOSE then @(NoteClose(), false)
+    // Oturum kapanabilir: DefWindowProcW izin verir (TRUE), ayarlar WM_ENDSESSION'dan once yazilir.
+    else if m = WM_QUERYENDSESSION then @(NoteSave(), true)
     // Oturum kapaniyor (WPARAM dogru): kapatma istegiyle ayni yol.
     else if m = WM_ENDSESSION then (if w.wl > 0 then @(NoteClose(), true) else @(NoteNone(), true))
     else if m = WM_POINTERLEAVE then @(NotePenLost(), true)
@@ -99,7 +118,7 @@ implement proc_plan{m}(m0, w) =
         else if m = WM_ERASEBKGND then @{note = NoteNone(), act = ThenOne()}
         else if m = WM_PAINT then @{note = NoteExpose(), act = ThenPaint()}
         else if m = WM_TABLET_QUERYSYSTEMGESTURESTATUS then @{note = NoteNone(), act = ThenGesture()}
-        else if (m >= NOTE_CLOSE) * (m <= NOTE_PEN_LOST) then @{note = NoteNone(), act = ThenDefer()}
+        else if (m >= NOTE_CLOSE) * (m <= NOTE_LAST) then @{note = NoteNone(), act = ThenDefer()}
         else let
             val @(n, pass) = plan_default(m, w)
         in

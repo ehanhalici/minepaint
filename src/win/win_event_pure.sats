@@ -28,10 +28,12 @@ datatype KeyName =
     | KeyRedo
     | KeyOtherName
 
-// Pencere yoneticisinin istegi: pencereyi kapat (X11: WM_DELETE_WINDOW; Wayland: xdg_toplevel.close) ya da baska bir ileti.
+// Pencere yoneticisinin istegi: pencereyi kapat (X11: WM_DELETE_WINDOW; Wayland: xdg_toplevel.close), baska bir ileti ya da
+// "oturum kapanabilir, ayarlari simdi yaz" (yalniz Windows: WM_QUERYENDSESSION; program acik kalir, oturum kapanmayabilir).
 datatype ClientMsg =
     | ClientClose
     | ClientOtherMsg
+    | ClientSave
 
 // Cozulmus olay. Alanlarin anlami ture gore: Configure w/h = yeni pencere genislik/yukseklik; isaretci olaylari x/y =
 // pencere koordinati (fiziksel piksel); button = basilan ya da birakilan tus (tuvale ve arayuze gitmeyen tus BtnNone);

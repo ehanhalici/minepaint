@@ -5,7 +5,7 @@
 #define PX 65535
 enum { XK_CONF, XK_CLIENT, XK_KPRESS, XK_KREL, XK_PEN, XK_BPRESS, XK_BREL, XK_MOTION, XK_OTHER, XK_OOR, XK_FOCUSOUT, XK_EXPOSE };
 enum { MkMove, MkPress, MkRelease, MkWheel, MkKeyDown, MkKeyUp, MkSysKeyDown, MkSysKeyUp, MkPointer, MkPaint, MkNote, MkQuit, MkOther };
-enum { NoteNone, NoteClose, NoteBlur, NoteExpose, NotePenLost };
+enum { NoteNone, NoteClose, NoteBlur, NoteExpose, NotePenLost, NoteSave };
 enum { CapKeep, CapTake, CapDrop };
 #define TAG_OF(p) ((int)(size_t)(p))
 

@@ -53,11 +53,11 @@ implement w32_size_ev(s) =
         }
     )
 
-implement w32_close_ev() =
+implement w32_client_ev(c) =
     carry(
         @{
             kind = WevClient(), x = 0, y = 0, w = 0, h = 0, button = BtnNone(), held = HeldNone(), key = KeyOtherName(),
-            key_time = 0UL, ch = 0, client = ClientClose(), now = no_time(), etime = @{esec = 0.0}
+            key_time = 0UL, ch = 0, client = c, now = no_time(), etime = @{esec = 0.0}
         }
     )
 
