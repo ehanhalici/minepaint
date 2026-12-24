@@ -146,16 +146,27 @@ datatype SettingsMode =
 // tek dokulu dortgenle pencereye kopyalanir (ui/render.dats widgets_render_dock; sahne ui/scene.sats
 // scene_dock_copy_begin). Karar SAFTIR (widgets_dock_plan): kabugun kare
 // plani (window/step_pure.dats app_frame_plan) DockGeom'u kurar ve karari plana yazar; GL kabugu yalniz uygular.
-//   DockDirect : onbellek yok (dikdortgen pencereye sigmiyor ya da doku siniri asildi): her kare cizilir (eski yol).
+//   DockDirect : onbellek yok (dikdortgen pencereye sigmiyor, doku siniri asildi ya da pencere boyutu bu karede degisti): her kare cizilir (eski yol).
 //   DockCreate : ilk kopya (doku adi henuz yok): doku uretilir, sonra DockRebuild gibi.
 //   DockRebuild: sahne cizilir, dikdortgen dokuya kopyalanir, anahtar (DockKey + palet kopyasi) kaydedilir.
 //   DockReuse  : anahtar ve palet kaydedilenle ayni: dokudan pencereye tek dortgen (GL_NEAREST, texel = piksel).
 // Sahne komut akisi degismez (tests/ui izi widgets_render'dan alinir); onbellek yalniz kabuk yoludur.
-datatype DockCache =
-    | DockDirect
-    | DockCreate
-    | DockRebuild
-    | DockReuse
+//
+// Cizim yuzeyinin yasi: pencere tamponunun boyunu OpenGL'de surucu belirler ve yeni boya ancak bir sonraki sunmada gecer. Boyutu
+// degistiren olayin gorundugu karede (SURFACE_RESIZED) tampon hala eski boydadir: oradan alinan kopyanin eksik satirlari bos
+// kalir ve kopya yeniden kullanildigi surece ekranda durur. O karede yalniz DockDirect kurulabilir (tipte); kopya, yeni boyda
+// bir kare sunulduktan sonra alinir (window/step_pure.sats app_presented).
+#define SURFACE_RESIZED 0
+#define SURFACE_SETTLED 1
+datatype SurfaceAge(int) =
+    | SurfaceResized(SURFACE_RESIZED)
+    | SurfaceSettled(SURFACE_SETTLED)
+typedef SurfaceAge = [a:int] SurfaceAge(a)
+datatype DockCache(int) =
+    | {a:int} DockDirect(a)
+    | DockCreate(SURFACE_SETTLED)
+    | DockRebuild(SURFACE_SETTLED)
+    | DockReuse(SURFACE_SETTLED)
 
 // Doku yuksekligi tavani (fiziksel piksel; llvmpipe ve yaygin suruculerde GL_MAX_TEXTURE_SIZE >= 8192).
 #define DOCK_TEX_MAX 8192
@@ -167,7 +178,8 @@ datatype DockCache =
 typedef DockLog = @{sx = float, sw = float, lx1 = float, ly1 = float, sh = ScreenExtent}
 typedef DockGeom = @{log = DockLog, phys = DockPhys}
 
-typedef DockPlan = @{cache = DockCache, g = DockGeom}
+typedef DockPlan(a:int) = @{cache = DockCache(a), g = DockGeom}
+typedef DockPlan = [a:int] DockPlan(a)
 
 // Kaydedilen anahtar: kenar cubugu sahnesinin okudugu TUM durum (yerlesim + UiState alanlari; palet ayri kopyada,
 // UiState.dock_pal). Sahne bunlar disinda durum okumaz (txt/vtxt sahnenin kendi tamponlari, rejects yalniz yazilir).
@@ -260,7 +272,9 @@ fun ui_state_free(u: UiState):<!wrt> void = "ext#ui_state_free"
 fun widgets_take_rejects(u: &UiState):<!wrt> UiRejects = "ext#widgets_take_rejects"
 
 // Dock onbellegi karari (saf): DockReuse yalniz doku varken ve anahtar + palet kaydedilenle ayniyken.
-fun widgets_dock_plan(g: DockGeom, u: &UiState):<> DockPlan = "ext#widgets_dock_plan"
+fun widgets_dock_plan{a:int}(age: SurfaceAge(a), g: DockGeom, u: &UiState):<> DockPlan(a) = "ext#widgets_dock_plan"
+// Eldeki kopya gecersiz (pencere boyutu degisti): sonraki plan DockCreate olur.
+fun widgets_dock_drop(u: &UiState):<!wrt> void = "ext#widgets_dock_drop"
 // Kopyadan (gfx_dock_capture) sonra anahtari ve paleti kaydeder, kopyayi gecerli isaretler (kabuk cagirir).
 fun widgets_dock_mark(g: DockGeom, u: &UiState):<!wrt> void = "ext#widgets_dock_mark"
 // Kenar cubugu, onbellek planiyla (ayar dugmesi ayri cizilir: widgets_render_gear).

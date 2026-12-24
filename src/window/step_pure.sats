@@ -38,6 +38,8 @@ typedef AppModel = @{
     win_h = ScreenExtent,
     sidebar_w = ScreenExtent,
     phase = AppPhase,
+    // Pencere boyutu bu karede degistiyse SurfaceResized; kare sunulunca SurfaceSettled (app_presented).
+    surface = SurfaceAge,
     space_key = KeyState,
     held = HeldGesture,
     // Jestin canvas'a giden son konumu (tuval yerel; Down/Move): odak kaybinda jest bu noktada bitirilir.
@@ -196,6 +198,10 @@ fun app_tick_plan(m: &AppModel, now: ClockSec):<!wrt> CanvasCmd = "ext#app_tick_
 fun gesture_of(btn: CanvasButton, tip: StylusTip, space: KeyState):<> CanvasGesture = "ext#app_gesture_of"
 
 fun app_continues(m: &AppModel):<> bool = "ext#app_continues"
+
+// Kare sunuldu: boyutu yeni degismis yuzey artik o boydadir (tests/proofs/ASSUMPTIONS.md GLX-SIZE); eski boyda alinmis dock kopyasi
+// atilir. Boyut degismediyse is yoktur.
+fun app_presented(m: &AppModel >> _, u: &UiState >> _):<!wrt> void = "ext#app_presented"
 
 // Cizim yuzeyinin omru: yuzey gittiyse (gfx/gfx.sats SurfaceLost) resim kayiptir ve geri gelmez; uygulama kullanicinin
 // kapatmasiyla ayni yoldan cikar (ayarlar kaydedilir, her kaynak birakilir). Yuzey yasiyorsa model degismez.

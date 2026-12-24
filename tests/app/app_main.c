@@ -358,8 +358,17 @@ static void dock_checks(void) {
   press(723, 172, 1); /* KAPAT */
   release(723, 172, 1);
   dcheck("ayarlar kapali", 2);
+  /* Boyut degisince: surucunun tamponu eski boydadir, o kare kopya alinmaz ve eskisi kullanilmaz; sonraki karede yeniden kurulur. */
   ev("configure", K_CONFIGURE, 1000, 900, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
-  dchange("pencere boyutu");
+  dcheck("pencere boyutu: ilk kare kopyasiz", 0);
+  dchange("pencere boyutu: sonraki kare");
+  ev("configure", K_CONFIGURE, 1000, 900, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  dcheck("tasinan pencere kopyayi bozmaz", 2);
+  /* Tek karede gidip donen boyut: anahtar aynidir ama kopya eski tampondan olabilir. */
+  ev("configure", K_CONFIGURE, 1000, 700, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  ev("configure", K_CONFIGURE, 1000, 900, 0, H_NONE, KEY_OTHER, 0, C_OTHER);
+  dcheck("gidip donen boyut: ilk kare kopyasiz", 0);
+  dchange("gidip donen boyut: sonraki kare");
   ev("wheel_in_list", K_BPRESS, 125, 750, 5, H_NONE, KEY_OTHER, 0, C_OTHER);
   dchange("liste kaydirma");
   apptest_dock_pal(g_b, 0.123f);

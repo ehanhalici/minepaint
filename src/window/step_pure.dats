@@ -37,6 +37,7 @@ implement app_model_init() =
         win_h = 600,
         sidebar_w = 250,
         phase = PhaseRunning(),
+        surface = SurfaceSettled(),
         space_key = KeyUp(),
         held = @{gesture = GestureNone(), btn = BtnNone()},
         held_x = 0.0f,
@@ -239,8 +240,13 @@ fn plan_of(c: CanvasCmd, f: Follow, ev: WinInput):<> EventPlan =
 fn plan_idle(ev: WinInput):<> EventPlan = plan_of(canvas_idle(), FollowNone(), ev)
 
 // --- Durum gecisleri ---
-fn on_configure(m: &AppModel, w: ScreenExtent, h: ScreenExtent):<!wrt> void =
+// Yalniz tasinan pencere (ayni boy) dock kopyasini gecersiz kilmaz.
+fn on_configure(m: &AppModel, w: ScreenExtent, h: ScreenExtent):<!wrt> void = let
+    val same = (w = m.win_w) * (h = m.win_h)
+    val () = if same then () else m.surface := SurfaceResized()
+in
     (m.win_w := w; m.win_h := h)
+end
 
 fn on_client_message(m: &AppModel, c: ClientMsg):<!wrt> void =
     case+ c of
@@ -742,7 +748,7 @@ in
         ui_scale = i2f(widgets_ui_scale(u)) * 0.25f,
         ui_w = (ui_extent(u, m.win_w)).lext,
         ui_h = (ui_extent(u, m.win_h)).lext,
-        dock = widgets_dock_plan(dock_geom(m, u, sx), u)
+        dock = widgets_dock_plan(m.surface, dock_geom(m, u, sx), u)
     }
 end
 
@@ -750,6 +756,11 @@ implement app_continues(m) =
     case+ m.phase of
     | PhaseRunning() => true
     | PhaseQuit() => false
+
+implement app_presented(m, u) =
+    case+ m.surface of
+    | SurfaceSettled() => ()
+    | SurfaceResized() => (m.surface := SurfaceSettled(); widgets_dock_drop(u))
 
 implement app_surface(m, s) =
     case+ s of

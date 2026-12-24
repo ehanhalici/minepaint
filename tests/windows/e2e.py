@@ -52,9 +52,6 @@ DX_ESIK_KART = 8
 DX_KUME = 2
 DX_NOKTA = 400
 SCREEN = (1500, 1100)
-SIDE_W = 228        # kenar cubugunun genisligi (mantiksal)
-STALE = "Linux GL kenar cubugu siyah acildi"
-STALE_MAX = 5
 TITLE = "MinePaint"
 LIMIT = 150         # bir senaryonun (bir ikilide) en uzun suresi, sn
 ICD_DIR = "/run/opengl-driver/share/vulkan/icd.d"
@@ -232,18 +229,12 @@ class Side:
             check(time.monotonic() < end, "pencere gelmedi")
             time.sleep(0.02)
         self.first = self.box()[2:]
-        if self.v.kind == "linux-gl":
-            # Linux'un GL surumu acilir acilmaz buyutulurse kenar cubugunun ustu siyah kalabiliyor (4 acilista 1). Ornek bozuk
-            # olmasin diye ilk kare beklenir; hatanin kendisi burada sinanmaz.
-            self.img()
         # Pencere yoneticisinin ilk isi. Bu ozellik yokken wine disaridan gelen boyutu yok sayar (Windows tarafi eski boyda kalir).
         self.screen.x.set_state(self.win, False)
         self.size(w, h)
         self.screen.x.focus(self.win)
         self.last = None
         self.img()
-        if self.v.kind == "linux-gl" and not any(self.screen.crop(self.px(w) - self.px(SIDE_W) // 2, self.px(60), 8, self.px(60))):
-            raise Stale("kenar cubugunun ustu siyah kaldi (Linux GL hatasi)")
 
     def wait_box(self, box):
         end = time.monotonic() + 5
@@ -801,10 +792,6 @@ def aygit_kaybi(s):
 
 
 # --------------------------------------------------------------------------------------------------------------- surucu
-class Stale(Fail):
-    """Ornek kosu bozuk acildi (Linux GL surumunun bilinen hatasi; open): bastan alinir."""
-
-
 def in_time(sec):
     def late(*_):
         raise Fail("zaman asimi (%d sn)" % sec)
@@ -821,9 +808,6 @@ def run_side(f, v, work, tmpl, ref):
         f(s)
         if ref is not None and len(s.rec) != len(ref):
             s.fail("kayit sayisi Linux %d, burada %d" % (len(ref), len(s.rec)))
-    except Stale as e:
-        s.fail(str(e))
-        return [], s.bad, [STALE], time.monotonic() - t
     except (Fail, OSError, subprocess.SubprocessError) as e:
         if s is None:
             return [], ["%s: %s" % (type(e).__name__, e)], [], 0
@@ -859,12 +843,7 @@ def run_variants(name, variants, work, tmpl):
         if not v.base and ref is None:
             out.append((v.name, ["ornek kosu dustugu icin kosulmadi"], [], 0, 0))
             continue
-        for turn in range(STALE_MAX):
-            rec, bad, notes, sec = run_side(f, v, "%s/%s.%d.%s.%d" % (work, name, k, v.kind, turn), tmpl, None if v.base else ref)
-            if notes[-1:] != [STALE]:
-                break
-        if turn:
-            notes.append("ornek %d kez bastan alindi: %s" % (turn, STALE))
+        rec, bad, notes, sec = run_side(f, v, "%s/%s.%d.%s" % (work, name, k, v.kind), tmpl, None if v.base else ref)
         out.append((v.name, bad, notes, sec, len(rec)))
         if v.base:
             ref = None if bad else rec

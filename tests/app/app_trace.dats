@@ -374,6 +374,7 @@ implement apptest_dock(b, now) = let
         in
             widgets_dock_mark(f.dock.g, t.ui)
         end
+    val () = app_presented(t.model, t.ui)
     prval () = fold@(b)
 in
     if shown then code else 3

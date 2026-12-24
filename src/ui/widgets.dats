@@ -662,7 +662,7 @@ fn dock_key_same(a: DockKey, b: DockKey):<> bool =
 fn dock_fits(g: DockGeom):<> bool =
     g.phys.px0 >= 0 && g.phys.px1 <= g.phys.win_w && g.phys.pw > 0 && g.phys.ph > 0 && g.phys.ph <= DOCK_TEX_MAX
 
-fn dock_cache_of(g: DockGeom, u: &UiState):<> DockCache =
+fn dock_cache_of(g: DockGeom, u: &UiState):<> DockCache(SURFACE_SETTLED) =
     if not(dock_fits(g)) then
         DockDirect()
     else if not(u.dock_ready) then
@@ -672,7 +672,12 @@ fn dock_cache_of(g: DockGeom, u: &UiState):<> DockCache =
     else
         DockRebuild()
 
-implement widgets_dock_plan(g, u) = @{cache = dock_cache_of(g, u), g = g}
+implement widgets_dock_plan(age, g, u) =
+    case+ age of
+    | SurfaceResized() => @{cache = DockDirect(), g = g}
+    | SurfaceSettled() => @{cache = dock_cache_of(g, u), g = g}
+
+implement widgets_dock_drop(u) = u.dock_ready := false
 
 implement widgets_dock_mark(g, u) = let
     val () = u.dock_seen := dock_key(g, u)

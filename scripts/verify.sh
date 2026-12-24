@@ -245,6 +245,8 @@ verify_backend() {
   # Oturum G/C hata enjeksiyonu (LD_PRELOAD shim, gercek ikili; Xvfb/xdotool yoksa atlar). Normal (ASan'siz) ikili: shim
   # libc islevlerini araya girer.
   bash scripts/fault_tests.sh "$bin/minepaint" || return 1
+  # Boyut degisirken dock kopyasi: surucunun tamponu ilk sunmaya dek eski boyda kalir (Xvfb/xdotool yoksa atlar).
+  if [ "$be" = gl ]; then python3 tests/x11/gl_resize.py "$bin/minepaint" || return 1; fi
 }
 verify_backend gl "$BUILD_DIR" "$ASAN_DIR" || exit 1
 verify_backend cpu "$BUILD_DIR-cpu" "$ASAN_DIR-cpu" || exit 1

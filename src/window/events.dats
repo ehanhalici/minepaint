@@ -280,6 +280,7 @@ fn step_frame{n,nb:int}(
     val () = app_surface(r.model, surface_life(fate))
     val () = win_tick(r.conn, fp.now)
     val () = present(gio, cio | r, fp)
+    val () = app_presented(r.model, r.ui)
     val () = report_frame_rejects(logio | take_frame_rejects(r, fate), 0)
     val () = report_sleep(logio | sleep_usec(clk | fp.sleep_usec))
 in

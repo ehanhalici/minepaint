@@ -39,14 +39,14 @@ implement widgets_render(gio | sx, sy, sw, sh, u, gfx) =
     end
 
 // --- Dock onbellegi (karar saf: ui.sats widgets_dock_plan; burada yalniz cizim) ---
-fn dock_reuse(c: DockCache):<> bool =
+fn dock_reuse{a:int}(c: DockCache(a)):<> bool =
     case+ c of
     | DockReuse() => true
     | DockCreate() => false
     | DockRebuild() => false
     | DockDirect() => false
 
-fn dock_capturing(c: DockCache):<> bool =
+fn dock_capturing{a:int}(c: DockCache(a)):<> bool =
     case+ c of
     | DockCreate() => true
     | DockRebuild() => true
