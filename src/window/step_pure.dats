@@ -751,6 +751,11 @@ implement app_continues(m) =
     | PhaseRunning() => true
     | PhaseQuit() => false
 
+implement app_surface(m, s) =
+    case+ s of
+    | SurfaceLives() => ()
+    | SurfaceGone() => m.phase := PhaseQuit()
+
 // --- Kare retleri ---
 implement frame_reject_due(r, k) =
     case+ k of

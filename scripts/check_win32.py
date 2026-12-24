@@ -87,6 +87,11 @@ WIN32_API = {
     "ReleaseDC": "user32.dll: Windows 2000; 1 birakildi, 0 birakilmadi; GetDC'nin her baglami icin tam bir kez",
     "SetDIBitsToDevice": "gdi32.dll: Windows 2000; donus gonderilen satir sayisi, 0 basarisizlik; pikselleri donmeden once okur, "
                          "yalniz basligin anlattigi goruntunun icini",
+    "D3D11CreateDevice": "d3d11.dll: Windows 7+; S_OK'de aygit ve baglam yazilir (birer basvuru), hata donusunde ikisi NULL",
+    "D3DCompile": "d3dcompiler_47.dll: Windows 8.1+; S_OK'de kod blogu, hatada NULL; hata metni blogu istege bagli (NULL verilir)",
+    # Satir ici COM yardimcisi ve d3d11.h / dxgi*.h kimlikleri (libdxguid; .exe'ye gomulur, DLL'den gelmez).
+    "IUnknown_Release": "unknwn.h satir ici: butun COM nesnelerinde yontem tablosunun 3. sirasi",
+    "IID_ID3D11Texture2D": "dxguid: d3d11.h", "IID_IDXGIDevice": "dxguid: dxgi.h", "IID_IDXGIFactory2": "dxguid: dxgi1_2.h",
 }
 # COM yontemleri (d3d11.h, dxgi*.h, d3dcommon.h satir ici C sarmalayicilari).
 COM_RE = re.compile(r"^(?:ID3D11\w*|IDXGI\w*|ID3D10Blob)_[A-Z]\w*$")

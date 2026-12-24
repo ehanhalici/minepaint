@@ -197,6 +197,13 @@ fun gesture_of(btn: CanvasButton, tip: StylusTip, space: KeyState):<> CanvasGest
 
 fun app_continues(m: &AppModel):<> bool = "ext#app_continues"
 
+// Cizim yuzeyinin omru: yuzey gittiyse (gfx/gfx.sats SurfaceLost) resim kayiptir ve geri gelmez; uygulama kullanicinin
+// kapatmasiyla ayni yoldan cikar (ayarlar kaydedilir, her kaynak birakilir). Yuzey yasiyorsa model degismez.
+datatype SurfaceLife =
+    | SurfaceLives
+    | SurfaceGone
+fun app_surface(m: &AppModel >> _, s: SurfaceLife):<!wrt> void = "ext#app_surface"
+
 // --- Kare retleri (kare cizildikten sonra kabuk okur ve loglar) ---
 // canvas ve ui LOG_IO tutmaz; retleri veri olarak biriktirir. Kabuk kare sonunda kanitsiz okuyucularla toplar
 // (cv_take_rejects, cv_take_input_reject, widgets_take_rejects); hangi satirin yazilacagi ve metni buradadir.

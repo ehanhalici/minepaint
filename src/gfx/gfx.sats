@@ -85,10 +85,13 @@ fun gfx_patch_swap{j:int}(
 // --- Pencere boyutu ---
 // Goruntu pencere boyutuna getirilir (kare basinda; boyut ayniysa is yoktur). SurfaceShort: yeni boyutun bellegi yok, eski
 // goruntu kalir ve tasan kisim cizilmez (bir kez bildirilir; SurfaceStillShort: hala oyle). GL'de hep SurfaceReady.
+// SurfaceLost: ekran karti aygiti gitti (surucu guncellendi, coktu ya da sifirlandi): butun goruntuler kayip, geri gelmez; arka uc
+// bir kez loglar, cizim cagrilari etkisizdir, cagiran duzenli kapanir (window/step_pure.sats app_surface). Yalniz Direct3D.
 datatype SurfaceFate =
     | SurfaceReady
     | SurfaceShort
     | SurfaceStillShort
+    | SurfaceLost
 fun gfx_resize(mio: !MEM_IO, gio: !GFX_IO | w: int, h: int, g: !Gfx):<!exn,!ref,!wrt> SurfaceFate = "ext#gfx_resize"
 
 // --- Tuval gecisi ---

@@ -82,7 +82,8 @@ Kural:
        Ihlal: sinir > STACK_BOUND[yapilandirma]; sinir < STACK_BOUND * STACK_STALE (sinir bayat, pay sessizce
        buyumez); kokten erisilen `dynamic` cerceve (alloca/VLA); kokten erisilen dolayli cagri (cizge eksik); cevrim;
        kok yok. --yigin-ozet en agir yolu cercevelerle ve cercevesi sayilmayan dis islevleri yazar.
-       SINIRLAR: (1) dis islevlerin (Xlib, GL/Mesa, libc; --yigin-ozet listesi) yigini sayilmaz; (2) Release sayisi
+       SINIRLAR: (1) dis islevlerin (Xlib, GL/Mesa, libc, Win32, Direct3D'nin COM yontemleri: com_method; --yigin-ozet
+       listesi) yigini sayilmaz; (2) Release sayisi
        birim basina derlemedir: ThinLTO'nun birimler arasi satir ici acmasi modellenmez (birlesen cerceve pratikte
        ayri cerceveler toplamini asmaz, ama bu bir derleyici garantisi degildir); -march=native olcen makineye
        baglidir; (3) surec baslangici (_start, __libc_start_main, argv/ortam) sayilmaz.
@@ -316,6 +317,12 @@ ALLOC_SITES = {
     "src/gfx_cpu/cpu_store.dats:gfx_undo_new": "geri al havuzunun ilk parcasi (4 MB); yalniz past_new",
     "src/gfx_cpu/cpu_store.dats:surf_new": "ilk goruntu (1 x 1); yalniz gfx_new",
     "src/gfx_cpu/spare_pure.dats:tiles_new": "tile yigininin kutusu ve isaretci dizisi; yalniz gfx_new ve gfx_undo_new",
+    "src/surf_dx_win32/surf_dx_win32.dats:gfx_win_config": "Some_vt(WinCfg) kutusu; app_create, bir kez",
+    "src/surf_dx_win32/surf_dx_win32.dats:open_kit": "Some_vt(DX_SURF) kutusu; yalniz gfx_win_open, bir kez",
+    "src/gfx_dx/gpu.dats:dx_gpu_build": "GPU_ON kutusu (aygit, sabit nesneler, geri al atlaslari); yalniz gfx_win_open, bir kez",
+    "src/gfx_dx/tiles.dats:dx_tileset_new": "tile yigininin kutusu ve dizisi (TILE_ARR yer); yalniz gpu_build",
+    "src/gfx_dx/dx_store.dats:gfx_new": "Gfx kutusu ve tile basina yigin yeri dizisi; run_app, dongu oncesi bir kez",
+    "src/gfx_dx/vert_pure.dats:dx_verts_new": "kose dizisi (96 KB); yalniz gfx_new",
     # Kosarken (T006 NOALLOC_ALLOWED: MEM_IO ile, NULL sonucu tipte).
     "src/gfx_cpu/cpu_store.dats:tiles_fill": "4 MB'lik bos tile'lar (layer_focus, create_tile) ve geri al parcasi (claim_block)",
     "src/sys/libc.dats:uint_try": "16 KB'lik isaret sayfasi; yalniz dab_surface undo_page",
@@ -558,6 +565,23 @@ def ats_name(cname):
 
 # ---------------------------------------------------------------- tek birim: C -> kenarlar
 
+# Direct3D/DXGI COM yontemi: basligin satir ici sarmalayicisi `Arayuz_Yontem(This, ...) { This->lpVtbl->Yontem(This, ...); }`.
+# Hedef Windows'un kendi kodudur (libX11 ya da libGL gibi dis islev): cizgeye adli dis kenar olarak girer, "dolayli" sayilmaz.
+# Yalniz bu basliklar, yalniz bu kalip: kendi C'mizdeki ya da adi yontemiyle uyusmayan her gosterici cagrisi yine dolaylidir.
+COM_HEADERS = frozenset(("d3d11.h", "d3dcommon.h", "dxgi.h", "dxgi1_2.h", "unknwnbase.h"))
+
+
+def com_method(cal, func, path):
+    """cal: donusumlerinden soyulmus cagrilan ifade. COM yontemiyse dis dugum adi, degilse None."""
+    if os.path.basename(path) not in COM_HEADERS or cal.get("kind") != "MemberExpr" or not cal.get("inner"):
+        return None
+    base = cal["inner"][0]
+    while base.get("kind") in ("ImplicitCastExpr", "ParenExpr") and base.get("inner"):
+        base = base["inner"][0]
+    ok = base.get("kind") == "MemberExpr" and base.get("name") == "lpVtbl" and func.endswith("_" + cal.get("name", "?"))
+    return "COM " + func if ok else None
+
+
 def analyze_c(cfile, ours_suffix, label):
     """cfile'i clang ile cozer. Dondurur (govdeli_islevler, kenarlar, ekstra):
     govdeli_islevler: {ad: 'static'|'global'} (yalniz ours_suffix ile biten dosyada tanimli olanlar)
@@ -613,8 +637,11 @@ def analyze_c(cfile, ours_suffix, label):
                 while cal.get("kind") in ("ImplicitCastExpr", "ParenExpr") and cal.get("inner"):
                     cal = cal["inner"][0]
                 rd = cal.get("referencedDecl", {}) if cal.get("kind") == "DeclRefExpr" else {}
+                com = None if ours else com_method(cal, name, f)
                 if rd.get("kind") == "FunctionDecl":
                     out.add(rd["name"])
+                elif com is not None:
+                    out.add(com)
                 else:
                     nind += 1       # islev isaretcisi / kapanis / ifade: kenar degil (T006 siniri)
             for c in n.get("inner", ()):
@@ -1180,7 +1207,8 @@ def selftest(jobs):
              ("ats", os.path.join("tests", "tailcall_fixtures", "noalloc_bad.dats")),
              ("ats", os.path.join("tests", "tailcall_fixtures", "noalloc_good.dats")),
              ("ats", os.path.join("tests", "tailcall_fixtures", "noalloc_named.dats")),
-             ("c", os.path.join("tests", "tailcall_fixtures", "noalloc_indirect.c"))]
+             ("c", os.path.join("tests", "tailcall_fixtures", "noalloc_indirect.c")),
+             ("c", os.path.join("tests", "tailcall_fixtures", "com_vtbl.c"))]
     # T008-T011 (Faz 7) fiksturleri
     units += [("c", os.path.join("tests", "tailcall_fixtures", f))
               for f in ("stack_ok.c", "stack_dyn.c", "alloc_sites.c", "runtime_bad.c")]
@@ -1351,6 +1379,10 @@ def selftest_runtime(results, extras):
         "%s" % md)
     mi, _ = check_stack(results, extras, fx + "noalloc_indirect.c:ind_call", None)
     rep("T008 dolayli cagri (ind_call) ihlal", len(mi) == 2 and all("dolayli" in m for m in mi), "%s" % mi)
+    for f, want in (("com_ok", 0), ("com_bad_name", 2), ("com_bad_raw", 2), ("com_bad_ours", 2)):
+        mc, ci = check_stack(results, extras, fx + "com_vtbl.c:" + f, None)
+        rep("T008 COM yontemi (%s)" % f, len(mc) == want and all("dolayli" in m for m in mc)
+            and (want or all("COM Dev_Draw" in v[2] for v in ci.values())), "%s" % mc)
     mn, _ = check_stack(results, extras, fx + "stack_ok.c:st_yok", None)
     rep("T008 olmayan kok ihlal", len(mn) == 1 and "kok bulunamadi" in mn[0])
     # T008 cevrim: sentetik cizge (a -> b -> a) kenari bildirir.

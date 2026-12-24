@@ -245,6 +245,14 @@ fn surface_is_short(f: SurfaceFate):<> bool =
     | SurfaceReady() => false
     | SurfaceShort() => true
     | SurfaceStillShort() => false
+    | SurfaceLost() => false
+
+fn surface_life(f: SurfaceFate):<> SurfaceLife =
+    case+ f of
+    | SurfaceReady() => SurfaceLives()
+    | SurfaceShort() => SurfaceLives()
+    | SurfaceStillShort() => SurfaceLives()
+    | SurfaceLost() => SurfaceGone()
 
 fn take_frame_rejects{n,nb:int}(r: &WorldRec(n, nb), f: SurfaceFate):<!wrt> FrameRejects =
     @{
@@ -269,6 +277,7 @@ fn step_frame{n,nb:int}(
     // Bellek yalniz buraya kadar istenir: present MEM_IO almaz. Boyut degisince gorunumun ortasi da degisir.
     val () = cv_settle_camera(mio, gio | r.canvas, r.ca, r.gfx)
     val fate = gfx_win_fit(mio, gio, cio, logio | r.conn, r.surf, fp.win_w, fp.win_h, r.gfx)
+    val () = app_surface(r.model, surface_life(fate))
     val () = win_tick(r.conn, fp.now)
     val () = present(gio, cio | r, fp)
     val () = report_frame_rejects(logio | take_frame_rejects(r, fate), 0)

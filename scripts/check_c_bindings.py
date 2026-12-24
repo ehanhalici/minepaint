@@ -100,6 +100,9 @@ _FDNUM = (":<>", "prelude atspre_g1int2int_int_int: int -> int kimlik donusumu; 
 _BOGET = (":<>", "gbm_bo_v ile kilitli tamponun olusturulurken belirlenen ozelligini okur; durum degistirmez")
 _WORD16 = (":<>", "LOWORD/HIWORD: 64 bit degerin 16 biti, WORD (isaretsiz 16 bit) -> int; sonuc her girdide [0, 65535] (w32.words)")
 _PTREQ = (":<>", "prelude atspre_eq_ptr_ptr: yalniz iki isaretci degerini karsilastirir; bellege dokunmaz")
+_COMREL = (":<!wrt>", "IUnknown::Release: dogrusal tutamac tuketilir (bagli nesne sayisi tipte); basvuru sayisini dusurur, baska ATS bellegine dokunmaz")
+_NULLVAL = (":<>", "prelude atspre_ptr_null: NULL sabiti; nesnesiz tutamac (b = 0)")
+_BLOBGET = (":<>", "ID3DBlob'un kurulusta belirlenen adresini / boyunu okur; durum degistirmez; tutamac odunc")
 _NZF = (":<>", "prelude atspre_g0float_div_*: saf IEEE bolme; sifira bolmeyi NzF tipi onler, yazma yok")
 _SSCANF = (":<!wrt>", "yalniz &-argumanlara ve errno'ya yazar; bicim <-> arguman uyumu guvenilir (B003-B005 yalniz sayi/genislik denetler)")
 _SNPRINTF = (":<!wrt>", "yalniz verilen tampona (en cok n bayt) yazar; bicim <-> arguman uyumunu G18f denetler")
@@ -127,6 +130,12 @@ EFFECT_CLAIMS = {
     "wparam_lo": _WORD16, "wparam_hi": _WORD16, "lparam_lo": _WORD16, "lparam_hi": _WORD16,
     # Windows bekleme zamanlayicisi (os_win/win.sats)
     "timer_is_open": _NULLCMP, "c_timer_drop_null": _NULLCMP,
+    # Direct3D 11 (gfx_dx/d3d.sats): COM basvurusu, NULL sinamalari, derlenmis golgelendiricinin salt okunur alanlari
+    "dev_release": _COMREL, "ctx_release": _COMREL, "chain_release": _COMREL, "com_release": _COMREL, "back_release": _COMREL,
+    "view_release": _COMREL, "blob_release": _COMREL,
+    "com_none": _NULLVAL, "view_none": _NULLVAL,
+    "com_absent": _NULLCMP, "back_absent": _NULLCMP, "view_absent": _NULLCMP, "blob_absent": _NULLCMP,
+    "blob_code": _BLOBGET, "blob_size": _BLOBGET,
     # EGL/GBM (surf_gl_wl): NULL sinamalari, acik birakilan tanitici, kilitli karenin degismeyen ozellikleri
     "gpu_abandon": _NULLCMP, "dev_drop_null": _NULLCMP, "fd_keep": _FDNUM,
     "gbm_bo_get_plane_count": _BOGET, "gbm_bo_get_stride": _BOGET, "gbm_bo_get_offset": _BOGET, "gbm_bo_get_modifier": _BOGET,
@@ -158,8 +167,9 @@ KNOWN_TRUST = {
                       "True donusunde cookie.data XFreeEventData'ya kadar canli ve gecerlidir (RAW_LIVE yetkisi)"),
     "atspre_add_ptr_bsz": (("src/win_x11/x_io.sats",),
                            "vis_addr/devlist_addr: dogrusal tutamacin adresi + 0 = Xlib'in verdigi dizinin basi"),
-    "atspre_ptr_is_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/surf_gl_wl/gbm.sats", "src/sys/stdio.sats", "src/os_win/win.sats"),
-                           "*_drop_null: NULL tutamac kaynak tasimaz; testin dogru donusu tutamaci guvenle dusurur"),
+    "atspre_ptr_is_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/surf_gl_wl/gbm.sats", "src/sys/stdio.sats", "src/os_win/win.sats",
+                            "src/gfx_dx/d3d.sats"),
+                           "*_drop_null, *_absent: NULL tutamac kaynak tasimaz; testin dogru donusu tutamaci guvenle dusurur"),
     "atspre_ptr_isnot_null": (("src/win_x11/x_io.sats", "src/surf_gl_x11/glx.sats", "src/surf_gl_wl/egl.sats", "src/sys/stdio.sats", "src/win_win32/hwnd.sats", "src/os_win/win.sats"),
                               "*_isnot_null: p != 0 testi; tipte l > null verir"),
     "atsruntime_calloc_libc_exn": (("src/gfx_cpu/mem.sats",),

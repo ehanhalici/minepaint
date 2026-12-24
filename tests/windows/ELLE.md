@@ -23,7 +23,7 @@ kalmalı.
 | 13 | Çizerken Alt+Tab yap, sonra dön. | Çizgi orada biter, dönünce fare basılı sayılmaz. |
 | 14 | Alt'a, F10'a bas; sonra çiz. | Program donmaz. |
 | 15 | Çizim açıkken bilgisayarı uyut, uyandır. | Görüntü ve çizim yerinde, çizmeye devam edilir. |
-| 16 | Win+Ctrl+Shift+B (ekran kartı sürücüsünü sıfırlar). | Ekran bir an kararır; program kapanmaz, görüntü geri gelir. DirectX sürümünde `hata.txt`'ye cihaz kaybı satırı düşebilir. |
+| 16 | Win+Ctrl+Shift+B (ekran kartı sürücüsünü sıfırlar). | Ekran bir an kararır. CPU sürümü kapanmaz, görüntü geri gelir. DirectX sürümünde ekran kartındaki resim kaybolabilir: o zaman `hata.txt`'ye `device_lost` satırı düşer ve program kendiliğinden düzgün kapanır (ayarlar kaydedilir); donup kalması ya da çökmesi hatadır. |
 | 17 | Uzak masaüstüyle bağlan, çiz, bağlantıyı kes, yerelde devam et. | 16 ile aynı. |
 | 18 | Adında Türkçe harf olan bir kullanıcıyla (ör. `Çağrı Işık`) aç, ayar değiştir, kapat, aç. | `%APPDATA%\MinePaint\session.conf` oluşur, ayarlar geri gelir. |
 | 19 | Türkçe Q klavyeyle Ctrl+Z, Ctrl+Shift+Z ve hex alanına `1a2b3c`. | Geri alır, yineler, alan yazılanı gösterir. |

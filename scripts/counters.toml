@@ -73,6 +73,16 @@ yakit = 0
 if_derinligi = 0
 kopya_pencere = 18
 
+[sayac.gfx_dx]
+etki_cagrisi = 129
+kanitsiz_aritmetik = 0
+cast_airlock = 13
+olamaz_dali = 0
+bool_bayrak = 17
+yakit = 0
+if_derinligi = 6
+kopya_pencere = 24
+
 [sayac.gfx_gl]
 etki_cagrisi = 149
 kanitsiz_aritmetik = 0
@@ -142,6 +152,16 @@ bool_bayrak = 0
 yakit = 0
 if_derinligi = 0
 kopya_pencere = 0
+
+[sayac.surf_dx_win32]
+etki_cagrisi = 23
+kanitsiz_aritmetik = 0
+cast_airlock = 0
+olamaz_dali = 0
+bool_bayrak = 0
+yakit = 0
+if_derinligi = 0
+kopya_pencere = 2
 
 [sayac.surf_gl_wl]
 etki_cagrisi = 101

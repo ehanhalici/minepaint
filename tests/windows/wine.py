@@ -12,7 +12,9 @@ import subprocess
 import sys
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
 import xclient  # noqa: E402
 
 DISPLAYS = range(161, 260)
@@ -153,6 +155,18 @@ class Turns:
                 return int(fh.read().split("\nvoluntary_ctxt_switches:")[1].split()[0])
         except (OSError, IndexError):
             return 1 << 60
+
+
+def build_dll(src, out):
+    """tests/windows altindaki tek C dosyasindan sinama DLL'i (cflags.sh'nin Windows bayraklariyla)."""
+    r = subprocess.run(["bash", "-c", """set -eu; . scripts/cflags.sh
+        "$MP_CC" "${MP_SYSFLAGS[@]}" -Wall -Wextra -Wshadow -Werror -O2 -c -o "$2.o" "tests/windows/$1"
+        "$MINEPAINT_DLLTOOL" -m i386:x86-64 -d cmake/windows_chkstk.def -l "$2.chkstk.a"
+        "$MP_CC" --target=x86_64-w64-mingw32 -nostdlib -fuse-ld=lld -shared "$MINEPAINT_MINGW_LIB/dllcrt2.o" -o "$2" "$2.o" \\
+          -L"$MINEPAINT_MINGW_LIB" -lmingw32 -lmingwex -lucrt "$2.chkstk.a" -lkernel32 -ldxguid""", "build_dll", src, out],
+                       cwd=ROOT, env=dict(os.environ, MINEPAINT_OS="win", MINEPAINT_WINDOW="win32", MINEPAINT_BACKEND="dx"),
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    check(r.returncode == 0, "%s derlenmedi: %s" % (src, r.stdout.decode(errors="replace")[-600:]))
 
 
 def wine_env(prefix, display=None, **kv):

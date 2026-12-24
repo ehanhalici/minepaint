@@ -29,6 +29,7 @@ void apptest_tool(void *b, int eraser, float p, double now);
 void apptest_pending(int raw);
 void apptest_frame(void *b, double now);
 void apptest_tick(void *b, double now);
+int apptest_surface(void *b, int gone);
 int apptest_drain_next(int i, int k, int consume);
 void apptest_quit_save(int policy);
 void apptest_rejects(int mask);
@@ -304,6 +305,12 @@ static void dcheck(const char *what, int want) {
 static void dchange(const char *what) {
   dcheck(what, 1);
   dcheck(what, 2);
+}
+/* Cizim yuzeyi gittiyse uygulama ayni karede durur ve bir daha surmez; yasiyorsa suren uygulama surer. */
+static void surface_checks(void) {
+  void *b = apptest_new();
+  if (apptest_surface(b, 0) != 1 || apptest_surface(b, 1) != 0 || apptest_surface(b, 0) != 0) fprintf(stderr, "FAIL yuzeyin omru\n");
+  apptest_free(b);
 }
 static void dock_checks(void) {
   g_mute = 1;
@@ -818,6 +825,7 @@ int main(void) {
   float_roundtrip_checks();
   scale_checks();
   dock_checks();
+  surface_checks();
   fflush(stdout);
   fprintf(stderr, "app_trace lines=%ld\n", g_lines);
   return 0;

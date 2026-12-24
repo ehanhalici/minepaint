@@ -8,7 +8,7 @@ Kullanim (nix-shell windows.nix icinde):
   CPU_EXE   MINEPAINT_BACKEND=cpu: ekran Linux'unkiyle PIKSEL PIKSEL aynidir.
   DX_EXE    MINEPAINT_BACKEND=dx, wine'in kendi Direct3D'siyle; ornegi --linux-gl ikilisidir (MINEPAINT_BACKEND=gl, yazilim cizimi;
             verilmezse DX_EXE kosulamaz). CPU cizimi ornek olamaz: ekran karti kural geregi cerceveleri bir piksel oteye koyar ve GL de
-            CPU'dan ayni yerlerde ayrilir. Kanal farki en cok --dx-esik (varsayilan DX_ESIK); en buyuk fark ve farkli piksel sayisi
+            CPU'dan ayni yerlerde ayrilir. Kanal farki en cok --dx-esik (varsayilan DX_ESIK, gercek kartta DX_ESIK_KART); en buyuk fark ve farkli piksel sayisi
             raporlanir.
   --dxvk    DX_EXE bir kez de dxvk ile kosar; ICD: /run/opengl-driver/share/vulkan/icd.d altinda ad oneki ya da .json yolu.
 
@@ -45,10 +45,16 @@ from xclient import ButtonLeft, ButtonMiddle, ButtonRight, WheelDown, WheelUp  #
 
 # Direct3D ile OpenGL cizimi arasinda izin verilen kanal farki. Renk gecisinde yuvarlama 1 birim ayrilir.
 DX_ESIK = 2
+# Ayni esik gercek ekran kartinda (--dxvk nvidia, radeon): ornek yazilim cizimidir, kart yarim saydam kenarlari baska yuvarlar.
+# Ayni kartta OpenGL ile Direct3D'yi gfx_run.sh (GFX_DRM) karsilastirir.
+DX_ESIK_KART = 8
 # Esigi asan piksel yalniz tek tuk olabilir: cerceve cizgisinin son pikselini iki kart kurali farkli sayar (kose pikselleri).
 DX_KUME = 2
 DX_NOKTA = 400
 SCREEN = (1500, 1100)
+SIDE_W = 228        # kenar cubugunun genisligi (mantiksal)
+STALE = "Linux GL kenar cubugu siyah acildi"
+STALE_MAX = 5
 TITLE = "MinePaint"
 LIMIT = 150         # bir senaryonun (bir ikilide) en uzun suresi, sn
 ICD_DIR = "/run/opengl-driver/share/vulkan/icd.d"
@@ -84,6 +90,7 @@ class Side:
         self.seen, self.verdict = None, False
         self.app = self.screen = self.err = None
         self.n_err = 0
+        self.stub = None                # vekil DLL ile kosan program kopyasi
         self.f = 1.0
         os.makedirs(work)
         self.home = work + "/home"
@@ -197,7 +204,11 @@ class Side:
         e.update(LIBGL_ALWAYS_SOFTWARE="1")
         if self.v.kind == "dxvk":
             e.update(WINEDLLOVERRIDES="mscoree,mshtml=;d3d11,dxgi=n", VK_ICD_FILENAMES=self.v.icd, VK_DRIVER_FILES=self.v.icd,
-                     DXVK_LOG_LEVEL="none", DXVK_STATE_CACHE="0")
+                     DXVK_LOG_LEVEL="none", DXVK_STATE_CACHE="0",
+                     # Xvfb'de DRI3 yoktur: Mesa'nin AMD/Intel surucusu kareyi ancak yazilimla sunar (cizim yine kartta).
+                     MESA_VK_WSI_DEBUG="sw")
+        if self.stub:
+            e.update(WINEDLLOVERRIDES="mscoree,mshtml=;d3d11=n,b")
         return e
 
     def open(self, w=1000, h=600, dpi=96):
@@ -210,7 +221,7 @@ class Side:
                 wine.reg(self.prefix, "HKCU\\Control Panel\\Desktop", "LogPixels", "REG_DWORD", str(dpi))
         self.err = open(self.work + "/stderr%d" % self.n_err, "wb+")
         self.n_err += 1
-        argv = [os.environ["MINEPAINT_WINE"], self.v.binary] if self.v.wine else [self.v.binary]
+        argv = [os.environ["MINEPAINT_WINE"], self.stub or self.v.binary] if self.v.wine else [self.v.binary]
         self.app = subprocess.Popen(argv, env=self.env(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=self.err, cwd=self.work)
         end = time.monotonic() + (60 if self.v.wine else 10)
         while True:
@@ -231,6 +242,8 @@ class Side:
         self.screen.x.focus(self.win)
         self.last = None
         self.img()
+        if self.v.kind == "linux-gl" and not any(self.screen.crop(self.px(w) - self.px(SIDE_W) // 2, self.px(60), 8, self.px(60))):
+            raise Stale("kenar cubugunun ustu siyah kaldi (Linux GL hatasi)")
 
     def wait_box(self, box):
         end = time.monotonic() + 5
@@ -262,8 +275,21 @@ class Side:
             got = self.app.wait(20)
         except subprocess.TimeoutExpired:
             raise Fail("program 20 sn'de cikmadi")
+        if self.v.wine and got == -signal.SIGKILL:
+            # Biz oldurmedik (sure asimi yukarida duser): wineserver, programi bitirdikten sonra ~1 sn'de kapanmayan sureci KILL ile
+            # kapatir (yuklu makinede; strace ile goruldu). Windows'un cikis kodu o kosuda okunamaz: not edilir, hata sayilmaz.
+            self.note("cikis kodu okunamadi: wineserver sureci KILL ile kapatti")
+            self.app = None
+            return
         check(got == rc, "cikis kodu %s (beklenen %d), stderr %s" % (got, rc, self.stderr()[:3]))
         self.app = None
+
+    def stand_in(self, src, dll):
+        """Program, yanindaki vekil DLL ile kosar (wine once programin klasorune bakar)."""
+        d = self.work + "/vekil"
+        os.makedirs(d)
+        wine.build_dll(src, d + "/" + dll)
+        self.stub = shutil.copy(self.v.binary, d + "/minepaint.exe")
 
     def quit(self, log=False):
         """Escape ile kapanis; stderr bos (log: satirlar iki tarafta ayni)."""
@@ -751,7 +777,34 @@ def yogun_girdi(s):
     s.session()
 
 
+@scene()
+def aygit_kaybi(s):
+    """Direct3D: ekran karti aygiti kosarken gider (lost_d3d11.c). Program tek satir loglar, ayarlari kaydeder ve kendisi duzgun
+    kapanir; oturum dosyasi, ayni adimlardan sonra Escape ile kapanan Linux surumununkiyle aynidir. Oteki ikililerde aygit yoktur."""
+    dx = s.v.kind == "dx"
+    if dx:
+        s.stand_in("lost_d3d11.c", "d3d11.dll")
+    s.open(1000, 900)
+    s.click(943, 65)
+    s.click(850, 200)
+    s.line(150, 150, 600, 400)
+    s.same("aygit varken")
+    if dx:
+        open(s.work + "/aygit_gitti", "w").close()
+        s.ended()
+        lines = s.stderr()
+        check(len(lines) == 1 and '"event":"dx_device"' in lines[0] and '"reason":"device_lost"' in lines[0]
+              and '"fallback":"app_closes"' in lines[0], "tek device_lost satiri bekleniyordu: %s" % lines[:4])
+    else:
+        s.quit()
+    s.text("oturum dosyasi", s.session())
+
+
 # --------------------------------------------------------------------------------------------------------------- surucu
+class Stale(Fail):
+    """Ornek kosu bozuk acildi (Linux GL surumunun bilinen hatasi; open): bastan alinir."""
+
+
 def in_time(sec):
     def late(*_):
         raise Fail("zaman asimi (%d sn)" % sec)
@@ -768,6 +821,9 @@ def run_side(f, v, work, tmpl, ref):
         f(s)
         if ref is not None and len(s.rec) != len(ref):
             s.fail("kayit sayisi Linux %d, burada %d" % (len(ref), len(s.rec)))
+    except Stale as e:
+        s.fail(str(e))
+        return [], s.bad, [STALE], time.monotonic() - t
     except (Fail, OSError, subprocess.SubprocessError) as e:
         if s is None:
             return [], ["%s: %s" % (type(e).__name__, e)], [], 0
@@ -803,7 +859,12 @@ def run_variants(name, variants, work, tmpl):
         if not v.base and ref is None:
             out.append((v.name, ["ornek kosu dustugu icin kosulmadi"], [], 0, 0))
             continue
-        rec, bad, notes, sec = run_side(f, v, "%s/%s.%d.%s" % (work, name, k, v.kind), tmpl, None if v.base else ref)
+        for turn in range(STALE_MAX):
+            rec, bad, notes, sec = run_side(f, v, "%s/%s.%d.%s.%d" % (work, name, k, v.kind, turn), tmpl, None if v.base else ref)
+            if notes[-1:] != [STALE]:
+                break
+        if turn:
+            notes.append("ornek %d kez bastan alindi: %s" % (turn, STALE))
         out.append((v.name, bad, notes, sec, len(rec)))
         if v.base:
             ref = None if bad else rec
@@ -818,6 +879,12 @@ def done_or_stop(jobs):
         for p in multiprocessing.active_children():
             p.terminate()
         raise
+
+
+def dx_esik(asked, icd):
+    if asked is not None:
+        return asked
+    return DX_ESIK if icd is None or os.path.basename(icd).startswith("lvp_") else DX_ESIK_KART
 
 
 def icd_path(s):
@@ -836,14 +903,14 @@ def main(argv):
     ap.add_argument("--linux", required=True)
     ap.add_argument("--linux-gl", default=None)
     ap.add_argument("--dxvk", action="append", default=[], metavar="ICD")
-    ap.add_argument("--dx-esik", type=int, default=DX_ESIK)
+    ap.add_argument("--dx-esik", type=int, default=None)
     ap.add_argument("--only", default="")
     ap.add_argument("--jobs", type=int, default=5)
     ap.add_argument("--keep", action="store_true")
     a = ap.parse_args(argv)
     if len(a.exe) > 2 or (a.dxvk and len(a.exe) < 2):
         ap.error("CPU_EXE [DX_EXE]; --dxvk DX_EXE ister")
-    if not 0 <= a.dx_esik <= 255:
+    if a.dx_esik is not None and not 0 <= a.dx_esik <= 255:
         ap.error("--dx-esik 0..255")
     if (len(a.exe) == 2) != (a.linux_gl is not None):
         ap.error("DX_EXE ile --linux-gl birlikte verilir")
@@ -860,8 +927,8 @@ def main(argv):
     lin = os.path.abspath(a.linux)
     variants = [Variant("linux", lin, base=True), Variant("cpu", exe[0]) if exe else Variant("linux", lin)]
     if len(exe) == 2:
-        variants += [Variant("linux-gl", os.path.abspath(a.linux_gl), base=True), Variant("dx", exe[1], esik=a.dx_esik)]
-        variants += [Variant("dxvk", exe[1], icd_path(i), a.dx_esik) for i in a.dxvk]
+        variants += [Variant("linux-gl", os.path.abspath(a.linux_gl), base=True), Variant("dx", exe[1], esik=dx_esik(a.dx_esik, None))]
+        variants += [Variant("dxvk", exe[1], p, dx_esik(a.dx_esik, p)) for p in map(icd_path, a.dxvk)]
     names = [n for n in SCENES if re.search(a.only, n)]
     if not names:
         ap.error("--only hicbir senaryoya uymuyor: " + ", ".join(SCENES))

@@ -459,6 +459,19 @@ in
     ()
 end
 
+// Yuzeyin omru: donus modelin devam edip etmedigi (gone: 0 yasiyor, 1 gitti).
+extern fun apptest_surface(b: !AppBox, gone: int): int = "ext#apptest_surface"
+
+implement apptest_surface(b, gone) = let
+    val+ @APPBOX(t) = b
+    val s = (if gone > 0 then SurfaceGone() else SurfaceLives()): SurfaceLife
+    val () = app_surface(t.model, s)
+    val k = bool_code(app_continues(t.model))
+    prval () = fold@(b)
+in
+    k
+end
+
 // Bekleme tiki: kare basinda saat ornegi `now` ile app_tick_plan (kabuk perform_canvas ile yerine getirir).
 extern fun apptest_tick(b: !AppBox, now: double): void = "ext#apptest_tick"
 

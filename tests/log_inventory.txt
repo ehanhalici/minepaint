@@ -91,6 +91,16 @@ history_overflow/stroke_exceeds_patch_pool   tests/canvas/dab_limit_report.c#sta
 canvas_memory/tile_reserve                   scripts/fault_tests.sh#run_app m1
 surface_memory/image_alloc                   scripts/fault_tests.sh#run_app m2
 #
+# --- Direct3D 11 (src/surf_dx_win32, src/gfx_dx; tests/windows/gfx_run.sh faults: wine ve DXVK) ---
+dx_device/no_window                          tests/windows/gfx_dx_main.c#refused("dx_device", "no_window"
+dx_device/create_failed                      tests/windows/gfx_dx_main.c#refused("dx_device", "create_failed"
+dx_device/no_dxgi_factory                    tests/windows/gfx_dx_main.c#refused("dx_device", "no_dxgi_factory"
+dx_swap_chain/create_failed                  tests/windows/gfx_dx_main.c#refused("dx_swap_chain", "create_failed"
+dx_shader/compile_failed                     tests/windows/gfx_dx_main.c#refused("dx_shader", "compile_failed"
+dx_objects/create_failed                     tests/windows/gfx_dx_main.c#logged_once("dx_objects", "create_failed"
+dx_undo_pool/out_of_video_memory             tests/windows/gfx_dx_main.c#logged_once("dx_undo_pool", "out_of_video_memory"
+dx_device/device_lost                        tests/windows/gfx_dx_main.c#logged_once("dx_device", "device_lost"
+#
 # --- Oturum (window/effects.dats; scripts/app_smoke.sh, scripts/fault_tests.sh fault_shim) ---
 session_load/read_failed                     scripts/fault_tests.sh#for spec in "fgets:15" "fgets:1"
 session_load/no_session_path                 scripts/app_smoke.sh#run_app c4
