@@ -61,8 +61,9 @@ Inside the shell:
 bash compile.sh -r
 ```
 
-Use `-r` for a Release build and `-d` for a Debug build. The script type-checks the sources, builds and launches the
-program. The target is Linux unless you add `windows` (see [Windows](#windows)):
+Use `-r` for a Release build and `-d` for a Debug build. The script type-checks the sources of the chosen target, builds and
+launches the program. It does not run the source gates or the tests; `scripts/verify.sh` does (see [Tests](#tests)). It uses 8
+parallel jobs; set `MP_BUILD_JOBS` to change that. The target is Linux unless you add `windows` (see [Windows](#windows)):
 
 ```bash
 bash compile.sh -r windows

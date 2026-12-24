@@ -679,6 +679,8 @@ dosya düzeyinde değil yığın dizisidir (madde 7).
 `scripts/verify.sh` (nix-shell içinde) önce araç sürümlerini yazar, sonra aşağıdakileri **bu sırayla** çalıştırır.
 Hepsi engelleyicidir (paranoyak denetçi hariç); Python kapıları varsayılan `--strict` koşar (tablo ve sayaçların
 HEAD'e göre büyümesi engeller; `VERIFY_ALLOW_GROWTH=1` görünür bir satırla eski rapor kipine döner).
+`compile.sh` bunların yalnız ilkini, o da seçilen birleşim için koşar (`verify.sh --types`): kapılar ve testler commit'ten
+önce `verify.sh` ile koşulmalıdır (`--no-build`: ikili derlemeden).
 
 | Kapı | Ne denetler | Garanti |
 |---|---|---|

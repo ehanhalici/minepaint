@@ -15,7 +15,8 @@
 #   wayland  pencere ve girdi dogrudan Wayland protokoluyle (kutuphanesiz) -> dizin adina -wayland eklenir
 # -march=<islemci>  clang islemci adi (varsayilan linux'ta native: derleyen makine, windows'ta x86-64-v3); baska makineye
 #                   verilecek ikili icin or. -march=x86-64-v3 (taban). Her arka uc ve her derleme turu icin gecerlidir.
-# Once statik tip denetimi (verify.sh --no-build), sonra build, sonra calistirma.
+# Once secilen birlesimin tip denetimi (verify.sh --types), sonra build, sonra calistirma. Kapilar ve testler burada
+# KOSMAZ: scripts/verify.sh.
 
 set -euo pipefail
 
@@ -68,21 +69,23 @@ case "$BACKEND" in
   musl) DIR="build-musl$SUFFIX"; OPTS=(-DMINEPAINT_BACKEND=cpu -DMINEPAINT_MUSL=ON) ;;
 esac
 OPTS+=("-DMINEPAINT_WINDOW=$WINDOW")
-# Yanlis ad uzun denetimden once durur; T008 (yigin siniri) derlenen islemciyle olculur.
+# Yanlis ad denetimden ve derlemeden once durur.
 clang "-march=$MARCH" -dM -E -x c /dev/null > /dev/null || { echo "HATA: -march=$MARCH clang'da yok" >&2; exit 1; }
-export MINEPAINT_MARCH="$MARCH"
 OPTS+=("-DMINEPAINT_MARCH=$MARCH")
 
-bash "$ROOT/scripts/verify.sh" --no-build
+# OPTS[0]: -DMINEPAINT_BACKEND=<cizim> (musl -> cpu).
+MINEPAINT_BACKEND="${OPTS[0]#*=}" MINEPAINT_WINDOW="$WINDOW" bash "$ROOT/scripts/verify.sh" --types
 BUILD=(cmake -S "$ROOT" -B "$ROOT/$DIR" -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${OPTS[@]}")
+JOBS="${MP_BUILD_JOBS:-8}"   # verify.sh ile ayni tavan
+case "$JOBS" in ""|*[!0-9]*) echo "HATA: MP_BUILD_JOBS=$JOBS sayi olmali" >&2; exit 1 ;; esac
 if [ "$TARGET" = windows ]; then
-  nix-shell "$ROOT/windows.nix" --run "$(printf '%q ' "${BUILD[@]}") && cmake --build $(printf '%q' "$ROOT/$DIR") && cd $(printf '%q' "$ROOT/$DIR") && \"\$MINEPAINT_WINE\" ./minepaint.exe"
+  nix-shell "$ROOT/windows.nix" --run "$(printf '%q ' "${BUILD[@]}") && cmake --build $(printf '%q' "$ROOT/$DIR") -j$JOBS && cd $(printf '%q' "$ROOT/$DIR") && \"\$MINEPAINT_WINE\" ./minepaint.exe"
   exit 0
 elif [ "$BACKEND" = musl ]; then
-  nix-shell --pure "$ROOT/musl.nix" --argstr window "$WINDOW" --run "$(printf '%q ' "${BUILD[@]}") && cmake --build $(printf '%q' "$ROOT/$DIR")"
+  nix-shell --pure "$ROOT/musl.nix" --argstr window "$WINDOW" --run "$(printf '%q ' "${BUILD[@]}") && cmake --build $(printf '%q' "$ROOT/$DIR") -j$JOBS"
 else
   "${BUILD[@]}"
-  cmake --build "$ROOT/$DIR"
+  cmake --build "$ROOT/$DIR" "-j$JOBS"
 fi
 cd "$ROOT/$DIR"
 ./minepaint

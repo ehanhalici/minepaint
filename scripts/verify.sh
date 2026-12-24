@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
 # Statik tip denetimi + build kapisi.
-# Kullanim: scripts/verify.sh [--no-build]
+# Kullanim: scripts/verify.sh [--types|--no-build]
+#   --types     yalniz secili birlesimin (MINEPAINT_BACKEND, MINEPAINT_WINDOW) tip denetimi; compile.sh bunu kosar
+#   --no-build  butun birlesimlerin tip denetimi + kapilar + ikili istemeyen testler
 
 set -u
+
+case "${1:-}" in
+  ""|--types|--no-build) ;;
+  *) echo "HATA: bilinmeyen secenek: $1 (--types ya da --no-build)" >&2; exit 1 ;;
+esac
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT" || exit 1
@@ -15,8 +22,8 @@ if [ -z "${PATSHOME:-}" ]; then
 fi
 
 INCLUDES=("${MP_IATS[@]}")   # scripts/cflags.sh (asagida arka uc basina yeniden okunur)
-TC_LOG="$(mktemp)"
-trap 'rm -f "$TC_LOG"' EXIT
+TC_DIR="$(mktemp -d)"
+trap 'rm -rf "${TC_DIR:?}"' EXIT
 
 # Arac surumleri (Faz 12.1): gunlugun basinda; nixpkgs pinlenmez (kullanici karari), surumler kayitta kalir.
 echo "araclar: $(patsopt --version 2>&1 | head -n 1)"
@@ -26,15 +33,29 @@ echo "araclar: $(cmake --version | head -n 1); cbmc $(cbmc --version 2>/dev/null
 fail=0
 total=0
 
-check_file() {
-  local mode="$1" file="$2"
+# Tip denetimleri paralel kosar (en cok MP_BUILD_JOBS, varsayilan 8). Her is kendi numarasiyla yazar: gecen `.ok`, kalan ya da
+# yarida olen is `.ok` BIRAKMAZ ve hata sayilir. tc_collect hepsini bekler, hatalari baslatma sirasiyla yazar.
+TC_JOBS="${MP_BUILD_JOBS:-8}"
+tc_first=1
+tc_start() {   # <gorunen ad> <kip> <dosya>
+  while [ "$(jobs -rp | wc -l)" -ge "$TC_JOBS" ]; do wait -n; done
   total=$((total + 1))
-  if ! patsopt -tc "${INCLUDES[@]}" "$mode" "$file" > "$TC_LOG" 2>&1; then
-    fail=$((fail + 1))
-    echo "FAIL $file"
-    head -n 20 "$TC_LOG"
-  fi
+  local n="$TC_DIR/$total"
+  echo "$1" > "$n.name"
+  { patsopt -tc "${INCLUDES[@]}" "$2" "$3" > "$n.log" 2>&1 && : > "$n.ok"; } &
 }
+tc_collect() {
+  local i
+  wait
+  for ((i = tc_first; i <= total; i++)); do
+    [ ! -e "$TC_DIR/$i.ok" ] || continue
+    fail=$((fail + 1))
+    echo "FAIL $(cat "$TC_DIR/$i.name")"
+    head -n 20 "$TC_DIR/$i.log"
+  done
+  tc_first=$((total + 1))
+}
+check_file() { tc_start "$2" "$1" "$2"; }
 
 # Her birlesim ("cizim:pencere"; src/surf_* dizinleri) kendi yollariyla: ortak birimler her birinin durum tipine karsi
 # ayrica denetlenir.
@@ -46,7 +67,7 @@ DEFAULT_COMBO="$MP_BACKEND:$MP_WINDOW"
 check_hats() {
   local h="$1" wrapper
   if head -n 5 "$h" | grep -q '^// fragment:'; then return 0; fi
-  wrapper="$(mktemp --suffix=.dats)"
+  wrapper="$(mktemp -p "$TC_DIR" --suffix=.dats)"
   {
     echo '#include "share/atspre_define.hats"'
     echo '#include "share/atspre_staload.hats"'
@@ -54,21 +75,23 @@ check_hats() {
     echo '#include "sys/airlock.hats"'
     echo "#include \"$ROOT/$h\""
   } > "$wrapper"
-  total=$((total + 1))
-  if ! patsopt -tc "${INCLUDES[@]}" -d "$wrapper" > "$TC_LOG" 2>&1; then
-    fail=$((fail + 1))
-    echo "FAIL $h (tek basina)"
-    head -n 20 "$TC_LOG"
-  fi
-  rm -f "$wrapper"
+  tc_start "$h (tek basina)" -d "$wrapper"
 }
-for combo in "${MP_COMBOS[@]}"; do
+TC_COMBOS=("${MP_COMBOS[@]}")
+[ "${1:-}" != "--types" ] || TC_COMBOS=("$DEFAULT_COMBO")
+for combo in "${TC_COMBOS[@]}"; do
   use_combo "$combo"
   while IFS= read -r f; do check_file -s "$f"; done < <(mp_src_files '*.sats')
   while IFS= read -r f; do check_file -d "$f"; done < <(mp_src_files '*.dats')
   while IFS= read -r f; do check_hats "$f"; done < <(mp_src_files '*.hats')
 done
+tc_collect
 use_combo "$DEFAULT_COMBO"
+
+if [ "${1:-}" = "--types" ]; then
+  echo "patsopt -tc ($DEFAULT_COMBO): total=$total fail=$fail"
+  [ "$fail" -eq 0 ]; exit
+fi
 
 # Kural kapisi (.agents/skills/ats2-safety-guarantees/SKILL.md G01..G30 + eski R1..R19): yasakli simgeler,
 # assume sahipleri, praxi yeri, metriksiz ozyineleme, kacis yapilari, sinir listeleri. Rapor kipindeki kurallar
