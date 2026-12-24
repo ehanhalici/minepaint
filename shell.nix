@@ -47,6 +47,10 @@ pkgs.mkShell {
 
     # Donanım hızlandırmalı OpenGL sürücü yolu
     export LD_LIBRARY_PATH="/run/opengl-driver/lib:${pkgs.libGL}/lib:$LD_LIBRARY_PATH"
+    # NVIDIA: EGL'in Wayland ve GBM eklentilerinin yeri; verilmezse o kartta GL + Wayland acilmaz (egl_display_failed).
+    if [ -z "''${__EGL_EXTERNAL_PLATFORM_CONFIG_DIRS:-}" ] && [ -d /run/opengl-driver/share/egl/egl_external_platform.d ]; then
+      export __EGL_EXTERNAL_PLATFORM_CONFIG_DIRS=/run/opengl-driver/share/egl/egl_external_platform.d
+    fi
 
     unset NIX_ENFORCE_NO_NATIVE
     export NIX_HARDENING_ENABLE="''${NIX_HARDENING_ENABLE//fortify/}"

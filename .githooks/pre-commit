@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Commit'ten once scripts/verify.sh; kalirsa commit olmaz. Acmak (depo basina bir kez): git config core.hooksPath .githooks
+# Denetlenen, calisma dizini degil COMMIT EDILECEK iceriktir: <.git>/verify/src altindaki kopyaya acilir. Commit'e girmeyen
+# degisiklikler sonucu etkilemez, kosarken dosyalar duzenlenebilir ve derleme dizinleri orada kaldigi icin derleme artimlidir.
+# Ayni HEAD ustunde ayni icerik bir kez gectiyse yeniden kosmaz (or. commit iletisi bos birakilinca).
+# Gunluk: <.git>/verify/log. Tek seferlik atlama: git commit --no-verify.
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+DIR="$(cd "$(git rev-parse --git-common-dir)" && pwd)/verify"
+SRC="$DIR/src" LOG="$DIR/log"
+HEAD_ID="$(git rev-parse HEAD)" TREE="$(git write-tree)"
+# git'in hook'a verdigi GIT_DIR / GIT_INDEX_FILE kopyadaki komutlari bu depoya yoneltirdi.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+
+mkdir -p "$DIR"
+exec 9> "$DIR/lock"
+flock -n 9 || { echo "pre-commit: baska bir denetim suruyor ($LOG)" >&2; exit 1; }
+if [ "$(cat "$DIR/passed" 2> /dev/null)" = "$HEAD_ID $TREE" ]; then
+  echo "pre-commit: bu icerik zaten gecti"; exit 0
+fi
+
+[ -d "$SRC/.git" ] || git clone -q --shared --no-checkout "$ROOT" "$SRC"
+git -C "$SRC" fetch -q "$ROOT" "$HEAD_ID"
+git -C "$SRC" update-ref --no-deref HEAD "$HEAD_ID"
+git -C "$SRC" read-tree --reset -u "$TREE"
+git -C "$SRC" clean -fdq   # .gitignore'daki derleme dizinleri kalir
+
+echo "pre-commit: scripts/verify.sh kosuyor (uzun surer); izlemek icin: tail -f $LOG"
+cd "$SRC"
+export MP_GATE_JOBS="${MP_GATE_JOBS:-8}"
+RUN=(nix-shell windows.nix --run 'bash scripts/verify.sh')   # windows.nix: shell.nix + Windows asamalari
+[ -z "${PATSHOME:-}" ] || [ -z "${MINEPAINT_WINCC:-}" ] || RUN=(bash scripts/verify.sh)
+SECONDS=0 rc=0
+"${RUN[@]}" > "$LOG" 2>&1 < /dev/null 9>&- || rc=$?
+grep '^ATLANDI' "$LOG" || true
+if [ "$rc" -ne 0 ] || [ "$(tail -n 1 "$LOG")" != "verify: OK" ]; then
+  { grep '^FAIL' "$LOG" | head -n 20 || true; echo "--- gunlugun sonu"; tail -n 20 "$LOG"; } | cut -c1-200 >&2
+  echo "pre-commit: verify.sh KALDI (rc=$rc, $((SECONDS / 60)) dk); commit yapilmadi. Gunluk: $LOG" >&2
+  exit 1
+fi
+echo "$HEAD_ID $TREE" > "$DIR/passed"
+echo "pre-commit: verify.sh gecti ($((SECONDS / 60)) dk)"

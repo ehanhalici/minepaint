@@ -111,7 +111,17 @@ class Run:
         return open(p).read() if os.path.exists(p) else None
 
     def nfds(self):
-        return len(os.listdir("/proc/%d/fd" % self.p.pid))
+        """Acik taniticilar. sync_file haric: NVIDIA surucusu suren her kare icin bir cit tutar, sayisi ekran kartinin yogunluguna
+        gore oynar (program cit acmaz); onlar icin yalniz birikmedikleri sinanir."""
+        d, n, fences = "/proc/%d/fd" % self.p.pid, 0, 0
+        for f in os.listdir(d):
+            try:
+                fence = "sync_file" in os.readlink(os.path.join(d, f))
+            except FileNotFoundError:           # sayarken kapandi
+                continue
+            fences, n = fences + fence, n + (not fence)
+        check(fences < 16, "ekran karti citleri birikiyor: %d" % fences)
+        return n
 
     def shm_left(self):
         return [f for f in os.listdir("/dev/shm") if f == "minepaint-%d" % self.p.pid] if os.path.isdir("/dev/shm") else []
@@ -452,23 +462,28 @@ def key_repeat(ctx):
     # hiz 0: basili tutmak tek geri almadir
     c.mods(CTRL)
     c.key(KEY_Z, True)
+    c.until(lambda: c.screen == shots[3], "geri al gorunmedi")
     c.spin(0.7)
     check(c.screen == shots[3], "tekrar kapaliyken birden cok geri al")
     c.key(KEY_Z, False)
-    # 20/sn, 250 ms gecikme: gecikme dolmadan tek, sonra hepsi
+    # 20/sn, 250 ms gecikme: once tek, gecikme dolunca hepsi. Yogun makinede kareler gec gelir ama ERKEN gelemez: sinanan, ilk
+    # tekrarin tustan en az 200 ms sonra gorunmesidir.
     c.ev(c.one["wl_keyboard"], "repeat_info", 20, 250)
+    start = time.monotonic()
     c.key(KEY_Z, True)
-    c.spin(0.12)
-    check(c.screen == shots[2], "gecikme dolmadan tekrar etti")
-    c.spin(1.2)
-    check(c.screen == blank, "basili tus tekrar etmedi")
+    c.until(lambda: c.screen != shots[3], "geri al gorunmedi")
+    check(c.screen == shots[2] or time.monotonic() - start >= 0.2, "gecikme dolmadan tekrar etti")
+    c.until(lambda: c.screen not in (shots[3], shots[2]), "basili tus tekrar etmedi")
+    check(time.monotonic() - start >= 0.2, "gecikme dolmadan tekrar etti")
+    c.until(lambda: c.screen == blank, "basili tus sonuna dek tekrar etmedi")
     c.key(KEY_Z, False)
     c.mods(CTRL | SHIFT)
-    # odak gidince tekrar durur
+    # odak gidince tekrar durur (uzun gecikme: odak, yogun makinede de ilk tekrardan once gider)
+    c.ev(c.one["wl_keyboard"], "repeat_info", 20, 1500)
     c.key(KEY_Z, True)
-    c.spin(0.1)
+    c.until(lambda: c.screen == shots[0], "yinele gorunmedi")
     c.ev(c.one["wl_keyboard"], "leave", c.next_serial(), c.main)
-    c.spin(0.8)
+    c.spin(1.9)
     check(c.screen == shots[0], "odak gidince tekrar durmadi")
     c.kbd_enter()
     r.quit()
@@ -1208,6 +1223,8 @@ def gpu_faults(ctx):
         r = go(fault)
         c = r.c
         c.ready()
+        # Bozulan kare sureyle degil satiriyla beklenir: yogun makinede sabit bir bekleme 5. kareden once biter.
+        c.until(lambda: os.path.getsize(r.errpath) > 0, "%s: hata satiri gelmedi" % fault)
         c.spin(0.4)
         check(c.commits == 4, "%s: %d kare" % (fault, c.commits))
         c.ev(c.one["xdg_toplevel"], "close")

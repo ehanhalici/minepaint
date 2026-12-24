@@ -163,6 +163,15 @@ bash scripts/verify.sh
 VERIFY_PROOFS=1 bash scripts/verify.sh
 ```
 
+To run `verify.sh` automatically before every commit, turn on the repository's Git hook once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+The hook checks exactly what is being committed, in a copy under `.git/verify`, and stops the commit if anything fails. The log is
+`.git/verify/log`. `git commit --no-verify` skips the hook once.
+
 Inside `nix-shell windows.nix`, `verify.sh` also builds both Windows programs and runs them under Wine, comparing the screen,
 the session file and the log with the Linux builds.
 
