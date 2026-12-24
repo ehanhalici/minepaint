@@ -313,6 +313,8 @@ ALLOC_SITES = {
     "src/gfx_cpu/cpu_store.dats:surf_fit": "pencere boyutunda goruntu ve dock yedegi; kare basinda, boyut degisince",
     "src/surf_cpu_x11/surf_cpu_x11.dats:gfx_win_config": "Some_vt(Vis) kutusu; app_create, bir kez",
     "src/surf_cpu_x11/surf_cpu_x11.dats:gfx_win_open": "Some_vt(GfxWin) kutusu; gfx_start, bir kez",
+    "src/surf_cpu_win32/surf_cpu_win32.dats:gfx_win_config": "Some_vt(W32_CFG) kutusu; app_create, bir kez",
+    "src/surf_cpu_win32/surf_cpu_win32.dats:gfx_win_open": "Some_vt(GfxWin) ve GDI_SURF kutulari; gfx_start, bir kez",
     "src/win_x11/image.dats:gc_open": "Some_vt(GcBox) kutusu; yalniz gfx_win_open (gfx_cpu)",
     "src/window/window.dats:gfx_start": "Some_vt(GfxWin) kutusu (kanitla birlikte); app_with_cfg, bir kez",
     "src/window/window.dats:app_with_cfg": "APP_BOX (MpApp) kutusu; app_create, bir kez",

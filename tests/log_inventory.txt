@@ -114,3 +114,9 @@ session_save/sync_failed                     scripts/fault_tests.sh#save_case k3
 session_save/rename_failed                   scripts/fault_tests.sh#save_case k6
 session_save/load_failed_earlier             scripts/fault_tests.sh#for spec in "fgets:15" "fgets:1"
 session_save/load_truncated_earlier          scripts/fault_tests.sh#run_app o4 ; scripts/app_smoke.sh#(c2) okuma tavani
+#
+# --- Win32 + CPU yuzeyi (tests/surf_cpu_win32/surf_test.py: gercek yuzey wine'da, GDI donusleri taklit edilir) ---
+cpu_surface/no_window                        tests/surf_cpu_win32/surf_test.py#5. GDI'nin hata donusleri
+gdi_present/no_device_context                tests/surf_cpu_win32/surf_test.py#5. GDI'nin hata donusleri
+gdi_present/rows_not_sent                    tests/surf_cpu_win32/surf_test.py#5. GDI'nin hata donusleri
+gdi_present/device_context_not_released      tests/surf_cpu_win32/surf_test.py#5. GDI'nin hata donusleri

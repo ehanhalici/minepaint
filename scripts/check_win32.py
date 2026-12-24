@@ -27,6 +27,11 @@ WIN_DIRS = check_posix.WIN_DIRS
 
 # Baglanan Windows islevi -> bulundugu DLL ve belge notu (en az surum, sozlesme).
 WIN32_API = {
+    # CPU goruntusunun gonderimi (surf_cpu_win32/gdi.sats)
+    "GetDC": "user32.dll: Windows 2000; pencerenin istemci alaninin baglami, NULL basarisizlik; ayni is parcacigi birakir",
+    "ReleaseDC": "user32.dll: Windows 2000; 1 birakildi, 0 birakilmadi; GetDC'nin her baglami icin tam bir kez",
+    "SetDIBitsToDevice": "gdi32.dll: Windows 2000; donus gonderilen satir sayisi, 0 basarisizlik; pikselleri donmeden once okur, "
+                         "yalniz basligin anlattigi goruntunun icini",
 }
 # COM yontemleri (d3d11.h, dxgi*.h, d3dcommon.h satir ici C sarmalayicilari).
 COM_RE = re.compile(r"^(?:ID3D11\w*|IDXGI\w*|ID3D10Blob)_[A-Z]\w*$")
